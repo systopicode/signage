@@ -14,12 +14,18 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
     gewählten Geräts in main (`?hub=`, `?server=`, `?player=`, `?all=1`).
     Felder speichern bei Änderung (`saveField`, `src/Gui/Field.php`).
   - *Packages* (`cmsAdmin`, `cmsEditor`): Name, Quelle (Knoten oder alle
-    Seiten), Aktivierung, Server, Versionen (noch leer).
+    Seiten), Aktivierung, Server, Versionen mit *Changes* (`+neu ~geändert
+    −entfernt`) und *To fetch* (Bytes ab der Vorversion). **Build** baut
+    eine Version.
   - Player hängt an einer Seite (`signage_player_node_id`); die Auswahl ist
     auf die Quelle des Packages seines Servers beschränkt, die Start-URL
     wird angezeigt.
+- Export (`src/Export/`, Plan §3): Seiten per HTTP rendern, nach
+  `var/signage/<package>/<number>/` schreiben, Dateien als Hardlinks aus
+  `var/signage/store/`. Player-Renderer in `public/player/` (Plan §4).
 - Importer für Hotfolder des Altstands (`src/Import/`, `bin/import-hotfolder.php`).
-- Noch nicht: Export, Player, Hub-Treiber, Server-Image (Plan §10 ab Phase 2).
+- Noch nicht: *Open locally* in der GUI, Hub-Treiber, Server-Image, Status
+  (Plan §10 ab Phase 3).
 
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
@@ -30,6 +36,25 @@ hier.
   Plan, „Entschieden“). Ein Projekt kann mehrere Packages haben (Teilbäume).
 - `composer require systopic/signage` (auf DEV per Path-Repo eine Junction auf
   `packages/signage`).
+- `var/signage/` darf nicht gesynct werden (Versionen, Store: GB-Bereich).
+
+### Version bauen und ansehen
+
+Der erste Bau kopiert alle Medien und erzeugt fehlende Bildformate (Dekarium:
+2,9 GB, ~1 min) — dafür die Kommandozeile, danach reicht *Build* im Panel
+(Folgebau: Sekunden).
+
+```
+cd <project>
+php vendor/systopic/signage/bin/build.php <package id> <site url>
+php vendor/systopic/signage/bin/build.php 1 https://192.168.10.157/projects.signage/dekarium.screens/public/
+
+php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
+http://127.0.0.1:8090/player/?key=<player-key>
+```
+
+Die Site-URL ist die, unter der die Seiten anonym abrufbar sind; ihr Pfad
+ist die Wurzel, die beim Export nach `/` wandert.
 
 ### HZD-Altstand (Hotfolder-Import, Plan Anhang A)
 
@@ -82,3 +107,8 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Default-Site ohne Seiten: leere 200 | „no pages yet“ kommt nur, solange gar keine Seite existiert | offen (cms) |
 | Menü-Symbol ist ein Fragezeichen, Log „unknown icon key“ | `Ui\Icons::classes()` kennt nur Schlüssel aus `outline` der `icon-map.json`; `display` gibt es nur als Duotone | einen `outline`-Schlüssel nehmen (`tv`, `desktop`, `tablet-screen`) |
 | CLI-Aktion (`"put"`) liefert 0 Bytes | `output: json` ohne Diff gibt nichts aus | Wirkung in der DB prüfen, danach mit `output: html` rendern |
+| Build schreibt nach `V:\V\www\…` | `\fs::$projectRoot`/`$siteRoot` sind unter Windows in der internen Form `/V/www/…` | `\fs::toNative()` vor jedem Dateizugriff (`Builder::native`) |
+| Player bleibt weiß, Bilder fehlen | Bildformate (`var/formats/`) entstehen erst beim ersten Abruf | Builder holt fehlende Formate per HTTP |
+| Datei mit Leerzeichen im Namen fehlt (`Missing (403)`) | Adresse endete am Leerzeichen | `Rebase::paths` prüft zusätzlich bis zum schließenden Anführungszeichen |
+| Build aus der CLI-Anfrage: alle Seiten `Left out (301)` | Site-URL der CLI ist `http://`, Apache leitet auf https um | Builder folgt Umleitungen auf denselben Pfad |
+| Regex/`\fs::` kaputt nach Schreiben per Bash-Heredoc | `\\` wird zu `\`, `\f` zum Seitenvorschub | Code mit Backslashes mit Write/Edit schreiben, nicht per Heredoc |

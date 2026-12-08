@@ -90,50 +90,59 @@ Ein Server hat genau ein Package. Ein Package kann an mehrere Server gehen
 
 ## 3. Package und Version
 
-`Export\Builder` erzeugt aus einem Package eine Version:
+`Export\Builder` erzeugt aus einem Package eine Version (Button *Build* in
+Packages oder `bin/build.php` für den ersten, großen Bau):
 
 ```
-var/signage/<package>/<number>/       (nicht gesynct)
-  manifest.json         package, number, created, created_by, files: { path: { sha256, size } }
-  structure.json        die Gesamtstruktur, siehe unten
-  layers/<page>.json    je URL die strukturierte Einzeldatei: das, was der
-                        PagesRenderer dem Client beim Seitenwechsel liefert
-  assets/               CSS, Schriften, JS des Projekts und der Player-Loader
-  media/<sha256>.<ext>  alle verwendeten Medien, inhaltsadressiert → inkrementell
+var/signage/                          (nicht gesynct)
+  store/<sha256>        jede Datei einmal; Versionen sind Hardlinks darauf
+  store/hashes.json     Cache [size, mtime, sha256] je Quelldatei → Folgebau in Sekunden
+  <package>/<number>/   eine Version, ausgeliefert an der Wurzel ihres Hosts
+    manifest.json       meta (package, version, created, contentHash), files: { path: { sha256, size } }
+    structure.json      die Gesamtstruktur, siehe unten
+    layers/<node>.json  je Seite: title, lang, bodyClass/Id, body (HTML), css, js, meta
+    index.html, player/ der Player (aus public/player/ des Pakets)
+    css/ js/ var/formats/ var/original/ …   die Dateien des Projekts unter
+                        ihrem Pfad relativ zu public/
 ```
 
 `structure.json`:
 
 ```json
 {
-  "package": "dekarium", "version": 15, "created": "2026-12-08T11:02:00+01:00",
-  "root": 12,
-  "pages": {
-    "12": { "url": "/", "layer": "layers/12.json", "parent": null, "template": "100_dekarium" },
-    "14": { "url": "/insel_01/", "layer": "layers/14.json", "parent": 12, "template": "200_insel01" }
-  },
-  "players": {
-    "a7f3…": { "name": "Insel 01", "node_id": 14, "url": "/insel_01/",
-               "width": 1920, "height": 1080, "orientation": "landscape", "input": "touch" }
-  },
-  "assets": { "css": ["assets/css/dekarium.css"], "js": ["assets/js/…"] }
+  "package": { "id": 1, "name": "Dekarium" },
+  "start": "/dekarium/",
+  "pages":   { "2": { "url": "/insel_01/", "title": "Insel 01", "parent": 1, "layer": "layers/2.json" } },
+  "urls":    { "/insel_01/": 2 },
+  "players": { "beafc0d2…": { "name": "Insel 01", "server": "dekarium-01", "node": 2, "url": "/insel_01/",
+                              "width": 1920, "height": 1080, "orientation": "landscape", "input": "touch" } },
+  "assets":  { "css": ["/css/dekarium.css"], "js": ["/js/dekarium.js"], "meta": [ … ] }
 }
 ```
 
-- **Start-URL** eines Players: `signage_player_node_id` → Seite → URL; der
-  Builder schreibt sie in `players`. Liegt die Seite nicht im Teilbaum des
-  Packages, bricht der Bau mit einer Meldung ab.
-- **Rendern** über die normale Route mit einem Export-Schalter: Medien-URLs
-  zeigen auf `media/<sha256>.<ext>`, Links auf die URL der Zielseite (die
-  `structure.json` löst sie auf), keine CMS-Skripte, kein Relay zum CMS.
-  Dekarium hat dafür schon `dekariumAsset()` — das wird die allgemeine
-  Abbildung im Paket.
-- **Nur veröffentlichte Seiten** (Veröffentlichungsfenster von cms). Seiten
-  mit Zeitfenster kommen mit `start`/`end` ins Package, der Player blendet
-  sie zeitgesteuert ein und aus.
-- **Diff**: vor dem Bau zeigt die GUI, was sich seit der letzten Version
-  geändert hat (Seiten, Medien, Bytes zur Übertragung). Gleicher
-  `manifest_hash` = keine neue Version.
+- **Rendern** über HTTP wie ein Besucher (anonym, Browser-UA, damit das
+  Projekt-JS dabei ist). `Export\Layer` zerlegt das HTML (`Dom\HTMLDocument`):
+  eigenes CSS/JS und Meta in die Assets, der Body ohne CMS-Skripte und
+  Layer-Platzhalter in die Layer-Datei.
+- **Rebase** (`Export\Rebase`): alle Adressen des Projekts (siteUrl http und
+  https, Root, JSON-escaped) wandern an `/` — die Version liegt an der Wurzel
+  ihres Hosts. Pfade bleiben wie in `public/`; kein Umschreiben auf
+  `media/<sha>`, so funktionieren auch Adressen, die das Projekt-JS selbst
+  zusammensetzt.
+- **Dateien**: jede adressierte Datei unter `public/` (auch aus CSS:
+  `url(…)`, `@import`) kommt mit. Fehlende Bildformate (`var/formats/`, lazy
+  erzeugt) holt der Builder per HTTP und erzeugt sie damit.
+- **Start-URL** eines Players: `signage_player_node_id` → Seite → URL (schon
+  beim Zuweisen geprüft: Seite im Teilbaum des Packages).
+- **Inkrementell**: gleicher `contentHash` wie die letzte Version = keine neue
+  Version. `Manifest::diff` zeigt je Version `+neu ~geändert −entfernt` und
+  die Bytes, die ein Server mit der Vorversion holen muss (Spalten *Changes*,
+  *To fetch*).
+- Seiten, die nicht mit 200 antworten oder auf einen anderen Pfad umleiten,
+  bleiben mit Hinweis draußen.
+- Offen: **nur veröffentlichte Seiten** / Zeitfenster (`start`/`end` in
+  `structure.json`, Player blendet ein und aus) — heute liefert die Route,
+  was ein anonymer Besucher sieht.
 - PDF → Bilder und Video-Transcoding sind Sache des Projekts bzw. später
   (E6); das Package nimmt die Medien so, wie die Templates sie ausgeben.
 
@@ -147,23 +156,30 @@ Der Kiosk-Browser hat eine feste URL auf seinem Server:
 http://<server>/player/?key=<player-key>
 ```
 
-1. `player/index.html` lädt den **Loader** (`player.js`).
-2. Der Loader holt `current/structure.json`, sucht sich über `key` in
-   `players`, setzt Größe/Ausrichtung und lädt `layers/<start>.json`.
-3. Die Seite wird gerendert; Navigation (Touch, Links) lädt die Layer-Datei
-   der Ziel-URL statt eines Requests ans CMS.
-4. Der Loader verbindet sich mit dem Centrifugo des Servers (Kanal des
-   Players und des Servers): `reload` bei neuer Version, `identify`,
-   `screen on|off`; er meldet `status` (URL, Version, Fehler).
-5. Ohne Verbindung spielt der Player weiter, was er hat.
+1. `player/index.html` lädt `player/player.js` — ein eigener, kleiner
+   Renderer, nicht der System-Client (E3 entschieden).
+2. `player.js` holt `/structure.json` (no-store), sucht sich über `key` in
+   `players` und lädt die Layer-Datei der Start-URL.
+3. Erste Seite: Meta und CSS laden (abgewartet), dann Titel, `lang`,
+   Body-Klasse/-Id und Body setzen, Inline-Skripte ausführen, Projekt-JS
+   einmal laden. Danach je Seite das Event `signage:page`.
+4. Navigation: Klicks auf Links zu Seiten aus `structure.urls` laden deren
+   Layer statt eines Requests; History mit `?key=…&url=…`, `popstate`.
+   `window.signagePlayer` für das Projekt-JS.
+5. Später (Phase 4/5): Centrifugo des Servers — `reload` bei neuer Version,
+   `identify`, `screen on|off`; Meldung `status` (URL, Version, Fehler).
+   Ohne Verbindung spielt der Player weiter, was er hat.
 
-Unbekannter `key`: der Player zeigt seinen Schlüssel groß an und meldet sich
-beim Server; im CMS erscheint er als „New player“ unter dem Server. Ein Name
-und eine Seite zuweisen → nächste Version enthält ihn.
+Unbekannter `key`: der Player zeigt seinen Schlüssel groß an (heute), meldet
+sich später beim Server; im CMS erscheint er als „New player“ unter dem
+Server. Ein Name und eine Seite zuweisen → nächste Version enthält ihn.
 
-Zu klären am Client-Kern (`public/js/core/`, Oliver): die Strecke
-Seitenwechsel → Layer so öffnen, dass ein Transport „Datei aus dem Package“
-statt Request möglich ist. Bis dahin ein eigener, kleiner Renderer im Loader.
+**Lokal öffnen** (bis *Open locally* in der GUI):
+
+```
+php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
+http://127.0.0.1:8090/player/?key=<player-key>
+```
 
 ---
 
@@ -306,15 +322,16 @@ Lars über `system/.cursor/team/`).
 
 ```
 src/Tables/{Hubs,Servers,Players,Packages,Versions,Deliveries,Events}/
-src/Export/        Builder, Manifest, Structure, LayerWriter, MediaMap
+src/Export/        Builder, Layer, Rebase, Store, Manifest, Cli      ✓ 2026-12-08
 src/Hub/           Hub (Interface), Local, Server, Command, Status
 src/Import/        Hotfolder, HotfolderName                  ✓ 2026-11-26 (HZD-Altstand)
 panels/admin/015_signage/   Overview, devices/, packages/
-public/player/     index.html, player.js (Loader, Renderer, Transport)
+public/player/     index.html, player.js (Renderer; Transport folgt) ✓ 2026-12-08
 public/hub/        Route für den Hub-Typ local (Download der Versionen per Token)
 server/            Image: install.sh (Debian/NanoPi), Caddyfile, centrifugo.json,
                    signage-agent, systemd-Units, Netz (WAN/LAN, DHCP)
 bin/import-hotfolder.php                                     ✓ 2026-11-26
+bin/build.php                                                ✓ 2026-12-08
 ```
 
 ---
@@ -326,8 +343,8 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | # | Schritt | Stand |
 |---|---|---|
 | 1 | Tabellen, Hauptpanel Signage mit Devices/Packages (Anlegen, Bearbeiten), Player an Seite | ✓ 2026-12-08 (Test: dekarium.screens) |
-| 2 | Builder: Version nach `var/signage/`, `structure.json`, Layer, Medien, Manifest, Diff | |
-| 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | |
+| 2 | Builder: Version nach `var/signage/`, `structure.json`, Layer, Medien, Manifest, Diff | ✓ 2026-12-08 (Dekarium: 336 Dateien, 2,9 GB; Folgebau 3 s) |
+| 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | Renderer ✓ 2026-12-08 (headless Edge, `php -S`); offen: *Open locally* in der GUI, Test am Touch-Gerät |
 | 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | |
 | 5 | Status und Befehle (Events, Reboot, Identify), Overview | |
 | 6 | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
@@ -342,7 +359,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 |---|---|---|
 | E1 | Schnittstelle zu Lars' Hub (API, Auth, Ablage) | gemeinsam festlegen; `Hub\Local` als Referenz der Schnittstelle |
 | E2 | Identifikation des Players | `key` in der Kiosk-URL; später optional über MAC aus den DHCP-Leases des Servers |
-| E3 | Renderer im Player | Client-Kern mit Datei-Transport, sonst eigener kleiner Renderer im Loader |
+| E3 | Renderer im Player | ✓ entschieden 2026-12-08: eigener kleiner Renderer (`player.js`), nicht der System-Client |
 | E4 | Hardware/OS der Player, Reboot | Player-Agent nötig für `reboot`/`screen`; abhängig vom Gerät (NanoPi, Mini-PC, Android-Box) |
 | E5 | Freigabe | Vier-Augen optional je Package (`released_by` ≠ `created_by`) |
 | E6 | Medien | so wie die Templates sie ausgeben; Transcoding (ffmpeg) später |

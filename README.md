@@ -12,6 +12,11 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
 - Admin panel **Signage** (`panels/admin/015_signage/`): hubs, servers and
   players as a tree (`devices/`), packages and their versions (`packages/`);
   tables `signage_*` in `src/Tables/`.
+- Export (`src/Export/`): *Build* renders the pages of a package and writes
+  a version to `var/signage/<package>/<number>/` (layers, structure, files,
+  manifest; unchanged files shared through `var/signage/store/`), with the
+  player from `public/player/`. `bin/build.php` does the same from the
+  command line.
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,
   `Welcome.txt`, `config.txt`, `screensaver_*`) over into a site as pages
   and media.
@@ -19,6 +24,11 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
 ```bash
 cd <project>
 php vendor/systopic/signage/bin/import-hotfolder.php <hotfolder> <site> [--dry]
+php vendor/systopic/signage/bin/build.php <package id> <site url>
+
+# play a version locally
+php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
+# → http://127.0.0.1:8090/player/?key=<player key>
 ```
 
 Requires PHP 8.4, `ext-imagick`, [systopic/system](https://github.com/systopicode/system),

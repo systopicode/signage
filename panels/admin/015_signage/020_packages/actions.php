@@ -2,6 +2,7 @@
 
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Packages\Panel $this */
 
+use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Tables\Packages\Operator as PackageOperator;
 
 $package = $this->packages->package((int) \http::dataset('package_id', 0));
@@ -23,6 +24,34 @@ switch ($this->action) {
             \message::error($problem);
         } else {
             $this->scope->save($package);
+        }
+        $this->redraw();
+        break;
+
+    case 'build':
+        if ($package === null) {
+            break;
+        }
+        // a first build copies all media and makes missing image formats
+        set_time_limit(0);
+        ignore_user_abort(true);
+        \http::sessionWriteClose();
+        $builder = Builder::forProject($this->scope, (string) \http::$siteUrl);
+        $notesOf = static fn(Builder $b): string => implode('<br>', array_map(static fn(string $n): string => htmlspecialchars($n, ENT_QUOTES), $b->notes));
+        try {
+            $version = $builder->build($package, $this->userId());
+        } catch (\Throwable $e) {
+            $notes = $notesOf($builder);
+            \message::error('Build failed: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ($notes !== '' ? "<br>$notes" : ''));
+            $this->redraw();
+            break;
+        }
+        $notes = $notesOf($builder);
+        if ($version === null) {
+            \message::info($notes !== '' ? $notes : 'Nothing changed.');
+        } else {
+            $summary = 'v' . (int) $version->number . ' built: ' . (int) $version->files . ' files, ' . \str::formatbytes((int) ($version->size?->value ?? 0)) . '.';
+            $notes === '' ? \message::info($summary) : \message::warning($summary . '<br>' . $notes);
         }
         $this->redraw();
         break;

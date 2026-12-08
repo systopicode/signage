@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Systopic\Signage\Panels\Root\Admin\Signage\Packages;
 
+use Systopic\Signage\Export\Builder;
+use Systopic\Signage\Export\Manifest;
 use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Queries\Packages\Packages;
 use Systopic\Signage\Queries\PageChoice\PageChoice;
@@ -61,6 +63,36 @@ class Panel extends CmsPanel
     {
         $node = $package->relationId('node');
         return $node === null ? 'All pages' : $this->pages->label($node);
+    }
+
+    /** The id of the user acting — for created stamps. */
+    public function userId(): ?int
+    {
+        $id = \Systopic\System\Auth\Session::current()?->id ?? null;
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * What each version changes against the one before it, by version id:
+     * `+3 ~1 −0`, and the bytes a server holding the older one fetches.
+     *
+     * @param list<\Systopic\Signage\Tables\Versions\Model> $versions newest first
+     * @return array<int, array{added: int, changed: int, removed: int, bytes: int}|null> null: no manifest
+     */
+    public function changes(Package $package, array $versions): array
+    {
+        $workDir = Builder::workDir();
+        $manifests = [];
+        foreach ($versions as $version) {
+            $manifests[(int) $version->id] = Manifest::load(Builder::dirOf($workDir, (int) $package->id, (int) $version->number) . '/manifest.json');
+        }
+        $out = [];
+        $ids = array_keys($manifests);
+        foreach ($ids as $i => $id) {
+            $before = isset($ids[$i + 1]) ? $manifests[$ids[$i + 1]] : null;
+            $out[$id] = $manifests[$id]?->diff($before);
+        }
+        return $out;
     }
 
     public function redraw(): void

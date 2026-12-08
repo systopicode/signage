@@ -8,11 +8,14 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $package = $this->package;
 $servers = $this->devices->serversWithPackage((int) $package->id);
 $versions = $this->packages->versionsOf($package);
+$changes = $this->changes($package, $versions);
 $devices = $this->parent?->child('devices');
 $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systopic\System\Sys\LocalTime::format($d, \Systopic\System\Sys\LocalTime::DATETIME);
 ?>
 <header class="signageHead">
     <h1><i class="cmsIcon cmsIcon-cube"></i><?= $e($package->name) ?></h1>
+    <button type="button" data-cms-action class="button" data-package_id="<?= (int) $package->id ?>"
+        data-on_click="userConfirm" data-action="build" data-confirm="Build a new version of this package? The first build copies all media and can take minutes." title="Export the pages, their files and the players as a new version">Build</button>
     <button type="button" data-cms-action class="button icononly" data-package_id="<?= (int) $package->id ?>"
         <?= $servers !== [] ? 'disabled title="Servers play this package"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this package and its versions?" title="Remove package"' ?> aria-label="Remove package"><i class="cmsIcon cmsIcon-trash"></i></button>
 </header>
@@ -51,11 +54,11 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
 <section class="widget is-list">
     <header><h2><?= $versions === [] ? 'No versions yet' : 'Versions' ?></h2></header>
     <?php if ($versions === []) { ?>
-        <main><p class="tagsHint">Building a version comes next: it exports the pages, their media and the players into var/signage/.</p></main>
+        <main><p class="tagsHint">Build exports the pages, their files and the players as a version into var/signage/.</p></main>
     <?php } else { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th></tr></thead>
+                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th><th>Changes</th><th>To fetch</th></tr></thead>
                 <tbody>
                 <?php foreach ($versions as $version) { ?>
                     <tr>
@@ -63,7 +66,10 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
                         <td><?= $e($when($version->created)) ?></td>
                         <td><?= $e($version->createdBy?->name ?? '—') ?></td>
                         <td><?= (int) $version->files ?></td>
-                        <td><?= $e(\fs::formatBytes((int) ($version->size?->value ?? 0))) ?></td>
+                        <td><?= $e(\str::formatbytes((int) ($version->size?->value ?? 0))) ?></td>
+                        <?php $change = $changes[(int) $version->id] ?? null; ?>
+                        <td title="added ~changed −removed files"><?= $change === null ? '—' : $e("+{$change['added']} ~{$change['changed']} −{$change['removed']}") ?></td>
+                        <td title="What a server holding the version before fetches"><?= $change === null ? '—' : $e(\str::formatbytes($change['bytes'])) ?></td>
                     </tr>
                 <?php } ?>
                 </tbody>
