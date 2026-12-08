@@ -68,8 +68,7 @@ class Panel extends CmsPanel
     /** The id of the user acting — for created stamps. */
     public function userId(): ?int
     {
-        $id = \Systopic\System\Auth\Session::current()?->id ?? null;
-        return $id === null ? null : (int) $id;
+        return \Systopic\Signage\Panels\Root\Admin\Signage\Panel::userId();
     }
 
     /**

@@ -6,9 +6,9 @@ step and serves its players. No PHP, no database.
 
 | Part | File | Runs as |
 |---|---|---|
-| Agent: report to the hub, fetch, check, switch, tell the players | `agent/signage-agent.py` (Python 3, standard library) | `signage-agent.service`, user `signage` |
+| Agent: report to the hub, fetch, check, switch, tell the players, carry out commands | `agent/signage-agent.py` (Python 3, standard library) | `signage-agent.service`, user `signage` |
 | Web server for the players: `/var/lib/signage/current`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
-| Centrifugo: `reload` (later: commands) to the players | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
+| Centrifugo: commands to the players, their presence and status | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
 
 ## Install
 
@@ -55,9 +55,36 @@ is back.
 
 Operation: `journalctl -u signage-agent -n 50`, `systemctl status signage-centrifugo caddy`.
 
+## Players and commands
+
+Each player (`player.js`) connects to Centrifugo through Caddy, without a
+token, and
+
+- subscribes to `signage:all` and `signage:player.<key>` — being subscribed
+  to its own channel is what makes it *online* (presence);
+- publishes `{url, error, time, screen}` to `signage:status.<key>` on each
+  page and every minute (the channel keeps the last ones, 10 min);
+- says `{key}` on `signage:hello`, also with a key the version does not
+  know: the agent reports those as `unknown`, the CMS offers *Add as player*.
+
+The agent puts presence and the last status of every player of the active
+version into its report. Commands come with the answer of the hub, each
+with an id, and go back as `done` with the next report; the agent keeps
+what it carried out in `commands.json` and never does one twice.
+
+| Command | Done by |
+|---|---|
+| `reload`, `identify`, `screenOff`, `screenOn` | published to `signage:player.<key>`, or to `signage:all` for all players of the server |
+| `restart` | `sudo -n systemctl restart caddy signage-centrifugo` |
+| `reboot` | `sudo -n systemctl reboot`, after reporting it |
+
+`install.sh` writes `/etc/sudoers.d/signage-agent`, which allows the user
+`signage` exactly these two `systemctl` calls. *Screen off* lays black over
+the page (kept over reloads); switching the display off (HDMI-CEC) needs
+something on the player itself (plan E4).
+
 ## Not here yet
 
 - The network: WAN port to the customer (outgoing only), LAN port with its
   own subnet and DHCP for the players.
 - WireGuard to a hub of type `server` (Lars).
-- Commands (reboot, identify, screen), player presence in the report.

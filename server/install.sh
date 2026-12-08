@@ -63,7 +63,7 @@ fi
 if $SYSTEM; then
 	say "packages"
 	apt-get update -qq
-	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy python3 curl ca-certificates wireguard-tools >/dev/null
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy python3 curl ca-certificates wireguard-tools sudo >/dev/null
 	say "user signage"
 	id signage >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin signage
 fi
@@ -102,20 +102,36 @@ etc = os.environ['SIGNAGE_ETC']
 agent_file = os.path.join(etc, 'agent.json')
 centrifugo_file = os.path.join(etc, 'centrifugo.json')
 
+# the players sit in the closed LAN of the server and carry no token. They
+# subscribe (reload, commands), publish their status (signage:status.<key>,
+# history of the last ones for the agent) and say hello (signage:hello);
+# presence tells the agent who is connected.
+SIGNAGE_NAMESPACE = {
+    'name': 'signage',
+    'allow_subscribe_for_anonymous': True, 'allow_subscribe_for_client': True,
+    'allow_publish_for_anonymous': True, 'allow_publish_for_client': True,
+    'presence': True, 'history_size': 20, 'history_ttl': '600s',
+}
 centrifugo = json.load(open(centrifugo_file)) if os.path.isfile(centrifugo_file) else None
 if centrifugo is None:
     centrifugo = {
         'http_server': {'address': '127.0.0.1', 'port': 8000, 'internal_address': '127.0.0.1', 'internal_port': '8001'},
         'log': {'level': 'info'},
         'health': {'enabled': True},
-        # the players sit in the closed LAN of the server and carry no token
         'client': {'allowed_origins': ['*'], 'allow_anonymous_connect_without_token': True},
         'http_api': {'key': secrets.token_hex(24)},
-        'channel': {'namespaces': [{'name': 'signage', 'allow_subscribe_for_anonymous': True, 'allow_subscribe_for_client': True}]},
+        'channel': {'namespaces': [SIGNAGE_NAMESPACE]},
     }
     print('written:', centrifugo_file, '(new API key)')
 else:
-    print('kept:', centrifugo_file)
+    # an older install: the namespace gets what the agent and player need now
+    namespaces = centrifugo.setdefault('channel', {}).setdefault('namespaces', [])
+    existing = next((n for n in namespaces if n.get('name') == 'signage'), None)
+    if existing is None:
+        namespaces.append(dict(SIGNAGE_NAMESPACE))
+    else:
+        existing.update(SIGNAGE_NAMESPACE)
+    print('kept:', centrifugo_file, '(namespace signage brought up to date)')
 with open(centrifugo_file, 'w') as out:
     json.dump(centrifugo, out, indent=2)
 
@@ -141,6 +157,16 @@ install -m 644 "$HERE/systemd/signage-agent.service" "$UNITS/signage-agent.servi
 install -m 644 "$HERE/systemd/signage-centrifugo.service" "$UNITS/signage-centrifugo.service"
 
 if $SYSTEM; then
+	# the agent may reboot the device and restart the services, nothing else
+	SUDOERS=/etc/sudoers.d/signage-agent
+	printf '%s\n' \
+		'# Fluxo Signage agent: commands "reboot" and "restart" from the CMS (install.sh)' \
+		'signage ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/systemctl restart caddy signage-centrifugo' \
+		> "$SUDOERS.new"
+	chmod 440 "$SUDOERS.new"
+	visudo -cf "$SUDOERS.new" >/dev/null || die "sudoers rule invalid"
+	mv "$SUDOERS.new" "$SUDOERS"
+
 	chown -R signage:signage "$DATA"
 	chown root:signage "$ETC/agent.json" "$ETC/centrifugo.json"
 	chmod 755 "$DATA"

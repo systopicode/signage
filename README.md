@@ -9,9 +9,14 @@ Status: early. The concept is in [.cursor/plans/signage.plan.md](.cursor/plans/s
 the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/signage.md)
 (both German). Available so far:
 
-- Admin panel **Signage** (`panels/admin/015_signage/`): hubs, servers and
-  players as a tree (`devices/`), packages and their versions (`packages/`);
-  tables `signage_*` in `src/Tables/`.
+- Admin panel **Signage** (`panels/admin/015_signage/`): an overview of
+  what needs a look and the latest events (`overview/`, also a dashboard
+  widget), hubs, servers and players as a tree (`devices/`), packages and
+  their versions (`packages/`); tables `signage_*` in `src/Tables/`.
+- Status and commands: servers report their players (online, page shown,
+  errors); *Reboot*, *Restart services*, and for players *Identify*,
+  *Reload*, *Screen off/on* go out with the hub's answer and over
+  Centrifugo; everything lands in the events.
 - Export (`src/Export/`): *Build* renders the pages of a package and writes
   a version to `var/signage/<package>/<number>/` (layers, structure, files,
   manifest; unchanged files shared through `var/signage/store/`), with the

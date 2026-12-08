@@ -116,6 +116,7 @@
         document.body.className = layer.bodyClass || '';
         if (layer.bodyId) document.body.id = layer.bodyId; else document.body.removeAttribute('id');
         document.body.innerHTML = layer.body;
+        lastError = null;
         runScripts(document.body);
         state.url = url;
         const address = addressOf(url, hash);
@@ -174,13 +175,23 @@
     }
 
     /*
-     * The server tells its players over Centrifugo (`/connection/websocket`
-     * on the same host, plan §4/§5): `reload` when it switched to another
-     * version. Channels `signage:all` and `signage:player.<key>`. The raw
-     * JSON protocol, no library: connect, subscribe, answer pings. Not in
-     * the preview of the CMS (root is not `/` there): the CMS has no such
-     * hub for players.
+     * The server and its players talk over Centrifugo (`/connection/websocket`
+     * on the same host, plan §4/§5). The raw JSON protocol, no library:
+     * connect, subscribe, publish, answer pings.
+     *
+     *   signage:all, signage:player.<key>   commands (reload, identify,
+     *                                       screenOff, screenOn); being
+     *                                       subscribed = online (presence)
+     *   signage:status.<key>                what the player shows, on each
+     *                                       page and every minute
+     *   signage:hello                       its key, also when unknown
+     *
+     * Not in the preview of the CMS (root is not `/` there): the CMS has no
+     * such hub for players.
      */
+    const STATUS_SECONDS = 60;
+    let publish = null;
+
     function listen(attempt = 0) {
         if (root !== '/' || !('WebSocket' in window)) return;
         const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
@@ -199,20 +210,117 @@
                 if (message.connect) {
                     connected = true;
                     send({subscribe: {channel: 'signage:all'}});
-                    if (key) send({subscribe: {channel: 'signage:player.' + key}});
+                    if (key) {
+                        send({subscribe: {channel: 'signage:player.' + key}});
+                        publish = (channel, data) => send({publish: {channel, data}});
+                        publish('signage:hello', {key});
+                        sendStatus();
+                    }
                 }
                 const data = message.push?.pub?.data;
                 if (data) command(data);
             }
         };
         // the server restarts, the network drops: try again, slower each time (max. 30 s)
-        socket.onclose = () => setTimeout(() => listen(connected ? 0 : attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+        socket.onclose = () => {
+            publish = null;
+            setTimeout(() => listen(connected ? 0 : attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+        };
     }
 
+    // the last script error of the page, until another page is shown
+    let lastError = null;
+    window.addEventListener('error', event => {
+        lastError = String(event.message || 'script error').slice(0, 200);
+    });
+
+    function sendStatus() {
+        if (!publish) return;
+        try {
+            publish('signage:status.' + key, {
+                url: state.url,
+                error: lastError,
+                time: new Date().toISOString(),
+                screen: screenOff() ? 'off' : 'on',
+            });
+        } catch {
+            // the socket closes: the next connect sends it again
+        }
+    }
+
+    setInterval(sendStatus, STATUS_SECONDS * 1000);
+    document.addEventListener('signage:page', () => sendStatus());
+
     function command(data) {
-        if (data.type === 'reload') location.reload();
+        switch (data.type) {
+            case 'reload':
+                location.reload();
+                break;
+            case 'identify':
+                identify();
+                break;
+            case 'screenOff':
+            case 'screenOn':
+                setScreen(data.type === 'screenOn');
+                sendStatus();
+                break;
+        }
         document.dispatchEvent(new CustomEvent('signage:command', {detail: data}));
     }
+
+    /*
+     * Overlays sit outside the body: a page change replaces the body, the
+     * overlays stay. Styles inline, so the project's CSS does not reach them.
+     */
+    function overlay(name, css, layer = 0) {
+        let element = document.getElementById(name);
+        if (!element) {
+            element = document.createElement('div');
+            element.id = name;
+            element.style.cssText = `position:fixed;inset:0;z-index:${2147483647 - layer};` + css;
+            document.documentElement.append(element);
+        }
+        return element;
+    }
+
+    // Identify: name and key big on the screen for a while
+    let identifyTimer = 0;
+    function identify() {
+        const box = overlay('signage-identify', 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;'
+            + 'background:rgba(0,0,0,.92);text-align:center;');
+        box.textContent = '';
+        // each line styled itself: the project's CSS may style every div
+        const text = 'margin:0;padding:0;background:none;color:#fff;font-family:system-ui,sans-serif;line-height:1.2;';
+        const name = document.createElement('div');
+        name.style.cssText = text + 'font-size:7vmin;font-weight:700;';
+        name.textContent = state.player?.name || 'Unknown player';
+        const line = document.createElement('div');
+        line.style.cssText = text + 'font-size:3vmin;font-weight:400;opacity:.85;';
+        line.textContent = key + (state.url ? '  ·  ' + state.url : '');
+        box.append(name, line);
+        clearTimeout(identifyTimer);
+        identifyTimer = setTimeout(() => box.remove(), 15000);
+    }
+
+    // Screen off: black over everything, kept over reloads until Screen on
+    const screenKey = 'signage-screen-off:' + key;
+    function screenOff() {
+        try {
+            return localStorage.getItem(screenKey) === '1';
+        } catch {
+            return document.getElementById('signage-screen-off') !== null;
+        }
+    }
+    function setScreen(on) {
+        try {
+            if (on) localStorage.removeItem(screenKey); else localStorage.setItem(screenKey, '1');
+        } catch {
+            // no storage (private mode): only until the next reload
+        }
+        if (on) document.getElementById('signage-screen-off')?.remove();
+        else overlay('signage-screen-off', 'background:#000;cursor:none;', 1);   // below Identify
+    }
+    if (key && screenOff()) setScreen(false);
 
     window.signagePlayer = {state, show};
     listen();

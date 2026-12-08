@@ -3,7 +3,9 @@
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Packages\Panel $this */
 
 use Systopic\Signage\Export\Builder;
+use Systopic\Signage\Queries\Activity\Activity;
 use Systopic\Signage\Tables\Packages\Operator as PackageOperator;
+use Systopic\Signage\Tables\Events\Operator as EventOperator;
 use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 
 $package = $this->packages->package((int) \http::dataset('package_id', 0));
@@ -63,10 +65,13 @@ switch ($this->action) {
             break;
         }
         $servers = $this->devices->serversWithPackage((int) $package->id);
+        Activity::prepare($this->scope);
+        $events = [];
         foreach ($servers as $server) {
             ServerOperator::deliver($server, $version);
+            $events[] = EventOperator::create('deliver', 'v' . (int) $version->number . ' to fetch', $server, null, $this->userId());
         }
-        $this->scope->save(...$servers);
+        $this->scope->save(...$servers, ...$events);
         \message::info('v' . (int) $version->number . ' goes to ' . count($servers) . ' server(s) at their next report (within ' . \Systopic\Signage\Hub\Endpoint::POLL . ' s).');
         $this->redraw();
         break;

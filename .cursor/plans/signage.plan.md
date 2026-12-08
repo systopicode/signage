@@ -77,7 +77,8 @@ Tabellen und Spalten nach dem ORM (`system/.cursor/docs/orm.md`):
 | `signage_packages` | `signage_package` | `name`, `node_id` (`NULL` = alles), `auto_activate`, `latest_version_id` |
 | `signage_versions` | `signage_version` | `package_id`, `number` (fortlaufend je Package), `manifest_hash`, `files`, `size`, `created`, `created_by`, `released`, `released_by` |
 | `signage_deliveries` | `signage_delivery` | Phase 5, als Verlauf: `version_id`, `server_id`, `state` (`queued`, `transferring`, `staged`, `active`, `failed`, `rolled_back`), Zeitpunkte, `message`. Den aktuellen Stand tragen seit Phase 4 die Spalten der Server (gewollt/gemeldet) |
-| `signage_events` | `signage_event` | `server_id`, `player_id`, `type`, `message`, `created` — Protokoll aus Status und Aktionen |
+| `signage_events` | `signage_event` | `server_id`, `player_id`, `type`, `message`, `created`, `created_by` — Protokoll aus Meldungen und Aktionen ✓ Phase 5. Den Verlauf der Lieferungen tragen seither die Events (`deliver`, `held`, `activate`, `active`, `rollBack`); `signage_deliveries` ist nicht nötig |
+| `signage_commands` | `signage_command` | `server_id`, `player_id` (`NULL`: Server bzw. alle Player), `command`, `created`, `created_by`, `sent`, `done`, `ok`, `result` ✓ Phase 5 |
 
 Geheimnisse (Hub-Schlüssel, WireGuard-Keys) stehen nicht in der DB, sondern
 in `config.local.json` unter `packages.signage.hubs.<hub>`
@@ -168,9 +169,10 @@ http://<server>/player/?key=<player-key>
    `window.signagePlayer` für das Projekt-JS.
 5. Centrifugo des Servers (`/connection/websocket`, rohes JSON-Protokoll,
    anonym, Kanäle `signage:all` und `signage:player.<key>`): `reload` bei
-   neuer Version ✓ 2026-12-08; nicht in der Vorschau (Wurzel ≠ `/`). Später
-   (Phase 5): `identify`, `screen on|off`, Meldung `status` (URL, Version,
-   Fehler). Ohne Verbindung spielt der Player weiter, was er hat, und
+   neuer Version ✓ 2026-12-08; nicht in der Vorschau (Wurzel ≠ `/`).
+   `identify`, `screenOff`/`screenOn`, Status an `signage:status.<key>`
+   (URL, Fehler, Zeit, Bildschirm), `hello` an `signage:hello` ✓ Phase 5
+   (`server/README.md`). Ohne Verbindung spielt der Player weiter, was er hat, und
    verbindet sich neu (bis 30 s Abstand).
 
 Unbekannter `key`: der Player zeigt seinen Schlüssel groß an (heute), meldet
@@ -239,9 +241,18 @@ dem CMS, Reload über Centrifugo (Node-Client als Player), Fortsetzen einer
 halben Datei, ohne Hub (Fehler gemeldet, `current` bleibt). **Nicht
 getestet:** Caddy (Download in der Session gesperrt), echtes Gerät, Netz.
 
-Befehle vom CMS: `reboot`, `restart` (Dienste), `sync`, `activate <n>`,
-`rollback`, an Player weitergereicht: `reload`, `identify`, `screen`,
-`reboot` (braucht einen Agenten auf dem Player, E4).
+Befehle vom CMS (✓ Phase 5): `reboot`, `restart` (Dienste); an Player
+weitergereicht: `reload`, `identify`, `screenOff`, `screenOn`. `activate`
+und Roll back laufen über die gewollte Version des Servers (Phase 4).
+Offen: `sync` (sofort melden), `reboot` eines Players (braucht einen
+Agenten auf dem Player, E4).
+
+Getestet 2026-12-08 (Phase 5) in WSL mit echtem `player.js` in headless
+Edge (ein Node-Server statt Caddy reichte `/connection/websocket` an
+Centrifugo weiter): Presence und Status in der Meldung, Events, *Identify*,
+*Reload* (einer/alle), *Screen off/on* über Reload hinweg, unbekannter
+Schlüssel → *Add as player*, `restart`/`reboot` ohne sudo-Recht sauber als
+*Failed* gemeldet, Befehle nicht doppelt.
 
 ---
 
@@ -251,7 +262,7 @@ Gleiches Nachrichtenformat auf allen Wegen (JSON, Version 1):
 
 | Richtung | Nachricht |
 |---|---|
-| Player → Server | `hello {key}`, `status {url, version, error}` |
+| Player → Server | `hello {key}`, `status {url, error, time, screen}` (über Centrifugo, ✓ Phase 5) |
 | Server → Hub → CMS | `status {version, staged, players[], info}`, `delivery {version, state, message}`, `event {…}` — **selektiv**: der Hub reicht weiter, was das CMS abonniert |
 | CMS → Hub → Server | `deliver {version}`, `activate {version}`, `rollback`, `reboot`, `restart`, `sync` |
 | Server → Player | `reload {version}`, `identify`, `screen {on\|off}`, `reboot` |
@@ -301,7 +312,7 @@ Lars über `system/.cursor/team/`).
 
 | Panel | URL | Rechte (`panel.config.json`) | Inhalt |
 |---|---|---|---|
-| Overview | `/admin/signage/` | `cmsAdmin`, `cmsEditor` | was offline ist, was nicht aktuell ist, letzte Deliveries; Dashboard-Widget `signage.status` |
+| Overview | `/admin/signage/overview/` (erstes Kind, öffnet mit `/admin/signage/`) | `cmsAdmin`, `cmsEditor` | was offline ist, Fehler, was nicht aktuell ist, neue Player; alle Server; letzte Events; Dashboard-Widget *Signage* ✓ Phase 5 |
 | Devices | `/admin/signage/devices/` | `cmsAdmin` | Baum Hub ▸ Server ▸ Player |
 | Packages | `/admin/signage/packages/` | `cmsAdmin`, `cmsEditor` | Packages und ihre Versionen |
 
@@ -396,7 +407,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | 2 | Builder: Version nach `var/signage/`, `structure.json`, Layer, Medien, Manifest, Diff | ✓ 2026-12-08 (Dekarium: 336 Dateien, 2,9 GB; Folgebau 3 s) |
 | 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | ✓ 2026-12-08: Renderer, *Open* (Vorschau im CMS), Navigation über Layer (headless Edge an `/` und unter Pfad); offen: Test am Touch-Gerät |
 | 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | ✓ 2026-12-08 in WSL (§5); offen: Caddy-Test, NanoPi, Netz (WAN/LAN, DHCP) |
-| 5 | Status und Befehle (Events, Reboot, Identify), Overview | |
+| 5 | Status und Befehle (Events, Reboot, Identify), Overview | ✓ 2026-12-08 in WSL (§5): Befehle über Hub-Antwort und Centrifugo, Player-Status und Presence, Events, Overview und Dashboard-Widget; offen: `sudo` am echten Gerät, Bildschirm wirklich aus (E4) |
 | 6 | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
 | 7 | Dekarium vor Ort in Betrieb | |
 | 8 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |

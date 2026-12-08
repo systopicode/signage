@@ -18,7 +18,7 @@ class Panel extends CmsPanel
     public ?int $naviOrder = 15;
 
     /** A device counts as online this long after its last status message. */
-    public const ONLINE_SECONDS = 120;
+    public const ONLINE_SECONDS = \Systopic\Signage\Hub\Intake::ONLINE_SECONDS;
 
     public function __construct($name, $parent = null)
     {
@@ -55,6 +55,13 @@ class Panel extends CmsPanel
         return $seconds <= self::ONLINE_SECONDS
             ? ['is-online', 'Online']
             : ['is-offline', 'Offline since ' . \Systopic\System\Sys\LocalTime::format($lastSeen, \Systopic\System\Sys\LocalTime::DATETIME)];
+    }
+
+    /** The id of the user acting — for created stamps and events. */
+    public static function userId(): ?int
+    {
+        $id = \Systopic\System\Auth\Session::current()?->id ?? null;
+        return $id === null ? null : (int) $id;
     }
 
     public static function dot(?DateTimeImmutable $lastSeen): string

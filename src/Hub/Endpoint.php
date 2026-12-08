@@ -9,10 +9,12 @@ use Systopic\Db\Scope;
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Manifest;
 use Systopic\Signage\Http\Send;
+use Systopic\Signage\Queries\Activity\Activity;
 use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Queries\Packages\Packages;
+use Systopic\Signage\Tables\Commands\Model as Command;
+use Systopic\Signage\Tables\Commands\Operator as CommandOperator;
 use Systopic\Signage\Tables\Servers\Model as Server;
-use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 use Systopic\Signage\Tables\Versions\Model as Version;
 
 /**
@@ -27,12 +29,19 @@ use Systopic\Signage\Tables\Versions\Model as Version;
  *   GET  manifest/<n>      manifest.json of version n of its package
  *   GET  file/<sha256>     a file of the version it is to hold or play; Range
  *
- * Report:  {"protocol":1, "agent":"0.1.0", "active":2, "versions":[1,2],
+ * Report:  {"protocol":1, "agent":"0.2.0", "active":2, "versions":[1,2],
  *           "transfer":{"version":3,"files":12,"filesDone":4,"bytes":…,"bytesDone":…}|null,
- *           "error":null|"…", "disk":{"free":…,"total":…}, "players":[…]}
+ *           "error":null|"…", "disk":{"free":…,"total":…},
+ *           "players":{"<key>":{"online":true,"url":"/insel_01/","error":null,"time":"…"}},
+ *           "unknown":["<key of a player not in the active version>"],
+ *           "done":[{"id":12,"ok":true,"message":"…"}]}
  * Answer:  {"protocol":1, "server":{"id":1,"name":"…"}, "package":{"id":1,"name":"…"}|null,
  *           "deliver":{"version":3,"contentHash":"…","files":336,"size":…}|null,
- *           "activate":3|null, "poll":10}
+ *           "activate":3|null, "poll":10,
+ *           "commands":[{"id":12,"command":"reboot|restart|reload|identify|screenOff|screenOn","player":"<key>"|null}]}
+ *
+ * A command goes out with every answer until a report names it in `done`:
+ * the agent remembers what it did and does not repeat it.
  *
  * The key is the only credential: the agent sends it over the VPN, or on a
  * LAN for `local`. Unknown key: 403.
@@ -73,9 +82,23 @@ final class Endpoint
             if (!is_array($report)) {
                 Send::json(['error' => 'report is no JSON object'], 400);
             }
-            ServerOperator::report($server, $report, $versionOf, new DateTimeImmutable());
-            $scope->save($server);
-            Send::json(self::instructions($server));
+            $now = new DateTimeImmutable();
+            Activity::prepare($scope);
+            $players = Devices::of($scope)->playersOf($server);
+            $open = Activity::openCommandsOf($scope, (int) $server->id);
+            $save = Intake::take($server, $report, $versionOf, $players, $open, $now);
+            // what is still open after this report goes out with the answer
+            $open = array_values(array_filter($open, static fn(Command $c): bool => $c->done === null));
+            // in the order they were given: the agent carries them out one by one
+            usort($open, static fn(Command $a, Command $b): int => (int) $a->id <=> (int) $b->id);
+            foreach ($open as $command) {
+                if ($command->sent === null) {
+                    $command->sent = $now;
+                    $save[] = $command;
+                }
+            }
+            $scope->save(...$save);
+            Send::json(self::instructions($server) + ['commands' => array_map(CommandOperator::forAgent(...), $open)]);
         }
         if ($call === 'status' && $method === 'GET') {
             Send::json(self::instructions($server));

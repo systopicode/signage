@@ -6,10 +6,16 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
 ## Was es gibt
 
 - Tabellen `signage_hubs`, `signage_servers`, `signage_players`,
-  `signage_packages`, `signage_versions` (`src/Tables/`, ORM; der
-  Provisioner legt sie beim ersten Lesen an). Abfragen in `src/Queries/`
-  (`Devices`, `Packages`, `PageChoice`).
+  `signage_packages`, `signage_versions`, `signage_commands`,
+  `signage_events` (`src/Tables/`, ORM; der Provisioner legt sie beim
+  ersten Lesen an). Abfragen in `src/Queries/` (`Devices`, `Packages`,
+  `PageChoice`, `Activity`).
 - Hauptpanel **Signage** (`panels/admin/015_signage/`, nach Pages):
+  - *Overview* (`cmsAdmin`, `cmsEditor`): was einen Blick braucht (Server
+    offline oder mit Fehler, nicht auf der neuesten Version, Player
+    offline, neue Player), alle Server, letzte Events
+    (`src/Gui/Problems.php`, `src/Gui/Activity.php`). Dazu das
+    Dashboard-Widget *Signage* (`005_overview/dashboard.tpl.php`).
   - *Devices* (`cmsAdmin`): Baum Hub ▸ Server ▸ Player im Pylon, Editor des
     gewählten Geräts in main (`?hub=`, `?server=`, `?player=`, `?all=1`).
     Felder speichern bei Änderung (`saveField`, `src/Gui/Field.php`).
@@ -19,8 +25,17 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
     im neuen Tab, als Start-Seite oder als Player). **Build** baut eine
     Version, **Deliver** schickt sie an die Server des Packages; die
     Server-Tabelle zeigt *Plays*, *Holds*, *Wanted* bzw. den Transfer.
-  - Am Server (Devices): *Versions* (Stand laut Meldung, *Activate*,
-    *Roll back*) und *Setup* (Befehl für `server/install.sh`).
+  - Am Server (Devices): *Restart services*, *Reboot*; *Versions* (Stand
+    laut Meldung, *Activate*, *Roll back*), *Setup* (Befehl für
+    `server/install.sh`), Player mit der gemeldeten Seite, *Identify all*,
+    *Reload all*, *New players* (Schlüssel, die sich beim Server gemeldet
+    haben, mit *Add as player*), *Commands* und *Events*.
+  - Am Player: *Screen* mit *Identify*, *Reload*, *Screen off/on* und dem
+    gemeldeten Stand (Seite, Bildschirm, Skriptfehler).
+  - Befehle (`signage_commands`) gehen mit jeder Antwort an den Agent, bis
+    er sie als erledigt meldet; Events (`signage_events`) entstehen aus den
+    Meldungen (`src/Hub/Intake.php`) und aus den Aktionen im CMS (mit
+    Benutzer).
   - Player hängt an einer Seite (`signage_player_node_id`); die Auswahl ist
     auf die Quelle des Packages seines Servers beschränkt, die Start-URL
     wird angezeigt.
@@ -32,10 +47,14 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
 - Hub-Protokoll v1 für Hubs vom Typ `local`: `signage/hub/v1/`
   (`src/Hub/Endpoint.php`, Einstieg `hub.php`; Plan §7). Das CMS ist der Hub.
 - Server (`server/`, eigene README): Agent (Python), `install.sh` (Debian 12),
-  Caddyfile, systemd-Units; Player lädt bei `reload` über Centrifugo neu.
+  Caddyfile, systemd-Units. Über Centrifugo: der Agent sieht, welche Player
+  verbunden sind und was sie zeigen, und gibt Befehle an sie weiter
+  (`reload`, `identify`, `screenOff`, `screenOn`); `reboot` und `restart`
+  führt er selbst aus (sudo-Regel aus `install.sh`).
 - Importer für Hotfolder des Altstands (`src/Import/`, `bin/import-hotfolder.php`).
-- Noch nicht: Netz des Servers (WAN/LAN, DHCP), WireGuard und Hub `server`,
-  Befehle und Verlauf (Plan §10 ab Phase 5).
+- Noch nicht: Netz des Servers (WAN/LAN, DHCP), WireGuard und Hub `server`
+  (Plan §10 ab Phase 6); Bildschirm wirklich aus (HDMI/CEC) — *Screen off*
+  legt heute Schwarz über die Seite.
 
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
@@ -85,7 +104,15 @@ Testen ohne Gerät und ohne root (WSL): `bash server/install.sh --prefix ~/sigte
 --hub … --key … --insecure`, Ports in `~/sigtest/etc/signage/centrifugo.json`
 ggf. ändern (der nächste Lauf übernimmt sie in `agent.json`), dann
 `python3 ~/sigtest/usr/local/lib/signage/signage-agent.py --config
-~/sigtest/etc/signage/agent.json --once`.
+~/sigtest/etc/signage/agent.json --once`. Centrifugo dazu im Hintergrund:
+`~/sigtest/usr/local/bin/centrifugo -c ~/sigtest/etc/signage/centrifugo.json`.
+
+Einen echten Player ohne Caddy testen: ein kleiner Node-Server liefert den
+Ordner der Version an `/` aus und reicht `/connection/websocket` an
+Centrifugo weiter (WSL-Ports sind unter Windows auf `127.0.0.1` erreichbar);
+headless Edge mit `--remote-debugging-port` öffnet
+`/player/?key=<player-key>`, Screenshots über das DevTools-Protokoll.
+Befehle im CMS geben, eine Runde des Agents (`--once`), dann nachsehen.
 
 ### HZD-Altstand (Hotfolder-Import, Plan Anhang A)
 
@@ -144,7 +171,10 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Build aus der CLI-Anfrage: alle Seiten `Left out (301)` | Site-URL der CLI ist `http://`, Apache leitet auf https um | Builder folgt Umleitungen auf denselben Pfad |
 | *Open* einer frühen Version bleibt schwarz, `/player/player.js` 404 | vor 2026-12-08 (Phase 3) lud der Player sich absolut von `/` | Version neu bauen |
 | Projekt-JS in der Vorschau kaputt, auf dem Server nicht | `Readdress` hält ein Regex-Literal wie `.test(/js/)` für eine Adresse (`js` ist ein Name an der Wurzel der Version) | Regex anders schreiben (`new RegExp('js')`); mit `php -S` gegenprüfen |
-| `Unknown column 'signage_server_…'` beim Speichern nach neuem Feld im Model | Der Provisioner ergänzt Spalten nur bei einer **Abfrage**, die sie nennt; `save()` und `SELECT tabelle.*` lösen nichts aus | Spalte in der SQL-Datei der Abfrage namentlich aufführen (`Devices.sql`) — die Abfrage läuft vor jedem Speichern |
+| `Unknown column 'signage_server_…'` beim Speichern nach neuem Feld im Model | Der Provisioner ergänzt Spalten nur bei einer **Abfrage**, die sie nennt; `save()` und `SELECT tabelle.*` lösen nichts aus | Spalte in der SQL-Datei der Abfrage namentlich aufführen (`Devices.sql`) — die Abfrage läuft vor jedem Speichern; wo ohne Lesen gespeichert wird (Events, Befehle), vorher `Activity::prepare($scope)` |
 | `__pycache__/` im Paket nach einer Syntaxprüfung | `python3 -m py_compile` schreibt neben die Datei | danach löschen, oder `python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' datei` |
 | `wsl.exe -- bash /mnt/c/…` aus Git Bash: „No such file“ unter `C:/Program Files/Git/mnt/…` | Git Bash wandelt Pfade in Argumenten um | aus PowerShell aufrufen, oder `MSYS_NO_PATHCONV=1` |
 | Regex/`\fs::` kaputt nach Schreiben per Bash-Heredoc | `\\` wird zu `\`, `\f` zum Seitenvorschub | Code mit Backslashes mit Write/Edit schreiben, nicht per Heredoc |
+| Zeiten im CLI-Test eine Stunde „zu früh“ | ohne Cookie `cmsTimezone` zeigt `LocalTime` die Server-Zone (CLI: UTC) | kein Fehler; im Browser stimmt es |
+| `pkill -f <muster>` in `wsl.exe -- bash -c '…'` beendet die eigene Shell (Exit 15) | das Muster steht auch in der Befehlszeile der Shell | `pgrep -x centrifugo`/`pkill -x centrifugo`, oder das Muster in einem Skript |
+| Headless Edge mit neuem `--user-data-dir` lädt Erweiterungen und meldet sich an | Edge meldet sich implizit mit dem Windows-Konto an und synchronisiert | `--no-first-run --disable-sync --disable-extensions --disable-features=msImplicitSignin,msEdgeSync`; Profil danach löschen |

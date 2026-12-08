@@ -13,6 +13,15 @@ Every few seconds it reports to the hub and gets back what it is to do:
                replaced by rename) and tell the players to reload
                (Centrifugo, channel signage:all).
 
+  commands     reboot, restart (caddy, Centrifugo) through sudo; reload,
+               identify, screenOff, screenOn passed on to the players.
+               Each once; confirmed with the next report (`done`), kept
+               in commands.json until the hub has it — across a reboot.
+
+Each report also says how its players are: online (Centrifugo presence on
+signage:player.<key>), what they last said (signage:status.<key>), and the
+keys that said hello but are not in the version (signage:hello).
+
 Without the hub nothing changes: the web server keeps serving `current`.
 
 Layout below `data` (default /var/lib/signage):
@@ -37,6 +46,7 @@ import json
 import os
 import shutil
 import ssl
+import subprocess
 import sys
 import time
 import traceback
@@ -44,7 +54,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.1.0'
+AGENT = '0.2.0'
 PROTOCOL = 1
 CHUNK = 1024 * 1024
 # report during a transfer at most this often (seconds)
@@ -79,6 +89,24 @@ class Agent:
         self.transfer = None
         self.last_report = 0.0
         self.poll = 10
+        # commands carried out: kept in a file, so a reboot does not lose the confirmation
+        self.commands_file = os.path.join(self.data, 'commands.json')
+        self.commands = self.load_commands()
+
+    def load_commands(self):
+        try:
+            with open(self.commands_file, encoding='utf-8') as source:
+                state = json.load(source)
+        except (OSError, ValueError):
+            state = {}
+        return {'done': list(state.get('done') or []), 'executed': list(state.get('executed') or [])}
+
+    def save_commands(self):
+        self.commands['executed'] = self.commands['executed'][-200:]
+        temporary = self.commands_file + '.new'
+        with open(temporary, 'w', encoding='utf-8') as out:
+            json.dump(self.commands, out)
+        os.replace(temporary, self.commands_file)
 
     # ---- the hub ----------------------------------------------------
 
@@ -101,6 +129,8 @@ class Agent:
     def report(self):
         """Tells the hub how things stand; returns what it is to do."""
         usage = shutil.disk_usage(self.data)
+        players, unknown = self.players()
+        done = list(self.commands['done'])
         body = {
             'protocol': PROTOCOL,
             'agent': AGENT,
@@ -109,14 +139,120 @@ class Agent:
             'transfer': self.transfer,
             'error': self.error,
             'disk': {'free': usage.free, 'total': usage.total},
+            'players': players,
+            'unknown': unknown,
+            'done': done,
             'time': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         }
         # short: without the hub the round ends quickly, the players play on
         with self.request('status', body, timeout=20) as response:
             answer = json.load(response)
+        if done:
+            # the hub has them now
+            self.commands['done'] = [d for d in self.commands['done'] if d not in done]
+            self.save_commands()
         self.last_report = time.monotonic()
         self.poll = max(2, int(answer.get('poll') or 10))
         return answer
+
+    # ---- the players (Centrifugo) -----------------------------------
+
+    def centrifugo_api(self, method, params):
+        api = self.centrifugo.get('api')
+        if not api:
+            return None
+        request = urllib.request.Request(api.rstrip('/') + '/' + method, data=json.dumps(params).encode(), method='POST')
+        request.add_header('Content-Type', 'application/json')
+        request.add_header('X-API-Key', self.centrifugo.get('key', ''))
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return json.load(response).get('result')
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            log(f'centrifugo {method}:', e)
+            return None
+
+    def players(self):
+        """
+        The players of the active version as Centrifugo sees them: online
+        (subscribed to signage:player.<key>) and what each last said
+        (signage:status.<key>, history of 1). Plus the keys that said hello
+        but are not in the version: players still to be set up in the CMS.
+        """
+        out = {}
+        keys = set()
+        try:
+            with open(os.path.join(self.current, 'structure.json'), encoding='utf-8') as source:
+                keys = set((json.load(source).get('players') or {}).keys())
+        except (OSError, ValueError):
+            pass
+        for key in sorted(keys):
+            presence = self.centrifugo_api('presence_stats', {'channel': f'signage:player.{key}'})
+            if presence is None:
+                continue
+            info = {'online': int(presence.get('num_clients') or 0) > 0}
+            history = self.centrifugo_api('history', {'channel': f'signage:status.{key}', 'limit': 1, 'reverse': True})
+            publications = (history or {}).get('publications') or []
+            if publications:
+                data = publications[0].get('data') or {}
+                info.update({name: data.get(name) for name in ('url', 'error', 'time', 'screen')})
+            out[key] = info
+        hello = self.centrifugo_api('history', {'channel': 'signage:hello', 'limit': 50, 'reverse': True}) or {}
+        unknown = []
+        for publication in hello.get('publications') or []:
+            key = str((publication.get('data') or {}).get('key') or '')
+            if key and key not in keys and key not in unknown:
+                unknown.append(key)
+        return out, unknown
+
+    # ---- commands ---------------------------------------------------
+
+    def carry_out(self, commands):
+        for command in commands or []:
+            number = int(command.get('id') or 0)
+            if not number or number in self.commands['executed']:
+                continue
+            name = str(command.get('command') or '')
+            player = command.get('player')
+            ok, message = self.execute(name, player)
+            log(f'command {number} {name}{" " + player if player else ""}: {"ok" if ok else "failed"} {message}')
+            self.commands['executed'].append(number)
+            self.commands['done'].append({'id': number, 'ok': ok, 'message': message})
+            self.save_commands()
+            if ok and name == 'reboot':
+                # tell the hub before the lights go out; the file keeps it if this fails
+                try:
+                    self.report()
+                except HubError as e:
+                    log('report before reboot:', e)
+                self.system('reboot')
+
+    def execute(self, name, player):
+        if name in ('reload', 'identify', 'screenOff', 'screenOn'):
+            channel = f'signage:player.{player}' if player else 'signage:all'
+            result = self.centrifugo_api('publish', {'channel': channel, 'data': {'type': name}})
+            return (result is not None, 'sent to ' + ('the player' if player else 'all players'))
+        if name == 'reboot':
+            return self.allowed('reboot')
+        if name == 'restart':
+            return self.system('restart', 'caddy', 'signage-centrifugo')
+        return (False, f'unknown command {name}')
+
+    @staticmethod
+    def allowed(action):
+        """May the agent run systemctl through sudo (install.sh: /etc/sudoers.d/signage-agent)?"""
+        try:
+            result = subprocess.run(['sudo', '-n', '-l', '/usr/bin/systemctl', action], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            return (False, f'not allowed: {e}')
+        return (result.returncode == 0, 'rebooting' if result.returncode == 0 else 'not allowed: ' + (result.stderr.strip() or 'sudo -l failed'))
+
+    @staticmethod
+    def system(*arguments):
+        try:
+            result = subprocess.run(['sudo', '-n', '/usr/bin/systemctl', *arguments], capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError) as e:
+            return (False, str(e))
+        return (result.returncode == 0, 'done' if result.returncode == 0 else (result.stderr.strip() or f'exit {result.returncode}'))
 
     # ---- what it holds ----------------------------------------------
 
@@ -288,6 +424,8 @@ class Agent:
 
     def round(self):
         answer = self.report()
+        # commands first: a fetch can take long
+        self.carry_out(answer.get('commands'))
         deliver = answer.get('deliver')
         if deliver and int(deliver['version']) not in self.held():
             self.stage(deliver)

@@ -64,3 +64,13 @@
     word-break: break-all;
     user-select: all;
 }
+
+/* events and commands (Devices, Overview) */
+.cms .signageActivity .signageWhen{ white-space: nowrap; color: var(--cmsSubText); }
+.cms .signageActivity small{ color: var(--cmsSubText); }
+.cms .signageEvent.is-error td, .cms .signageEvent.is-failed td, .cms .signageCommand.is-failed td:last-child{ color: var(--cmsError); }
+.cms .signageCommand.is-waiting td:last-child, .cms .signageCommand.is-sent td:last-child{ font-style: italic; }
+.cms .signageError{ color: var(--cmsError); }
+.cms .signageActions{ text-align: right; }
+.cms .signageProblems{ margin: .25rem 0; padding-left: 0; list-style: none; }
+.cms .signageProblems li{ margin: .2rem 0; }

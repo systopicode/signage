@@ -17,6 +17,13 @@ $options = Field::pageOptions($pages->pages, static fn(int $node): bool => $page
 $node = $player->relationId('node');
 $link = $node !== null ? PageChoice::link($this->scope, $node) : null;
 $package = $server?->package;
+$seen = $player->reported;
+$commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
+    '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s">%s</button>',
+    (int) $player->id,
+    $confirm === '' ? 'data-on_click="command"' : 'data-on_click="userConfirm" data-action="command" data-confirm="' . htmlspecialchars($confirm, ENT_QUOTES) . '"',
+    $command, htmlspecialchars($label, ENT_QUOTES)
+);
 ?>
 <header class="signageHead">
     <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><?= $e($player->name) ?></h1>
@@ -24,6 +31,22 @@ $package = $server?->package;
     <button type="button" data-cms-action class="button icononly" data-kind="player" data-object_id="<?= (int) $player->id ?>"
         data-on_click="userConfirm" data-action="remove" data-confirm="Remove this player?" title="Remove player" aria-label="Remove player"><i class="cmsIcon cmsIcon-trash"></i></button>
 </header>
+<section class="widget">
+    <header>
+        <h2>Screen</h2>
+        <?= $commandButton('identify', 'Identify') ?>
+        <?= $commandButton('reload', 'Reload') ?>
+        <?= ($seen['screen'] ?? '') === 'off'
+            ? $commandButton('screenOn', 'Screen on')
+            : $commandButton('screenOff', 'Screen off', 'Turn this screen black until Screen on?') ?>
+    </header>
+    <main class="fieldGrid">
+        <?= Field::readonly('Shows', $seen['url'] ?? '—', '', 'The page the player last reported.') ?>
+        <?= Field::readonly('Screen', match ($seen['screen'] ?? '') { 'off' => 'Off (black)', 'on' => 'On', default => '—' }) ?>
+        <?= Field::readonly('Last status', \Systopic\Signage\Gui\Activity::reported($seen['time'] ?? null), '', 'Through its server, every minute and on each page.') ?>
+        <?php if (!empty($seen['error'])) { ?><?= Field::readonly('Script error', $seen['error'], 'is-wide') ?><?php } ?>
+    </main>
+</section>
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
     <header><h2>Player</h2></header>
     <main class="fieldGrid">

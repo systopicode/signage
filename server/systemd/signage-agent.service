@@ -11,10 +11,10 @@ Restart=always
 RestartSec=5
 # files it writes are served by caddy
 UMask=0022
-ProtectSystem=strict
-ReadWritePaths=/var/lib/signage
+# /usr, /boot, /etc read-only. No NoNewPrivileges: reboot and restart go
+# through sudo (/etc/sudoers.d/signage-agent allows exactly those two)
+ProtectSystem=full
 ProtectHome=true
-NoNewPrivileges=true
 PrivateTmp=true
 
 [Install]

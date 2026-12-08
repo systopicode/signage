@@ -89,5 +89,19 @@ final class Model extends TableRow
         set => $this->__set__(__PROPERTY__, $value);
     }
 
+    /** Reported by its server: {online, url, error, time} as the player last told it (JSON). */
+    public ?Text $report {
+        get => $this->__get__(__PROPERTY__);
+        set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /** The last report, decoded; [] before the first. */
+    public array $reported {
+        get {
+            $data = json_decode((string) ($this->report?->value ?? ''), true);
+            return is_array($data) ? $data : [];
+        }
+    }
+
     public bool $isPortrait { get => $this->orientation === self::PORTRAIT; }
 }
