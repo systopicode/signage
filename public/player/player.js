@@ -15,7 +15,8 @@
 (() => {
     'use strict';
 
-    const root = '/';
+    // the folder above player/: `/` on the server, a path of the CMS in the preview
+    const root = new URL('../', document.currentScript?.src || location.href).pathname;
     const params = new URLSearchParams(location.search);
     const key = params.get('key') || '';
     const state = {structure: null, player: null, url: null, assets: null};

@@ -174,12 +174,24 @@ Unbekannter `key`: der Player zeigt seinen Schlüssel groß an (heute), meldet
 sich später beim Server; im CMS erscheint er als „New player“ unter dem
 Server. Ein Name und eine Seite zuweisen → nächste Version enthält ihn.
 
-**Lokal öffnen** (bis *Open locally* in der GUI):
+`player.js` nimmt seine Wurzel aus der eigenen Adresse (der Ordner über
+`player/`): `/` auf dem Server, ein Pfad des CMS in der Vorschau.
+
+**Open** (Vorschau im CMS, Spalte *Open* der Versionen):
 
 ```
-php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
-http://127.0.0.1:8090/player/?key=<player-key>
+<root>signage/preview/<package>/<number>/player/?key=<player-key>
 ```
+
+`Preview\Server` (über `Frontend::early()`, vor Panels und Seiten-Route,
+nur `cmsAdmin`/`cmsEditor`) liefert die Dateien der Version; in Text-Dateien
+(JSON, CSS, JS, HTML, SVG; nicht `player/`) setzt `Preview\Readdress` den
+Pfad vor jede Adresse der Version — umgekehrt zu `Export\Rebase`, nur für
+Namen an der Wurzel der Version und erste Segmente der Seiten-URLs. Die
+Version selbst bleibt unverändert. Videos mit Range.
+
+Ohne CMS: `php -S 127.0.0.1:8090 -t var/signage/<package>/<number>`, dann
+`http://127.0.0.1:8090/player/?key=<player-key>`.
 
 ---
 
@@ -311,8 +323,8 @@ Lars über `system/.cursor/team/`).
 - **Package**: Name, Source (Knoten oder „all“), Servers, Auto-activate.
 - **Build** zeigt vorher den Diff; **Deliver** legt die Version beim Hub ab,
   die Spalte je Server zeigt `queued → transferring → staged → active`.
-- **Open locally** spielt die Version aus `var/signage/` im Browser ab,
-  wählbar als welcher Player.
+- **Open** spielt die Version aus `var/signage/` im Browser ab (neuer Tab),
+  als Start-Seite oder als einer der Player der Version (§4). ✓ 2026-12-08
 - In Pages: Kontextmenü „Signage package from here“, im Seitenkopf
   „live in Dekarium v14“.
 
@@ -326,6 +338,8 @@ src/Export/        Builder, Layer, Rebase, Store, Manifest, Cli      ✓ 2026-12
 src/Hub/           Hub (Interface), Local, Server, Command, Status
 src/Import/        Hotfolder, HotfolderName                  ✓ 2026-11-26 (HZD-Altstand)
 panels/admin/015_signage/   Overview, devices/, packages/
+src/Preview/       Server, Readdress (Vorschau im CMS)            ✓ 2026-12-08
+src/Frontend.php, preview.php  Einstieg der Vorschau (Frontend::early)
 public/player/     index.html, player.js (Renderer; Transport folgt) ✓ 2026-12-08
 public/hub/        Route für den Hub-Typ local (Download der Versionen per Token)
 server/            Image: install.sh (Debian/NanoPi), Caddyfile, centrifugo.json,
@@ -344,7 +358,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 |---|---|---|
 | 1 | Tabellen, Hauptpanel Signage mit Devices/Packages (Anlegen, Bearbeiten), Player an Seite | ✓ 2026-12-08 (Test: dekarium.screens) |
 | 2 | Builder: Version nach `var/signage/`, `structure.json`, Layer, Medien, Manifest, Diff | ✓ 2026-12-08 (Dekarium: 336 Dateien, 2,9 GB; Folgebau 3 s) |
-| 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | Renderer ✓ 2026-12-08 (headless Edge, `php -S`); offen: *Open locally* in der GUI, Test am Touch-Gerät |
+| 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | ✓ 2026-12-08: Renderer, *Open* (Vorschau im CMS), Navigation über Layer (headless Edge an `/` und unter Pfad); offen: Test am Touch-Gerät |
 | 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | |
 | 5 | Status und Befehle (Events, Reboot, Identify), Overview | |
 | 6 | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |

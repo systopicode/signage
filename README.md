@@ -16,7 +16,8 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
   a version to `var/signage/<package>/<number>/` (layers, structure, files,
   manifest; unchanged files shared through `var/signage/store/`), with the
   player from `public/player/`. `bin/build.php` does the same from the
-  command line.
+  command line. *Open* plays a version in the browser of the CMS
+  (`signage/preview/<package>/<number>/`, `src/Preview/`).
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,
   `Welcome.txt`, `config.txt`, `screensaver_*`) over into a site as pages
   and media.

@@ -95,6 +95,24 @@ class Panel extends CmsPanel
         return $out;
     }
 
+    /**
+     * The players a version knows (its structure.json), key => name — to
+     * open it as one of them.
+     *
+     * @return array<string, string>
+     */
+    public function playersIn(Package $package, \Systopic\Signage\Tables\Versions\Model $version): array
+    {
+        $file = Builder::dirOf(Builder::workDir(), (int) $package->id, (int) $version->number) . '/structure.json';
+        $structure = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        $out = [];
+        foreach ((array) ($structure['players'] ?? []) as $key => $player) {
+            $out[(string) $key] = (string) ($player['name'] ?? $key);
+        }
+        asort($out, SORT_NATURAL | SORT_FLAG_CASE);
+        return $out;
+    }
+
     public function redraw(): void
     {
         $this->updateViews(['main', 'pylon']);

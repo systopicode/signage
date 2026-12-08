@@ -3,6 +3,7 @@
 
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
+use Systopic\Signage\Preview\Server as Preview;
 
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $package = $this->package;
@@ -58,7 +59,7 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
     <?php } else { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th><th>Changes</th><th>To fetch</th></tr></thead>
+                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th><th>Changes</th><th>To fetch</th><th>Open</th></tr></thead>
                 <tbody>
                 <?php foreach ($versions as $version) { ?>
                     <tr>
@@ -70,6 +71,15 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
                         <?php $change = $changes[(int) $version->id] ?? null; ?>
                         <td title="added ~changed −removed files"><?= $change === null ? '—' : $e("+{$change['added']} ~{$change['changed']} −{$change['removed']}") ?></td>
                         <td title="What a server holding the version before fetches"><?= $change === null ? '—' : $e(\str::formatbytes($change['bytes'])) ?></td>
+                        <td class="signageOpen">
+                            <?php if ($change !== null) {
+                                $player = Preview::baseOf((int) $package->id, (int) $version->number) . 'player/'; ?>
+                                <a href="<?= $e($player) ?>" target="_blank" rel="noopener" title="The start page of the package">Start</a>
+                                <?php foreach ($this->playersIn($package, $version) as $key => $name) { ?>
+                                    · <a href="<?= $e($player . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
+                                <?php } ?>
+                            <?php } else { echo '—'; } ?>
+                        </td>
                     </tr>
                 <?php } ?>
                 </tbody>

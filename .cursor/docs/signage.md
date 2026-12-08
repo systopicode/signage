@@ -15,17 +15,19 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
     Felder speichern bei Änderung (`saveField`, `src/Gui/Field.php`).
   - *Packages* (`cmsAdmin`, `cmsEditor`): Name, Quelle (Knoten oder alle
     Seiten), Aktivierung, Server, Versionen mit *Changes* (`+neu ~geändert
-    −entfernt`) und *To fetch* (Bytes ab der Vorversion). **Build** baut
-    eine Version.
+    −entfernt`), *To fetch* (Bytes ab der Vorversion) und *Open* (Vorschau
+    im neuen Tab, als Start-Seite oder als Player). **Build** baut eine
+    Version.
   - Player hängt an einer Seite (`signage_player_node_id`); die Auswahl ist
     auf die Quelle des Packages seines Servers beschränkt, die Start-URL
     wird angezeigt.
 - Export (`src/Export/`, Plan §3): Seiten per HTTP rendern, nach
   `var/signage/<package>/<number>/` schreiben, Dateien als Hardlinks aus
   `var/signage/store/`. Player-Renderer in `public/player/` (Plan §4).
+- Vorschau `signage/preview/<package>/<number>/` (`src/Preview/`, Einstieg
+  `Frontend::early()` → `preview.php`; Plan §4).
 - Importer für Hotfolder des Altstands (`src/Import/`, `bin/import-hotfolder.php`).
-- Noch nicht: *Open locally* in der GUI, Hub-Treiber, Server-Image, Status
-  (Plan §10 ab Phase 3).
+- Noch nicht: Hub-Treiber, Server-Image, Status (Plan §10 ab Phase 4).
 
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
@@ -48,7 +50,12 @@ Der erste Bau kopiert alle Medien und erzeugt fehlende Bildformate (Dekarium:
 cd <project>
 php vendor/systopic/signage/bin/build.php <package id> <site url>
 php vendor/systopic/signage/bin/build.php 1 https://192.168.10.157/projects.signage/dekarium.screens/public/
+```
 
+Ansehen: *Open* in der Versionsliste (angemeldet als Editor/Admin). Ohne CMS,
+genau wie der Server sie spielt:
+
+```
 php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
 http://127.0.0.1:8090/player/?key=<player-key>
 ```
@@ -111,4 +118,6 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Player bleibt weiß, Bilder fehlen | Bildformate (`var/formats/`) entstehen erst beim ersten Abruf | Builder holt fehlende Formate per HTTP |
 | Datei mit Leerzeichen im Namen fehlt (`Missing (403)`) | Adresse endete am Leerzeichen | `Rebase::paths` prüft zusätzlich bis zum schließenden Anführungszeichen |
 | Build aus der CLI-Anfrage: alle Seiten `Left out (301)` | Site-URL der CLI ist `http://`, Apache leitet auf https um | Builder folgt Umleitungen auf denselben Pfad |
+| *Open* einer frühen Version bleibt schwarz, `/player/player.js` 404 | vor 2026-12-08 (Phase 3) lud der Player sich absolut von `/` | Version neu bauen |
+| Projekt-JS in der Vorschau kaputt, auf dem Server nicht | `Readdress` hält ein Regex-Literal wie `.test(/js/)` für eine Adresse (`js` ist ein Name an der Wurzel der Version) | Regex anders schreiben (`new RegExp('js')`); mit `php -S` gegenprüfen |
 | Regex/`\fs::` kaputt nach Schreiben per Bash-Heredoc | `\\` wird zu `\`, `\f` zum Seitenvorschub | Code mit Backslashes mit Write/Edit schreiben, nicht per Heredoc |

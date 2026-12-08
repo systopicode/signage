@@ -301,7 +301,12 @@ final class Builder
     {
         $player = dirname(__DIR__, 2) . '/public/player';
         foreach (['index.html' => 'index.html', 'player/index.html' => 'index.html', 'player/player.js' => 'player.js'] as $target => $source) {
-            $this->writeFile($dir, $target, (string) file_get_contents("$player/$source"), $manifest);
+            $content = (string) file_get_contents("$player/$source");
+            if ($target === 'index.html') {
+                // the same page one folder up: the script stays in player/
+                $content = str_replace('src="player.js"', 'src="player/player.js"', $content);
+            }
+            $this->writeFile($dir, $target, $content, $manifest);
         }
     }
 
