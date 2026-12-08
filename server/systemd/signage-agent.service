@@ -1,0 +1,21 @@
+[Unit]
+Description=Fluxo Signage agent: versions from the hub, switch, reload the players
+After=network-online.target signage-centrifugo.service
+Wants=network-online.target
+
+[Service]
+User=signage
+Group=signage
+ExecStart=/usr/bin/python3 /usr/local/lib/signage/signage-agent.py --config /etc/signage/agent.json
+Restart=always
+RestartSec=5
+# files it writes are served by caddy
+UMask=0022
+ProtectSystem=strict
+ReadWritePaths=/var/lib/signage
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

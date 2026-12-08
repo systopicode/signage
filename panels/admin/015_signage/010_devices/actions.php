@@ -2,7 +2,9 @@
 
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Devices\Panel $this */
 
+use Systopic\Signage\Queries\Packages\Packages;
 use Systopic\Signage\Tables\Hubs\Operator as HubOperator;
+use Systopic\Signage\Tables\Versions\Model as Version;
 use Systopic\Signage\Tables\Players\Operator as PlayerOperator;
 use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 
@@ -61,6 +63,28 @@ switch ($this->action) {
             \message::error($problem);
         } else {
             $this->scope->save($object);
+        }
+        $this->redraw();
+        break;
+
+    case 'activate':
+    case 'rollBack':
+        if ($kind !== 'server' || $object === null || $object->package === null) {
+            break;
+        }
+        $packages = Packages::of($this->scope);
+        $versionOf = static fn(int $n): ?Version => $packages->version($object->package, $n);
+        if ($this->action === 'rollBack') {
+            $problem = ServerOperator::rollBack($object, $versionOf);
+        } else {
+            $version = $versionOf((int) \http::dataset('number', 0));
+            $problem = $version === null ? 'This version does not exist.' : ServerOperator::activate($object, $version);
+        }
+        if ($problem !== null) {
+            \message::error($problem);
+        } else {
+            $this->scope->save($object);
+            \message::info('The server switches at its next report (within ' . \Systopic\Signage\Hub\Endpoint::POLL . ' s).');
         }
         $this->redraw();
         break;

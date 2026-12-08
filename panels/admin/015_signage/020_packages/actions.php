@@ -4,6 +4,7 @@
 
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Tables\Packages\Operator as PackageOperator;
+use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 
 $package = $this->packages->package((int) \http::dataset('package_id', 0));
 
@@ -53,6 +54,20 @@ switch ($this->action) {
             $summary = 'v' . (int) $version->number . ' built: ' . (int) $version->files . ' files, ' . \str::formatbytes((int) ($version->size?->value ?? 0)) . '.';
             $notes === '' ? \message::info($summary) : \message::warning($summary . '<br>' . $notes);
         }
+        $this->redraw();
+        break;
+
+    case 'deliver':
+        $version = $package === null ? null : $this->packages->version($package, (int) \http::dataset('number', 0));
+        if ($version === null) {
+            break;
+        }
+        $servers = $this->devices->serversWithPackage((int) $package->id);
+        foreach ($servers as $server) {
+            ServerOperator::deliver($server, $version);
+        }
+        $this->scope->save(...$servers);
+        \message::info('v' . (int) $version->number . ' goes to ' . count($servers) . ' server(s) at their next report (within ' . \Systopic\Signage\Hub\Endpoint::POLL . ' s).');
         $this->redraw();
         break;
 

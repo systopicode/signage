@@ -173,7 +173,49 @@
         await show(url, location.hash);
     }
 
+    /*
+     * The server tells its players over Centrifugo (`/connection/websocket`
+     * on the same host, plan §4/§5): `reload` when it switched to another
+     * version. Channels `signage:all` and `signage:player.<key>`. The raw
+     * JSON protocol, no library: connect, subscribe, answer pings. Not in
+     * the preview of the CMS (root is not `/` there): the CMS has no such
+     * hub for players.
+     */
+    function listen(attempt = 0) {
+        if (root !== '/' || !('WebSocket' in window)) return;
+        const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
+        let id = 0;
+        let connected = false;
+        const send = command => socket.send(JSON.stringify({id: ++id, ...command}));
+        socket.onopen = () => send({connect: {name: 'signage-player'}});
+        socket.onmessage = event => {
+            for (const line of String(event.data).split('\n')) {
+                if (!line) continue;
+                const message = JSON.parse(line);
+                if (Object.keys(message).length === 0) {
+                    socket.send('{}');   // ping → pong
+                    continue;
+                }
+                if (message.connect) {
+                    connected = true;
+                    send({subscribe: {channel: 'signage:all'}});
+                    if (key) send({subscribe: {channel: 'signage:player.' + key}});
+                }
+                const data = message.push?.pub?.data;
+                if (data) command(data);
+            }
+        };
+        // the server restarts, the network drops: try again, slower each time (max. 30 s)
+        socket.onclose = () => setTimeout(() => listen(connected ? 0 : attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+    }
+
+    function command(data) {
+        if (data.type === 'reload') location.reload();
+        document.dispatchEvent(new CustomEvent('signage:command', {detail: data}));
+    }
+
     window.signagePlayer = {state, show};
+    listen();
     document.documentElement.classList.add('signage-loading');
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();

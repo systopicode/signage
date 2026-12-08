@@ -52,3 +52,15 @@
     font-size: .8rem;
 }
 .cms .signageDotCell{ width: 1.5rem; }
+
+/* setup lines to copy (agent of a server) */
+.cms .signageCode{
+    margin: .25rem 0 .75rem;
+    padding: .5rem .75rem;
+    border-radius: var(--cmsRadius, 4px);
+    background: var(--cmsHover);
+    font: .8rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+    user-select: all;
+}

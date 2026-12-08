@@ -72,11 +72,11 @@ Tabellen und Spalten nach dem ORM (`system/.cursor/docs/orm.md`):
 | Tabelle | Präfix | Spalten (Auswahl) |
 |---|---|---|
 | `signage_hubs` | `signage_hub` | `name`, `type` (`local`, `server`, `remote`), `endpoint`, `status`, `last_seen` |
-| `signage_servers` | `signage_server` | `name`, `hub_id`, `package_id`, `key` (Identität am Hub), `vpn_address`, `active_version_id`, `staged_version_id`, `status`, `last_seen`, `info` (JSON: Hardware, Temperatur, Platz) |
+| `signage_servers` | `signage_server` | `name`, `hub_id`, `package_id`, `key` (Identität am Hub), `vpn_address`; gewollt: `deliver_version_id`, `activate_version_id`; gemeldet: `active_version_id`, `staged_version_id`, `report` (JSON der letzten Meldung: Versionen, Transfer, Fehler, Platz), `last_seen` |
 | `signage_players` | `signage_player` | `name`, `server_id`, `node_id` (Seite → Start-URL), `key`, `width`, `height`, `orientation` (`landscape`, `portrait`), `input` (`none`, `touch`), `status`, `last_seen` |
 | `signage_packages` | `signage_package` | `name`, `node_id` (`NULL` = alles), `auto_activate`, `latest_version_id` |
 | `signage_versions` | `signage_version` | `package_id`, `number` (fortlaufend je Package), `manifest_hash`, `files`, `size`, `created`, `created_by`, `released`, `released_by` |
-| `signage_deliveries` | `signage_delivery` | `version_id`, `server_id`, `state` (`queued`, `transferring`, `staged`, `active`, `failed`, `rolled_back`), Zeitpunkte, `message` |
+| `signage_deliveries` | `signage_delivery` | Phase 5, als Verlauf: `version_id`, `server_id`, `state` (`queued`, `transferring`, `staged`, `active`, `failed`, `rolled_back`), Zeitpunkte, `message`. Den aktuellen Stand tragen seit Phase 4 die Spalten der Server (gewollt/gemeldet) |
 | `signage_events` | `signage_event` | `server_id`, `player_id`, `type`, `message`, `created` — Protokoll aus Status und Aktionen |
 
 Geheimnisse (Hub-Schlüssel, WireGuard-Keys) stehen nicht in der DB, sondern
@@ -166,9 +166,12 @@ http://<server>/player/?key=<player-key>
 4. Navigation: Klicks auf Links zu Seiten aus `structure.urls` laden deren
    Layer statt eines Requests; History mit `?key=…&url=…`, `popstate`.
    `window.signagePlayer` für das Projekt-JS.
-5. Später (Phase 4/5): Centrifugo des Servers — `reload` bei neuer Version,
-   `identify`, `screen on|off`; Meldung `status` (URL, Version, Fehler).
-   Ohne Verbindung spielt der Player weiter, was er hat.
+5. Centrifugo des Servers (`/connection/websocket`, rohes JSON-Protokoll,
+   anonym, Kanäle `signage:all` und `signage:player.<key>`): `reload` bei
+   neuer Version ✓ 2026-12-08; nicht in der Vorschau (Wurzel ≠ `/`). Später
+   (Phase 5): `identify`, `screen on|off`, Meldung `status` (URL, Version,
+   Fehler). Ohne Verbindung spielt der Player weiter, was er hat, und
+   verbindet sich neu (bis 30 s Abstand).
 
 Unbekannter `key`: der Player zeigt seinen Schlüssel groß an (heute), meldet
 sich später beim Server; im CMS erscheint er als „New player“ unter dem
@@ -207,17 +210,34 @@ ins Player-Netz (eigenes Subnetz, DHCP, Gateway). Debian, ein Image für alle.
 | Centrifugo | WebSocket zu den Playern: `reload`, Befehle, Status, Presence |
 | `signage-agent` | holt Versionen, prüft, schaltet um, meldet an den Hub, führt Befehle aus |
 
-Ablauf einer Version:
+Umgesetzt in `server/` (✓ 2026-12-08, Phase 4; Bedienung `server/README.md`):
+Agent in Python 3 (nur Standardbibliothek, auf Debian vorhanden),
+`install.sh` (Debian 12, arm64/amd64; Centrifugo mit Prüfsumme von GitHub,
+Caddy aus Debian), systemd-Units.
 
-1. Agent erfährt vom Hub von einer neuen Version (Push oder Abfrage).
-2. Holt `manifest.json`, vergleicht mit seinem Hash-Store, lädt nur fehlende
-   Dateien (Diff).
-3. **Stage**: Vollständigkeit, sha256, `structure.json` lesbar, jede Start-
-   URL vorhanden. Das laufende Programm bleibt aktiv.
-4. **Activate** (sofort bei `auto_activate`, sonst auf Befehl): Symlink
-   `current` atomar umschalten, `reload` an alle Player.
-5. Meldet `staged`/`active`/`failed` an den Hub → CMS (`signage_deliveries`).
-   Rollback = Activate der Vorversion; ein unvollständiges Paket wird nie aktiv.
+Ablauf einer Version — der Agent **fragt ab** (alle 10 s `POST status`, die
+Antwort sagt, was zu tun ist; kein Push nötig, geht durch jede NAT):
+
+1. CMS *Deliver vN* setzt `deliver_version_id` der Server des Packages
+   (bei `auto_activate` auch `activate_version_id`).
+2. Agent holt `manifest/N`, lädt nur Dateien, deren sha256 sein Store nicht
+   hat (`file/<sha256>`, Range → Abbruch wird fortgesetzt), prüft jede.
+3. **Stage**: `versions/N` aus Hardlinks, Struktur geprüft (jede Seite hat
+   ihren Layer, jeder Player seine Seite, Player-Dateien da). Erst dann
+   „gehalten“. Das laufende Programm bleibt aktiv.
+4. **Activate** (CMS *Activate*, oder sofort bei `auto_activate`): Symlink
+   `current` per rename ersetzt, `reload` auf `signage:all`.
+5. Jede Meldung trägt `active`, `versions` (gehalten), `transfer`, `error`,
+   `disk` → CMS (`report`, `active_version_id`, `staged_version_id`).
+   *Roll back* = Activate der neuesten gehaltenen Version unter der aktiven;
+   der Agent behält aktive, gewollte und eine Vorversion, der Store nur
+   deren Dateien. Eine unvollständige Version wird nie aktiv.
+
+Getestet 2026-12-08 in WSL (Ubuntu, `install.sh --prefix`) gegen das CMS auf
+DEV: v2 3,0 GB in 43 s, v3 als Diff 1 Datei/9 KB, Activate/Roll back aus
+dem CMS, Reload über Centrifugo (Node-Client als Player), Fortsetzen einer
+halben Datei, ohne Hub (Fehler gemeldet, `current` bleibt). **Nicht
+getestet:** Caddy (Download in der Session gesperrt), echtes Gerät, Netz.
 
 Befehle vom CMS: `reboot`, `restart` (Dienste), `sync`, `activate <n>`,
 `rollback`, an Player weitergereicht: `reload`, `identify`, `screen`,
@@ -242,12 +262,23 @@ Gleiches Nachrichtenformat auf allen Wegen (JSON, Version 1):
 
 | Typ | Wofür | Übertragung |
 |---|---|---|
-| `local` | DEV, Tests ohne VPN | `var/signage/` ist die Ablage; der Server im LAN zieht per Download (token-geschützte Route des CMS), meldet per HTTP |
+| `local` | DEV, Tests ohne VPN | `var/signage/` ist die Ablage; das CMS selbst spricht das Hub-Protokoll v1 (`signage/hub/v1/`, `src/Hub/Endpoint.php`, ✓ 2026-12-08), der Server zieht und meldet per HTTPS |
 | `server` | Betrieb | WireGuard-Server mit Zwischenspeicher: CMS legt die Version ab, Hub leitet an die Server weiter (keine direkte Verbindung CMS ↔ Standort) |
 | `remote` | Hub eines Dritten / beim Kunden | wie `server`, Endpunkt und Schlüssel vom Betreiber |
 
-Im Paket ein Treiber je Typ (`src/Hub/{Hub,Local,Server}.php`) mit derselben
-Schnittstelle:
+**Hub-Protokoll v1** (Server ↔ Hub, Header `X-Signage-Key: <server key>`) —
+Vorschlag als Schnittstelle für Lars' Hub (E1): ein Hub vom Typ `server`
+spricht es gegenüber seinen Servern genauso.
+
+```
+POST status          Meldung des Agenten → Antwort: deliver {version, contentHash, files, size}, activate, poll
+GET  manifest/<n>    manifest.json der Version n seines Packages
+GET  file/<sha256>   eine Datei einer Version, die er halten oder spielen soll; Range
+```
+
+Für `server`/`remote` braucht das CMS zusätzlich einen Treiber, der Versionen
+beim Hub ablegt und den gewollten Stand weitergibt — Schnittstelle (offen, mit
+Lars):
 
 ```
 status(): HubStatus                         erreichbar, Speicher, verbundene Server
@@ -323,6 +354,9 @@ Lars über `system/.cursor/team/`).
 - **Package**: Name, Source (Knoten oder „all“), Servers, Auto-activate.
 - **Build** zeigt vorher den Diff; **Deliver** legt die Version beim Hub ab,
   die Spalte je Server zeigt `queued → transferring → staged → active`.
+  ✓ 2026-12-08 als *Deliver* je Version; die Server-Tabelle zeigt *Plays*,
+  *Holds*, *Wanted* bzw. den Transfer. *Activate*/*Roll back* am Server
+  (Devices), dort auch *Setup* (Befehl für `install.sh`).
 - **Open** spielt die Version aus `var/signage/` im Browser ab (neuer Tab),
   als Start-Seite oder als einer der Player der Version (§4). ✓ 2026-12-08
 - In Pages: Kontextmenü „Signage package from here“, im Seitenkopf
@@ -335,13 +369,15 @@ Lars über `system/.cursor/team/`).
 ```
 src/Tables/{Hubs,Servers,Players,Packages,Versions,Deliveries,Events}/
 src/Export/        Builder, Layer, Rebase, Store, Manifest, Cli      ✓ 2026-12-08
-src/Hub/           Hub (Interface), Local, Server, Command, Status
+src/Hub/           Endpoint (Hub-Protokoll v1 für `local`)          ✓ 2026-12-08
+                   später: Hub (Interface), Server, Command, Status
+src/Http/Send.php  Antworten vor dem Panel-Baum (Datei mit Range, JSON)
 src/Import/        Hotfolder, HotfolderName                  ✓ 2026-11-26 (HZD-Altstand)
 panels/admin/015_signage/   Overview, devices/, packages/
 src/Preview/       Server, Readdress (Vorschau im CMS)            ✓ 2026-12-08
 src/Frontend.php, preview.php  Einstieg der Vorschau (Frontend::early)
 public/player/     index.html, player.js (Renderer; Transport folgt) ✓ 2026-12-08
-public/hub/        Route für den Hub-Typ local (Download der Versionen per Token)
+hub.php            Einstieg des Hub-Protokolls (Frontend::early)
 server/            Image: install.sh (Debian/NanoPi), Caddyfile, centrifugo.json,
                    signage-agent, systemd-Units, Netz (WAN/LAN, DHCP)
 bin/import-hotfolder.php                                     ✓ 2026-11-26
@@ -359,7 +395,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | 1 | Tabellen, Hauptpanel Signage mit Devices/Packages (Anlegen, Bearbeiten), Player an Seite | ✓ 2026-12-08 (Test: dekarium.screens) |
 | 2 | Builder: Version nach `var/signage/`, `structure.json`, Layer, Medien, Manifest, Diff | ✓ 2026-12-08 (Dekarium: 336 Dateien, 2,9 GB; Folgebau 3 s) |
 | 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | ✓ 2026-12-08: Renderer, *Open* (Vorschau im CMS), Navigation über Layer (headless Edge an `/` und unter Pfad); offen: Test am Touch-Gerät |
-| 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | |
+| 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | ✓ 2026-12-08 in WSL (§5); offen: Caddy-Test, NanoPi, Netz (WAN/LAN, DHCP) |
 | 5 | Status und Befehle (Events, Reboot, Identify), Overview | |
 | 6 | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
 | 7 | Dekarium vor Ort in Betrieb | |
@@ -371,7 +407,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 
 | # | Frage | Vorschlag |
 |---|---|---|
-| E1 | Schnittstelle zu Lars' Hub (API, Auth, Ablage) | gemeinsam festlegen; `Hub\Local` als Referenz der Schnittstelle |
+| E1 | Schnittstelle zu Lars' Hub (API, Auth, Ablage) | gemeinsam festlegen; Hub-Protokoll v1 (§7, `src/Hub/Endpoint.php`) als Vorschlag für die Seite Server ↔ Hub |
 | E2 | Identifikation des Players | `key` in der Kiosk-URL; später optional über MAC aus den DHCP-Leases des Servers |
 | E3 | Renderer im Player | ✓ entschieden 2026-12-08: eigener kleiner Renderer (`player.js`), nicht der System-Client |
 | E4 | Hardware/OS der Player, Reboot | Player-Agent nötig für `reboot`/`screen`; abhängig vom Gerät (NanoPi, Mini-PC, Android-Box) |

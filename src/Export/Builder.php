@@ -315,13 +315,10 @@ final class Builder
         $this->writeFile($dir, $path, (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $manifest);
     }
 
+    /** Like every file of a version, in the store too: the hub hands files out by their sha256. */
     private function writeFile(string $dir, string $path, string $content, Manifest $manifest): void
     {
-        Store::ensureDir(dirname("$dir/$path"));
-        if (file_put_contents("$dir/$path", $content) === false) {
-            throw new RuntimeException("Cannot write $path");
-        }
-        $manifest->add($path, hash('sha256', $content), strlen($content));
+        $manifest->add($path, $this->store->placeContent($content, "$dir/$path"), strlen($content));
     }
 
     /**

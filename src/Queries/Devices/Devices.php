@@ -103,6 +103,20 @@ final class Devices
         return null;
     }
 
+    /** The server with this key — how it names itself at the hub. */
+    public function serverByKey(string $key): ?Server
+    {
+        if ($key === '') {
+            return null;
+        }
+        foreach ($this->servers() as $server) {
+            if (hash_equals((string) $server->key, $key)) {
+                return $server;
+            }
+        }
+        return null;
+    }
+
     public function player(int $id): ?Player
     {
         foreach ($this->players() as $player) {

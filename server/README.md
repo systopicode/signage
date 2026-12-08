@@ -1,0 +1,63 @@
+# Fluxo Signage server
+
+The device in the target network (a NanoPi R6S or any Debian 12 box): it
+fetches the versions of its package from the hub, switches to them in one
+step and serves its players. No PHP, no database.
+
+| Part | File | Runs as |
+|---|---|---|
+| Agent: report to the hub, fetch, check, switch, tell the players | `agent/signage-agent.py` (Python 3, standard library) | `signage-agent.service`, user `signage` |
+| Web server for the players: `/var/lib/signage/current`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
+| Centrifugo: `reload` (later: commands) to the players | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
+
+## Install
+
+In the CMS: Signage → Devices → the server → *Setup* shows the line with its
+hub address and key. On the server, as root, with this folder copied over:
+
+```bash
+bash install.sh --hub https://cms.example/signage/hub/v1/ --key 0123456789abcdef
+```
+
+`--insecure` for a hub with a certificate of its own (DEV). A second run
+updates the agent and Centrifugo; the configs in `/etc/signage/` keep their
+secrets. `--prefix DIR` installs below DIR without apt, users or systemd
+(for a test).
+
+Players: `http://<server>/player/?key=<player key>`.
+
+## How a version arrives
+
+1. The agent reports every 10 s (`POST status`, hub protocol v1, see
+   `src/Hub/Endpoint.php`) and gets back what it is to do.
+2. *Deliver vN* (CMS, Packages): it fetches the manifest and every file it
+   does not hold yet, by sha256, into `store/` — an interrupted file
+   continues where it stopped. Each file is checked; then `versions/N` is
+   built from hard links and its structure checked (every page has its
+   layer, every player its page). Only then it counts as held.
+3. *Activate vN* (CMS, Devices, or at once with auto-activate): `current`
+   is replaced by a symlink to `versions/N` in one rename, and the players
+   get `reload` on `signage:all`.
+4. *Roll back*: the same to the newest held version below the active one.
+   The agent keeps the active version, the wanted ones and one to go back
+   to; the store keeps only their files.
+
+Without the hub the players play on; the agent reports the error once it
+is back.
+
+```
+/etc/signage/agent.json         hub, key, data, insecure, centrifugo api + key
+/etc/signage/centrifugo.json    127.0.0.1:8000 (players via Caddy), API 127.0.0.1:8001
+/var/lib/signage/store/         every file once, by sha256
+/var/lib/signage/versions/<n>/  complete, checked versions
+/var/lib/signage/current        -> versions/<n>
+```
+
+Operation: `journalctl -u signage-agent -n 50`, `systemctl status signage-centrifugo caddy`.
+
+## Not here yet
+
+- The network: WAN port to the customer (outgoing only), LAN port with its
+  own subnet and DHCP for the players.
+- WireGuard to a hub of type `server` (Lars).
+- Commands (reboot, identify, screen), player presence in the report.

@@ -65,6 +65,25 @@ final class Store
         return $hash;
     }
 
+    /** Content the builder made (a layer, structure.json): into the store (once), linked to `$target`. @return string its sha256 */
+    public function placeContent(string $content, string $target): string
+    {
+        $hash = hash('sha256', $content);
+        $stored = "$this->dir/$hash";
+        if (!is_file($stored)) {
+            $part = "$stored.part";
+            if (file_put_contents($part, $content) === false || !rename($part, $stored)) {
+                @unlink($part);
+                throw new RuntimeException("Cannot store $target");
+            }
+        }
+        self::ensureDir(dirname($target));
+        if (!@link($stored, $target) && !copy($stored, $target)) {
+            throw new RuntimeException("Cannot place $target");
+        }
+        return $hash;
+    }
+
     public function save(): void
     {
         if ($this->dirty) {

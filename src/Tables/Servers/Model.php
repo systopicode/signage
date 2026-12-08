@@ -60,12 +60,32 @@ final class Model extends TableRow
         set => $this->__set__(__PROPERTY__, $value);
     }
 
+    /** Wanted: the version the server is to hold (fetch and check). Set by *Deliver*. */
+    public ?Version $deliverVersion {
+        get => $this->__get__(__PROPERTY__);
+        set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /** Wanted: the version the server is to play. Set by *Activate*, *Roll back*, or *Deliver* with auto-activate. */
+    public ?Version $activateVersion {
+        get => $this->__get__(__PROPERTY__);
+        set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /** Reported: the version the server plays. */
     public ?Version $activeVersion {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
     }
 
+    /** Reported: the newest complete, checked version it holds besides the active one. */
     public ?Version $stagedVersion {
+        get => $this->__get__(__PROPERTY__);
+        set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /** Reported: the last status message of the agent as it came (JSON, hub protocol v1). */
+    public ?Text $report {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
     }
@@ -74,5 +94,13 @@ final class Model extends TableRow
     public ?DateTimeImmutable $lastSeen {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /** The last report, decoded; [] before the first. */
+    public array $reported {
+        get {
+            $data = json_decode((string) ($this->report?->value ?? ''), true);
+            return is_array($data) ? $data : [];
+        }
     }
 }

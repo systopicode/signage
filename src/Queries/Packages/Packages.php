@@ -70,4 +70,15 @@ final class Packages
     {
         return $this->versionsOf($package)[0] ?? null;
     }
+
+    /** Version `$number` of a package. */
+    public function version(Package $package, int $number): ?Version
+    {
+        foreach ($this->versionsOf($package) as $version) {
+            if ((int) $version->number === $number) {
+                return $version;
+            }
+        }
+        return null;
+    }
 }

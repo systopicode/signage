@@ -2,6 +2,7 @@
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Packages\Panel $this */
 
 use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Preview\Server as Preview;
 
@@ -36,14 +37,17 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
     <?php } else { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th></th><th>Server</th><th>Hub</th><th>Active version</th><th>Players</th></tr></thead>
+                <thead><tr><th></th><th>Server</th><th>Hub</th><th>Plays</th><th>Holds</th><th>Wanted</th><th>Players</th></tr></thead>
                 <tbody>
-                <?php foreach ($servers as $server) { ?>
+                <?php foreach ($servers as $server) {
+                    $state = new ServerState($server); ?>
                     <tr>
                         <td class="signageDotCell"><?= Signage::dot($server->lastSeen) ?></td>
                         <td data-table-subject><?php if ($devices !== null) { ?><a class="ajax" href="<?= $e($devices->href . '?server=' . (int) $server->id) ?>"><?= $e($server->name) ?></a><?php } else { echo $e($server->name); } ?></td>
                         <td><?= $e($server->hub?->name) ?></td>
-                        <td><?= $server->activeVersion !== null ? 'v' . (int) $server->activeVersion->number : '—' ?></td>
+                        <td><?= $e($state->plays()) ?></td>
+                        <td><?= $e($state->holds()) ?></td>
+                        <td title="<?= $e($state->error()) ?>"><?= $e($state->transfer() !== '' ? $state->transfer() : $state->wanted()) ?><?= $state->error() !== '' ? ' ⚠' : '' ?></td>
                         <td><?= count($this->devices->playersOf($server)) ?></td>
                     </tr>
                 <?php } ?>
@@ -59,7 +63,7 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
     <?php } else { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th><th>Changes</th><th>To fetch</th><th>Open</th></tr></thead>
+                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th><th>Changes</th><th>To fetch</th><th>Open</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($versions as $version) { ?>
                     <tr>
@@ -79,6 +83,16 @@ $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systo
                                     · <a href="<?= $e($player . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
                                 <?php } ?>
                             <?php } else { echo '—'; } ?>
+                        </td>
+                        <td>
+                            <?php if ($servers !== []) {
+                                $n = (int) $version->number;
+                                $confirm = $package->autoActivate
+                                    ? "Deliver v$n to " . count($servers) . ' server(s)? They play it as soon as it is checked.'
+                                    : "Deliver v$n to " . count($servers) . ' server(s)? They fetch it; Activate at the server plays it.'; ?>
+                                <button type="button" data-cms-action class="button" data-package_id="<?= (int) $package->id ?>" data-number="<?= $n ?>"
+                                    data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>">Deliver</button>
+                            <?php } ?>
                         </td>
                     </tr>
                 <?php } ?>

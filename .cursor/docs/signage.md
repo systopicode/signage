@@ -17,7 +17,10 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
     Seiten), Aktivierung, Server, Versionen mit *Changes* (`+neu ~geändert
     −entfernt`), *To fetch* (Bytes ab der Vorversion) und *Open* (Vorschau
     im neuen Tab, als Start-Seite oder als Player). **Build** baut eine
-    Version.
+    Version, **Deliver** schickt sie an die Server des Packages; die
+    Server-Tabelle zeigt *Plays*, *Holds*, *Wanted* bzw. den Transfer.
+  - Am Server (Devices): *Versions* (Stand laut Meldung, *Activate*,
+    *Roll back*) und *Setup* (Befehl für `server/install.sh`).
   - Player hängt an einer Seite (`signage_player_node_id`); die Auswahl ist
     auf die Quelle des Packages seines Servers beschränkt, die Start-URL
     wird angezeigt.
@@ -26,8 +29,13 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
   `var/signage/store/`. Player-Renderer in `public/player/` (Plan §4).
 - Vorschau `signage/preview/<package>/<number>/` (`src/Preview/`, Einstieg
   `Frontend::early()` → `preview.php`; Plan §4).
+- Hub-Protokoll v1 für Hubs vom Typ `local`: `signage/hub/v1/`
+  (`src/Hub/Endpoint.php`, Einstieg `hub.php`; Plan §7). Das CMS ist der Hub.
+- Server (`server/`, eigene README): Agent (Python), `install.sh` (Debian 12),
+  Caddyfile, systemd-Units; Player lädt bei `reload` über Centrifugo neu.
 - Importer für Hotfolder des Altstands (`src/Import/`, `bin/import-hotfolder.php`).
-- Noch nicht: Hub-Treiber, Server-Image, Status (Plan §10 ab Phase 4).
+- Noch nicht: Netz des Servers (WAN/LAN, DHCP), WireGuard und Hub `server`,
+  Befehle und Verlauf (Plan §10 ab Phase 5).
 
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
@@ -62,6 +70,22 @@ http://127.0.0.1:8090/player/?key=<player-key>
 
 Die Site-URL ist die, unter der die Seiten anonym abrufbar sind; ihr Pfad
 ist die Wurzel, die beim Export nach `/` wandert.
+
+### Server anbinden (Hub `local`)
+
+1. Devices: Hub vom Typ `local` (das CMS selbst), darunter den Server, ihm
+   das Package geben.
+2. Am Server unter *Setup* die Zeile kopieren, auf dem Gerät als root im
+   Ordner `server/` ausführen (`server/README.md`). Auf DEV mit
+   `--insecure` (eigenes Zertifikat).
+3. Packages: *Build*, dann *Deliver*. Ohne *Activate* (auto) holt der Server
+   die Version nur; *Activate* am Server spielt sie.
+
+Testen ohne Gerät und ohne root (WSL): `bash server/install.sh --prefix ~/sigtest
+--hub … --key … --insecure`, Ports in `~/sigtest/etc/signage/centrifugo.json`
+ggf. ändern (der nächste Lauf übernimmt sie in `agent.json`), dann
+`python3 ~/sigtest/usr/local/lib/signage/signage-agent.py --config
+~/sigtest/etc/signage/agent.json --once`.
 
 ### HZD-Altstand (Hotfolder-Import, Plan Anhang A)
 
@@ -120,4 +144,7 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Build aus der CLI-Anfrage: alle Seiten `Left out (301)` | Site-URL der CLI ist `http://`, Apache leitet auf https um | Builder folgt Umleitungen auf denselben Pfad |
 | *Open* einer frühen Version bleibt schwarz, `/player/player.js` 404 | vor 2026-12-08 (Phase 3) lud der Player sich absolut von `/` | Version neu bauen |
 | Projekt-JS in der Vorschau kaputt, auf dem Server nicht | `Readdress` hält ein Regex-Literal wie `.test(/js/)` für eine Adresse (`js` ist ein Name an der Wurzel der Version) | Regex anders schreiben (`new RegExp('js')`); mit `php -S` gegenprüfen |
+| `Unknown column 'signage_server_…'` beim Speichern nach neuem Feld im Model | Der Provisioner ergänzt Spalten nur bei einer **Abfrage**, die sie nennt; `save()` und `SELECT tabelle.*` lösen nichts aus | Spalte in der SQL-Datei der Abfrage namentlich aufführen (`Devices.sql`) — die Abfrage läuft vor jedem Speichern |
+| `__pycache__/` im Paket nach einer Syntaxprüfung | `python3 -m py_compile` schreibt neben die Datei | danach löschen, oder `python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' datei` |
+| `wsl.exe -- bash /mnt/c/…` aus Git Bash: „No such file“ unter `C:/Program Files/Git/mnt/…` | Git Bash wandelt Pfade in Argumenten um | aus PowerShell aufrufen, oder `MSYS_NO_PATHCONV=1` |
 | Regex/`\fs::` kaputt nach Schreiben per Bash-Heredoc | `\\` wird zu `\`, `\f` zum Seitenvorschub | Code mit Backslashes mit Write/Edit schreiben, nicht per Heredoc |

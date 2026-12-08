@@ -1,8 +1,23 @@
 -- Every hub with its servers and their players, in the order of the tree.
+-- The columns of signage_servers are named one by one: a column added to
+-- the model later is missing in an existing table, and only a statement
+-- that names it gets it added by the provisioner (`*` never fails).
 
 SELECT
     signage_hubs.*,
-    signage_servers.*,
+    signage_server_id,
+    signage_server_name,
+    signage_server_hub_id,
+    signage_server_package_id,
+    signage_server_key,
+    signage_server_vpn_address,
+    signage_server_notes,
+    signage_server_deliver_version_id,
+    signage_server_activate_version_id,
+    signage_server_active_version_id,
+    signage_server_staged_version_id,
+    signage_server_report,
+    signage_server_last_seen,
     signage_players.*
 FROM signage_hubs
 LEFT JOIN signage_servers ON signage_server_hub_id = signage_hub_id

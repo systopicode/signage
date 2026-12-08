@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Fluxo Signage server (systopic/signage, plan §5): the agent, the web server
+# for the players (Caddy) and Centrifugo for reload and commands.
+# Debian 12 (NanoPi R6S and others, arm64 or amd64), as root. A second run
+# updates: new agent, new Centrifugo if --centrifugo differs, configs keep
+# their secrets.
+#
+#   bash install.sh --hub <hub url> --key <server key> [--insecure]
+#                   [--centrifugo 6.9.7] [--prefix DIR]
+#
+#   --hub        from the CMS: Signage → Devices → the server → Setup
+#   --insecure   the hub has a certificate of its own (DEV)
+#   --prefix     test: everything below DIR, no apt, no users, no systemd
+#
+# Not here yet: the network (WAN port to the customer, LAN port with DHCP
+# for the players) and WireGuard to a hub of type `server` — plan §5/§7.
+
+set -euo pipefail
+
+HUB=""
+KEY=""
+INSECURE=false
+CF_VERSION=6.9.7
+PREFIX=""
+
+die() { echo "error: $*" >&2; exit 1; }
+say() { echo "== $*"; }
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--hub) HUB="${2:-}"; shift 2 ;;
+		--hub=*) HUB="${1#*=}"; shift ;;
+		--key) KEY="${2:-}"; shift 2 ;;
+		--key=*) KEY="${1#*=}"; shift ;;
+		--insecure) INSECURE=true; shift ;;
+		--centrifugo) CF_VERSION="${2:-}"; shift 2 ;;
+		--centrifugo=*) CF_VERSION="${1#*=}"; shift ;;
+		--prefix) PREFIX="${2:-}"; shift 2 ;;
+		--prefix=*) PREFIX="${1#*=}"; shift ;;
+		-h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+		*) die "unknown option $1" ;;
+	esac
+done
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ETC="$PREFIX/etc/signage"
+DATA="$PREFIX/var/lib/signage"
+LIB="$PREFIX/usr/local/lib/signage"
+BIN="$PREFIX/usr/local/bin"
+UNITS="$PREFIX/etc/systemd/system"
+CADDYFILE="$PREFIX/etc/caddy/Caddyfile"
+SYSTEM=true
+[ -n "$PREFIX" ] && SYSTEM=false
+
+if $SYSTEM; then
+	[ "$(id -u)" -eq 0 ] || die "run as root"
+fi
+if [ ! -f "$ETC/agent.json" ]; then
+	[ -n "$HUB" ] || die "--hub is needed on the first run"
+	[ -n "$KEY" ] || die "--key is needed on the first run"
+fi
+
+if $SYSTEM; then
+	say "packages"
+	apt-get update -qq
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy python3 curl ca-certificates wireguard-tools >/dev/null
+	say "user signage"
+	id signage >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin signage
+fi
+
+say "Centrifugo $CF_VERSION"
+mkdir -p "$BIN"
+if [ -x "$BIN/centrifugo" ] && "$BIN/centrifugo" version 2>/dev/null | grep -q "v$CF_VERSION "; then
+	echo "kept: $BIN/centrifugo"
+else
+	case "$(uname -m)" in
+		x86_64) ARCH=linux_amd64 ;;
+		aarch64|arm64) ARCH=linux_arm64 ;;
+		*) die "unsupported architecture $(uname -m)" ;;
+	esac
+	TMP="$(mktemp -d)"
+	trap 'rm -rf "$TMP"' EXIT
+	FILE="centrifugo_${CF_VERSION}_${ARCH}.tar.gz"
+	URL="https://github.com/centrifugal/centrifugo/releases/download/v$CF_VERSION"
+	curl -fsSL -o "$TMP/$FILE" "$URL/$FILE"
+	curl -fsSL -o "$TMP/checksums.txt" "$URL/centrifugo_${CF_VERSION}_checksums.txt"
+	(cd "$TMP" && grep " $FILE\$" checksums.txt | sha256sum -c - >/dev/null) || die "checksum mismatch for $FILE"
+	tar -xzf "$TMP/$FILE" -C "$TMP" centrifugo
+	install -m 755 "$TMP/centrifugo" "$BIN/centrifugo"
+	echo "installed: $BIN/centrifugo"
+fi
+
+say "agent"
+mkdir -p "$LIB" "$ETC" "$DATA"
+install -m 755 "$HERE/agent/signage-agent.py" "$LIB/signage-agent.py"
+
+say "configuration"
+# JSON written by python: values pass through the environment, not the shell
+SIGNAGE_ETC="$ETC" SIGNAGE_DATA="$PREFIX/var/lib/signage" SIGNAGE_HUB="$HUB" SIGNAGE_KEY="$KEY" SIGNAGE_INSECURE="$INSECURE" python3 - <<'PY'
+import json, os, secrets
+etc = os.environ['SIGNAGE_ETC']
+agent_file = os.path.join(etc, 'agent.json')
+centrifugo_file = os.path.join(etc, 'centrifugo.json')
+
+centrifugo = json.load(open(centrifugo_file)) if os.path.isfile(centrifugo_file) else None
+if centrifugo is None:
+    centrifugo = {
+        'http_server': {'address': '127.0.0.1', 'port': 8000, 'internal_address': '127.0.0.1', 'internal_port': '8001'},
+        'log': {'level': 'info'},
+        'health': {'enabled': True},
+        # the players sit in the closed LAN of the server and carry no token
+        'client': {'allowed_origins': ['*'], 'allow_anonymous_connect_without_token': True},
+        'http_api': {'key': secrets.token_hex(24)},
+        'channel': {'namespaces': [{'name': 'signage', 'allow_subscribe_for_anonymous': True, 'allow_subscribe_for_client': True}]},
+    }
+    print('written:', centrifugo_file, '(new API key)')
+else:
+    print('kept:', centrifugo_file)
+with open(centrifugo_file, 'w') as out:
+    json.dump(centrifugo, out, indent=2)
+
+agent = json.load(open(agent_file)) if os.path.isfile(agent_file) else {}
+if os.environ['SIGNAGE_HUB']:
+    agent['hub'] = os.environ['SIGNAGE_HUB']
+if os.environ['SIGNAGE_KEY']:
+    agent['key'] = os.environ['SIGNAGE_KEY']
+agent['data'] = os.environ['SIGNAGE_DATA']
+agent['insecure'] = os.environ['SIGNAGE_INSECURE'] == 'true' or bool(agent.get('insecure'))
+internal = centrifugo['http_server']
+agent['centrifugo'] = {'api': 'http://{}:{}/api'.format(internal.get('internal_address', '127.0.0.1'), internal.get('internal_port', '8001')), 'key': centrifugo['http_api']['key']}
+with open(agent_file, 'w') as out:
+    json.dump(agent, out, indent=2)
+print('written:', agent_file, '→ hub', agent['hub'])
+PY
+chmod 640 "$ETC/agent.json" "$ETC/centrifugo.json"
+
+say "web server, services"
+mkdir -p "$(dirname "$CADDYFILE")" "$UNITS"
+install -m 644 "$HERE/caddy/Caddyfile" "$CADDYFILE"
+install -m 644 "$HERE/systemd/signage-agent.service" "$UNITS/signage-agent.service"
+install -m 644 "$HERE/systemd/signage-centrifugo.service" "$UNITS/signage-centrifugo.service"
+
+if $SYSTEM; then
+	chown -R signage:signage "$DATA"
+	chown root:signage "$ETC/agent.json" "$ETC/centrifugo.json"
+	chmod 755 "$DATA"
+	mkdir -p /var/log/caddy
+	systemctl daemon-reload
+	systemctl enable --now signage-centrifugo signage-agent >/dev/null
+	systemctl restart signage-centrifugo signage-agent
+	systemctl enable caddy >/dev/null
+	systemctl restart caddy
+
+	say "check"
+	sleep 2
+	echo "centrifugo: $(curl -s http://127.0.0.1:8001/health || echo 'no answer')"
+	echo "web:        $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/player/) (200 once a version is active, 404 before)"
+	echo "socket:     $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/connection/websocket) (400 is right: no upgrade)"
+	echo "agent:      journalctl -u signage-agent -n 20"
+fi
+
+say "done"
+echo "players: http://<this server>/player/?key=<player key>"

@@ -18,6 +18,11 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
   player from `public/player/`. `bin/build.php` does the same from the
   command line. *Open* plays a version in the browser of the CMS
   (`signage/preview/<package>/<number>/`, `src/Preview/`).
+- Delivery to the servers: *Deliver*, *Activate*, *Roll back* in the panel;
+  the CMS answers the hub protocol v1 for hubs of type `local`
+  (`signage/hub/v1/`, `src/Hub/Endpoint.php`).
+- [server/](server/README.md): what runs on a server — the agent, Caddy,
+  Centrifugo and `install.sh` for Debian 12.
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,
   `Welcome.txt`, `config.txt`, `screensaver_*`) over into a site as pages
   and media.
