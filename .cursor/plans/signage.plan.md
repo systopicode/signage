@@ -1,288 +1,338 @@
 # Fluxo Signage — Gesamtkonzept
 
-Stand 2026-11-26 · Entwurf zur Abstimmung
+Stand 2026-12-08 · überarbeitet, Grundlage für die Umsetzung
 
-Grundlage: die Pakete `system`, `cms`, `relay` und ein bestehendes
-Signage-System (Hotfolder + PHP-WebSocket-Server, im Folgenden „Altstand“).
-Ziel: **mehrere Signage-Installationen** (Public Screens, Touch-Terminals,
-Präsentationsumgebungen) aus **einem** CMS pflegen, jede mit eigener Adresse,
-eigenen Templates und eigenem CSS.
+Grundlage: die Pakete `system`, `cms`, `relay`. Ziel: Inhalte für Public
+Screens, Touch-Terminals und Präsentationswände im CMS pflegen und als
+**unveränderliche Pakete** auf Server vor Ort übertragen, die ohne PHP,
+Datenbank und Internet abspielen.
 
-Entschieden (2026-11-26): mehrere Instanzen als **Sites** eines Projekts; die
-Inhalte einer Installation sind **Seiten in ihrer Site**. Paket
-`systopic/signage` ist angelegt, alles Weitere ist Vorschlag.
+Entschieden:
+
+- 2026-12-08: **keine Sites.** Je Installation ein eigenes Projekt (z. B.
+  `projects.signage/dekarium.screens`, `projects.signage/hzd-lobby.wall`).
+  Ein Projekt kann mehrere Packages haben (Teilbäume, `node_id`).
+- 2026-12-08: vier Items: **Hub, Server, Player, Package** (§2).
+- 2026-12-08: GUI, Bezeichner, Tabellen, Meldungen: **Englisch**.
+- 2026-12-08: Die Start-URL eines Players ist die URL der Seite, an der er
+  hängt (`signage_player_node_id` → Seite → URL). Sie steht in der
+  Strukturdatei des Packages.
+- Der Hub (VPN, Zwischenspeicher, Weiterleitung) wird **parallel von Lars**
+  gebaut; dieses Paket spricht ihn über eine Schnittstelle an (§7).
 
 ---
 
 ## 1. Kurzfassung
 
 ```
- Redaktion ──https──▶ Fluxo CMS (Plesk, Projekt signage.systopic.net)
-                         │  Sites: <inst1>.signage.systopic.net, <inst2>, …
-                         │  Vorschau: Wand + Touch im Browser (postMessage)
-                         │  Freigabe → statisches HTML5-Paket (versioniert, Manifest)
+ Redaktion ──https──▶ Fluxo CMS (Projekt, z. B. dekarium.screens)
+                         │  Package = Export eines Teilbaums (node_id | null)
+                         │  Version  = unveränderlicher Stand mit Manifest
                          ▼
-                      VPN-Hub (öffentlich)
+                      Hub  (WireGuard-Server; local | server | remote)
+                         │  Pakete zwischenspeichern und weiterleiten,
+                         │  Status nach oben, Befehle nach unten
                          ▼
- Standort-LAN ── Fluxo Signage Server (Appliance, kein PHP, keine DB)
-                    Caddy: HTTPS, liefert das aktive Paket aus
-                    Relay: Touch → Wand (WSS, Rechte je Gerät)
-                    Deploy: Paket prüfen, atomar umschalten, Rollback, Log
-                         ├── Wand-Rechner: Kiosk-Browser → /wall/
-                         └── Touch (Surface): Kiosk-Browser → /touch/
+ Standort-LAN ── Server (NanoPi, 2× LAN, kein PHP, keine DB)
+                    WireGuard-Client · Webserver · Centrifugo · Gateway
+                    Version empfangen (Diff), prüfen, atomar umschalten,
+                    „new content“ per WebSocket an die Player
+                         ├── Player 1: Kiosk-Browser → HDMI-Display (+ USB-Touch)
+                         └── Player n: …
 ```
 
-Drei Grundsätze:
+Grundsätze:
 
-1. **Redaktion zentral, Wiedergabe autark.** Der Standort braucht nach der
-   Übertragung weder Internet noch CMS. Kein PHP, keine Datenbank vor Ort.
-2. **Die Wand führt den Zustand.** Die Zustandsmaschine (Thema offen, Folie,
-   Video, Autoplay, Bildschirmschoner), die heute im PHP-WebSocket-Server
-   läuft, wandert in den Player der Wand. Das Relay leitet nur weiter. Damit
-   ist es austauschbar (postMessage in der Vorschau, Hub im CMS, Hub vor Ort).
-3. **Ein Paket ist unveränderlich.** Jede Freigabe erzeugt eine Version mit
-   Manifest (Dateien + sha256). Übertragen wird nur, was dem Ziel fehlt.
-   Umschalten ist atomar, die Vorversion bleibt für den Rollback.
-
----
-
-## 2. Altstand
-
-Hotfolder `var/media/`, per SFTP befüllt. Der Dateiname ist der Platz im
-Touch-Raster plus Flags: `4x2A_Titel.pdf` (Spalte 4, Zeile 2, Autoplay),
-`R` = Rubrik (Ordner mit Kacheln), `H` = hervorgehoben, `screensaver_*` =
-Playlist. Dazu `Welcome.txt` (cp1252: Überschrift, Zeilen, Countdown-Datum)
-und `config.txt` (Player-Zeiten). Ein PHP-CLI-WebSocket-Server hält den
-Zustand und verteilt Befehle zwischen Touch und Wand.
-
-Schwächen, die das neue System beheben muss: Schreibzugriff der Redaktion per
-SFTP/Portfreigabe; `ws://` ohne Verschlüsselung und ohne Anmeldung; PHP vor
-Ort; Zustand nur im Serverprozess; Meldungen nur über Textdatei.
+1. **Redaktion zentral, Wiedergabe autark.** Nach der Übertragung braucht der
+   Standort weder Internet noch CMS.
+2. **Keine direkte Verbindung CMS ↔ Server.** Alles läuft über den Hub; er
+   kann Pakete zwischenspeichern und Meldungen gezielt weitergeben.
+3. **Eine Version ist unveränderlich.** Manifest mit sha256 je Datei,
+   übertragen wird nur, was dem Server fehlt; Umschalten atomar, die
+   Vorversion bleibt für den Rollback.
+4. **Gleiches Rendern wie im CMS.** Die Seiten eines Packages werden mit den
+   Templates des Projekts erzeugt, nicht mit eigenen Export-Templates.
 
 ---
 
-## 3. Mehrere Installationen = Sites
+## 2. Die vier Items
 
-Ein Projekt `projects/signage.systopic.net`, eine Datenbank, ein Login. Jede
-Installation ist eine **Site mit Knoten** (`docs/multi-site.md` in system):
-
-| Site | Zweck |
-|---|---|
-| `signage.systopic.net` (Default-Site, ohne Knoten) | Übersicht: Installationen, Geräte, Doku für die Redaktionen |
-| `<inst>.signage.systopic.net` | je Installation eine Site mit Knoten |
-
-Je Site eigen:
-
-- **Templates und CSS**: `sites/<domain>/templates/{document,components,pages}/`
-  vor den gemeinsamen `templates/` des Projekts. Gemeinsame Signage-Templates
-  (Topic, Rubrik, Playlist, Start, Player) liegen projektweit; eine Site
-  überschreibt nur, was sie anders braucht. Neue Installation = neue Site +
-  Corporate-CSS + ggf. eigenes Raster.
-- **Site-Meta** (JSON, im CMS bearbeitbar): Block `signage`, siehe §5.
-- **Rechte**: Content Groups/ACL auf dem Site-Knoten (`docs/acl.md`) — die
-  Redaktion einer Installation sieht nur ihre Site. Rollen getrennt: Redaktion,
-  Live-Test, Freigabe, Technik (Controlmap-Rechte `signagePublish`,
-  `signageLiveTest`, `signageTargets`).
-
-Offen in cms: Page-Templates können heute nur aus dem Projekt bzw. der Site
-kommen. Damit `systopic/signage` seine Standard-Templates selbst mitbringt,
-braucht der `ViewResolver` einen Paket-Ordner als letzte Stufe (Vorschlag,
-klein). Bis dahin liegen sie im Projekt unter `templates/pages/`.
-
----
-
-## 4. Inhaltsmodell (so übernommen)
-
-Importer: `src/Import/Hotfolder.php`, Aufruf
-`php vendor/systopic/signage/bin/import-hotfolder.php <hotfolder> <site> [--dry]`
-(nimmt nur eine leere Site, kopiert die Dateien, der Hotfolder bleibt).
-
-| Template | Herkunft | Felder | Mediengruppen |
-|---|---|---|---|
-| `signage_start` | `Welcome.txt` | `text01` Überschrift, `html01` Zeilen, `text02` Countdown (`Y-m-d H:i:s`) | `background` |
-| `signage_topic` | Datei oder Bildordner | Label = Titel, `text02` Rasterplatz (`4x2`), `text03` Flags (`A`, `H`) | `document` (PDF), `video` (MP4), `slides` (Bilder) |
-| `signage_section` | Ordner mit `R` | wie Topic, Kinder = Kacheln | — |
-| `signage_playlist` | `screensaver_*` | `text02` Schlüssel | — (Kinder) |
-
-`config.txt` → Site-Meta `signage.player`. Reihenfolge = Baum (natürliche
-Sortierung wie im Altstand). Mediengruppen stehen in `config/config.json`
-(`packages.cms.media.groups`).
-
-Nächste Schritte am Modell:
-
-- Flags und Rasterplatz als **Template-Settings** (Checkbox, Auswahl) statt
-  Textfelder; der Rasterplatz als Klick in eine Rastervorschau.
-- **Meldungen** (kurzfristig): Seiten `signage_message` mit dem
-  Veröffentlichungsfenster, das cms schon hat (`start/end_publishing`). Beim
-  Export ins Paket mit Zeitfenster, der Player blendet sie zeitgesteuert ein —
-  läuft dann auch ohne Verbindung.
-- PDF bleibt Original (`document`); die Folien entstehen beim Export (§6), in
-  der CMS-Vorschau über die Vorschaubilder.
-
----
-
-## 5. Ansichten und Player
-
-Eine Site hat mehrere **Ansichten** auf denselben Inhalt, je ein Document-
-Template + Player-JS:
-
-| Ansicht | Gerät | Rolle |
+| Item | Was | Wo gepflegt |
 |---|---|---|
-| `wall` | LED-Wand / Public Screen | spielt ab, **führt den Zustand** |
-| `touch` | Touchscreen | Bedienung, schickt Befehle, zeigt den Zustand der Wand |
-| `screen` (später) | einfacher Bildschirm ohne Touch | nur Playlist |
-| `presenter` (später) | Tablet in Präsentationsräumen | Fernsteuerung (Folie, Zoom, Pan) |
+| **Hub** | VPN-Server, mit dem sich CMS und Server verbinden; Zwischenspeicher und Weiterleitung von Versionen, Status, Befehlen | CMS (Eintrag), Betrieb durch Lars' Hub |
+| **Server** | Gerät im Zielnetz (NanoPi), mit einem Hub verbunden; empfängt Versionen, installiert, schaltet um, meldet; Gateway zu den Playern | CMS |
+| **Player** | Abspieleinheit: Kiosk-Browser, HDMI zum Display, optional USB-Touch o. a. Eingabe; hängt an einem Server und an einer Seite | CMS |
+| **Package** | Export der Seiten unterhalb einer `node_id` (`null` = alles); jeder Bau ergibt eine **Version** | CMS |
 
-Site-Meta, Beispiel:
+### Datenmodell (`src/Tables/`)
+
+Tabellen und Spalten nach dem ORM (`system/.cursor/docs/orm.md`):
+`TABLE_PREFIX = 'signage'`, Spaltenpräfix je Tabelle.
+
+| Tabelle | Präfix | Spalten (Auswahl) |
+|---|---|---|
+| `signage_hubs` | `signage_hub` | `name`, `type` (`local`, `server`, `remote`), `endpoint`, `status`, `last_seen` |
+| `signage_servers` | `signage_server` | `name`, `hub_id`, `package_id`, `key` (Identität am Hub), `vpn_address`, `active_version_id`, `staged_version_id`, `status`, `last_seen`, `info` (JSON: Hardware, Temperatur, Platz) |
+| `signage_players` | `signage_player` | `name`, `server_id`, `node_id` (Seite → Start-URL), `key`, `width`, `height`, `orientation` (`landscape`, `portrait`), `input` (`none`, `touch`), `status`, `last_seen` |
+| `signage_packages` | `signage_package` | `name`, `node_id` (`NULL` = alles), `auto_activate`, `latest_version_id` |
+| `signage_versions` | `signage_version` | `package_id`, `number` (fortlaufend je Package), `manifest_hash`, `files`, `size`, `created`, `created_by`, `released`, `released_by` |
+| `signage_deliveries` | `signage_delivery` | `version_id`, `server_id`, `state` (`queued`, `transferring`, `staged`, `active`, `failed`, `rolled_back`), Zeitpunkte, `message` |
+| `signage_events` | `signage_event` | `server_id`, `player_id`, `type`, `message`, `created` — Protokoll aus Status und Aktionen |
+
+Geheimnisse (Hub-Schlüssel, WireGuard-Keys) stehen nicht in der DB, sondern
+in `config.local.json` unter `packages.signage.hubs.<hub>`
+(`system/.cursor/docs/config-struktur.md`).
+
+Ein Server hat genau ein Package. Ein Package kann an mehrere Server gehen
+(z. B. zwei Standorte, Ersatzgerät).
+
+---
+
+## 3. Package und Version
+
+`Export\Builder` erzeugt aus einem Package eine Version:
+
+```
+var/signage/<package>/<number>/       (nicht gesynct)
+  manifest.json         package, number, created, created_by, files: { path: { sha256, size } }
+  structure.json        die Gesamtstruktur, siehe unten
+  layers/<page>.json    je URL die strukturierte Einzeldatei: das, was der
+                        PagesRenderer dem Client beim Seitenwechsel liefert
+  assets/               CSS, Schriften, JS des Projekts und der Player-Loader
+  media/<sha256>.<ext>  alle verwendeten Medien, inhaltsadressiert → inkrementell
+```
+
+`structure.json`:
 
 ```json
 {
-  "signage": {
-    "views": {
-      "wall":  { "width": 1920, "height": 1080 },
-      "touch": { "width": 1920, "height": 1200, "grid": [5, 4] }
-    },
-    "player": { "screensaverTimeout": 100, "screensaverFolder": "screensaver_filme",
-                "screensaverShowMessage": 10, "secondsPerSlide": 10, "secondsPerImage": 20 },
-    "targets": ["<standort>-1"]
-  }
+  "package": "dekarium", "version": 15, "created": "2026-12-08T11:02:00+01:00",
+  "root": 12,
+  "pages": {
+    "12": { "url": "/", "layer": "layers/12.json", "parent": null, "template": "100_dekarium" },
+    "14": { "url": "/insel_01/", "layer": "layers/14.json", "parent": 12, "template": "200_insel01" }
+  },
+  "players": {
+    "a7f3…": { "name": "Insel 01", "node_id": 14, "url": "/insel_01/",
+               "width": 1920, "height": 1080, "orientation": "landscape", "input": "touch" }
+  },
+  "assets": { "css": ["assets/css/dekarium.css"], "js": ["assets/js/…"] }
 }
 ```
 
-**Player** (`public/js/player/` im Paket, ohne Framework): liest `content.json`,
-rendert, spielt. Die Logik aus `lib/funcs.php`/`class/state`/`autoplay` des
-Altstands (Bildschirmschoner nach Timeout, Autoplay von Rubriken, Folien-
-und Bildzeiten, Video-Ende) wird JS in der Wand. Die Wand veröffentlicht ihren
-Zustand nach jeder Änderung; ein neu verbundenes Touch bekommt den letzten.
-
-**Transport** als austauschbare Schicht, gleiche Nachrichten:
-
-| Transport | Wo |
-|---|---|
-| `postMessage` | Vorschau am Arbeitsplatz: CMS öffnet Wand + Touch als Fenster, `window.opener` für Rückmeldungen |
-| Hub im CMS (`systopic/relay`) | Vorschau auf zwei Geräten, z. B. Tablet als Touch |
-| Hub auf der Appliance | Betrieb vor Ort |
-
-Nachrichten (Version 1, JSON): `select {topic}`, `close`, `slide {index}`,
-`video {play|pause|seek, position}`, `state {…}` (nur Wand), `hello {device}`.
-Themen-Ids sind Knoten-Ids der Seiten; das Manifest listet die gültigen.
+- **Start-URL** eines Players: `signage_player_node_id` → Seite → URL; der
+  Builder schreibt sie in `players`. Liegt die Seite nicht im Teilbaum des
+  Packages, bricht der Bau mit einer Meldung ab.
+- **Rendern** über die normale Route mit einem Export-Schalter: Medien-URLs
+  zeigen auf `media/<sha256>.<ext>`, Links auf die URL der Zielseite (die
+  `structure.json` löst sie auf), keine CMS-Skripte, kein Relay zum CMS.
+  Dekarium hat dafür schon `dekariumAsset()` — das wird die allgemeine
+  Abbildung im Paket.
+- **Nur veröffentlichte Seiten** (Veröffentlichungsfenster von cms). Seiten
+  mit Zeitfenster kommen mit `start`/`end` ins Package, der Player blendet
+  sie zeitgesteuert ein und aus.
+- **Diff**: vor dem Bau zeigt die GUI, was sich seit der letzten Version
+  geändert hat (Seiten, Medien, Bytes zur Übertragung). Gleicher
+  `manifest_hash` = keine neue Version.
+- PDF → Bilder und Video-Transcoding sind Sache des Projekts bzw. später
+  (E6); das Package nimmt die Medien so, wie die Templates sie ausgeben.
 
 ---
 
-## 6. Export: das Paket
+## 4. Player
 
-Nach Freigabe baut `Export\Builder` ein statisches Paket:
+Der Kiosk-Browser hat eine feste URL auf seinem Server:
 
 ```
-var/signage/<site>/<version>/          (CMS, nicht gesynct)
-  manifest.json      site, version, erstellt, freigegeben von, Ansichten,
-                     Themen-Ids, files: { pfad: { sha256, size } }
-  content.json       Baum: Start, Kacheln, Rubriken, Playlists, Folien, Player-Config
-  wall/index.html    gerendert mit den Site-Templates im Export-Modus
-  touch/index.html   (relative Pfade, keine CMS-Skripte)
-  assets/            CSS, Schriften, Player-JS
-  media/<sha256>.<ext>   inhaltsadressiert → inkrementell
+http://<server>/player/?key=<player-key>
 ```
 
-- Rendern über den normalen Renderer (Route + Templates) mit einem Export-
-  Schalter, nicht über eigene Templates — die Vorschau zeigt, was ausgeliefert
-  wird.
-- PDF → Folien (Imagick + Ghostscript, Dichte wie Altstand: ~4 MP je Seite),
-  Bilder auf die Ansichtsgröße, Videos unverändert (Poster/Transcoding später).
-- Version: fortlaufend je Site; Tabelle `sig_publications` (Site, Version,
-  Manifest-Hash, Status, erstellt von, freigegeben von, Ziele, Zeitpunkte).
-- Ein Paket ist auch **lokal lauffähig** (Ordner im Browser öffnen bzw. über
-  Laragon) — das ist die Vorschau „wie vor Ort“ und Phase 3 (§10).
+1. `player/index.html` lädt den **Loader** (`player.js`).
+2. Der Loader holt `current/structure.json`, sucht sich über `key` in
+   `players`, setzt Größe/Ausrichtung und lädt `layers/<start>.json`.
+3. Die Seite wird gerendert; Navigation (Touch, Links) lädt die Layer-Datei
+   der Ziel-URL statt eines Requests ans CMS.
+4. Der Loader verbindet sich mit dem Centrifugo des Servers (Kanal des
+   Players und des Servers): `reload` bei neuer Version, `identify`,
+   `screen on|off`; er meldet `status` (URL, Version, Fehler).
+5. Ohne Verbindung spielt der Player weiter, was er hat.
+
+Unbekannter `key`: der Player zeigt seinen Schlüssel groß an und meldet sich
+beim Server; im CMS erscheint er als „New player“ unter dem Server. Ein Name
+und eine Seite zuweisen → nächste Version enthält ihn.
+
+Zu klären am Client-Kern (`public/js/core/`, Oliver): die Strecke
+Seitenwechsel → Layer so öffnen, dass ein Transport „Datei aus dem Package“
+statt Request möglich ist. Bis dahin ein eigener, kleiner Renderer im Loader.
 
 ---
 
-## 7. Ziele, Übertragung, Aktivierung
+## 5. Server
 
-Ziele als Treiber + Instanz (wie im Publishing, `plans/publishing-system.md`
-in system):
+NanoPi (z. B. R6S, 2× LAN): WAN-Port ins Kundennetz (nur ausgehend), LAN-Port
+ins Player-Netz (eigenes Subnetz, DHCP, Gateway). Debian, ein Image für alle.
 
-| Treiber | Wofür |
+| Dienst | Aufgabe |
 |---|---|
-| `local` | Ordner auf dem CMS-Server: Demosystem, DEV, Abnahme |
-| `appliance` | Signage Server über VPN |
+| WireGuard-Client | Verbindung zum Hub |
+| Webserver (Caddy) | liefert `current/` und `player/` aus, `/connection/` → Centrifugo |
+| Centrifugo | WebSocket zu den Playern: `reload`, Befehle, Status, Presence |
+| `signage-agent` | holt Versionen, prüft, schaltet um, meldet an den Hub, führt Befehle aus |
 
-Ablauf `appliance` (CMS → Appliance, nur über VPN erreichbar):
+Ablauf einer Version:
 
-1. `status` holen: aktive Version, vorhandene Hashes.
-2. Fehlende Dateien übertragen (inkrementell, Hash-Store auf der Appliance).
-3. `stage <version>`: Appliance prüft Vollständigkeit, sha256, Startseiten.
-   Das laufende Programm bleibt aktiv.
-4. `activate <version>`: Symlink `current` atomar umschalten, Kiosk-Browser
-   laden neu (Nachricht `reload` über das Relay).
-5. Protokoll (Zeit, Version, Benutzer, Ergebnis) auf der Appliance und im CMS.
-   `activate <vorversion>` = Rollback. Ein unvollständiges Paket kann nie aktiv
-   werden.
+1. Agent erfährt vom Hub von einer neuen Version (Push oder Abfrage).
+2. Holt `manifest.json`, vergleicht mit seinem Hash-Store, lädt nur fehlende
+   Dateien (Diff).
+3. **Stage**: Vollständigkeit, sha256, `structure.json` lesbar, jede Start-
+   URL vorhanden. Das laufende Programm bleibt aktiv.
+4. **Activate** (sofort bei `auto_activate`, sonst auf Befehl): Symlink
+   `current` atomar umschalten, `reload` an alle Player.
+5. Meldet `staged`/`active`/`failed` an den Hub → CMS (`signage_deliveries`).
+   Rollback = Activate der Vorversion; ein unvollständiges Paket wird nie aktiv.
 
-**Ersatzgerät**: identisch vorkonfiguriert, anstecken, im CMS als
-Ziel der Site wählen, letzten freigegebenen Stand übertragen.
+Befehle vom CMS: `reboot`, `restart` (Dienste), `sync`, `activate <n>`,
+`rollback`, an Player weitergereicht: `reload`, `identify`, `screen`,
+`reboot` (braucht einen Agenten auf dem Player, E4).
 
 ---
 
-## 8. Fluxo Signage Server (Appliance)
+## 6. Status und Befehle
 
-Debian (stable), lüfterloser Mini-PC, Image identisch für alle Standorte.
+Gleiches Nachrichtenformat auf allen Wegen (JSON, Version 1):
 
-| Dienst | Vorschlag | Aufgabe |
+| Richtung | Nachricht |
+|---|---|
+| Player → Server | `hello {key}`, `status {url, version, error}` |
+| Server → Hub → CMS | `status {version, staged, players[], info}`, `delivery {version, state, message}`, `event {…}` — **selektiv**: der Hub reicht weiter, was das CMS abonniert |
+| CMS → Hub → Server | `deliver {version}`, `activate {version}`, `rollback`, `reboot`, `restart`, `sync` |
+| Server → Player | `reload {version}`, `identify`, `screen {on\|off}`, `reboot` |
+
+---
+
+## 7. Hub
+
+| Typ | Wofür | Übertragung |
 |---|---|---|
-| Web | **Caddy** | HTTPS (Zertifikat aus eigener CA — das „vertrauenswürdige Stammzertifikat“ auf den Kiosk-Geräten), liefert `current/` aus, leitet `/connection/` ans Relay |
-| Relay | **Centrifugo** (wie `systopic/relay`, Installskript für Ubuntu/Debian vorhanden) | WSS auf 443 über Caddy. Geräte-Token (JWT, vom CMS je Ziel signiert) mit festen Kanälen und Rechten: Touch darf nur in `control` veröffentlichen, die Wand nur `state` |
-| Deploy | Benutzer `deploy`, SSH nur über VPN, Forced Command (`rrsync` + `activate.sh`) | §7: Hash-Store, Prüfung, atomares Umschalten, Rollback, Log |
-| VPN | WireGuard-Client | Verbindung zum Hub, nur ausgehend über den Router des Standorts |
+| `local` | DEV, Tests ohne VPN | `var/signage/` ist die Ablage; der Server im LAN zieht per Download (token-geschützte Route des CMS), meldet per HTTP |
+| `server` | Betrieb | WireGuard-Server mit Zwischenspeicher: CMS legt die Version ab, Hub leitet an die Server weiter (keine direkte Verbindung CMS ↔ Standort) |
+| `remote` | Hub eines Dritten / beim Kunden | wie `server`, Endpunkt und Schlüssel vom Betreiber |
 
-Live-Test: Der Editor klickt im CMS ein Thema → PUT an PHP → PHP
-veröffentlicht über die **HTTP-API des Hubs der Appliance** (über VPN, API-
-Schlüssel je Ziel) `select` an die Wand. Keine Kopplung zweier Hubs nötig.
+Im Paket ein Treiber je Typ (`src/Hub/{Hub,Local,Server}.php`) mit derselben
+Schnittstelle:
 
-Themenprüfung „nur bekannte Themen des aktiven Pakets“: die Wand
-verwirft unbekannte Ids (sie kennt das Manifest); die Rechte je Gerät erzwingt
-der Hub. Soll auch der Hub den Inhalt prüfen, braucht Centrifugo einen
-Publish-Proxy — dann wäre ein kleiner eigener Agent (Go, ein Binary: Relay +
-Prüfung + Deploy) die einfachere Wahl. **Entscheidung offen (E2).**
+```
+status(): HubStatus                         erreichbar, Speicher, verbundene Server
+servers(): ServerStatus[]                   Status je Server (letzte Meldung)
+put(Version): void                          Version ablegen (nur fehlende Dateien)
+send(Server, Command): void                 Befehl an einen Server
+events(since): Event[]                      Status/Deliveries/Events seit …
+```
 
-Kiosk-Geräte: Stammzertifikat installieren, Start-URL setzen
-(`https://signage.<standort>.local/wall/#device=<token>` bzw. `/touch/`).
-Wand-Rechner: Chromium-Kiosk, Touch (Surface): Edge-Kiosk.
-
-Monitoring im CMS je Site: Ziel erreichbar, aktive Version, verbundene Geräte
-(Presence des Hubs über die API), letzter Deploy, Zustand der Wand.
+Die Schnittstelle zum Hub von Lars (API, Authentifizierung, Ablage,
+Weiterleitung) wird mit ihm festgelegt; bis dahin läuft alles über `local`.
 
 ---
 
-## 9. Paket `systopic/signage`
+## 8. GUI
+
+Neues Hauptpanel **Signage** (`panels/admin/015_signage/`, nach Pages),
+Symbol: zwei Bildschirme, quer und hoch (Duotone, neues SVG — Vorschlag an
+Lars über `system/.cursor/team/`).
+
+| Panel | URL | Rechte (`panel.config.json`) | Inhalt |
+|---|---|---|---|
+| Overview | `/admin/signage/` | `cmsAdmin`, `cmsEditor` | was offline ist, was nicht aktuell ist, letzte Deliveries; Dashboard-Widget `signage.status` |
+| Devices | `/admin/signage/devices/` | `cmsAdmin` | Baum Hub ▸ Server ▸ Player |
+| Packages | `/admin/signage/packages/` | `cmsAdmin`, `cmsEditor` | Packages und ihre Versionen |
+
+### Devices
 
 ```
-src/Import/        Hotfolder, HotfolderName              ✓ 2026-11-26
-src/Content/       Baum → content.json
-src/Export/        Builder, Manifest, Slides (PDF → Bilder)
-src/Target/        Target, Local, Appliance (status/push/stage/activate/log)
-src/LiveTest/      Publish an den Hub eines Ziels
-src/Tables/        Publications (sig_publications), Targets
-panels/admin/signage/   Versionen, Freigabe, Übertragen, Rollback, Log, Live-Test, Geräte
-templates/         Standard-Templates der Ansichten (sobald cms Paket-Templates kennt)
-public/js/player/  wall.js, touch.js, transport/{postmessage,relay,appliance}.js
-appliance/         install.sh (Debian), Caddyfile, centrifugo.json, activate.sh, systemd
-bin/import-hotfolder.php                                 ✓ 2026-11-26
+┌───────────────────────────┬────────────────────────────────────────────────┐
+│ Devices     ⌕  ☐ Problems │ ▤ dekarium-01                ● online · 12 s  │
+│                           │ [Reboot] [Sync now] [Roll back] [⋯]            │
+│ ▾ ◉ hub.systopic.net    ● ├────────────────────────────────────────────────┤
+│   ▾ ▤ dekarium-01       ● │ Package  Dekarium · v14 active · v13 fallback  │
+│       ▭ Insel 01        ● │ Hub      hub.systopic.net · 10.8.0.12          │
+│       ▯ Zeitzeugen      ○ │ Device   NanoPi R6S · 41 °C · 62 % free        │
+│       ? New player      ◌ │ ── Players ─────────────────────────────────── │
+│   ▸ ▤ hzd-lobby         ● │ ▭ Insel 01    1920×1080  /insel_01/    ● v14   │
+│ ▾ ◉ DEV (local)         ● │ ▯ Zeitzeugen  1080×1920  /zeitzeugen/  ○ 3 h   │
+│   ▸ ▤ test-lan          ● │ ── Events ──────────────────────────────────── │
+│ [+ Hub]                   │ 10:42  v14 activated (oj)                      │
+└───────────────────────────┴────────────────────────────────────────────────┘
+```
+
+- Pylon: Baum mit Statuspunkt (● online, ○ offline, ◌ unknown), Player mit
+  Format-Symbol (▭ landscape, ▯ portrait), Filter „Problems“, Kontextmenü
+  (New server, New player, Reboot, …).
+- **Hub**: Typ, Endpunkt, Speicher, verbundene Server, Events. *Test
+  connection*.
+- **Server**: Package, aktive/staged/Fallback-Version, Hardware, Players,
+  Events. *Reboot*, *Sync now*, *Roll back*, *Activate*. *Add server* erzeugt
+  Key und Setup-Befehl (Einzeiler/QR) für das Image.
+- **Player**: Vorschau der Start-Seite im Format des Displays; Felder Name,
+  Page (Auswahl im Baum des Packages → Start-URL), Width/Height/Orientation,
+  Input. *Reload*, *Identify*, *Screen off/on*, *Reboot*.
+
+### Packages
+
+```
+┌───────────────────────────┬────────────────────────────────────────────────────────┐
+│ Packages                  │ Dekarium                                               │
+│                           │ Source: „Dekarium“ (node 12) · Servers: dekarium-01    │
+│ ▸ Dekarium         v14  ● │ [Build]  since v14: 3 pages, 2 media, +48 MB           │
+│ ▸ Test (all)       v41  ○ ├────────────────────────────────────────────────────────┤
+│                           │ Version  Created       By    Files  Size   dekarium-01 │
+│ [+ Package]               │ v15      today 11:02   oj    +5 −1  48 MB  [Deliver]   │
+│                           │ v14      05.12. 16:10  oj    +2     3 MB   ● active    │
+│                           │ v13      03.12. 09:30  lars  +140   2,9 GB fallback    │
+│                           │ [Open locally] [Manifest] [Diff to v14]                │
+└───────────────────────────┴────────────────────────────────────────────────────────┘
+```
+
+- **Package**: Name, Source (Knoten oder „all“), Servers, Auto-activate.
+- **Build** zeigt vorher den Diff; **Deliver** legt die Version beim Hub ab,
+  die Spalte je Server zeigt `queued → transferring → staged → active`.
+- **Open locally** spielt die Version aus `var/signage/` im Browser ab,
+  wählbar als welcher Player.
+- In Pages: Kontextmenü „Signage package from here“, im Seitenkopf
+  „live in Dekarium v14“.
+
+---
+
+## 9. Paketstruktur `systopic/signage`
+
+```
+src/Tables/{Hubs,Servers,Players,Packages,Versions,Deliveries,Events}/
+src/Export/        Builder, Manifest, Structure, LayerWriter, MediaMap
+src/Hub/           Hub (Interface), Local, Server, Command, Status
+src/Import/        Hotfolder, HotfolderName                  ✓ 2026-11-26 (HZD-Altstand)
+panels/admin/015_signage/   Overview, devices/, packages/
+public/player/     index.html, player.js (Loader, Renderer, Transport)
+public/hub/        Route für den Hub-Typ local (Download der Versionen per Token)
+server/            Image: install.sh (Debian/NanoPi), Caddyfile, centrifugo.json,
+                   signage-agent, systemd-Units, Netz (WAN/LAN, DHCP)
+bin/import-hotfolder.php                                     ✓ 2026-11-26
 ```
 
 ---
 
 ## 10. Phasen
 
+Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
+
 | # | Schritt | Stand |
 |---|---|---|
-| 0 | Altstand als Referenz lokal lauffähig | ✓ 2026-11-26 |
-| 1 | Bestandsdaten übernehmen: Site, Seiten, Medien, Player-Config | ✓ Importer 2026-11-26; Abgleich mit dem Bestand offen |
-| 2 | Templates + Player (Wand, Touch) in der CMS-Vorschau, Optik des Altstands (CSS übernehmen), Transport `postMessage` | |
-| 3 | Export + Ziel `local`; Paket läuft statisch und offline | |
-| 4 | Appliance-Image, Ziel `appliance`, autarker Test (Netz getrennt, Neustart, unvollständiges Paket, Rollback) | |
-| 5 | Freigabe-Workflow, Rechte, Live-Test über VPN, Monitoring | |
-| 6 | Vor Ort in Betrieb nehmen | |
-| 7 | weitere Installationen als Sites | |
+| 1 | Tabellen, Hauptpanel Signage mit Devices/Packages (Anlegen, Bearbeiten), Player an Seite | ✓ 2026-12-08 (Test: dekarium.screens) |
+| 2 | Builder: Version nach `var/signage/`, `structure.json`, Layer, Medien, Manifest, Diff | |
+| 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | |
+| 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | |
+| 5 | Status und Befehle (Events, Reboot, Identify), Overview | |
+| 6 | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
+| 7 | Dekarium vor Ort in Betrieb | |
+| 8 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |
 
 ---
 
@@ -290,11 +340,27 @@ bin/import-hotfolder.php                                 ✓ 2026-11-26
 
 | # | Frage | Vorschlag |
 |---|---|---|
-| E1 | Name/Domain der Sites | `<kunde>.signage.systopic.net` (CMS-Vorschau); vor Ort eigener lokaler Name |
-| E2 | Relay auf der Appliance | Centrifugo (Standard, wie relay); eigener Go-Agent nur, wenn der Hub Inhalte prüfen muss |
-| E3 | VPN | WireGuard, Hub auf einem eigenen kleinen Server (nicht dem Plesk) |
-| E4 | Wer führt den Zustand | die Wand (Player), das Relay bleibt dumm |
-| E5 | Standard-Templates im Paket | kleine Erweiterung im `ViewResolver` von cms |
-| E6 | Freigabe | Vier-Augen (Redaktion ≠ Freigabe) als Option je Site |
-| E7 | weitere Installationen | Welche Ansichten, welche Auflösungen? |
-| E8 | Medien vor Ort | Videos unverändert oder auf Wand-Auflösung transkodieren (ffmpeg im Export) |
+| E1 | Schnittstelle zu Lars' Hub (API, Auth, Ablage) | gemeinsam festlegen; `Hub\Local` als Referenz der Schnittstelle |
+| E2 | Identifikation des Players | `key` in der Kiosk-URL; später optional über MAC aus den DHCP-Leases des Servers |
+| E3 | Renderer im Player | Client-Kern mit Datei-Transport, sonst eigener kleiner Renderer im Loader |
+| E4 | Hardware/OS der Player, Reboot | Player-Agent nötig für `reboot`/`screen`; abhängig vom Gerät (NanoPi, Mini-PC, Android-Box) |
+| E5 | Freigabe | Vier-Augen optional je Package (`released_by` ≠ `created_by`) |
+| E6 | Medien | so wie die Templates sie ausgeben; Transcoding (ffmpeg) später |
+| E7 | Mehrere Packages je Server | vorerst nein (ein Server = ein Package) |
+
+---
+
+## Anhang A — HZD-Lobby (Altstand Hotfolder, Wand + Touch)
+
+Bestand: Hotfolder `var/media/` (`4x2A_Titel.pdf` = Rasterplatz + Flags,
+`R` Rubrik, `A` Autoplay, `H` hervorgehoben, `screensaver_*` Playlist,
+`Welcome.txt`, `config.txt`) und ein PHP-WebSocket-Server, der den Zustand
+hält. Übernommen mit `bin/import-hotfolder.php` (27 Seiten, 69 Medien;
+Templates `signage_start`, `signage_topic`, `signage_section`,
+`signage_playlist`, Details in `docs/signage.md`).
+
+Für Phase 8 bleibt der Ansatz: **die Wand führt den Zustand** (Thema,
+Folie, Video, Autoplay, Bildschirmschoner), das Touch schickt nur Befehle
+(`select`, `close`, `slide`, `video`) über den Centrifugo des Servers, die
+Wand veröffentlicht `state`. Beides sind Player desselben Servers; PDF →
+Folien beim Bau der Version.

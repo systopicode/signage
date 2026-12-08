@@ -1,6 +1,6 @@
 {
   "name": "systopic/signage",
-  "description": "Fluxo Signage: public screens, touch terminals and presentation walls as sites of Fluxo CMS, exported as static HTML5 packages for an on-site signage server.",
+  "description": "Fluxo Signage: public screens, touch terminals and presentation walls fed from Fluxo CMS: packages delivered through a hub to on-site servers and their players.",
   "type": "library",
   "license": "proprietary",
   "version": "dev-main",

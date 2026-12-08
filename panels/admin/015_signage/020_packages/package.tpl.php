@@ -1,0 +1,73 @@
+<?php
+/** @var \Systopic\Signage\Panels\Root\Admin\Signage\Packages\Panel $this */
+
+use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
+
+$e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
+$package = $this->package;
+$servers = $this->devices->serversWithPackage((int) $package->id);
+$versions = $this->packages->versionsOf($package);
+$devices = $this->parent?->child('devices');
+$when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systopic\System\Sys\LocalTime::format($d, \Systopic\System\Sys\LocalTime::DATETIME);
+?>
+<header class="signageHead">
+    <h1><i class="cmsIcon cmsIcon-cube"></i><?= $e($package->name) ?></h1>
+    <button type="button" data-cms-action class="button icononly" data-package_id="<?= (int) $package->id ?>"
+        <?= $servers !== [] ? 'disabled title="Servers play this package"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this package and its versions?" title="Remove package"' ?> aria-label="Remove package"><i class="cmsIcon cmsIcon-trash"></i></button>
+</header>
+<section class="widget" data-package_id="<?= (int) $package->id ?>">
+    <header><h2>Package</h2></header>
+    <main class="fieldGrid">
+        <?= Field::text('Name', 'name', $package->name) ?>
+        <?= Field::select('Source', 'node', $package->relationId('node') ?? '', Field::pageOptions($this->pages->pages, null, 'All pages'), 'is-wide', 'The pages below this one are exported.') ?>
+        <?= Field::select('Activate', 'autoActivate', $package->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged']) ?>
+        <?= Field::textarea('Notes', 'notes', $package->notes) ?>
+    </main>
+</section>
+<section class="widget is-list">
+    <header><h2><?= $servers === [] ? 'No servers play this package' : 'Servers' ?></h2></header>
+    <?php if ($servers === []) { ?>
+        <main><p class="tagsHint">Choose the package at a server under Devices.</p></main>
+    <?php } else { ?>
+        <div class="tableScroll">
+            <table class="hover">
+                <thead><tr><th></th><th>Server</th><th>Hub</th><th>Active version</th><th>Players</th></tr></thead>
+                <tbody>
+                <?php foreach ($servers as $server) { ?>
+                    <tr>
+                        <td class="signageDotCell"><?= Signage::dot($server->lastSeen) ?></td>
+                        <td data-table-subject><?php if ($devices !== null) { ?><a class="ajax" href="<?= $e($devices->href . '?server=' . (int) $server->id) ?>"><?= $e($server->name) ?></a><?php } else { echo $e($server->name); } ?></td>
+                        <td><?= $e($server->hub?->name) ?></td>
+                        <td><?= $server->activeVersion !== null ? 'v' . (int) $server->activeVersion->number : '—' ?></td>
+                        <td><?= count($this->devices->playersOf($server)) ?></td>
+                    </tr>
+                <?php } ?>
+                </tbody>
+            </table>
+        </div>
+    <?php } ?>
+</section>
+<section class="widget is-list">
+    <header><h2><?= $versions === [] ? 'No versions yet' : 'Versions' ?></h2></header>
+    <?php if ($versions === []) { ?>
+        <main><p class="tagsHint">Building a version comes next: it exports the pages, their media and the players into var/signage/.</p></main>
+    <?php } else { ?>
+        <div class="tableScroll">
+            <table class="hover">
+                <thead><tr><th>Version</th><th>Created</th><th>By</th><th>Files</th><th>Size</th></tr></thead>
+                <tbody>
+                <?php foreach ($versions as $version) { ?>
+                    <tr>
+                        <td data-table-subject>v<?= (int) $version->number ?></td>
+                        <td><?= $e($when($version->created)) ?></td>
+                        <td><?= $e($version->createdBy?->name ?? '—') ?></td>
+                        <td><?= (int) $version->files ?></td>
+                        <td><?= $e(\fs::formatBytes((int) ($version->size?->value ?? 0))) ?></td>
+                    </tr>
+                <?php } ?>
+                </tbody>
+            </table>
+        </div>
+    <?php } ?>
+</section>

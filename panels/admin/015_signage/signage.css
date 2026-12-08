@@ -1,0 +1,54 @@
+/* admin/signage — device tree, state dots, head of a device. */
+
+.cms .signageDot{
+    flex: 0 0 auto;
+    display: inline-block;
+    width: .55rem;
+    height: .55rem;
+    margin-inline: .5rem .25rem;
+    border-radius: 50%;
+    border: 1.5px solid var(--cmsMuted);
+}
+.cms .signageDot.is-online{ background: var(--cmsSuccess); border-color: var(--cmsSuccess); }
+.cms .signageDot.is-offline{ background: var(--cmsError); border-color: var(--cmsError); }
+.cms .signageDot.is-unknown{ background: transparent; border-style: dashed; }
+
+.cms .signageTree .treeRow > a.label{
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: .4rem;
+}
+.cms .signageTree .treeRow > a.label > .name{
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cms .signageTree li.active > .treeRow{ background: var(--cmsHover); font-weight: 600; }
+.cms .signageTree .pylonTitle h2 a{ color: inherit; text-decoration: none; }
+.cms .signageEmpty{ padding: .75rem 1rem; }
+
+.cms .signageHead{
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: .75rem;
+}
+.cms .signageHead h1{
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.cms .signageHead .signageState{
+    display: inline-flex;
+    align-items: center;
+    flex: 1 1 auto;
+    color: var(--cmsSubText);
+    font-size: .8rem;
+}
+.cms .signageDotCell{ width: 1.5rem; }
