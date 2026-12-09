@@ -64,6 +64,9 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
         <h3>Kiosk</h3>
         <?= Field::readonly('Key', $player->key) ?>
         <?= Field::readonly('Kiosk URL', 'http://<server>/player/?key=' . $player->key, 'is-wide', 'The fixed URL of the kiosk browser on the server of this player.') ?>
+        <?php if ($server !== null && \Systopic\Signage\Gui\DevServer::applies($server)) { ?>
+            <?= Field::readonly('DEV URL', \Systopic\Signage\Gui\DevServer::playerUrl($server, $player), 'is-wide', 'On this machine, while the DEV server runs (Devices → the server → Setup).') ?>
+        <?php } ?>
         <?= Field::textarea('Notes', 'notes', $player->notes) ?>
     </main>
 </section>

@@ -114,6 +114,49 @@ headless Edge mit `--remote-debugging-port` öffnet
 `/player/?key=<player-key>`, Screenshots über das DevTools-Protokoll.
 Befehle im CMS geben, eine Runde des Agents (`--once`), dann nachsehen.
 
+### DEV-Server auf diesem Rechner (ohne Gerät)
+
+Ablauf mit Diagrammen, Ordnerinhalten, Prozessen und Kanälen:
+[signage-dev-ablauf.md](signage-dev-ablauf.md).
+
+Der Rechner des CMS spielt den Server: derselbe Agent wie auf dem NanoPi und
+ein eigener Centrifugo, Apache liefert die aktive Version aus. Die Zeile
+dafür steht in Devices → Server → *Setup* → *On this machine (DEV)*
+(nur bei Hub `local`, `src/Gui/DevServer.php`):
+
+```
+cd <projekt>
+python vendor/systopic/signage/server/dev/signage-dev.py --hub <hub> --key <server key>
+  --data var/signage-dev/<server> --link public/var/signage/<server>
+  --centrifugo C:/laragon/bin/centrifugo/centrifugo.exe [--insecure]
+```
+
+- `<server>` = Name des Servers als Slug (`dekarium-01`), ohne Namen
+  `server-<id>`. Umbenennen fängt einen neuen Ordner an (der alte kann weg);
+  zwei Server gleichen Namens teilten sich einen — also eindeutig benennen.
+- Der Hub hat keinen eigenen Ordner: Hub `local` ist das CMS selbst
+  (`<site>/signage/hub/v1/`, PHP), es liefert aus seinem Build-Ordner
+  `var/signage/<package id>/<nummer>/` + `var/signage/store/`.
+- `var/signage-dev/<server>/`: Store, Versionen, `centrifugo.json`
+  (mit API-Schlüssel), Log — nicht öffentlich, nicht gesynct.
+- `public/var/signage/<server>/`: die aktive Version (unter Windows ein
+  Ordner aus Hardlinks, siehe Fallen). `public/var` ist weder gesynct
+  noch in Git.
+- Das Projekt braucht in `public/.htaccess` im Block `# >>> project`:
+  `RewriteRule ^var/signage/ - [END]` (sonst verbietet die Vorlage unter
+  `var/` HTML und Ordner).
+- Player: ein Browser auf demselben Rechner, am besten einer, der nicht
+  am CMS angemeldet ist. Adresse unter *Setup* bzw. beim Player (*DEV URL*):
+  `<site>/var/signage/<server>/player/?key=<key>&ws=ws://127.0.0.1:8400/connection/websocket`.
+  `ws=` sagt dem Player, wo Centrifugo läuft (auf dem Gerät reicht Caddy
+  `/connection/` am selben Host weiter). Von einer https-Seite aus geht
+  `ws://127.0.0.1` (Loopback ist von Mixed Content ausgenommen).
+- Ctrl+C beendet Agent und Centrifugo. Bleibt Centrifugo nach einem harten
+  Abbruch stehen, nimmt der nächste Start ihn weiter.
+- Getestet 2026-12-09 mit headless Edge ohne Anmeldung: Deliver, Activate,
+  Wechsel auf v3 und zurück (Reload), Identify, Reload all, Screen off/on,
+  Status und Presence in CMS und Overview.
+
 ### HZD-Altstand (Hotfolder-Import, Plan Anhang A)
 
 Der Importer stammt aus der Site-Phase und nimmt noch eine Site als Ziel;
@@ -178,3 +221,7 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Zeiten im CLI-Test eine Stunde „zu früh“ | ohne Cookie `cmsTimezone` zeigt `LocalTime` die Server-Zone (CLI: UTC) | kein Fehler; im Browser stimmt es |
 | `pkill -f <muster>` in `wsl.exe -- bash -c '…'` beendet die eigene Shell (Exit 15) | das Muster steht auch in der Befehlszeile der Shell | `pgrep -x centrifugo`/`pkill -x centrifugo`, oder das Muster in einem Skript |
 | Headless Edge mit neuem `--user-data-dir` lädt Erweiterungen und meldet sich an | Edge meldet sich implizit mit dem Windows-Konto an und synchronisiert | `--no-first-run --disable-sync --disable-extensions --disable-features=msImplicitSignin,msEdgeSync`; Profil danach löschen |
+| DEV-Server: Apache antwortet 403, Log `AH00038 … doesn't point to a file or directory` | Apache (Laragon, Windows) folgt keiner Junction, auch nicht einer mit `mklink /J` | der Agent legt `current` unter Windows als Ordner aus Hardlinks an (`switch_folder`), die Nummer in `<data>/active` |
+| DEV-Server: `structure.json` geht, `/player/` 403 | die Vorlage der `.htaccess` lässt unter `var/` nur bestimmte Dateitypen zu | Projektregel `RewriteRule ^var/signage/ - [END]` im Block `# >>> project` |
+| DEV-Player reagiert nach dem Wechsel auf eine alte Version auf keinen Befehl mehr | `player.js` vor v4 (2026-12-09) kennt `ws=` nicht und verbindet sich unter einem Pfad nicht | Version neu bauen; einmal von Hand neu laden |
+| `__pycache__/` im Paket nach `signage-dev.py` | `importlib` schreibt Bytecode neben das geladene Modul | `sys.dont_write_bytecode = True` vor dem Laden (drin) |

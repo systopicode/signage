@@ -2,6 +2,7 @@
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Devices\Panel $this */
 
 use Systopic\Signage\Gui\Activity as ActivityView;
+use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Hub\Endpoint as HubEndpoint;
@@ -70,6 +71,15 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <pre class="signageCode"><?= $e('bash install.sh --hub ' . $hubUrl . ' --key ' . $server->key) ?></pre>
         <p class="tagsHint">That writes <code>/etc/signage/agent.json</code>:</p>
         <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
+        <?php if (DevServer::applies($server)) { ?>
+            <h3>On this machine (DEV)</h3>
+            <p class="tagsHint">Without a device: the agent and a Centrifugo of its own run here, the web server of the CMS serves the active version. In the project folder (Python 3, Centrifugo binary), Ctrl+C stops it:</p>
+            <pre class="signageCode"><?= $e('cd ' . DevServer::projectFolder() . "\n" . DevServer::command($server)) ?></pre>
+            <?php if ($players !== []) { ?>
+                <p class="tagsHint">Players: a browser on this machine, best one not signed in to the CMS.</p>
+                <pre class="signageCode"><?= $e(implode("\n", array_map(static fn($p): string => DevServer::playerUrl($server, $p), $players))) ?></pre>
+            <?php } ?>
+        <?php } ?>
     </main>
 </section>
 <section class="widget is-list">

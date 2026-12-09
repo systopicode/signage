@@ -19,6 +19,8 @@
     const root = new URL('../', document.currentScript?.src || location.href).pathname;
     const params = new URLSearchParams(location.search);
     const key = params.get('key') || '';
+    // DEV (server/dev/signage-dev.py): Centrifugo is not on this host, the kiosk URL names it
+    const socketUrl = /^wss?:\/\//.test(params.get('ws') || '') ? params.get('ws') : null;
     const state = {structure: null, player: null, url: null, assets: null};
 
     const fetchJson = async path => {
@@ -78,6 +80,7 @@
     function addressOf(url, hash = '') {
         const query = new URLSearchParams();
         if (key) query.set('key', key);
+        if (socketUrl) query.set('ws', socketUrl);
         query.set('url', url);
         return location.pathname + '?' + query.toString() + hash;
     }
@@ -187,14 +190,15 @@
      *   signage:hello                       its key, also when unknown
      *
      * Not in the preview of the CMS (root is not `/` there): the CMS has no
-     * such hub for players.
+     * such hub for players. Elsewhere below the root only with `ws=` in the
+     * kiosk URL (a DEV server on the machine of the CMS).
      */
     const STATUS_SECONDS = 60;
     let publish = null;
 
     function listen(attempt = 0) {
-        if (root !== '/' || !('WebSocket' in window)) return;
-        const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
+        if ((root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
+        const socket = new WebSocket(socketUrl || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
         let id = 0;
         let connected = false;
         const send = command => socket.send(JSON.stringify({id: ++id, ...command}));

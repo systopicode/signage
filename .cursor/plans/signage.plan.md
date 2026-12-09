@@ -21,7 +21,8 @@ Entschieden:
   gebaut; dieses Paket spricht ihn über eine Schnittstelle an (§7).
 - 2026-12-08: **DEV-Server ohne Lars:** zum Testen spielt der lokale
   Webserver des CMS selbst den Server. Die Dateien der aktiven Version
-  liegen unter `public/signage/…/…` (statisch, ohne PHP und ohne Login),
+  liegen unter `public/var/signage/<server>/` (statisch, ohne PHP und
+  ohne Login; `public/var` wird nicht gesynct),
   der Player ist ein Browserfenster auf demselben Rechner (zum Testen ein
   anderer Browser, nicht angemeldet). Aufruf über einen Link wie die
   Vorschau. Das kommt vor den Hub `server` (Phase 6).
@@ -414,7 +415,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | ✓ 2026-12-08: Renderer, *Open* (Vorschau im CMS), Navigation über Layer (headless Edge an `/` und unter Pfad); offen: Test am Touch-Gerät |
 | 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | ✓ 2026-12-08 in WSL (§5); offen: Caddy-Test, NanoPi, Netz (WAN/LAN, DHCP) |
 | 5 | Status und Befehle (Events, Reboot, Identify), Overview | ✓ 2026-12-08 in WSL (§5): Befehle über Hub-Antwort und Centrifugo, Player-Status und Presence, Events, Overview und Dashboard-Widget; offen: `sudo` am echten Gerät, Bildschirm wirklich aus (E4) |
-| 6 | DEV-Server auf dem lokalen Webserver (ohne Lars): aktive Version unter `public/signage/…`, Player als Browserfenster, Status und Befehle ohne NanoPi | |
+| 6 | DEV-Server auf dem lokalen Webserver (ohne Lars): aktive Version unter `public/var/signage/<server>/`, Player als Browserfenster, Status und Befehle ohne NanoPi | ✓ 2026-12-09: `server/dev/signage-dev.py` (Agent + eigener Centrifugo), Player mit `ws=`; Bedienung `.cursor/docs/signage.md` |
 | 6b | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
 | 7 | Dekarium vor Ort in Betrieb | |
 | 8 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |
@@ -432,6 +433,8 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | E5 | Freigabe | Vier-Augen optional je Package (`released_by` ≠ `created_by`) |
 | E6 | Medien | so wie die Templates sie ausgeben; Transcoding (ffmpeg) später |
 | E7 | Mehrere Packages je Server | vorerst nein (ein Server = ein Package) |
+| E8 | Signieren der Versionen (Vorschlag von Lars, `codex/plesk-local-publishing`) | je Kunde nach dessen Sicherheitskonzept: beides möglich, Einstellung (User 2026-12-09). Ebenso Deliver und Activate getrennt oder zusammen — schon da als Einstellung je Package (*Activate: On command / As soon as staged*) |
+| E9 | Zugangsdaten der Player am Server (Vorschlag von Lars) | heute anonym im geschlossenen Player-LAN. Sinnvoll, wenn Player im Kundennetz hängen oder native Befehle (Screenshot, Start-URL) dazukommen; mindestens Befehlskanäle nur vom Server beschreibbar machen |
 
 ---
 

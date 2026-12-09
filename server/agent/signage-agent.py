@@ -37,6 +37,12 @@ Config: /etc/signage/agent.json (or --config):
    "data": "/var/lib/signage", "insecure": false,
    "centrifugo": {"api": "http://127.0.0.1:8001/api", "key": "…"}}
 
+  "link": another path for `current` (DEV: a folder below the document
+  root of the CMS host, server/dev/signage-dev.py). On Windows `current`
+  is a folder of hard links to the version, not a symlink: Apache there
+  does not follow junctions (AH00038). It is switched by two renames, not
+  atomic; the number of the active version is kept in `<data>/active`.
+
   python3 signage-agent.py [--config FILE] [--once]
 """
 
@@ -54,7 +60,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.2.0'
+AGENT = '0.3.0'
 PROTOCOL = 1
 CHUNK = 1024 * 1024
 # report during a transfer at most this often (seconds)
@@ -82,7 +88,7 @@ class Agent:
             self.context.verify_mode = ssl.CERT_NONE
         self.store = os.path.join(self.data, 'store')
         self.versions = os.path.join(self.data, 'versions')
-        self.current = os.path.join(self.data, 'current')
+        self.current = config.get('link') or os.path.join(self.data, 'current')
         os.makedirs(self.store, exist_ok=True)
         os.makedirs(self.versions, exist_ok=True)
         self.error = None
@@ -264,11 +270,18 @@ class Agent:
         return sorted(out)
 
     def active(self):
+        if os.name == 'nt':
+            try:
+                with open(os.path.join(self.data, 'active'), encoding='utf-8') as source:
+                    name = source.read().strip()
+            except OSError:
+                return None
+            return int(name) if name.isdigit() and os.path.isdir(self.current) else None
         try:
             target = os.readlink(self.current)
         except OSError:
             return None
-        name = os.path.basename(target.rstrip('/'))
+        name = os.path.basename(os.path.normpath(target))
         return int(name) if name.isdigit() else None
 
     # ---- deliver ----------------------------------------------------
@@ -360,14 +373,22 @@ class Agent:
     # ---- activate ---------------------------------------------------
 
     def activate(self, number):
-        target = os.path.join('versions', str(number))
-        if not os.path.isdir(os.path.join(self.data, target)):
+        target = os.path.join(self.versions, str(number))
+        if not os.path.isdir(target):
             raise HubError(f'activate v{number}: not held')
+        os.makedirs(os.path.dirname(os.path.abspath(self.current)), exist_ok=True)
         temporary = self.current + '.new'
-        if os.path.lexists(temporary):
-            os.remove(temporary)
-        os.symlink(target, temporary)
-        os.replace(temporary, self.current)
+        if os.name == 'nt':
+            switch_folder(target, temporary, self.current)
+            with open(os.path.join(self.data, 'active'), 'w', encoding='utf-8') as out:
+                out.write(str(number))
+        else:
+            if os.path.lexists(temporary):
+                os.remove(temporary)
+            # relative when the link sits in the data folder: it survives a move of the folder
+            here = os.path.dirname(os.path.abspath(self.current))
+            os.symlink(os.path.relpath(target, here) if here == os.path.abspath(self.data) else os.path.abspath(target), temporary)
+            os.replace(temporary, self.current)
         log(f'v{number}: active')
         self.publish({'type': 'reload', 'version': number})
 
@@ -451,6 +472,34 @@ class Agent:
             if once:
                 return 0 if self.error is None else 1
             time.sleep(self.poll)
+
+
+def switch_folder(target, temporary, link):
+    """Windows (DEV): `link` becomes a folder of hard links to the files of `target`."""
+    for folder in (temporary, link + '.old'):
+        if os.path.lexists(folder):
+            remove_folder(folder)
+    for here, _, names in os.walk(target):
+        there = os.path.join(temporary, os.path.relpath(here, target))
+        os.makedirs(there, exist_ok=True)
+        for name in names:
+            try:
+                os.link(os.path.join(here, name), os.path.join(there, name))
+            except OSError:
+                shutil.copyfile(os.path.join(here, name), os.path.join(there, name))
+    if os.path.lexists(link):
+        os.rename(link, link + '.old')
+    os.rename(temporary, link)
+    if os.path.lexists(link + '.old'):
+        remove_folder(link + '.old')
+
+
+def remove_folder(folder):
+    """A link or junction only as itself, a real folder with its content."""
+    if os.path.islink(folder) or (hasattr(os.path, 'isjunction') and os.path.isjunction(folder)):
+        os.rmdir(folder) if os.path.isdir(folder) else os.remove(folder)
+    else:
+        shutil.rmtree(folder)
 
 
 def safe_path(path):
