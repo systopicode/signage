@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fluxo Server · $hostname</title>
+  <style>
+    html { color-scheme: light; background: #f0f3f4; color: #161c1f; font: 1rem/1.5 system-ui, sans-serif; }
+    body { margin: 0; }
+    main { max-width: 38rem; margin: 0 auto; padding: clamp(1.25rem, 6vw, 3rem); }
+    header { background: #1f3a45; color: #f0f3f4; padding: 1.5rem; border-radius: 0.75rem; }
+    h1 { margin: 0.25rem 0 0; line-height: 1.15; font-size: clamp(1.8rem, 5vw, 2.8rem); overflow-wrap: anywhere; }
+    header p { margin: 0; color: #fcb60c; font-weight: 650; }
+    dl { margin: 1.5rem 0 0; }
+    dl div { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid #ccd5d9; }
+    dt { font-weight: 600; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    [data-state="connected"] { color: #155739; font-weight: 650; }
+    [data-state="disconnected"] { color: #8d2924; font-weight: 650; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><p>Fluxo Server</p><h1>$label</h1></header>
+    <dl>
+      <div><dt>Geräte-ID</dt><dd>$device_id</dd></div>
+      <div><dt>Hostname</dt><dd>$hostname</dd></div>
+      <div><dt>Lokaler Alias</dt><dd>$alias</dd></div>
+      <div><dt>Softwareversion</dt><dd>$software_version</dd></div>
+      <div><dt>WireGuard-VPN</dt><dd id="vpn-status" aria-live="polite">Status wird geprüft …</dd></div>
+    </dl>
+  </main>
+  <script>
+    const vpnStatus = document.getElementById('vpn-status');
+    const stateLabels = new Map([
+      ['connected', 'Verbunden'],
+      ['disconnected', 'Keine Verbindung'],
+      ['inactive', 'Nicht eingerichtet']
+    ]);
+    async function refreshVpnStatus() {
+      let state = 'unknown';
+      try {
+        const response = await fetch('/.well-known/fluxo-device-status', { cache: 'no-store' });
+        if (response.ok) {
+          const status = await response.json();
+          const age = Date.now() / 1000 - status.updated_at;
+          if (age >= -30 && age <= 95 && stateLabels.has(status.wireguard)) state = status.wireguard;
+        }
+      } catch {
+        state = 'unknown';
+      }
+      vpnStatus.textContent = stateLabels.get(state) || 'Status nicht verfügbar';
+      vpnStatus.dataset.state = state;
+    }
+    refreshVpnStatus();
+    setInterval(refreshVpnStatus, 30000);
+  </script>
+</body>
+</html>

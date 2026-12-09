@@ -1,0 +1,13 @@
+[Unit]
+Description=Fluxo Server DHCP und lokales DNS
+Requires=fluxo-lan.service
+After=fluxo-lan.service
+ConditionPathExists=/etc/fluxo-server/dnsmasq.conf
+
+[Service]
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/etc/fluxo-server/dnsmasq.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

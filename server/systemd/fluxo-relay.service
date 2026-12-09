@@ -1,0 +1,17 @@
+[Unit]
+Description=Fluxo Server Centrifugo Relay
+After=network.target
+
+[Service]
+User=fluxo-relay
+Group=fluxo-relay
+ExecStart=/usr/local/lib/fluxo-server/bin/centrifugo -c /etc/fluxo-server/relay.json
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

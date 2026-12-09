@@ -1,0 +1,10 @@
+[Unit]
+Description=Fluxo Server VPN-Status regelmäßig aktualisieren
+
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=30s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

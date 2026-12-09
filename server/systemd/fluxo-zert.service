@@ -1,0 +1,15 @@
+[Unit]
+Description=Fluxo Server Zertifikatsexport per USER-Taster
+Wants=fluxo-web.service
+After=fluxo-web.service systemd-udev-trigger.service
+
+[Service]
+RuntimeDirectory=fluxo-zert
+ExecStart=/usr/local/bin/fluxo-server _button
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

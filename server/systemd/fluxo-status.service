@@ -1,0 +1,12 @@
+[Unit]
+Description=Fluxo Server VPN-Status für die Geräteseite
+
+[Service]
+Type=oneshot
+RuntimeDirectory=fluxo-status
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/bin/fluxo-server _device_status
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/fluxo-status

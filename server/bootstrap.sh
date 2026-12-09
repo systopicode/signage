@@ -1,0 +1,41 @@
+#!/bin/sh
+# Installiert nur das lokale Kommando. Debian-Dienste folgen im Assistenten.
+set -eu
+
+if [ "$(id -u)" -ne 0 ]; then
+    printf '%s\n' 'Auf dem NanoPi ausführen: sudo sh bootstrap.sh' >&2
+    exit 1
+fi
+
+if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != aarch64 ] ||
+    ! grep -q '^ID=debian$' /etc/os-release ||
+    ! grep -Eq '^VERSION_ID=("13"|13)$' /etc/os-release ||
+    ! grep -aq 'nanopi-r3s' /proc/device-tree/compatible; then
+    printf '%s\n' 'Dieses Paket gehört auf den NanoPi R3S-LTS mit Debian 13 ARM64.' >&2
+    exit 1
+fi
+
+source_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+install_dir=/usr/local/lib/fluxo-server
+if [ ! -x /usr/bin/python3 ]; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
+fi
+install -d -m 755 "$install_dir/fluxo" "$install_dir/systemd" /usr/local/bin
+for source in "$source_dir"/fluxo/*.py; do
+    install -m 644 "$source" "$install_dir/fluxo/"
+done
+for source in "$source_dir"/systemd/*.service "$source_dir"/systemd/*.timer; do
+    install -m 644 "$source" "$install_dir/systemd/"
+done
+install -m 644 "$source_dir/status.html" "$install_dir/status.html"
+stage=$(mktemp /usr/local/bin/.fluxo-server.XXXXXX)
+trap 'rm -f -- "$stage"' EXIT HUP INT TERM
+cat > "$stage" <<'EOF'
+#!/bin/sh
+cd /usr/local/lib/fluxo-server
+exec /usr/bin/python3 -Es -m fluxo.cli "$@"
+EOF
+chmod 755 "$stage"
+mv -f -- "$stage" /usr/local/bin/fluxo-server
+printf '%s\n' 'Installationsassistent bereit: sudo fluxo-server install'

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fluxo_petrol">#1F3A45</color>
+    <color name="fluxo_mango">#FCB60C</color>
+    <color name="fluxo_background">#F0F3F4</color>
+    <color name="fluxo_ink">#161C1F</color>
+    <color name="fluxo_muted">#52636A</color>
+
+    <style name="Theme.FluxoPlayer" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/fluxo_petrol</item>
+        <item name="android:windowBackground">@color/fluxo_petrol</item>
+        <item name="android:statusBarColor">@color/fluxo_petrol</item>
+        <item name="android:navigationBarColor">@color/fluxo_petrol</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

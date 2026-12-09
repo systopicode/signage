@@ -206,11 +206,14 @@ in system):
 | `local` | Ordner auf dem CMS-Server: Demosystem, DEV, Abnahme |
 | `appliance` | Signage Server über VPN |
 
-Ablauf `appliance` (CMS → Appliance, nur über VPN erreichbar):
+Ablauf `appliance` (CMS → Appliance, nur über VPN erreichbar). Die
+Freigabe startet die Übertragung und automatische Aktivierung des
+vollständig geprüften Pakets.
 
 1. `status` holen: aktive Version, vorhandene Hashes.
 2. Fehlende Dateien übertragen (inkrementell, Hash-Store auf der Appliance).
-3. `stage <version>`: Appliance prüft Vollständigkeit, sha256, Startseiten.
+3. `stage <version>`: Appliance prüft Signatur, Vollständigkeit, sha256 und
+   Startseiten.
    Das laufende Programm bleibt aktiv.
 4. `activate <version>`: Symlink `current` atomar umschalten, Kiosk-Browser
    laden neu (Nachricht `reload` über das Relay).
@@ -218,14 +221,20 @@ Ablauf `appliance` (CMS → Appliance, nur über VPN erreichbar):
    `activate <vorversion>` = Rollback. Ein unvollständiges Paket kann nie aktiv
    werden.
 
-**Ersatzgerät**: identisch vorkonfiguriert, anstecken, im CMS als
-Ziel der Site wählen, letzten freigegebenen Stand übertragen.
+**Ersatzgerät**: mit vorgegebener Geräte-ID und neuen VPN-Schlüsseln
+vorkonfigurieren. Im CMS dem vorhandenen Standort zuordnen und dessen
+Standortprofil, Spielerzuordnungen und letzten freigegebenen Stand
+übernehmen. Das öffentliche Stammzertifikat der Ersatzbox wird per
+USB exportiert und auf den Playern installiert. Ablauf siehe
+[Fluxo-Server-Konzept](fluxo-server.plan.md#5-wiederherstellung-und-abnahme).
 
 ---
 
 ## 8. Fluxo Signage Server (Appliance)
 
-Debian (stable), lüfterloser Mini-PC, Image identisch für alle Standorte.
+Debian, lüfterloser NanoPi R3S-LTS mit eMMC, Grundimage identisch für alle
+Standorte. Die Details zu Softwarepaket, Installation, System-Rückfall und
+Wiederherstellung stehen im [Fluxo-Server-Konzept](fluxo-server.plan.md).
 
 | Dienst | Vorschlag | Aufgabe |
 |---|---|---|
@@ -244,12 +253,16 @@ der Hub. Soll auch der Hub den Inhalt prüfen, braucht Centrifugo einen
 Publish-Proxy — dann wäre ein kleiner eigener Agent (Go, ein Binary: Relay +
 Prüfung + Deploy) die einfachere Wahl. **Entscheidung offen (E2).**
 
-Kiosk-Geräte: Stammzertifikat installieren, Start-URL setzen
-(`https://signage.<standort>.local/wall/#device=<token>` bzw. `/touch/`).
+Kiosk-Geräte: Stammzertifikat installieren, Start-URL mit dem lokalen
+Gateway-Namen aus §12 und dem Pfad `/wall/` bzw. `/touch/` setzen.
+Das jeweilige Geräte-Token gehört weiterhin zur Kiosk-Konfiguration.
 Wand-Rechner: Chromium-Kiosk, Touch (Surface): Edge-Kiosk.
 
-Monitoring im CMS je Site: Ziel erreichbar, aktive Version, verbundene Geräte
-(Presence des Hubs über die API), letzter Deploy, Zustand der Wand.
+Unter **Screens → Fluxo Server** zeigt das CMS Erreichbarkeit,
+Serverversion, aktive Inhaltsversion, verfügbares Systemupdate und den
+Status der Systempartitionen. Letzter Deploy, verbundene Geräte
+(Presence des Hubs über die API) und Zustand der Wand ergänzen die Ansicht.
+Siehe [Serverstatus im CMS](fluxo-server.plan.md#6-serverstatus-im-cms).
 
 ---
 
@@ -265,9 +278,12 @@ src/Tables/        Publications (sig_publications), Targets
 panels/admin/signage/   Versionen, Freigabe, Übertragen, Rollback, Log, Live-Test, Geräte
 templates/         Standard-Templates der Ansichten (sobald cms Paket-Templates kennt)
 public/js/player/  wall.js, touch.js, transport/{postmessage,relay,appliance}.js
-appliance/         install.sh (Debian), Caddyfile, centrifugo.json, activate.sh, systemd
 bin/import-hotfolder.php                                 ✓ 2026-11-26
 ```
+
+Installer und Runtime der Appliance liegen im selben Repository unter
+[`server/`](../../server/README.md). Die Image-Erstellung ist geplant.
+Das [Systemschema](../docs/Fluxo-Signage-Systemuebersicht.pdf) hält das Zielbild fest.
 
 ---
 
@@ -290,7 +306,7 @@ bin/import-hotfolder.php                                 ✓ 2026-11-26
 
 | # | Frage | Vorschlag |
 |---|---|---|
-| E1 | Name/Domain der Sites | `<kunde>.signage.systopic.net` (CMS-Vorschau); vor Ort eigener lokaler Name |
+| E1 | Name/Domain der Sites | `<kunde>.signage.systopic.net` (CMS-Vorschau); lokale Gateway-Namen siehe §12 |
 | E2 | Relay auf der Appliance | Centrifugo (Standard, wie relay); eigener Go-Agent nur, wenn der Hub Inhalte prüfen muss |
 | E3 | VPN | WireGuard, Hub auf einem eigenen kleinen Server (nicht dem Plesk) |
 | E4 | Wer führt den Zustand | die Wand (Player), das Relay bleibt dumm |
@@ -298,3 +314,70 @@ bin/import-hotfolder.php                                 ✓ 2026-11-26
 | E6 | Freigabe | Vier-Augen (Redaktion ≠ Freigabe) als Option je Site |
 | E7 | weitere Installationen | Welche Ansichten, welche Auflösungen? |
 | E8 | Medien vor Ort | Videos unverändert oder auf Wand-Auflösung transkodieren (ffmpeg im Export) |
+
+---
+
+## 12. Fluxo Server provisionieren und ans Standortnetz anschließen
+
+1. **Feste Geräte-ID vergeben.** Server und Player teilen die vierstellige
+   Nummernreihe ab `1001`. Die nächste freie Nummer vor der Einrichtung im
+   internen Geräteverzeichnis außerhalb des Repositories eintragen.
+   `fluxo-server install` übernimmt die zugewiesene oder die bereits auf
+   dem Gerät hinterlegte Nummer. Aus `5873` wird der feste Gerätename
+   `fluxo-5873`. Ein erneuter Installationslauf übernimmt diese Identität.
+   Die Gerätekopplung im CMS unter **Screens → Fluxo Server** verknüpft die ID
+   mit dem zugehörigen WireGuard-Peer. Die ID dient zur Zuordnung. Der
+   tatsächliche Zugriff setzt den registrierten Peer und die Berechtigung
+   für den jeweiligen Dienst voraus.
+2. **Standortlabel optional vergeben.** Der Manager nimmt ein frei
+   formuliertes Label entgegen und zeigt vor dem Speichern die daraus
+   abgeleitete URL. Aus „LED-Wand Foyer“ wird der DNS-Alias
+   `led-wand-foyer`. Leerzeichen werden zu Bindestrichen, Umlaute werden
+   zu `ae`, `oe` und `ue`, `ß` wird zu `ss`. Der vorgeschlagene Alias
+   kann separat bearbeitet werden. Er hat maximal 63 Zeichen, beginnt
+   mit einem Kleinbuchstaben, enthält Kleinbuchstaben, Ziffern und
+   Bindestriche und endet mit einem Buchstaben oder einer Ziffer.
+   Bereits belegte oder reservierte Namen wie `localhost` und
+   `fluxo-####` sind als Alias gesperrt. Änderungen am Anzeigetext
+   lassen einen bereits vergebenen Alias bestehen. Bei einem
+   Gerätetausch kann der Standort den Alias auf eine vorprovisionierte
+   Ersatzbox umziehen. Geräte-ID und VPN-Schlüssel bleiben gerätebezogen.
+3. **Lokale HTTPS-Kurzadressen ausgeben.** Die feste Basis-URL ist
+   `https://fluxo-5873/`. Mit vergebenem Alias gibt es zusätzlich
+   `https://led-wand-foyer/`. Jede URL verwendet genau einen lokalen
+   Hostnamen. Beide zeigen auf dieselbe LAN-IP und liefern dieselben
+   Pfade und Dienste aus. Die vorgesehenen Player müssen die Kurznamen
+   über ihren lokalen DNS auflösen können. Caddy bekommt für jeden
+   aktiven Namen ein passendes Zertifikat der internen CA. Deren
+   Stammzertifikat wird beim Player-Onboarding installiert. Der
+   Standortalias kann die feste Start-URL der Player sein. Die
+   CMS-Verbindung verwendet weiterhin die VPN-Adresse des Servers.
+4. **LAN-Modus auswählen.** Am eigenen, isolierten Player-Switch vergibt
+   der Server per dnsmasq IPv4-Adressen und kündigt sich als lokalen
+   DNS-Resolver an. Im bestehenden Kundennetz kommen Adressen und
+   Namensauflösung von der Standort-IT. Dort läuft der Fluxo Server mit
+   reservierter oder fest zugewiesener LAN-IP und deaktiviertem DHCP-Server.
+
+| Vorgabe für einen isolierten Player-Switch | Beispielwert |
+|---|---|
+| LAN-Subnetz | `172.27.73.0/24` |
+| Server und lokaler DNS | `172.27.73.1` |
+| DHCP-Pool für Player | `172.27.73.50–172.27.73.199` |
+| Standardroute für Player | Im isolierten Netz per DHCP keine anbieten |
+
+Das Subnetz ist ein überschreibbarer Vorschlag. Die Installation prüft es
+gegen bekannte WAN-Netze und WireGuard-Routen. Die Standort-IT prüft es
+zusätzlich gegen ihren Adressplan. WAN bezieht seine Verbindung vom
+Standortrouter und baut den WireGuard-Tunnel nach außen auf. DHCP am
+Server ist ausschließlich für den isolierten LAN-Port vorgesehen.
+Zwischen LAN und WAN gibt es keine Weiterleitung. Damit versorgt die
+Box Player mit Inhalten und DNS, ohne ihnen einen Internet-Uplink
+bereitzustellen.
+
+Geräte-ID, Alias, Netzkonfiguration und Identität liegen im persistenten
+Datenbereich. Bei einem System-Rückfall werden DHCP und DNS daraus erneut
+konfiguriert. Bei einer Neueinrichtung liefert das CMS die Standortdaten
+und Spielerzuordnungen. Die Inbetriebnahme prüft eine DHCP-Zuweisung am
+Player-Port im isolierten Modus, die aktiven HTTPS-Kurznamen auf den
+vorgesehenen Playern, das Ausbleiben von DHCP-Antworten am WAN-Port und
+die lokale Wiedergabe ohne VPN.
