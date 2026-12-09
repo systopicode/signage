@@ -4,7 +4,7 @@ Fluxo Player verwendet für Telefone, Tablets, Android TV, Google TV und Android
 
 ## Bauen und installieren
 
-Die [Debug-APK 0.1.20](releases/fluxo-player-0.1.20-debug.apk) liegt als installierbarer Teststand im Repository.
+Die [Debug-APK 0.1.21](releases/fluxo-player-0.1.21-debug.apk) liegt als installierbarer Teststand im Repository.
 
 Android Studio verwenden oder JDK 17 oder neuer, Android SDK 36, Build Tools 35.0.0 und Platform Tools bereitstellen. `JAVA_HOME` und `ANDROID_HOME` auf deren Installationspfade setzen.
 
@@ -18,7 +18,13 @@ Für die USB-Installation das Gerät entsperren, USB-Debugging aktivieren und de
 
 ## Release als Download bereitstellen
 
-Für die Auslieferung die Release-APK mit dem verwalteten Fluxo-Signaturschlüssel signieren. Paketkennung und Signaturidentität bleiben über Updates hinweg gleich. Die Downloadseite führt die freigegebene Version, Android-Mindestversion und SHA-256-Prüfsumme. Sie verlinkt auf die versionierte APK und kann zusätzlich einen festen Link zur jeweils freigegebenen Version anbieten.
+1. In Android Studio **Build → Generate Signed Bundle / APK → APK** öffnen, den Build-Typ **release** und den Fluxo-Release-Keystore auswählen. Falls der Schlüssel noch fehlt, einmalig anlegen und Keystore und Zugangsdaten gesichert im Team-Tresor hinterlegen. Paketkennung und Signaturschlüssel bleiben bei Updates gleich, der `versionCode` steigt.
+2. Die APK als `fluxo-player.apk` bereitstellen. Die Signatur mit `apksigner verify --print-certs fluxo-player.apk` prüfen und den SHA-256-Dateihash mit `shasum -a 256 fluxo-player.apk` für die Release-Notizen ermitteln.
+3. Die APK an das veröffentlichte GitHub-Release anhängen und dieses als aktuelles Release markieren. Der [feste Download-Link](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk) liefert damit bei jeder Freigabe die neue Datei, solange der Dateiname gleich bleibt.
+
+Die Release-Paketkennung ist `systems.fluxo.player`. Die Debug-App hat eigene App-Daten. Vor der Abnahme mit einer privaten Standort-CA prüfen, ob der Produktions-Player die CA im Android-Systemvertrauensspeicher hat. Die Debug-App akzeptiert auch CA-Zertifikate aus dem Nutzervertrauensspeicher.
+
+Die APK wird für den Direktdownload lokal signiert. Google führt für zertifizierte Geräte zusätzlich eine Entwicklerverifizierung mit Registrierung von Paketname und Signaturzertifikat ein. Für den Vertrieb ausschließlich per Download ist die Android Developer Console vorgesehen. Ein vorhandenes Play-Console-Konto kann bei der Identitätsverifizierung helfen. Die Verifizierung und eine Veröffentlichung im Play Store sind getrennte Vorgänge. [Android-Entwicklerverifizierung](https://developer.android.com/developer-verification)
 
 Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und im Android-Paketinstaller bestätigen. Android kann vorher die Freigabe zur Installation aus dieser Quelle verlangen. In einem bereits isolierten Player-LAN muss die APK lokal erreichbar sein oder vorher auf das Gerät übertragen werden. Die Installation und die Freigabe für den verwalteten Kiosk sind zwei Einrichtungsschritte.
 
@@ -44,7 +50,7 @@ Fluxo Player nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer d
 2. USB-Debugging aktivieren, den Rechner am Gerät bestätigen und die APK installieren. Sind mehrere Geräte verbunden, mit `adb -s <Seriennummer>` die richtige Box auswählen.
 
    ```sh
-   adb install -r releases/fluxo-player-0.1.20-debug.apk
+   adb install -r releases/fluxo-player-0.1.21-debug.apk
    adb shell dpm set-device-owner systems.fluxo.player.debug/systems.fluxo.player.FluxoDeviceAdmin
    ```
 
@@ -65,7 +71,7 @@ Die App startet im Vollbild, sobald sie geöffnet wird. Android-Navigation und D
 | Android-Standby und TV-Ambient-Modus | Der Player hält das Display während der Wiedergabe, beim Laden und bei Wiedergabefehlern wach. Im verwalteten Kiosk gilt das auch in den Einstellungen und in Dialogen. |
 | Geräteweite Einstellung am Strom | Als Device Owner aktiviert der Player Androids Wachhalten am Netzteil, USB-Ladegerät, drahtlosen Ladegerät oder Dock. Beim PIN-geschützten Beenden stellt er den vorherigen Android-Wert wieder her. Das PIN-Menü zeigt, ob die geräteweite Einstellung aktiv ist. |
 | Sperrbildschirm und Systemoberfläche | Als Device Owner deaktiviert Fluxo Player per Lock Task Home, die App-Übersicht, Uhrzeit und Benachrichtigungsleiste. Die Sperre gilt während Wiedergabe, Ladefehlern und im PIN-Menü. **Player beenden** im PIN-Menü gibt die Android-Oberfläche frei. Für den unbeaufsichtigten Neustart muss das Gerät ohne manuelle Android-Entsperrung bis zur Boot-Meldung kommen. |
-| Eingaben in der Wiedergabe | Vor und Zurück, Neuladen und Mediensteuerung über Hardwaretasten sind gesperrt. Touch, Richtungstasten und OK können die Webseite bedienen. Navigation und Vollbildvideo werden von der Webseite gesteuert. Langes Zurück öffnet die PIN-Abfrage. |
+| Eingaben in der Wiedergabe | Browserzoom, Verschieben der Ausspielfläche, Vor und Zurück, Neuladen und Mediensteuerung über Hardwaretasten sind gesperrt. Touch, Richtungstasten und OK können die Webseite bedienen. Scrollbare Bereiche im Inhalt und von der Webseite gesteuerte Animationen bleiben nutzbar. Langes Zurück öffnet die PIN-Abfrage. |
 | Lautstärke und Power | Fluxo Player fängt Lauter, Leiser und Stumm im verwalteten Kiosk bis zur PIN-Freigabe ab, sofern Android die Tasten an die App weitergibt. Lock Task sperrt das Android-Ausschaltmenü. Kurzer Power-Druck, Infrarot und HDMI-CEC können von Firmware oder Bildschirm verarbeitet werden und sind an der Installation zu prüfen. |
 | Wiederanlauf | Als Device Owner kehrt der Player nach Android-Start und APK-Update zur gespeicherten Start-URL zurück. Nach einem vorübergehenden Verbindungsfehler versucht die App die Ausspielung erneut. |
 | Externer Bildschirm und Stromverlust | Am Zielgerät den Hardware-Autostart nach Stromzufuhr prüfen. Am Display den eigenen Abschalttimer, Energiesparmodus bei fehlendem Signal und gegebenenfalls HDMI-CEC prüfen. Diese Funktionen gehören zur Box-Firmware oder zum Bildschirm. |

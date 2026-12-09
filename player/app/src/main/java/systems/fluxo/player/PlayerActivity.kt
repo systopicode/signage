@@ -268,7 +268,7 @@ class PlayerActivity : Activity() {
             override fun enterVideo(view: View) = Unit
             override fun exitVideo() = Unit
         }
-        val view = createPlaybackView(address, callbacks) ?: run {
+        val view = createPlaybackView(address, callbacks, lockViewport = false) ?: run {
             Toast.makeText(this, R.string.loss_of_browser, Toast.LENGTH_LONG).show()
             return
         }
@@ -528,8 +528,12 @@ class PlayerActivity : Activity() {
         view.start()
     }
 
-    private fun createPlaybackView(address: StartAddress, callbacks: PlaybackView.Callbacks): PlaybackView? = try {
-        PlaybackView(this, address, callbacks)
+    private fun createPlaybackView(
+        address: StartAddress,
+        callbacks: PlaybackView.Callbacks,
+        lockViewport: Boolean = true,
+    ): PlaybackView? = try {
+        PlaybackView(this, address, callbacks, lockViewport)
     } catch (_: RuntimeException) {
         null
     }

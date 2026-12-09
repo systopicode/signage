@@ -24,6 +24,7 @@ internal class PlaybackView(
     context: Context,
     val address: StartAddress,
     private val callbacks: Callbacks,
+    private val lockViewport: Boolean,
 ) : WebView(context) {
     interface Callbacks {
         fun loaded(view: PlaybackView)
@@ -40,6 +41,10 @@ internal class PlaybackView(
 
     init {
         setBackgroundColor(Color.WHITE)
+        if (lockViewport) {
+            overScrollMode = OVER_SCROLL_NEVER
+            setOnLongClickListener { true }
+        }
         configureSettings()
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -69,9 +74,11 @@ internal class PlaybackView(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (loaded || failed || !navigationAddress.allows(url) || url != lastMainUrl) return
-                loaded = true
-                callbacks.loaded(this@PlaybackView)
+                if (failed || !navigationAddress.allows(url) || url != lastMainUrl) return
+                if (lockViewport) {
+                    // Keep the document fixed to the display while preserving scrollable controls inside it.
+                    evaluateJavascript(LOCK_VIEWPORT_SCRIPT) { reportLoaded(url) }
+                } else reportLoaded(url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -127,6 +134,7 @@ internal class PlaybackView(
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             setSupportZoom(false)
+            builtInZoomControls = false
         }
     }
 
@@ -145,6 +153,12 @@ internal class PlaybackView(
         return true
     }
 
+    private fun reportLoaded(url: String) {
+        if (loaded || failed || url != lastMainUrl) return
+        loaded = true
+        callbacks.loaded(this)
+    }
+
     private fun reportFailure(reason: Int, vararg arguments: Any) {
         if (failed) return
         failed = true
@@ -153,5 +167,10 @@ internal class PlaybackView(
 
     companion object {
         const val DEMO_URL = "https://player-demo.fluxo.invalid/"
+
+        private const val LOCK_VIEWPORT_SCRIPT = """
+            document.documentElement.style.setProperty('overflow', 'hidden', 'important');
+            document.documentElement.style.setProperty('touch-action', 'none', 'important');
+        """
     }
 }
