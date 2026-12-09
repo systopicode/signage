@@ -47,6 +47,7 @@ class PlayerActivity : Activity() {
     private lateinit var kiosk: KioskMode
     private val handler = Handler(Looper.getMainLooper())
     private val gatewayDiscovery by lazy { GatewayDiscovery(this, handler) }
+    private val playerContact by lazy { PlayerContact(this, handler) }
     private var offerSetupAddress: ((StartAddress?) -> Unit)? = null
     private val pinWorker = Executors.newSingleThreadExecutor()
     private val certificateWorker = Executors.newSingleThreadExecutor()
@@ -255,6 +256,7 @@ class PlayerActivity : Activity() {
                 hideKeyboard(url)
                 if (address == settings.startAddress) {
                     settings.setConfiguration(deviceId, deviceLabel, address)
+                    refreshPlayerContact()
                     returnToPlayback()
                 } else {
                     play(address, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, address)))
@@ -604,6 +606,7 @@ class PlayerActivity : Activity() {
                     local != null -> settings.setConfiguration(local.id, local.label, view.address)
                     else -> settings.setStartAddress(view.address)
                 }
+                refreshPlayerContact()
                 if (local == null) Toast.makeText(this@PlayerActivity, R.string.setup_saved, Toast.LENGTH_SHORT).show()
             }
             showPlaying()
@@ -938,6 +941,7 @@ class PlayerActivity : Activity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        refreshPlayerContact()
         if (settings.deviceId != null) kiosk.enter()
         offerSetupAddress?.let(gatewayDiscovery::start)
         updateWindow()
@@ -947,6 +951,7 @@ class PlayerActivity : Activity() {
 
     override fun onPause() {
         foreground = false
+        playerContact.update(null, null)
         gatewayDiscovery.stop()
         handler.removeCallbacks(retry)
         playback?.onPause()
@@ -969,7 +974,12 @@ class PlayerActivity : Activity() {
         pinWorker.shutdownNow()
         certificateWorker.shutdownNow()
         gatewayDiscovery.close()
+        playerContact.close()
         super.onDestroy()
+    }
+
+    private fun refreshPlayerContact() {
+        if (foreground) playerContact.update(settings.deviceId, settings.startAddress)
     }
 
     companion object {

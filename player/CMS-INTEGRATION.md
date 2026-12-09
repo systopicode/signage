@@ -29,9 +29,13 @@ Das Gerät sendet Status bei der Kopplung, nach Wiederverbindung, bei relevanten
 
 Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Serveradresse. Als lokale Echtzeitverbindung nutzt die App `wss://<server>/connection/websocket`. Der fluxo SERVER führt den letzten gemeldeten Zustand und vermittelt ihn über WireGuard an das CMS. Dazu braucht der Player weder eine öffentliche CMS-Adresse noch einen eigenen WireGuard-Peer.
 
-Für die lokale Server-Statusseite ist im Arbeitsstand 0.1.24 eine Kontaktmeldung
-vorgesehen. Der Player sendet seine Geräte-ID an den fluxo SERVER im direkt
-angeschlossenen LAN. Die Meldung dient ausschließlich der Kontaktprüfung.
+Seit 0.1.24 meldet der Player für die lokale Server-Statusseite im direkt
+angeschlossenen LAN seine vierstellige Geräte-ID. Im Vordergrund prüft die App
+den Server beim Start und danach alle 30 Sekunden. Sie sendet die ID per HTTPS
+an den Host der gespeicherten Start-URL, wenn dessen Zertifikat gültig ist und
+er die Kontaktfunktion ausdrücklich ankündigt. Auf der Statusseite zeigt der
+Server die zuletzt gemeldeten IDs für zwei Minuten an. Diese lokale Anzeige
+dient der Kontaktprüfung. Die authentifizierte CMS-Anbindung ist davon unabhängig.
 
 ## Feste Aktionen
 

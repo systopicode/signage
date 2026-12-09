@@ -83,4 +83,6 @@ Für die Abnahme auf der Zielfirmware von oben und unten ins Bild wischen, Home,
 
 ## CMS und Betrieb
 
+Für die lokale Kontaktprüfung meldet der Player ab 0.1.24 seine Geräte-ID an einen unterstützten fluxo SERVER im selben LAN. Die Statusseite des Servers zeigt den Zeitpunkt der letzten Meldung. Voraussetzung sind eine gespeicherte HTTPS-Start-URL und eine auf dem Player vertrauenswürdige Standort-CA. Auf Servern ohne Kontakt-Endpunkt läuft die Ausspielung wie gewohnt.
+
 Die manuell konfigurierte Ausspielung und die lokalen Gerätedaten sind in dieser APK verfügbar. Die geplante Registrierung, Telemetrie und Fernsteuerung sind in [CMS-INTEGRATION.md](CMS-INTEGRATION.md) beschrieben. Der [Player-Plan](../.cursor/plans/fluxo-player.plan.md) enthält den Paketabgleich, die Zertifikatsumstellung und die Abnahme auf der Box.
