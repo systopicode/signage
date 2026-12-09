@@ -199,13 +199,15 @@ Fernwartung einen separaten, vom Standort freigegebenen Zugangsweg.
    nach dem Zugangstest die direkte WAN-Ausnahme mit
    `sudo fluxo-server close-wan` schließen. Die Ausnahme läuft auch
    ohne diesen Befehl nach 30 Minuten ab.
-2. Am echten Player DHCP oder die Kundennetzkonfiguration und die lokale
+2. Am Player-Gerät DHCP oder die Kundennetzkonfiguration und die lokale
    DNS-Auflösung prüfen. Einen entbehrlichen Stick für den Zert-Knopf
    verwenden, da die Taste den Stick formatiert. LED und
    Aushängen prüfen, die CA importieren und den Server über HTTPS öffnen.
-3. Einen echten Inhaltsexport abspielen. WAN kurz trennen und prüfen, ob
-   die lokale Ausspielung weiterläuft. WAN wieder anschließen und prüfen,
-   ob der Tunnel von selbst zurückkommt.
+3. Einen echten Inhaltsexport mit der Kiosk-URL im Browser abspielen.
+   WAN kurz trennen, die URL neu laden und lokale Medien sowie die
+   Eingaben des Inhalts prüfen. Falls die Android-App vorgesehen ist,
+   denselben Test in der App durchführen. WAN wieder anschließen und
+   prüfen, ob der Tunnel von selbst zurückkommt.
 4. Am Prüfaufbau einmal den üblichen Betriebsablauf simulieren. Während
    der Wiedergabe die Stromversorgung trennen und wieder einschalten. Den
    Power-Knopf dabei unberührt lassen. Prüfen, ob NanoPi und Player von

@@ -30,6 +30,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
@@ -167,6 +168,7 @@ class PlayerActivity : Activity() {
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
             val suggested = panels.body(this, getString(R.string.start_url_suggested)).apply { visibility = View.GONE }
+            panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
             panels.body(this, getString(R.string.setup_record))
             val pin = panels.field(this, R.string.pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
             val repeat = panels.field(this, R.string.confirm_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
@@ -246,6 +248,7 @@ class PlayerActivity : Activity() {
             val id = panels.field(this, R.string.device_id, R.string.device_id_hint, InputType.TYPE_CLASS_NUMBER, 4)
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
+            panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
             id.setText(edits?.id ?: settings.deviceId.orEmpty())
             label.setText(edits?.label ?: settings.label)
             url.setText((edits?.address ?: settings.startAddress)?.url.orEmpty())
@@ -289,6 +292,37 @@ class PlayerActivity : Activity() {
             }
             addView(maintenance, LinearLayout.LayoutParams(-1, -2))
         })
+    }
+
+    private fun showCmsStartUrl(url: EditText) {
+        if (dialog != null) return
+        val current = StartAddress.fromInput(url.text.toString())
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(panels.dp(24), 0, panels.dp(24), panels.dp(16))
+            isFocusableInTouchMode = true
+        }
+        panels.body(fields, getString(R.string.cms_start_url_help))
+        val server = panels.field(fields, R.string.cms_server, R.string.cms_server_hint, URL_INPUT)
+        val key = panels.field(fields, R.string.cms_player_key, R.string.cms_player_key_hint, URL_INPUT)
+        server.setText(current?.originUrl().orEmpty())
+        key.setText(current?.cmsPlayerKey().orEmpty())
+        val contents = ScrollView(this).apply { addView(fields) }
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.cms_start_url).setView(contents)
+            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.use_start_url, null).create()
+        openDialog(prompt)
+        fields.requestFocus()
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val address = addressFrom(server) ?: return@setOnClickListener
+            val target = address.cmsPlayerAddress(key.text.toString()) ?: run {
+                key.requestFocus()
+                key.error = getString(R.string.cms_player_key_invalid)
+                return@setOnClickListener
+            }
+            hideKeyboard(key)
+            url.setText(target.url)
+            prompt.dismiss()
+        }
     }
 
     private fun showWebsite() {

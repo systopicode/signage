@@ -13,6 +13,14 @@
     <string name="start_url_hint">https://fluxo-5873.local/wall/</string>
     <string name="start_url_suggested">fluxo SERVER erkannt. Du kannst die vorgeschlagene Adresse ändern.</string>
     <string name="start_url_invalid">Bitte eine gültige HTTPS-Adresse eingeben.</string>
+    <string name="cms_start_url">CMS-Start-URL einrichten</string>
+    <string name="cms_start_url_help">Übernimm den Key aus Signage → Devices → Player → Kiosk im CMS. Die vierstellige Player-ID bleibt deine Gerätekennung.</string>
+    <string name="cms_server">HTTPS-Server</string>
+    <string name="cms_server_hint">https://fluxo-5873.local/</string>
+    <string name="cms_player_key">CMS-Player-Key</string>
+    <string name="cms_player_key_hint">Key aus dem CMS</string>
+    <string name="cms_player_key_invalid">Der Key braucht 4 bis 64 Buchstaben, Ziffern, Bindestriche oder Unterstriche.</string>
+    <string name="use_start_url">Start-URL übernehmen</string>
     <string name="cert_title">Server-Zertifikat</string>
     <string name="cert_help">Exportiere die öffentliche Stamm-CA am fluxo SERVER auf einen USB-Stick. Schließe ihn am Player an und installiere die Datei in den Android-Sicherheitseinstellungen als CA-Zertifikat. Öffne danach den Player erneut und prüfe HTTPS. Der Menüpfad hängt vom Android-Gerät ab.</string>
     <string name="cert_enter_url">Gib zuerst die HTTPS-Start-URL ein.</string>

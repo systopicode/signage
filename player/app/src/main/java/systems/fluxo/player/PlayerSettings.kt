@@ -1,6 +1,7 @@
 package systems.fluxo.player
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import java.net.URI
 import java.security.MessageDigest
@@ -19,6 +20,16 @@ internal data class StartAddress private constructor(
         return host.equals(candidate.host, ignoreCase = true) && port == candidate.port
     }
 
+    fun originUrl(): String = URI(url).resolve("/").toASCIIString()
+
+    fun cmsPlayerKey(): String? = Uri.parse(url)
+        .takeIf { it.path == "/player/" || it.path == "/player" }
+        ?.getQueryParameter("key")?.takeIf(cmsKeyPattern::matches)
+
+    fun cmsPlayerAddress(input: String): StartAddress? = input.trim().takeIf(cmsKeyPattern::matches)?.let { key ->
+        parse(URI(url).resolve("/player/?key=$key").toASCIIString())
+    }
+
     fun startRedirect(url: String): StartAddress? {
         val candidate = parse(url) ?: return null
         if (candidate.port != port) return null
@@ -35,6 +46,7 @@ internal data class StartAddress private constructor(
 
     companion object {
         private val explicitScheme = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
+        private val cmsKeyPattern = Regex("[A-Za-z0-9_-]{4,64}")
 
         fun fromInput(input: String): StartAddress? {
             val address = input.trim()

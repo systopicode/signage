@@ -1,5 +1,12 @@
 # fluxo PLAYER für Android
 
+Für die Grundausspielung genügt der Browser auf dem Player-Gerät. Dort
+die veröffentlichte HTTPS-Kiosk-URL öffnen, etwa
+`https://fluxo-5873.local/player/?key=CMS_PLAYER_KEY`. Die App öffnet
+dieselbe Ausspielung und ergänzt unter anderem PIN-geschützte
+Einstellungen, lokalen Gerätestatus und verwalteten Kioskmodus.
+[Server-Einrichtung](../server/README.md)
+
 fluxo PLAYER verwendet für Telefone, Tablets, Android TV, Google TV und Android-Boxen dieselbe APK. Die Mindestversion ist Android 9 (API 28). Für die Ausspielung braucht das Gerät einen funktionsfähigen Android-WebView-Anbieter. Ein Touchscreen und Google Play-Dienste sind optional. Welche Auflösungen und Codecs flüssig laufen, hängt vom Gerät, dem WebView-Anbieter und dem Inhalt ab. Für 4K die vorgesehenen Videos und Animationen auf dem konkreten Gerät testen.
 
 [Signierte APK und Einrichtungsanleitung](https://fluxo.systems/player-app/)
@@ -40,6 +47,12 @@ Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar.
 
 Im PIN-Menü lassen sich Player-ID, Gerätelabel und Start-URL zusammen speichern sowie die PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/player-app` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
+
+### CMS-Ausspielung einrichten
+
+In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-Serveradresse lässt sich ändern. Den Key unter **Signage → Devices → Player → Kiosk** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt beispielsweise `https://fluxo-5873.local/player/?key=0123456789abcdef` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
+
+Der CMS-Player-Key bestimmt die zugewiesene Webseite. Die vierstellige Player-ID bleibt die Gerätekennung für die lokale Kontaktmeldung. Der HTTPS-Server muss eine aktive Fassung des CMS-Exports mit dem Web-Player bereitstellen. Nach einer neuen Seitenzuweisung im CMS den Export neu bauen und aktivieren. Der Web-Player verwendet beim nächsten vollständigen Laden die Zuweisung aus der aktiven Fassung. Über die Start-URL lässt sich weiterhin jede freigegebene HTTPS-Seite direkt einrichten.
 
 ## Verwalteter Kioskmodus
 

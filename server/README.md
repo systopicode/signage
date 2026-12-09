@@ -11,6 +11,10 @@ Für die CMS-Auslieferung auf einem separaten DEV-System gibt es den
 Standortbetrieb gilt die Anleitung auf dieser Seite. Die Anbindung
 des fluxo SERVER an das CMS-Auslieferungsprotokoll steht noch aus.
 
+Der veröffentlichte Inhalt läuft im Browser des Player-Geräts. Die
+optionale Android-App verwendet dieselbe HTTPS-Adresse und ergänzt
+die Einrichtung, den lokalen Gerätestatus und den verwalteten Kioskmodus.
+
 Bei einem fabrikneuen Gerät zuerst das offizielle Debian-Image auf den
 internen Speicher schreiben. Danach stellt `bootstrap.sh` einmalig das
 Kommando `sudo fluxo-server install` bereit. Der Assistent richtet die
@@ -99,10 +103,10 @@ seine aktuelle IP ersetzen. Beim direkten Anschluss an Dekarium war es
 `192.168.2.2`. Die Adresse vor dem Kopieren prüfen.
 
 ```sh
-scp fluxo-server-installer-0.1.17.tar.gz pi@NANOPI_IP:~/
+scp fluxo-server-installer-0.1.18.tar.gz pi@NANOPI_IP:~/
 ssh pi@NANOPI_IP
 setup_dir=$(mktemp -d)
-tar -xzf ~/fluxo-server-installer-0.1.17.tar.gz -C "$setup_dir"
+tar -xzf ~/fluxo-server-installer-0.1.18.tar.gz -C "$setup_dir"
 sudo sh "$setup_dir/server/bootstrap.sh"
 sudo fluxo-server --version
 sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install
@@ -323,5 +327,22 @@ lassen sich mit derselben Version erneut anwenden. Für den lokalen
 `publish`-Befehl ist der Administrator die Freigabestelle. Die
 automatische Annahme signierter CMS-Pakete ist ein eigener
 Anschlussbaustein.
+
+Für eine aus **Signage → Packages** gebaute CMS-Version den vollständigen
+Versionsordner einschließlich `manifest.json` übertragen und die
+CMS-Prüfung einschalten.
+
+```sh
+sudo fluxo-server publish --cms-export /pfad/zur/cms-version paket-24-v3
+```
+
+Der Server prüft Dateiliste, Dateigrößen, SHA-256 und die Verweise auf die
+Player-Seiten vor dem Umschalten. Eine fehlerhafte Lieferung lässt die
+bisherige Version aktiv. Anschließend die Kiosk-URL im Browser des
+Player-Geräts öffnen, zum Beispiel
+`https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. Die optionale
+Android-App nimmt dieselbe URL als Start-Adresse. Der CMS-Player-Key
+wählt die zugewiesene Ausspielung. Die vierstellige ID gehört zur
+Geräteverwaltung und App-Kontaktmeldung.
 
 [Betrieb, Dienste und Abnahme](BETRIEB.md)

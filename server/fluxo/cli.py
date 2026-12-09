@@ -447,7 +447,7 @@ def ping(_args):
 
 def serve_package(args):
     host.load_site()
-    publish(host.CONTENT, Path(args.source), args.version)
+    publish(host.CONTENT, Path(args.source), args.version, cms_export=args.cms_export)
     print(f"Aktiver Inhalt: {args.version}")
     return 0
 
@@ -498,6 +498,7 @@ def main():
     serve = commands.add_parser("publish", help="fertigen lokalen Inhalt atomar aktivieren")
     serve.add_argument("source", help="Ordner mit fertigem HTML-Paket")
     serve.add_argument("version", help="eindeutige Versionsbezeichnung")
+    serve.add_argument("--cms-export", action="store_true", help="Dateigrößen und SHA-256 im CMS-Manifest prüfen")
     commands.add_parser("close-wan", help="temporäre WAN-SSH-Freigabe entfernen")
     # Interne systemd-Einstiegspunkte werden nicht als Benutzerbefehle angezeigt.
     internal = {"_lan": lan, "_button": watch_button, "_device_status": write_device_status}

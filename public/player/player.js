@@ -6,8 +6,9 @@
  * its key and shows the page it hangs on: the layer file of that address
  * (`layers/<node>.json`) goes into the body; the stylesheets and scripts of
  * the project are loaded once. Links to other pages of the version load
- * their layer instead of a request to the CMS. The address stays
- * `/player/?key=…&url=<page>` so a reload shows the same page.
+ * their layer instead of a request to the CMS. The `url` parameter tracks
+ * in-page navigation and explicit previews. A deployed player with a key
+ * follows its current CMS assignment on a full load.
  *
  * Without a key the version's first page is shown (preview); with an
  * unknown key the player shows its key, to be assigned in the CMS.
@@ -19,6 +20,7 @@
     const root = new URL('../', document.currentScript?.src || location.href).pathname;
     const params = new URLSearchParams(location.search);
     const key = params.get('key') || '';
+    const assignedPlayer = root === '/' && key !== '';
     const state = {structure: null, player: null, url: null, assets: null};
 
     const fetchJson = async path => {
@@ -159,19 +161,23 @@
             return;
         }
         if (key) {
-            state.player = state.structure.players[key] || null;
+            const players = state.structure.players || {};
+            state.player = Object.prototype.hasOwnProperty.call(players, key) ? players[key] : null;
             if (!state.player) {
                 notice(key, 'Unknown player: assign this key in the CMS.');
                 return;
             }
         }
         const wanted = params.get('url');
-        const url = (wanted && state.structure.urls[wanted] !== undefined) ? wanted : (state.player?.url || state.structure.start);
+        let url = state.player?.url;
+        if (!assignedPlayer) {
+            url = wanted && state.structure.urls[wanted] !== undefined ? wanted : url || state.structure.start;
+        }
         if (!url) {
             notice(state.player?.name || 'Player', 'No page assigned.');
             return;
         }
-        await show(url, location.hash);
+        await show(url, assignedPlayer && wanted && wanted !== url ? '' : location.hash);
     }
 
     /*

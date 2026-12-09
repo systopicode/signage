@@ -67,6 +67,30 @@ hier.
   `packages/signage`).
 - `var/signage/` darf nicht gesynct werden (Versionen, Store: GB-Bereich).
 
+### CMS-Export am NanoPi und im Browser prüfen
+
+1. Im CMS unter **Signage → Packages** eine Version bauen und einer
+   Player-Zuordnung eine Seite geben.
+2. Den vollständigen Versionsordner auf den NanoPi übertragen. Mit
+   `sudo fluxo-server publish --cms-export /pfad/zur/version paket-24-v3`
+   prüft der fluxo SERVER Manifest und Player-Struktur und aktiviert die
+   Version atomar.
+3. Am Player-Gerät die Standort-CA einrichten und die Kiosk-URL im
+   Browser öffnen, etwa `https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`.
+   Den Key aus **Signage → Devices → Player → Kiosk** übernehmen. Der
+   veröffentlichte Export bestimmt die zugewiesene Seite.
+4. Unter `/status.html` die aktive Version prüfen. Mit abgezogenem WAN
+   die Kiosk-URL und ihre lokalen Medien erneut laden. Nach der
+   Aktivierung einer neuen Version die Kiosk-URL vollständig neu laden.
+5. Wer die Android-App nutzt, übernimmt dieselbe Kiosk-URL in die App.
+   Die vierstellige Geräte-ID steht im Geräteverzeichnis. Die App meldet
+   diese ID zusätzlich an die lokale Statusseite.
+
+Der vollständige Weg für automatische Lieferungen aus **Deliver** auf den
+NanoPi und die authentifizierte Steuerung der Android-App bleiben Teil
+der [Integration](../../server/CMS-AGENT.md). Dort ist der bestehende
+DEV-Agent beschrieben.
+
 ### Version bauen und ansehen
 
 Der erste Bau kopiert alle Medien und erzeugt fehlende Bildformate (Dekarium:

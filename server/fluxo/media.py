@@ -2,6 +2,7 @@
 import contextlib
 import fcntl
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -74,7 +75,68 @@ def tree_digest(root):
     return digest.digest()
 
 
-def publish(content, source, version):
+def verify_cms_export(stage):
+    manifest_path = stage / "manifest.json"
+    if not manifest_path.is_file():
+        raise ValueError("Im CMS-Export fehlt manifest.json.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, dict) or not files:
+        raise ValueError("manifest.json enthält keine Dateiliste für einen CMS-Export.")
+
+    actual = {item.relative_to(stage).as_posix(): item for item in stage.rglob("*")
+              if item.is_file() and item != manifest_path}
+    missing = files.keys() - actual.keys()
+    extra = actual.keys() - files.keys()
+    if missing:
+        raise ValueError(f"Im CMS-Export fehlt eine Datei aus dem Manifest: {min(missing)}.")
+    if extra:
+        raise ValueError(f"Eine Datei fehlt im CMS-Manifest: {min(extra)}.")
+
+    required = {"index.html", "player/index.html", "player/player.js", "structure.json"}
+    missing_player = required - actual.keys()
+    if missing_player:
+        raise ValueError(f"Im CMS-Export fehlt eine Player-Datei: {min(missing_player)}.")
+    for name, metadata in files.items():
+        if not isinstance(metadata, dict):
+            raise ValueError(f"Ungültige Dateidaten im CMS-Manifest: {name}.")
+        sha256, size = metadata.get("sha256"), metadata.get("size")
+        if (type(size) is not int or size < 0 or not isinstance(sha256, str)
+                or re.fullmatch(r"[a-f0-9]{64}", sha256) is None):
+            raise ValueError(f"Ungültige Dateidaten im CMS-Manifest: {name}.")
+        path = actual[name]
+        if path.stat().st_size != size:
+            raise ValueError(f"Dateigröße stimmt nicht mit dem CMS-Manifest überein: {name}.")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != sha256:
+                raise ValueError(f"SHA-256 stimmt nicht mit dem CMS-Manifest überein: {name}.")
+
+    structure = json.loads(actual["structure.json"].read_text(encoding="utf-8"))
+    if not isinstance(structure, dict):
+        raise ValueError("structure.json enthält keine Player-Struktur.")
+    pages, urls = structure.get("pages"), structure.get("urls")
+    if not isinstance(pages, dict) or not pages or not isinstance(urls, dict) or not urls:
+        raise ValueError("structure.json enthält keine Seiten und Adressen.")
+    for page in pages.values():
+        layer = page.get("layer") if isinstance(page, dict) else None
+        if not isinstance(layer, str) or layer not in actual:
+            raise ValueError("Für eine CMS-Seite fehlt der zugehörige Layer.")
+    if any(str(node) not in pages for node in urls.values()):
+        raise ValueError("Eine Adresse im CMS-Export verweist auf eine fehlende Seite.")
+    players = structure.get("players", {})
+    if players == []:
+        return
+    if not isinstance(players, dict):
+        raise ValueError("structure.json enthält eine ungültige Player-Zuordnung.")
+    for player in players.values():
+        if not isinstance(player, dict):
+            raise ValueError("structure.json enthält eine ungültige Player-Zuordnung.")
+        address = player.get("url")
+        if address is not None and (not isinstance(address, str) or address not in urls):
+            raise ValueError("Eine CMS-Player-Zuordnung verweist auf eine fehlende Seite.")
+
+
+def publish(content, source, version, *, cms_export=False):
     if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}", version) is None:
         raise ValueError("Ungültige Inhaltsversion.")
     source = source.resolve(strict=True)
@@ -88,7 +150,9 @@ def publish(content, source, version):
         link = content / ".current-next"
         try:
             copy_tree(source, stage)
-            if not any((stage / p).is_file() for p in ("index.html", "wall/index.html", "touch/index.html")):
+            if cms_export:
+                verify_cms_export(stage)
+            elif not any((stage / p).is_file() for p in ("index.html", "wall/index.html", "touch/index.html")):
                 raise ValueError("Im Paket fehlt index.html, wall/index.html oder touch/index.html.")
             if release.exists() or release.is_symlink():
                 if release.is_symlink() or not release.is_dir() or tree_digest(stage) != tree_digest(release):

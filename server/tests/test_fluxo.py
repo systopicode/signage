@@ -457,6 +457,56 @@ class PasswordTest(unittest.TestCase):
 
 
 class PublishTest(unittest.TestCase):
+    def test_cms_export_uses_verified_files_and_keeps_previous_release_on_error(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source, content = root / "export", root / "content"
+            files = {
+                "index.html": "<html>CMS-Export</html>",
+                "player/index.html": "<html>Player</html>",
+                "player/player.js": "",
+                "layers/8.json": "{}",
+                "video.mp4": "original",
+                "structure.json": json.dumps({"pages": {"8": {"layer": "layers/8.json"}},
+                                              "urls": {"/foyer/": 8},
+                                              "players": {"fixture": {"url": "/foyer/"},
+                                                          "future": {"url": None}}}),
+            }
+            for name, body in files.items():
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(body, encoding="utf-8")
+
+            def write_manifest():
+                records = {}
+                for name in files:
+                    data = (source / name).read_bytes()
+                    records[name] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                (source / "manifest.json").write_text(json.dumps({"version": 1, "files": records}))
+
+            write_manifest()
+            publish(content, source, "paket-24-v1", cms_export=True)
+            publish(content, source, "paket-24-v1", cms_export=True)
+            (source / "video.mp4").write_text("replaced")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                publish(content, source, "paket-24-v2", cms_export=True)
+            (source / "video.mp4").unlink()
+            with self.assertRaisesRegex(ValueError, "video.mp4"):
+                publish(content, source, "paket-24-v2", cms_export=True)
+            (source / "video.mp4").write_text(files["video.mp4"])
+            (source / "extra.html").write_text("<html>Zusätzliche Datei</html>")
+            with self.assertRaisesRegex(ValueError, "extra.html"):
+                publish(content, source, "paket-24-v2", cms_export=True)
+            (source / "extra.html").unlink()
+            structure = json.loads(files["structure.json"])
+            structure["players"]["fixture"]["url"] = "/fehlend/"
+            (source / "structure.json").write_text(json.dumps(structure))
+            write_manifest()
+            with self.assertRaisesRegex(ValueError, "Player-Zuordnung"):
+                publish(content, source, "paket-24-v2", cms_export=True)
+            self.assertEqual(active_version(content), "paket-24-v1")
+            self.assertEqual((content / "current" / "video.mp4").read_text(), "original")
+
     def test_active_content_survives_bad_release_and_conflicting_retries(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -464,6 +514,7 @@ class PublishTest(unittest.TestCase):
             source.mkdir()
             page = source / "index.html"
             page.write_text("version 1")
+            (source / "manifest.json").write_text('{"name":"Statisches Web-Paket"}')
             publish(content, source, "v1")
             publish(content, source, "v1")
             bad.mkdir()

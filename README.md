@@ -5,6 +5,11 @@ from Fluxo CMS. Editors maintain the content as pages; a subtree is exported
 as a versioned, immutable package and delivered through a hub (WireGuard) to
 an on-site server that runs without PHP or a database and serves its players.
 
+Playback runs in a regular browser. Open the published HTTPS kiosk URL on
+the player device to show the page assigned in the CMS. The optional
+Android app opens the same URL and adds guided setup, PIN-protected
+settings and managed kiosk features on supported devices.
+
 Status: early. The concept is in [.cursor/plans/signage.plan.md](.cursor/plans/signage.plan.md),
 the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/signage.md)
 (both German). Available so far:
@@ -23,9 +28,11 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
   player from `public/player/`. `bin/build.php` does the same from the
   command line. *Open* plays a version in the browser of the CMS
   (`signage/preview/<package>/<number>/`, `src/Preview/`).
-- Delivery to the servers: *Deliver*, *Activate*, *Roll back* in the panel;
+- Delivery on DEV: *Deliver*, *Activate*, *Roll back* in the panel;
   the CMS answers the hub protocol v1 for hubs of type `local`
-  (`signage/hub/v1/`, `src/Hub/Endpoint.php`).
+  (`signage/hub/v1/`, `src/Hub/Endpoint.php`). The NanoPi appliance
+  verifies and activates a locally transferred CMS export with
+  `fluxo-server publish --cms-export`.
 - [CMS delivery agent](server/CMS-AGENT.md) — Debian development setup
   for CMS deliveries, the browser player and the hub protocol.
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,

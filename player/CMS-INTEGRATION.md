@@ -4,6 +4,8 @@ Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-
 
 ## Verbindung und Identität
 
+Die HTTPS-Kiosk-URL aus **Signage → Devices → Player → Kiosk** funktioniert im normalen Browser und als Start-URL der optionalen Android-App. Der Key steht in `structure.json` des Exports und ordnet die Ausspielung zu. Die vierstellige Player-ID dient der Geräteverwaltung und der Kontaktmeldung der App. Die authentifizierte Gerätekopplung verwendet später eigene Zugangsdaten.
+
 ```text
 Fluxo CMS ── WireGuard ── fluxo SERVER ── lokales HTTPS / WSS ── fluxo PLAYER
  Auftrag/Status           lokale Vermittlung                    Ausführung/Ergebnis
@@ -57,6 +59,18 @@ Die Screenshot-Aufnahme steht in der App als interner Befehl für die spätere A
 Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim fluxo SERVER ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
 
 ## Abnahme vor dem Einsatz
+
+Im isolierten Test mit signierter Android-App 0.1.25, Server-Agent, Caddy und Centrifugo blieb die bisherige Seite während der Auslieferung weiter sichtbar. Erst die Aktivierung wechselte die Seite im Kiosk. Der Agent meldete die neue Zuordnung zurück. Ein Ausfall des Test-Hubs ließ die Ausspielung weiterlaufen. Beim Rollback erschien die vorige Seite erneut. Der Test-Hub hat die CMS-Freigaben mit Testdaten nachgebildet.
+
+Für die Abnahme am Standort zuerst die Kiosk-URL im Browser am
+Player-LAN prüfen. Nach dem Aktivieren die URL erneut laden und bei
+getrenntem WAN auch die lokalen Medien prüfen. Die App soll mit
+derselben URL dieselbe zugewiesene Seite zeigen. Gerätestatus und
+Kioskfunktionen werden separat in der App geprüft.
+
+Für den durchgängigen CMS-Ablauf bleibt die automatische Zustellung an
+den NanoPi mit bestätigter aktiver Version und authentifiziertem
+Player-Status offen. [Stand der Server-Anbindung](../server/CMS-AGENT.md)
 
 Ein Player testweise koppeln und entziehen. Status nach App-Neustart, nach Verbindungsabbruch und bei fehlendem VPN prüfen. Jede unterstützte Aktion aus dem CMS auslösen. Zusätzlich einen falschen Zielplayer, einen abgelaufenen Auftrag, eine wiederholte Nachricht und eine Benutzerrolle ohne Aktionsrecht prüfen. Bei Screenshot und Geräteneustart die tatsächlich eingesetzte Firmware verwenden.
 

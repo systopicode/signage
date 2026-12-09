@@ -33,7 +33,12 @@ updates the agent and Centrifugo; the configs in `/etc/signage/` keep their
 secrets. `--prefix DIR` installs below DIR without apt, users or systemd
 (for a test).
 
-Players: `http://<server>/player/?key=<player key>`.
+On the DEV network, open `http://<server>/player/?key=<player key>` in
+the browser on the player device. For the HTTPS appliance, use its
+published kiosk URL and trust the site CA. The optional Android app
+uses the same HTTPS URL. Local playback runs in the browser in both
+cases. This DEV agent provides the CMS delivery and browser command
+features documented below.
 
 ## How a version arrives
 
