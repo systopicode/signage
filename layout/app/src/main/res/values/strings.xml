@@ -41,6 +41,12 @@
     <string name="cancel">Abbrechen</string>
     <string name="reload">Seite neu laden</string>
     <string name="restart_playback">Ausspielung neu starten</string>
+    <string name="screenshot">Screenshot anzeigen</string>
+    <string name="screenshot_failed">Von der laufenden Ausspielung konnte kein Screenshot erstellt werden.</string>
+    <string name="command_busy">Der Player lädt gerade eine neue Start-URL.</string>
+    <string name="command_no_playback">Es ist keine Ausspielung eingerichtet.</string>
+    <string name="command_cancelled">Die Änderung der Start-URL wurde abgebrochen.</string>
+    <string name="label_too_long">Das Label darf höchstens 80 Zeichen lang sein.</string>
     <string name="exit_playback">Player beenden</string>
     <string name="exit_playback_confirm">Die Ausspielung wird beendet. Soll der Player geschlossen werden?</string>
     <string name="kiosk_active">Verwalteter Kioskmodus aktiv</string>

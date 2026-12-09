@@ -1,6 +1,6 @@
 # Fluxo Player · Geräteverwaltung und Fernsteuerung
 
-Schnittstellenentwurf für die Anbindung an **Screens → Player**. Der heutige Android-Build zeigt das Geräteprofil lokal an. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
+Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-App hat bereits einen internen Befehlssatz für das Lesen und Ändern der Einstellungen, die Wiedergabe und die Screenshot-Aufnahme. Das PIN-Menü nutzt dieselben Befehle. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
 
 ## Verbindung und Identität
 
@@ -33,13 +33,18 @@ Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Ser
 
 | Aktion | Ergebnis für das CMS |
 |---|---|
+| Einstellungen lesen | Geräte-ID, Label und Start-URL. Die Geräte-PIN und ihr Prüfwert fehlen in der Antwort. |
+| Label ändern | Anzeigename gespeichert. Die vierstellige ID bleibt die Gerätekennung. |
 | Start-URL ändern | Adresse übernommen oder konkreter Ladefehler. Bei einem Fehler bleibt die vorherige Adresse gespeichert. |
-| Seite neu laden | Aktuelle Seite neu geladen oder Ladefehler. |
-| Ausspielung neu starten | WebView neu aufgebaut und Startseite geladen. |
-| Gerät neu starten | Android-Neustart angefordert und spätere Wiederanmeldung bestätigt, sofern das Gerät ihn unterstützt. |
+| Geräte-PIN ändern | Neuer Prüfwert gespeichert. Die Übermittlung der PIN erfordert eine gesonderte Berechtigung und darf weder im Auftragsprotokoll noch in der Rückmeldung im Klartext erscheinen. |
+| Seite neu laden | Der Player nimmt den Reload an und meldet das Ergebnis der Ausspielung im Standortstatus. |
+| Ausspielung neu starten | Der Player nimmt den Auftrag zum Neuaufbau der WebView an und meldet anschließend den Ausspielzustand. |
+| Gerät neu starten | Für einen späteren privilegierten Befehl vorgesehen. Die Wiederanmeldung bestätigt das Ergebnis. |
 | Screenshot anfordern | Einzelbild der Ausspielung oder Fehlermeldung. PIN-Abfrage und Konfiguration sind von der Aufnahme ausgeschlossen. |
 
 Die App meldet unterstützte Aktionen. Das CMS zeigt sie entsprechend der Benutzerrolle an. Jeder Auftrag ist an Installation, Player-ID, eine eindeutige Auftrags-ID, eine feste Aktion und eine Gültigkeit gebunden. Der Player quittiert die Annahme und meldet anschließend das Ergebnis. Doppelte und abgelaufene Aufträge führen zu keiner zweiten Ausführung. Ein Neustart wird erst mit der Wiederanmeldung als bestätigt angezeigt. Screenshots erhalten eine eigene CMS-Berechtigung, eine kurze Aufbewahrung und einen Audit-Eintrag.
+
+Das Menü am Gerät erlaubt bereits eine Screenshot-Vorschau. Die App hält das Bild für die Vorschau im Arbeitsspeicher. Eine Weitergabe und Anzeige im CMS folgt mit dem authentifizierten Befehlstransport. Das Zertifikatsvertrauen und die feste Geräte-ID werden beim Koppeln festgelegt.
 
 Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim Fluxo Server ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
 

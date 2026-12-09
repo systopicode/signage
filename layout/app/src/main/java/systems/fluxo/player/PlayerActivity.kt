@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -20,9 +22,12 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class PlayerActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -59,7 +64,10 @@ class PlayerActivity : Activity() {
 
     private enum class Screen { Setup, Playback, Settings, Checking, Error }
     private data class SetupCredentials(val id: String, val label: String, val pin: PinCredential)
-    private data class PendingStart(val setup: SetupCredentials? = null)
+    private data class PendingStart(
+        val setup: SetupCredentials? = null,
+        val result: ((PlayerCommandResult) -> Unit)? = null,
+    )
 
     @Suppress("DEPRECATION") // API 30–34 needs an explicit edge-to-edge window for the player.
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -136,7 +144,7 @@ class PlayerActivity : Activity() {
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             label.setText(settings.label)
             panels.button(this, R.string.save_label) {
-                settings.setLabel(label.text.toString())
+                executeCommand(PlayerCommand.SetLabel(label.text.toString()), ::showCommandError)
                 label.setText(settings.label)
                 hideKeyboard(label)
                 Toast.makeText(this@PlayerActivity, R.string.label_saved, Toast.LENGTH_SHORT).show()
@@ -146,21 +154,14 @@ class PlayerActivity : Activity() {
             val apply = panels.button(this, R.string.apply_url, primary = true) {
                 addressFrom(url)?.let {
                     hideKeyboard(url)
-                    play(it, PendingStart())
+                    executeCommand(PlayerCommand.SetStartUrl(it.url), ::showCommandError)
                 }
             }
             panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
             panels.button(this, R.string.return_playback) { returnToPlayback() }
-            panels.button(this, R.string.reload) {
-                val current = playback
-                if (current == null) {
-                    settings.startAddress?.let { play(it) }
-                } else {
-                    showPlaying()
-                    current.reload()
-                }
-            }
-            panels.button(this, R.string.restart_playback) { settings.startAddress?.let { play(it) } }
+            panels.button(this, R.string.reload) { executeCommand(PlayerCommand.Reload, ::showCommandError) }
+            panels.button(this, R.string.restart_playback) { executeCommand(PlayerCommand.RestartPlayback, ::showCommandError) }
+            panels.button(this, R.string.screenshot) { previewScreenshot() }
             panels.button(this, R.string.save_pin) { changePin() }
             panels.button(this, R.string.exit_playback) { confirmExit() }
             panels.section(this, R.string.device_details)
@@ -209,6 +210,114 @@ class PlayerActivity : Activity() {
         }
     }
 
+    internal fun executeCommand(command: PlayerCommand, reply: (PlayerCommandResult) -> Unit) {
+        when (command) {
+            PlayerCommand.ReadSettings -> reply(PlayerCommandResult.Settings(
+                settings.deviceId, settings.label, settings.startAddress?.url,
+            ))
+            is PlayerCommand.SetLabel -> {
+                if (command.label.length > 80) reply(PlayerCommandResult.Rejected(R.string.label_too_long))
+                else {
+                    settings.setLabel(command.label)
+                    reply(PlayerCommandResult.Accepted)
+                }
+            }
+            is PlayerCommand.SetStartUrl -> {
+                val address = StartAddress.parse(command.url)?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
+                when {
+                    address == null -> reply(PlayerCommandResult.Rejected(R.string.start_url_invalid))
+                    pending != null -> reply(PlayerCommandResult.Rejected(R.string.command_busy))
+                    settings.deviceId == null -> reply(PlayerCommandResult.Rejected(R.string.command_no_playback))
+                    else -> play(address, PendingStart(result = reply))
+                }
+            }
+            is PlayerCommand.SetPin -> {
+                if (settings.deviceId == null || !PinCredential.accepts(command.pin)) {
+                    reply(PlayerCommandResult.Rejected(R.string.pin_invalid))
+                } else if (preparingPin) {
+                    reply(PlayerCommandResult.Rejected(R.string.state_checking))
+                } else createPin(command.pin, requireSameScreen = false) {
+                    settings.setPin(it)
+                    reply(PlayerCommandResult.Accepted)
+                }
+            }
+            PlayerCommand.Reload, PlayerCommand.RestartPlayback -> {
+                val address = settings.startAddress
+                if (pending != null) reply(PlayerCommandResult.Rejected(R.string.command_busy))
+                else if (address == null) reply(PlayerCommandResult.Rejected(R.string.command_no_playback))
+                else {
+                    val current = playback
+                    if (command == PlayerCommand.Reload && current != null) {
+                        showPlaying()
+                        current.reload()
+                    } else play(address)
+                    reply(PlayerCommandResult.Accepted)
+                }
+            }
+            PlayerCommand.Screenshot -> captureScreenshot(reply)
+        }
+    }
+
+    private fun showCommandError(result: PlayerCommandResult) {
+        if (result is PlayerCommandResult.Rejected) {
+            Toast.makeText(this, getString(result.message, *result.arguments.toTypedArray()), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun previewScreenshot() {
+        if (!settingsUnlocked || playback == null) {
+            showCommandError(PlayerCommandResult.Rejected(R.string.screenshot_failed))
+            return
+        }
+        show(Screen.Playback)
+        root.postOnAnimation {
+            root.postOnAnimation {
+                executeCommand(PlayerCommand.Screenshot) { result ->
+                    if (settingsUnlocked && screen == Screen.Playback && dialog == null) {
+                        showSettings()
+                        if (result is PlayerCommandResult.Captured) {
+                            val preview = ImageView(this).apply {
+                                setImageBitmap(result.bitmap)
+                                adjustViewBounds = true
+                                maxHeight = root.height * 2 / 3
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                contentDescription = getString(R.string.screenshot)
+                            }
+                            openDialog(AlertDialog.Builder(this).setTitle(R.string.screenshot).setView(preview)
+                                .setPositiveButton(R.string.close_dialog, null).create())
+                        } else showCommandError(result)
+                    } else if (result is PlayerCommandResult.Captured) result.bitmap.recycle()
+                }
+            }
+        }
+    }
+
+    private fun captureScreenshot(reply: (PlayerCommandResult) -> Unit) {
+        val source = playback
+        val rejected = PlayerCommandResult.Rejected(R.string.screenshot_failed)
+        if (!foreground || screen != Screen.Playback || dialog != null || source == null ||
+            root.width <= 0 || root.height <= 0) {
+            reply(rejected)
+            return
+        }
+        val scale = minOf(1f, 1600f / maxOf(root.width, root.height))
+        val bitmap = Bitmap.createBitmap((root.width * scale).roundToInt().coerceAtLeast(1),
+            (root.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(window, bitmap, { status ->
+                if (status == PixelCopy.SUCCESS && foreground && screen == Screen.Playback &&
+                    dialog == null && source === playback) reply(PlayerCommandResult.Captured(bitmap))
+                else {
+                    bitmap.recycle()
+                    reply(rejected)
+                }
+            }, handler)
+        } catch (_: IllegalArgumentException) {
+            bitmap.recycle()
+            reply(rejected)
+        }
+    }
+
     private fun requestMenu() {
         if (dialog != null) return
         if (settings.deviceId == null) {
@@ -246,8 +355,8 @@ class PlayerActivity : Activity() {
 
     private fun changePin() {
         if (!settingsUnlocked) return
-        val fields = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(panels.dp(24), 0, panels.dp(24), 0)
         }
         val pin = panels.field(fields, R.string.new_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
@@ -258,10 +367,13 @@ class PlayerActivity : Activity() {
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
             val value = validatedPin(pin, repeat) ?: return@setOnClickListener
             button.isEnabled = false
-            createPin(value) { credential ->
+            executeCommand(PlayerCommand.SetPin(value)) { result ->
                 if (dialog === prompt) {
-                    settings.setPin(credential)
-                    prompt.dismiss()
+                    if (result == PlayerCommandResult.Accepted) prompt.dismiss()
+                    else {
+                        button.isEnabled = true
+                        showCommandError(result)
+                    }
                 }
             }
         }
@@ -315,17 +427,19 @@ class PlayerActivity : Activity() {
             view.updateDemoResolution(DeviceProfile.displayMode(this@PlayerActivity))
             clearPlaybackTimeout()
             retrySeconds = 2
-            pending?.let { draft ->
-                val setup = draft.setup
+            val draft = pending
+            pending = null
+            draft?.let {
+                val setup = it.setup
                 if (setup != null) settings.completeSetup(setup.id, setup.label, view.address, setup.pin)
                 else settings.setStartAddress(view.address)
                 Toast.makeText(this@PlayerActivity, R.string.setup_saved, Toast.LENGTH_SHORT).show()
             }
-            pending = null
             if (screen == Screen.Settings) {
                 playbackStatus = R.string.state_playing
                 playbackMessage = null
             } else showPlaying()
+            draft?.result?.invoke(PlayerCommandResult.Accepted)
         }
 
         override fun failed(view: PlaybackView, reason: Int, vararg arguments: Any) {
@@ -336,12 +450,13 @@ class PlayerActivity : Activity() {
             pending = null
             detachPlayback()
             if (draft != null) {
-                Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
+                draft.result?.invoke(PlayerCommandResult.Rejected(reason, arguments.toList()))
+                if (draft.result == null) Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
                 if (draft.setup != null) showSetup(draft.setup.id, address.url, draft.setup.label)
-                else {
+                else if (settingsUnlocked) {
                     playbackMessage = getString(R.string.state_invalid_start)
                     showSettings()
-                }
+                } else settings.startAddress?.let { play(it) }
                 return
             }
             if (previousScreen == Screen.Settings) {
@@ -372,6 +487,7 @@ class PlayerActivity : Activity() {
         val draft = pending
         pending = null
         detachPlayback()
+        draft?.result?.invoke(PlayerCommandResult.Rejected(R.string.command_cancelled))
         if (settings.deviceId == null) showSetup(draft?.setup?.id.orEmpty(),
             if (draft != null) address.url else "", draft?.setup?.label.orEmpty())
         else showSettings()
@@ -541,7 +657,7 @@ class PlayerActivity : Activity() {
         return value
     }
 
-    private fun createPin(pin: String, onCreated: (PinCredential) -> Unit) {
+    private fun createPin(pin: String, requireSameScreen: Boolean = true, onCreated: (PinCredential) -> Unit) {
         if (preparingPin) return
         preparingPin = true
         val originalScreen = screen
@@ -549,7 +665,7 @@ class PlayerActivity : Activity() {
             val credential = PinCredential.create(pin)
             handler.post {
                 preparingPin = false
-                if (!isDestroyed && !isFinishing && screen == originalScreen) onCreated(credential)
+                if (!isDestroyed && !isFinishing && (!requireSameScreen || screen == originalScreen)) onCreated(credential)
             }
         }
     }
