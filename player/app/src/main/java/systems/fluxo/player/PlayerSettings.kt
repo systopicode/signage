@@ -133,6 +133,13 @@ internal data class PinCredential(val salt: String, val hash: String) {
     companion object {
         fun accepts(pin: String): Boolean = pin.length in 6..10 && pin.all { it in '0'..'9' }
 
+        fun canSet(pin: String): Boolean {
+            if (!accepts(pin)) return false
+            val repeated = (1..3).any { period -> pin.indices.all { pin[it] == pin[it % period] } }
+            val steps = pin.zipWithNext { a, b -> (b - a + 10) % 10 }
+            return !repeated && !steps.all { it == 1 } && !steps.all { it == 9 }
+        }
+
         fun create(pin: String): PinCredential {
             val salt = ByteArray(16).also(SecureRandom()::nextBytes)
             return PinCredential(

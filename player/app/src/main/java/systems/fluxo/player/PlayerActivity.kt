@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
@@ -28,6 +30,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import java.util.concurrent.Executors
@@ -43,6 +46,8 @@ class PlayerActivity : Activity() {
     private lateinit var settings: PlayerSettings
     private lateinit var kiosk: KioskMode
     private val handler = Handler(Looper.getMainLooper())
+    private val gatewayDiscovery by lazy { GatewayDiscovery(this, handler) }
+    private var offerSetupAddress: ((StartAddress?) -> Unit)? = null
     private val pinWorker = Executors.newSingleThreadExecutor()
     private val certificateWorker = Executors.newSingleThreadExecutor()
     private var playback: PlaybackView? = null
@@ -152,6 +157,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun showSetup(idValue: String = "", urlValue: String = "", labelValue: String = "") {
+        gatewayDiscovery.stop()
         show(Screen.Setup, panels.page(R.string.setup, footerVersion = DeviceProfile.appVersion(this)) {
             panels.body(this, getString(kioskStatus()))
             val demo = panels.button(this, R.string.open_demo, action = ::startDemo)
@@ -159,11 +165,14 @@ class PlayerActivity : Activity() {
             panels.body(this, getString(R.string.device_id_help))
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
+            val suggested = panels.body(this, getString(R.string.start_url_suggested)).apply { visibility = View.GONE }
+            panels.body(this, getString(R.string.setup_record))
             val pin = panels.field(this, R.string.pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
             val repeat = panels.field(this, R.string.confirm_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
             id.setText(idValue)
             label.setText(labelValue)
             url.setText(urlValue)
+            offerSetupAddress = if (urlValue.isEmpty()) setupUrlSuggestion(label, url, suggested) else null
             panels.button(this, R.string.save_start, primary = true) save@{
                 val deviceId = validatedId(id) ?: return@save
                 val address = addressFrom(url) ?: return@save
@@ -178,6 +187,44 @@ class PlayerActivity : Activity() {
             panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
             panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
             demo.requestFocus()
+        })
+        if (foreground) offerSetupAddress?.let(gatewayDiscovery::start)
+    }
+
+    private fun setupUrlSuggestion(label: EditText, url: EditText, note: TextView): (StartAddress?) -> Unit {
+        var server: StartAddress? = null
+        var handEdited = false
+        var applyingSuggestion = false
+
+        fun update() {
+            if (handEdited) return
+            val suggestion = server?.let { discoveredStartUrl(it, label.text.toString()) }.orEmpty()
+            if (url.text.toString() != suggestion) {
+                applyingSuggestion = true
+                url.setText(suggestion)
+                applyingSuggestion = false
+            }
+            note.visibility = if (suggestion.isEmpty()) View.GONE else View.VISIBLE
+        }
+
+        label.onTextChange(::update)
+        url.onTextChange {
+            if (!applyingSuggestion) {
+                handEdited = true
+                note.visibility = View.GONE
+            }
+        }
+        return { detected ->
+            server = detected
+            update()
+        }
+    }
+
+    private fun EditText.onTextChange(action: () -> Unit) {
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(text: Editable?) = action()
         })
     }
 
@@ -363,6 +410,8 @@ class PlayerActivity : Activity() {
             is PlayerCommand.SetPin -> {
                 if (settings.deviceId == null || !PinCredential.accepts(command.pin)) {
                     reply(PlayerCommandResult.Rejected(R.string.pin_invalid))
+                } else if (!PinCredential.canSet(command.pin)) {
+                    reply(PlayerCommandResult.Rejected(R.string.pin_weak))
                 } else if (preparingPin) {
                     reply(PlayerCommandResult.Rejected(R.string.state_checking))
                 } else createPin(command.pin, requireSameScreen = false) {
@@ -460,6 +509,7 @@ class PlayerActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(panels.dp(24), 0, panels.dp(24), 0)
         }
+        panels.body(fields, getString(R.string.pin_record))
         val pin = panels.field(fields, R.string.new_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
         val repeat = panels.field(fields, R.string.confirm_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
         val prompt = AlertDialog.Builder(this).setTitle(R.string.save_pin).setView(fields)
@@ -653,6 +703,10 @@ class PlayerActivity : Activity() {
     }
 
     private fun show(next: Screen, panel: View? = null) {
+        if (screen == Screen.Setup && next != Screen.Setup) {
+            offerSetupAddress = null
+            gatewayDiscovery.stop()
+        }
         screen = next
         demoExit.visibility = if (next == Screen.Demo) View.VISIBLE else View.GONE
         panelLayer.removeAllViews()
@@ -832,10 +886,17 @@ class PlayerActivity : Activity() {
     private fun validatedPin(pin: EditText, repeat: EditText): String? {
         val value = pin.text.toString()
         if (!PinCredential.accepts(value)) {
+            pin.requestFocus()
             pin.error = getString(R.string.pin_invalid)
             return null
         }
+        if (!PinCredential.canSet(value)) {
+            pin.requestFocus()
+            pin.error = getString(R.string.pin_weak)
+            return null
+        }
         if (value != repeat.text.toString()) {
+            repeat.requestFocus()
             repeat.error = getString(R.string.pin_mismatch)
             return null
         }
@@ -878,6 +939,7 @@ class PlayerActivity : Activity() {
         super.onResume()
         foreground = true
         if (settings.deviceId != null) kiosk.enter()
+        offerSetupAddress?.let(gatewayDiscovery::start)
         updateWindow()
         playback?.onResume()
         if (screen == Screen.Error) scheduleRetry()
@@ -885,6 +947,7 @@ class PlayerActivity : Activity() {
 
     override fun onPause() {
         foreground = false
+        gatewayDiscovery.stop()
         handler.removeCallbacks(retry)
         playback?.onPause()
         super.onPause()
@@ -905,6 +968,7 @@ class PlayerActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         pinWorker.shutdownNow()
         certificateWorker.shutdownNow()
+        gatewayDiscovery.close()
         super.onDestroy()
     }
 

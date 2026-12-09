@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">fluxo Player</string>
+    <string name="app_name">fluxo PLAYER</string>
     <string name="setup">Player einrichten</string>
     <string name="settings">Player-Einstellungen</string>
     <string name="device_id">Player-ID</string>
@@ -10,15 +10,16 @@
     <string name="device_label">Gerätelabel</string>
     <string name="device_label_hint">Optional, z. B. Foyer links</string>
     <string name="start_url">Start-URL</string>
-    <string name="start_url_hint">https://led-wand-foyer/wall/</string>
+    <string name="start_url_hint">https://fluxo-5873.local/wall/</string>
+    <string name="start_url_suggested">fluxo SERVER erkannt. Du kannst die vorgeschlagene Adresse ändern.</string>
     <string name="start_url_invalid">Bitte eine gültige HTTPS-Adresse eingeben.</string>
     <string name="cert_title">Server-Zertifikat</string>
-    <string name="cert_help">Exportiere die öffentliche Stamm-CA am Fluxo Server auf einen USB-Stick. Schließe ihn am Player an und installiere die Datei in den Android-Sicherheitseinstellungen als CA-Zertifikat. Öffne danach den Player erneut und prüfe HTTPS. Der Menüpfad hängt vom Android-Gerät ab.</string>
+    <string name="cert_help">Exportiere die öffentliche Stamm-CA am fluxo SERVER auf einen USB-Stick. Schließe ihn am Player an und installiere die Datei in den Android-Sicherheitseinstellungen als CA-Zertifikat. Öffne danach den Player erneut und prüfe HTTPS. Der Menüpfad hängt vom Android-Gerät ab.</string>
     <string name="cert_enter_url">Gib zuerst die HTTPS-Start-URL ein.</string>
     <string name="cert_check">HTTPS prüfen</string>
     <string name="cert_checking">HTTPS wird geprüft …</string>
-    <string name="cert_fluxo_ready">Zertifikat akzeptiert. Der Fluxo Server antwortet.</string>
-    <string name="cert_tls_ready">Zertifikat akzeptiert. Der Host hat den Fluxo-Statusdienst nicht bestätigt.</string>
+    <string name="cert_fluxo_ready">Zertifikat akzeptiert. Der fluxo SERVER antwortet.</string>
+    <string name="cert_tls_ready">Zertifikat akzeptiert. Der Host hat den Statusdienst von fluxo nicht bestätigt.</string>
     <string name="cert_tls_rejected">HTTPS kann nicht verifiziert werden. Prüfe Servernamen, Stamm-CA und Systemzeit.</string>
     <string name="cert_dns_failed">Der Servername wird im aktuellen Netzwerk nicht aufgelöst.</string>
     <string name="cert_unreachable">Der HTTPS-Server ist gerade nicht erreichbar.</string>
@@ -29,6 +30,9 @@
     <string name="confirm_pin">PIN wiederholen</string>
     <string name="pin_hint">6 bis 10 Ziffern</string>
     <string name="pin_invalid">Der PIN braucht 6 bis 10 Ziffern.</string>
+    <string name="pin_weak">Wähle eine eigene PIN ohne Zahlenfolge oder wiederkehrendes Muster.</string>
+    <string name="setup_record">Trage ID, Name und Start-URL ins Geräteverzeichnis ein. Lege die individuelle Geräte-PIN im Team-Tresor ab.</string>
+    <string name="pin_record">Aktualisiere den Eintrag für dieses Gerät im Team-Tresor, wenn du die PIN änderst.</string>
     <string name="pin_mismatch">Die PIN und ihre Wiederholung stimmen nicht überein.</string>
     <string name="pin_wrong">Der eingegebene PIN stimmt nicht.</string>
     <string name="pin_wait">Wartezeit bis zum nächsten Versuch (Sek.): %1$d</string>
@@ -50,8 +54,8 @@
     <string name="kiosk_available">Kiosk-Freigabe erkannt</string>
     <string name="kiosk_unmanaged">Vollbild verfügbar · Kiosk-Freigabe fehlt</string>
     <string name="kiosk_help_active">Android sperrt Home, die App-Übersicht und die Leiste für Benachrichtigungen. Zum Verlassen im PIN-Menü „Player beenden“ wählen.</string>
-    <string name="kiosk_help_available">Der gesperrte Kiosk ist gerade inaktiv. Fluxo versucht automatisch, ihn mit der eingerichteten Ausspielung zu starten.</string>
-    <string name="kiosk_help_unmanaged">Die Ausspielung läuft im Vollbild. Android-Navigation und Benachrichtigungen bleiben erreichbar.\n\nBei vorhandener Geräteverwaltung den Fluxo Player für Lock Task freigeben lassen. Auf einer eigenen Signage-Box ohne Android-Konten kann Fluxo die Verwaltung übernehmen. Dazu am USB-Debugging-Rechner ausführen und die App öffnen:\n\nadb shell dpm set-device-owner %1$s</string>
+    <string name="kiosk_help_available">Der gesperrte Kiosk ist gerade inaktiv. Beim Start der eingerichteten Ausspielung versucht der fluxo PLAYER, ihn automatisch zu aktivieren.</string>
+    <string name="kiosk_help_unmanaged">Die Ausspielung läuft im Vollbild. Android-Navigation und Benachrichtigungen bleiben erreichbar.\n\nBei vorhandener Geräteverwaltung den fluxo PLAYER für Lock Task freigeben lassen. Auf einer eigenen Signage-Box ohne Android-Konten kann der fluxo PLAYER die Verwaltung übernehmen. Dazu am USB-Debugging-Rechner ausführen und die App öffnen:\n\nadb shell dpm set-device-owner %1$s</string>
     <string name="kiosk_power_active">Standby-Schutz auch geräteweit am Strom aktiv</string>
     <string name="kiosk_power_foreground">Standby-Schutz über das aktive Player-Fenster</string>
     <string name="kiosk_exit_error">Android hat den Kioskausstieg abgelehnt.</string>

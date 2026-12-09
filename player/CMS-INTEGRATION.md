@@ -1,17 +1,17 @@
-# Fluxo Player · Geräteverwaltung und Fernsteuerung
+# fluxo PLAYER · Geräteverwaltung und Fernsteuerung
 
 Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-App hat bereits einen internen Befehlssatz für das Lesen und Ändern der Einstellungen, die Wiedergabe und die Screenshot-Aufnahme. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
 
 ## Verbindung und Identität
 
 ```text
-Fluxo CMS ── WireGuard ── Fluxo Server ── lokales HTTPS / WSS ── Fluxo Player
+Fluxo CMS ── WireGuard ── fluxo SERVER ── lokales HTTPS / WSS ── fluxo PLAYER
  Auftrag/Status           lokale Vermittlung                    Ausführung/Ergebnis
 ```
 
-Die sichtbare Player-ID stammt aus dem gemeinsamen Fluxo-Geräteverzeichnis. Beim Einrichten ordnet das CMS sie einem Standort und einer Rolle zu. Ein kurzlebiger Einmalcode autorisiert die Paarung. Danach verwendet der Player eigene widerrufbare Zugangsdaten am NanoPi. Der Fluxo Server bleibt der lokale Ansprechpartner für den Player. Das CMS braucht keine direkte Verbindung ins Player-LAN.
+Die sichtbare Player-ID stammt aus dem gemeinsamen Fluxo-Geräteverzeichnis. Beim Einrichten ordnet das CMS sie einem Standort und einer Rolle zu. Ein kurzlebiger Einmalcode autorisiert die Paarung. Danach verwendet der Player eigene widerrufbare Zugangsdaten am NanoPi. Der fluxo SERVER bleibt der lokale Ansprechpartner für den Player. Das CMS braucht keine direkte Verbindung ins Player-LAN.
 
-Bei der ersten Kopplung liefert die Start-URL die Serveradresse als Vorgabe. Bei `https://fluxo-5873/kiosk1/` ist `https://fluxo-5873` der Server und `/kiosk1/` der Inhaltspfad. Der Name kann ebenso der konfigurierte Standortalias sein. Die App prüft am Server eine definierte Fluxo-Kennung über HTTPS, bevor sie Kopplungsdaten sendet. Nach erfolgreicher Zuordnung speichert sie den bestätigten Server getrennt von der Start-URL. Ein Wechsel der Seite oder einer Weiterleitung verschiebt Statusmeldungen und Zugangsdaten erst nach einer kontrollierten neuen Kopplung zu einem anderen Server.
+Bei der ersten Kopplung liefert die Start-URL die Serveradresse als Vorgabe. Bei `https://fluxo-5873.local/kiosk1/` ist `https://fluxo-5873.local` der Server und `/kiosk1/` der Inhaltspfad. Der Name kann ebenso der konfigurierte Standortalias sein. Die App prüft am Server eine definierte Fluxo-Kennung über HTTPS, bevor sie Kopplungsdaten sendet. Nach erfolgreicher Zuordnung speichert sie den bestätigten Server getrennt von der Start-URL. Ein Wechsel der Seite oder einer Weiterleitung verschiebt Statusmeldungen und Zugangsdaten erst nach einer kontrollierten neuen Kopplung zu einem anderen Server.
 
 ## Geräteprofil und Zustand
 
@@ -27,7 +27,11 @@ Bei der ersten Kopplung liefert die Start-URL die Serveradresse als Vorgabe. Bei
 
 Das Gerät sendet Status bei der Kopplung, nach Wiederverbindung, bei relevanten Änderungen und als sparsames Lebenszeichen. Nach länger ausbleibendem Kontakt zeigt das CMS die zuletzt bestätigten Werte und deren Alter. Zugangsdaten, PINs, Geräte-Seriennummern, persönliche Konten und MAC-Adressen werden nicht übertragen.
 
-Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Serveradresse. Als lokale Echtzeitverbindung nutzt die App `wss://<server>/connection/websocket`. Der Fluxo Server führt den letzten gemeldeten Zustand und vermittelt ihn über WireGuard an das CMS. Dazu braucht der Player weder eine öffentliche CMS-Adresse noch einen eigenen WireGuard-Peer.
+Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Serveradresse. Als lokale Echtzeitverbindung nutzt die App `wss://<server>/connection/websocket`. Der fluxo SERVER führt den letzten gemeldeten Zustand und vermittelt ihn über WireGuard an das CMS. Dazu braucht der Player weder eine öffentliche CMS-Adresse noch einen eigenen WireGuard-Peer.
+
+Für die lokale Server-Statusseite meldet die App bereits ihre Geräte-ID an
+die konfigurierte Startadresse im direkt angeschlossenen LAN. Die Anzeige
+dient der Kontaktprüfung und vergibt keine Zugriffsrechte.
 
 ## Feste Aktionen
 
@@ -46,7 +50,7 @@ Die App meldet unterstützte Aktionen. Das CMS zeigt sie entsprechend der Benutz
 
 Die Screenshot-Aufnahme steht in der App als interner Befehl für die spätere Anzeige im CMS bereit. Das Zertifikatsvertrauen und die CMS-Zuordnung werden beim Koppeln festgelegt. Eine lokal geänderte Player-ID muss bei einer späteren Kopplung mit dem Geräteverzeichnis übereinstimmen.
 
-Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim Fluxo Server ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
+Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim fluxo SERVER ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
 
 ## Abnahme vor dem Einsatz
 

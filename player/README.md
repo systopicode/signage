@@ -1,10 +1,10 @@
-# Fluxo Player für Android
+# fluxo PLAYER für Android
 
-Fluxo Player verwendet für Telefone, Tablets, Android TV, Google TV und Android-Boxen dieselbe APK. Die Mindestversion ist Android 9 (API 28). Für die Ausspielung braucht das Gerät einen funktionsfähigen Android-WebView-Anbieter. Ein Touchscreen und Google Play-Dienste sind optional. Welche Auflösungen und Codecs flüssig laufen, hängt vom Gerät, dem WebView-Anbieter und dem Inhalt ab. Für 4K die vorgesehenen Videos und Animationen auf dem konkreten Gerät testen.
+fluxo PLAYER verwendet für Telefone, Tablets, Android TV, Google TV und Android-Boxen dieselbe APK. Die Mindestversion ist Android 9 (API 28). Für die Ausspielung braucht das Gerät einen funktionsfähigen Android-WebView-Anbieter. Ein Touchscreen und Google Play-Dienste sind optional. Welche Auflösungen und Codecs flüssig laufen, hängt vom Gerät, dem WebView-Anbieter und dem Inhalt ab. Für 4K die vorgesehenen Videos und Animationen auf dem konkreten Gerät testen.
+
+[Signierte APK und Einrichtungsanleitung](https://fluxo.systems/player-app/)
 
 ## Bauen und installieren
-
-Die [Debug-APK 0.1.21](releases/fluxo-player-0.1.21-debug.apk) liegt als installierbarer Teststand im Repository.
 
 Android Studio verwenden oder JDK 17 oder neuer, Android SDK 36, Build Tools 35.0.0 und Platform Tools bereitstellen. `JAVA_HOME` und `ANDROID_HOME` auf deren Installationspfade setzen.
 
@@ -18,9 +18,9 @@ Für die USB-Installation das Gerät entsperren, USB-Debugging aktivieren und de
 
 ## Release als Download bereitstellen
 
-1. In Android Studio **Build → Generate Signed Bundle / APK → APK** öffnen, den Build-Typ **release** und den Fluxo-Release-Keystore auswählen. Falls der Schlüssel noch fehlt, einmalig anlegen und Keystore und Zugangsdaten gesichert im Team-Tresor hinterlegen. Paketkennung und Signaturschlüssel bleiben bei Updates gleich, der `versionCode` steigt.
-2. Die APK als `fluxo-player.apk` bereitstellen. Die Signatur mit `apksigner verify --print-certs fluxo-player.apk` prüfen und den SHA-256-Dateihash mit `shasum -a 256 fluxo-player.apk` für die Release-Notizen ermitteln.
-3. Die APK an das veröffentlichte GitHub-Release anhängen und dieses als aktuelles Release markieren. Der [feste Download-Link](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk) liefert damit bei jeder Freigabe die neue Datei, solange der Dateiname gleich bleibt.
+1. In Android Studio **Build → Generate Signed Bundle / APK → APK** öffnen, den Build-Typ **release** und den vorhandenen Release-Keystore für den fluxo PLAYER auswählen. Paketkennung und Signaturschlüssel bleiben bei Updates gleich, der `versionCode` steigt. Keystore und Zugangsdaten gehören in den Team-Tresor.
+2. Die APK als `fluxo-player.apk` bereitstellen. Mit `apksigner verify --print-certs fluxo-player.apk` das Signaturzertifikat gegen die letzte veröffentlichte APK prüfen. Ein Update über die alte Version installieren und kontrollieren, dass die gespeicherte Einrichtung erhalten bleibt. Den SHA-256-Dateihash mit `shasum -a 256 fluxo-player.apk` für die Release-Notizen ermitteln.
+3. Die APK an einen GitHub-Release-Entwurf anhängen. Das Release mit dem passenden Quell-Commit verbinden, veröffentlichen und als aktuell markieren. Anschließend die Datei über den Download-Button auf fluxo.systems abrufen und ihren SHA-256-Dateihash mit dem geprüften Build vergleichen. Der [feste Download-Link](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk) zeigt auf das aktuelle Release.
 
 Die Release-Paketkennung ist `systems.fluxo.player`. Die Debug-App hat eigene App-Daten. Vor der Abnahme mit einer privaten Standort-CA prüfen, ob der Produktions-Player die CA im Android-Systemvertrauensspeicher hat. Die Debug-App akzeptiert auch CA-Zertifikate aus dem Nutzervertrauensspeicher.
 
@@ -33,7 +33,7 @@ Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und
 ## Am Gerät ausprobieren
 
 1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Die weiße Linie markiert den Bildrand, die gestrichelte Linie liegt fünf Prozent innen. Das Quadrat soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am Player die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
-2. Für einen eigenen Test die vierstellige Player-ID, optional einen Anzeigenamen, eine Start-URL und eine Geräte-PIN hinterlegen. Kurzformen wie `google.de` oder `fluxo-5873/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
+2. Die vierstellige Player-ID, optional ein Gerätelabel, die Start-URL und eine Geräte-PIN hinterlegen. Bei der Ersteinrichtung sucht der Player im angeschlossenen LAN oder WLAN nach dem lokalen fluxo SERVER. Im isolierten Player-LAN schlägt die App den festen Namen `fluxo-<ID>.local` vor, sofern Android ihn auflösen kann und HTTPS verifiziert ist. Aus `Foyer links` wird zum Beispiel `https://fluxo-5873.local/foyer-links/`. Ohne Label schlägt sie `https://fluxo-5873.local/` vor. Den optionalen Standortalias kannst du manuell eintragen. Es muss einen entsprechenden veröffentlichten Inhaltspfad geben. Ohne erkannten Server bleibt das Feld leer. Eine manuelle Eingabe bleibt beim Ändern des Labels oder beim Netzwechsel erhalten. Kurzformen wie `google.de` oder `fluxo-5873.local/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
 3. Während der Wiedergabe **siebenmal rasch auf dieselbe freie Stelle** tippen. Die Geste funktioniert auf der ganzen Ausspielfläche. Mit einer Fernbedienung **Zurück etwa eine Sekunde gedrückt halten** oder die **Menütaste** verwenden, sofern das Gerät eine hat. Nach Eingabe der Geräte-PIN stoppt die Wiedergabe und die Einstellungen öffnen sich. **Speichern und schließen** übernimmt die Änderungen und lädt die Start-URL. **Zurück** lädt die bisherige Start-URL. **Player beenden** schließt die App nach einer Bestätigung.
 4. **Server-Zertifikat** öffnet die Anleitung zur Installation der Standort-CA vom USB-Stick und prüft nach Eingabe der Start-URL TLS und den Fluxo-Statusdienst am selben Host. Für den Test die CA im Android-System installieren. Die Debug-App berücksichtigt Android-Nutzer-CAs bei der normalen Zertifikatsprüfung. Der Name in der URL muss im Zertifikat stehen. Den geräteabhängigen USB-Import und die Verwaltung des Vertrauensspeichers beschreibt der [Player-Plan](../.cursor/plans/fluxo-player.plan.md#3-kopplung-und-zertifikate).
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar.
@@ -42,7 +42,7 @@ Im PIN-Menü lassen sich Player-ID, Gerätelabel und Start-URL zusammen speicher
 
 ## Verwalteter Kioskmodus
 
-Fluxo Player nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer dedizierten Box kann Fluxo selbst die Geräteverwaltung als **Device Owner** übernehmen. Bei einer vorhandenen Geräteverwaltung gibt diese den Player für Lock Task frei und richtet bei Bedarf den automatischen Start ein. [Android-Dokumentation zu Lock Task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode)
+fluxo PLAYER nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer dedizierten Box kann Fluxo selbst die Geräteverwaltung als **Device Owner** übernehmen. Bei einer vorhandenen Geräteverwaltung gibt diese den Player für Lock Task frei und richtet bei Bedarf den automatischen Start ein. [Android-Dokumentation zu Lock Task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode)
 
 ### Eine neue Box als verwaltetes Gerät einrichten
 
@@ -50,19 +50,19 @@ Fluxo Player nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer d
 2. USB-Debugging aktivieren, den Rechner am Gerät bestätigen und die APK installieren. Sind mehrere Geräte verbunden, mit `adb -s <Seriennummer>` die richtige Box auswählen.
 
    ```sh
-   adb install -r releases/fluxo-player-0.1.21-debug.apk
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
    adb shell dpm set-device-owner systems.fluxo.player.debug/systems.fluxo.player.FluxoDeviceAdmin
    ```
 
    Für die Release-App ist die Komponente `systems.fluxo.player/systems.fluxo.player.FluxoDeviceAdmin`.
 
-3. Fluxo Player öffnen und Geräte-ID, Start-URL und PIN einrichten. Anschließend im PIN-Menü **Verwalteter Kioskmodus aktiv** prüfen. Nach einem Neustart ohne manuelle Android-Entsperrung startet der konfigurierte Player automatisch.
+3. fluxo PLAYER öffnen und Geräte-ID, Name, Start-URL und eine individuelle PIN einrichten. ID, Name und Start-URL im Geräteverzeichnis dokumentieren. Die PIN im Team-Tresor ablegen. Die App hat keinen vorgegebenen Master-PIN und lehnt bei der Einrichtung und bei PIN-Änderungen einfache Zahlenfolgen und wiederkehrende Muster ab. Anschließend im PIN-Menü **Verwalteter Kioskmodus aktiv** prüfen. Nach einem Neustart ohne manuelle Android-Entsperrung startet der konfigurierte Player automatisch.
 
 APKs als Update mit derselben Paketkennung und Signatur installieren. Geräte-ID, Label, Start-URL und PIN bleiben in den lokalen App-Daten erhalten. Die Geräte-PIN gehört in den Team-Tresor. Als Device Owner ist die App vor normaler Deinstallation durch den Gerätenutzer geschützt. Ist die PIN verloren, hängt der Wiederzugang vom vorgesehenen Administrations- oder Wiederherstellungsverfahren ab. Ein Werksreset löscht die lokale Konfiguration. [Android-Dokumentation zu Device Owner](https://developer.android.com/reference/android/app/admin/DevicePolicyManager)
 
 ### Ausspielung ohne Geräteverwaltung
 
-Die App startet im Vollbild, sobald sie geöffnet wird. Android-Navigation und Deinstallation bleiben verfügbar. Seit Android 10 kann eine gewöhnliche App nach der Boot-Meldung ihre Oberfläche grundsätzlich nur in den vom Betriebssystem erlaubten Fällen in den Vordergrund holen. Auf dem Orbsmart DS Player S89L kann die Firmware laut Hersteller eine ausgewählte App automatisch starten. In den App-Einstellungen der Box dazu Fluxo Player für den App-Autostart auswählen. Der Start und die Sperre von Home, App-Übersicht und Schnelleinstellungen sind auf der jeweiligen Firmware separat zu prüfen. [Android-Dokumentation zum Start aus dem Hintergrund](https://developer.android.com/guide/components/activities/secure-bal) · [Orbsmart S89L und App-Autostart](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/)
+Die App startet im Vollbild, sobald sie geöffnet wird. Android-Navigation und Deinstallation bleiben verfügbar. Seit Android 10 kann eine gewöhnliche App nach der Boot-Meldung ihre Oberfläche grundsätzlich nur in den vom Betriebssystem erlaubten Fällen in den Vordergrund holen. Auf dem Orbsmart DS Player S89L kann die Firmware laut Hersteller eine ausgewählte App automatisch starten. In den App-Einstellungen der Box dazu fluxo PLAYER für den App-Autostart auswählen. Der Start und die Sperre von Home, App-Übersicht und Schnelleinstellungen sind auf der jeweiligen Firmware separat zu prüfen. [Android-Dokumentation zum Start aus dem Hintergrund](https://developer.android.com/guide/components/activities/secure-bal) · [Orbsmart S89L und App-Autostart](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/)
 
 ### Unbeaufsichtigter Dauerbetrieb
 
@@ -70,9 +70,9 @@ Die App startet im Vollbild, sobald sie geöffnet wird. Android-Navigation und D
 |---|---|
 | Android-Standby und TV-Ambient-Modus | Der Player hält das Display während der Wiedergabe, beim Laden und bei Wiedergabefehlern wach. Im verwalteten Kiosk gilt das auch in den Einstellungen und in Dialogen. |
 | Geräteweite Einstellung am Strom | Als Device Owner aktiviert der Player Androids Wachhalten am Netzteil, USB-Ladegerät, drahtlosen Ladegerät oder Dock. Beim PIN-geschützten Beenden stellt er den vorherigen Android-Wert wieder her. Das PIN-Menü zeigt, ob die geräteweite Einstellung aktiv ist. |
-| Sperrbildschirm und Systemoberfläche | Als Device Owner deaktiviert Fluxo Player per Lock Task Home, die App-Übersicht, Uhrzeit und Benachrichtigungsleiste. Die Sperre gilt während Wiedergabe, Ladefehlern und im PIN-Menü. **Player beenden** im PIN-Menü gibt die Android-Oberfläche frei. Für den unbeaufsichtigten Neustart muss das Gerät ohne manuelle Android-Entsperrung bis zur Boot-Meldung kommen. |
+| Sperrbildschirm und Systemoberfläche | Als Device Owner deaktiviert fluxo PLAYER per Lock Task Home, die App-Übersicht, Uhrzeit und Benachrichtigungsleiste. Die Sperre gilt während Wiedergabe, Ladefehlern und im PIN-Menü. **Player beenden** im PIN-Menü gibt die Android-Oberfläche frei. Für den unbeaufsichtigten Neustart muss das Gerät ohne manuelle Android-Entsperrung bis zur Boot-Meldung kommen. |
 | Eingaben in der Wiedergabe | Browserzoom, Verschieben der Ausspielfläche, Vor und Zurück, Neuladen und Mediensteuerung über Hardwaretasten sind gesperrt. Touch, Richtungstasten und OK können die Webseite bedienen. Scrollbare Bereiche im Inhalt und von der Webseite gesteuerte Animationen bleiben nutzbar. Langes Zurück öffnet die PIN-Abfrage. |
-| Lautstärke und Power | Fluxo Player fängt Lauter, Leiser und Stumm im verwalteten Kiosk bis zur PIN-Freigabe ab, sofern Android die Tasten an die App weitergibt. Lock Task sperrt das Android-Ausschaltmenü. Kurzer Power-Druck, Infrarot und HDMI-CEC können von Firmware oder Bildschirm verarbeitet werden und sind an der Installation zu prüfen. |
+| Lautstärke und Power | fluxo PLAYER fängt Lauter, Leiser und Stumm im verwalteten Kiosk bis zur PIN-Freigabe ab, sofern Android die Tasten an die App weitergibt. Lock Task sperrt das Android-Ausschaltmenü. Kurzer Power-Druck, Infrarot und HDMI-CEC können von Firmware oder Bildschirm verarbeitet werden und sind an der Installation zu prüfen. |
 | Wiederanlauf | Als Device Owner kehrt der Player nach Android-Start und APK-Update zur gespeicherten Start-URL zurück. Nach einem vorübergehenden Verbindungsfehler versucht die App die Ausspielung erneut. |
 | Externer Bildschirm und Stromverlust | Am Zielgerät den Hardware-Autostart nach Stromzufuhr prüfen. Am Display den eigenen Abschalttimer, Energiesparmodus bei fehlendem Signal und gegebenenfalls HDMI-CEC prüfen. Diese Funktionen gehören zur Box-Firmware oder zum Bildschirm. |
 
