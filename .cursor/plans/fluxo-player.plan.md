@@ -61,7 +61,7 @@ Die App definiert die feste Liste der Aktionen. Geplant sind **Start-URL setzen*
 
 ## 6. Projekt, Auslieferung und Abnahme
 
-Der geplante Ort ist `signage/layout/` neben `signage/server/`. Dort liegen Gradle-Projekt, Kotlin-App, Testinhalte und Betriebsanleitung. Die freigegebene APK ist ein versioniertes Release-Artefakt. Für Updates bleiben Paketname und Signaturidentität stabil. Schlüsselmaterial bleibt außerhalb des Repositorys. APK-Updates werden bewusst eingespielt. Das CMS kann verfügbare und installierte Versionen anzeigen.
+Das Gradle-Projekt liegt unter `signage/player/` neben `signage/server/`. In `player/app/` liegen die Kotlin-App und ihre Testinhalte. Die [Betriebsanleitung](../../player/README.md) liegt im Projektordner. Die freigegebene APK ist ein versioniertes Release-Artefakt. Für Updates bleiben Paketname und Signaturidentität stabil. Schlüsselmaterial bleibt außerhalb des Repositorys. APK-Updates werden bewusst eingespielt. Das CMS kann verfügbare und installierte Versionen anzeigen.
 
 | Prüfung | Gerät und Erwartung |
 |---|---|

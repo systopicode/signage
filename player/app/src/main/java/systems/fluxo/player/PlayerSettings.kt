@@ -19,7 +19,28 @@ internal data class StartAddress private constructor(
         return host.equals(candidate.host, ignoreCase = true) && port == candidate.port
     }
 
+    fun startRedirect(url: String): StartAddress? {
+        val candidate = parse(url) ?: return null
+        if (candidate.port != port) return null
+
+        // Google Search has moved its country domains to google.com.
+        if (port == 443 && (host.equals("google.de", true) || host.equals("www.google.de", true)) &&
+            candidate.host.equals("www.google.com", true)) return candidate
+
+        return candidate.takeIf {
+            host.contains('.') && !host.startsWith("www.", ignoreCase = true) &&
+                it.host.equals("www.$host", ignoreCase = true)
+        }
+    }
+
     companion object {
+        private val explicitScheme = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
+
+        fun fromInput(input: String): StartAddress? {
+            val address = input.trim()
+            return parse(if (explicitScheme.containsMatchIn(address)) address else "https://$address")
+        }
+
         fun parse(input: String): StartAddress? {
             val uri = runCatching { URI(input.trim()) }.getOrNull() ?: return null
             val host = uri.host ?: return null
@@ -45,14 +66,20 @@ internal class PlayerSettings(context: Context) {
         get() = preferences.getString("start_url", null)?.let(StartAddress::parse)
 
     fun completeSetup(deviceId: String, label: String, address: StartAddress, credential: PinCredential) {
-        preferences.edit()
-            .putString("device_id", deviceId)
-            .putString("label", label.trim())
-            .putString("start_url", address.url)
+        editConfiguration(deviceId, label, address)
             .putString("pin_salt", credential.salt)
             .putString("pin_hash", credential.hash)
             .apply()
     }
+
+    fun setConfiguration(deviceId: String, label: String, address: StartAddress) {
+        editConfiguration(deviceId, label, address).apply()
+    }
+
+    private fun editConfiguration(deviceId: String, label: String, address: StartAddress) = preferences.edit()
+        .putString("device_id", deviceId)
+        .putString("label", label.trim())
+        .putString("start_url", address.url)
 
     fun setLabel(label: String) {
         preferences.edit().putString("label", label.trim()).apply()

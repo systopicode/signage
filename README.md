@@ -16,7 +16,7 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
   directory on the CMS host.
 - [`server/`](server/README.md) — Fluxo Server installer and operations
   guide for the NanoPi R3S-LTS.
-- [`layout/`](layout/README.md) — Android project and test APK for the Fluxo Player.
+- [`player/`](player/README.md) — Android project and test APK for the Fluxo Player.
 
 ```bash
 cd <project>

@@ -20,7 +20,7 @@ class FluxoDeviceAdmin : DeviceAdminReceiver() {
 
     override fun onLockTaskModeExiting(context: Context, intent: Intent) {
         val tasks = context.getSystemService(ActivityManager::class.java)
-        if (tasks.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_LOCKED) {
+        if (tasks?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_LOCKED) {
             KioskPowerPolicy(context).restore()
         }
     }
@@ -30,7 +30,7 @@ class PlayerStartupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val policy = context.getSystemService(DevicePolicyManager::class.java)
-        if (!policy.isDeviceOwnerApp(context.packageName) || PlayerSettings(context).deviceId == null) return
+        if (policy?.isDeviceOwnerApp(context.packageName) != true || PlayerSettings(context).deviceId == null) return
         context.startActivity(Intent(context, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
@@ -41,23 +41,25 @@ internal class KioskMode(private val activity: Activity) {
     private val admin = ComponentName(activity, FluxoDeviceAdmin::class.java)
     private val power = KioskPowerPolicy(activity)
 
-    val locked: Boolean get() = tasks.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
-    val ownsDevice: Boolean get() = policy.isDeviceOwnerApp(activity.packageName)
+    val locked: Boolean get() = tasks?.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
+    val ownsDevice: Boolean get() = policy?.isDeviceOwnerApp(activity.packageName) == true
+    val available: Boolean get() = ownsDevice || policy?.isLockTaskPermitted(activity.packageName) == true
     val staysAwakeOnPower: Boolean get() = locked && power.active
 
     fun enter() {
         if (activity.isFinishing) return
-        if (locked) {
-            power.keepAwakeOnPower()
-            return
-        }
+        val devicePolicy = policy ?: return
         try {
             if (ownsDevice) {
-                val permitted = policy.getLockTaskPackages(admin)
-                if (activity.packageName !in permitted) policy.setLockTaskPackages(admin, arrayOf(activity.packageName))
-                policy.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+                val permitted = devicePolicy.getLockTaskPackages(admin)
+                if (activity.packageName !in permitted) {
+                    devicePolicy.setLockTaskPackages(admin, arrayOf(activity.packageName))
+                }
+                if (devicePolicy.getLockTaskFeatures(admin) != DevicePolicyManager.LOCK_TASK_FEATURE_NONE) {
+                    devicePolicy.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+                }
             }
-            if (policy.isLockTaskPermitted(activity.packageName)) activity.startLockTask()
+            if (!locked && devicePolicy.isLockTaskPermitted(activity.packageName)) activity.startLockTask()
             if (locked) power.keepAwakeOnPower()
         } catch (rejected: SecurityException) {
             Log.w("FluxoKiosk", "Android rejected the configured kiosk policy", rejected)
@@ -89,7 +91,7 @@ private class KioskPowerPolicy(private val context: Context) {
         get() = (readSetting()?.toIntOrNull() ?: 0) and powerSources == powerSources
 
     fun keepAwakeOnPower() {
-        if (!policy.isDeviceOwnerApp(context.packageName)) return
+        if (policy?.isDeviceOwnerApp(context.packageName) != true) return
         val current = readSetting()
         val savedTarget = snapshot.getString("target", null)
         if (savedTarget != null) {
@@ -107,7 +109,7 @@ private class KioskPowerPolicy(private val context: Context) {
     }
 
     fun restore() {
-        if (!policy.isDeviceOwnerApp(context.packageName)) return
+        if (policy?.isDeviceOwnerApp(context.packageName) != true) return
         val target = snapshot.getString("target", null) ?: return
         // Leave subsequent changes by an administrator in place.
         if (readSetting() == target && !writeSetting(snapshot.getString("previous", null))) return
@@ -116,14 +118,17 @@ private class KioskPowerPolicy(private val context: Context) {
 
     private fun readSetting(): String? = Settings.Global.getString(context.contentResolver, setting)
 
-    private fun writeSetting(value: String?): Boolean = try {
-        policy.setGlobalSetting(admin, setting, value)
-        readSetting() == value
-    } catch (rejected: SecurityException) {
-        Log.w("FluxoKiosk", "Android rejected the kiosk power setting", rejected)
-        false
-    } catch (rejected: IllegalArgumentException) {
-        Log.w("FluxoKiosk", "The device does not support the kiosk power setting", rejected)
-        false
+    private fun writeSetting(value: String?): Boolean {
+        val devicePolicy = policy ?: return false
+        return try {
+            devicePolicy.setGlobalSetting(admin, setting, value)
+            readSetting() == value
+        } catch (rejected: SecurityException) {
+            Log.w("FluxoKiosk", "Android rejected the kiosk power setting", rejected)
+            false
+        } catch (rejected: IllegalArgumentException) {
+            Log.w("FluxoKiosk", "The device does not support the kiosk power setting", rejected)
+            false
+        }
     }
 }

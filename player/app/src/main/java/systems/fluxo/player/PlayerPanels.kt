@@ -6,8 +6,14 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.InputFilter
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
 import android.text.method.PasswordTransformationMethod
+import android.text.style.ClickableSpan
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -21,14 +27,14 @@ import android.widget.TextView
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal class PlayerPanels(private val context: Context) {
+internal class PlayerPanels(private val context: Context, private val openWebsite: () -> Unit) {
     private val petrol = context.getColor(R.color.fluxo_petrol)
     private val mango = context.getColor(R.color.fluxo_mango)
     private val ink = context.getColor(R.color.fluxo_ink)
     private val muted = context.getColor(R.color.fluxo_muted)
     private val light = context.getColor(R.color.fluxo_background)
 
-    fun page(title: Int, message: String? = null, content: LinearLayout.() -> Unit): View {
+    fun page(title: Int, message: String? = null, footerVersion: String? = null, content: LinearLayout.() -> Unit): View {
         val scroll = ScrollView(context).apply {
             isFillViewport = true
             setBackgroundColor(light)
@@ -62,7 +68,40 @@ internal class PlayerPanels(private val context: Context) {
         form.addView(text(context.getString(title), 25f, emphasized = true))
         message?.let { body(form, it) }
         form.content()
-        return scroll
+        if (footerVersion == null) return scroll
+
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            val website = context.getString(R.string.website_name)
+            val attribution = context.getString(R.string.legal_attribution, website, footerVersion)
+            val linkStart = attribution.indexOf(website)
+            val footer = text(attribution, 12f).apply {
+                setBackgroundColor(petrol)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                gravity = Gravity.CENTER
+                minimumHeight = dp(44)
+                setTextColor(light)
+                setLinkTextColor(Color.WHITE)
+                text = SpannableString(attribution).apply {
+                    setSpan(object : ClickableSpan() {
+                        override fun onClick(widget: View) = openWebsite()
+
+                        override fun updateDrawState(drawState: TextPaint) {
+                            super.updateDrawState(drawState)
+                            drawState.isUnderlineText = false
+                        }
+                    }, linkStart, linkStart + website.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                movementMethod = LinkMovementMethod.getInstance()
+                setOnKeyListener { _, key, event ->
+                    if (key != KeyEvent.KEYCODE_DPAD_CENTER && key != KeyEvent.KEYCODE_ENTER) return@setOnKeyListener false
+                    if (event.action == KeyEvent.ACTION_UP) openWebsite()
+                    true
+                }
+            }
+            addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
     }
 
     fun body(container: LinearLayout, value: String): TextView = text(value, 16f).also {
@@ -104,19 +143,20 @@ internal class PlayerPanels(private val context: Context) {
     }
 
     fun button(container: LinearLayout, label: Int, primary: Boolean = false, action: () -> Unit): Button {
-        return Button(context).apply {
-            setText(label)
-            isAllCaps = false
-            minHeight = dp(48)
-            setTextColor(if (primary) ink else petrol)
-            backgroundTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
-                intArrayOf(if (primary) Color.rgb(255, 213, 106) else Color.rgb(255, 220, 136),
-                    if (primary) mango else Color.WHITE),
-            )
-            setOnClickListener { action() }
-            container.addView(this, spaced(8))
-        }
+        return actionButton(label, primary, action).also { container.addView(it, spaced(8)) }
+    }
+
+    fun actionButton(label: Int, primary: Boolean, action: () -> Unit): Button = Button(context).apply {
+        setText(label)
+        isAllCaps = false
+        minHeight = dp(48)
+        setTextColor(if (primary) ink else petrol)
+        backgroundTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(if (primary) Color.rgb(255, 213, 106) else Color.rgb(255, 220, 136),
+                if (primary) mango else Color.WHITE),
+        )
+        setOnClickListener { action() }
     }
 
     fun text(value: String, size: Float, emphasized: Boolean = false): TextView = TextView(context).apply {

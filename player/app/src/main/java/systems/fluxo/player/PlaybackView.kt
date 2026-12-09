@@ -36,14 +36,22 @@ internal class PlaybackView(
     private var loaded = false
     private var failed = false
     private var lastMainUrl = address.url
+    private var navigationAddress = address
 
     init {
-        setBackgroundColor(Color.BLACK)
+        setBackgroundColor(Color.WHITE)
         configureSettings()
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
-                if (address.allows(request.url.toString())) return false
+                val url = request.url.toString()
+                if (navigationAddress.allows(url)) return false
+                if (!loaded && !failed && request.isRedirect && address.url != DEMO_URL) {
+                    navigationAddress.startRedirect(url)?.let {
+                        navigationAddress = it
+                        return false
+                    }
+                }
                 if (!loaded) reportFailure(R.string.state_origin)
                 return true
             }
@@ -61,7 +69,7 @@ internal class PlaybackView(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (loaded || failed || !address.allows(url) || url != lastMainUrl) return
+                if (loaded || failed || !navigationAddress.allows(url) || url != lastMainUrl) return
                 loaded = true
                 callbacks.loaded(this@PlaybackView)
             }
@@ -79,7 +87,7 @@ internal class PlaybackView(
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 handler.cancel()
-                if (error.url == lastMainUrl || error.url == address.url) reportFailure(R.string.state_tls)
+                if (error.url == lastMainUrl || error.url == navigationAddress.url) reportFailure(R.string.state_tls)
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

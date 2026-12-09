@@ -1,6 +1,6 @@
 # Fluxo Player · Geräteverwaltung und Fernsteuerung
 
-Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-App hat bereits einen internen Befehlssatz für das Lesen und Ändern der Einstellungen, die Wiedergabe und die Screenshot-Aufnahme. Das PIN-Menü nutzt dieselben Befehle. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
+Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-App hat bereits einen internen Befehlssatz für das Lesen und Ändern der Einstellungen, die Wiedergabe und die Screenshot-Aufnahme. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
 
 ## Verbindung und Identität
 
@@ -44,7 +44,7 @@ Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Ser
 
 Die App meldet unterstützte Aktionen. Das CMS zeigt sie entsprechend der Benutzerrolle an. Jeder Auftrag ist an Installation, Player-ID, eine eindeutige Auftrags-ID, eine feste Aktion und eine Gültigkeit gebunden. Der Player quittiert die Annahme und meldet anschließend das Ergebnis. Doppelte und abgelaufene Aufträge führen zu keiner zweiten Ausführung. Ein Neustart wird erst mit der Wiederanmeldung als bestätigt angezeigt. Screenshots erhalten eine eigene CMS-Berechtigung, eine kurze Aufbewahrung und einen Audit-Eintrag.
 
-Das Menü am Gerät erlaubt bereits eine Screenshot-Vorschau. Die App hält das Bild für die Vorschau im Arbeitsspeicher. Eine Weitergabe und Anzeige im CMS folgt mit dem authentifizierten Befehlstransport. Das Zertifikatsvertrauen und die feste Geräte-ID werden beim Koppeln festgelegt.
+Die Screenshot-Aufnahme steht in der App als interner Befehl für die spätere Anzeige im CMS bereit. Das Zertifikatsvertrauen und die CMS-Zuordnung werden beim Koppeln festgelegt. Eine lokal geänderte Player-ID muss bei einer späteren Kopplung mit dem Geräteverzeichnis übereinstimmen.
 
 Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim Fluxo Server ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
 

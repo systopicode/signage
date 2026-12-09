@@ -24,7 +24,6 @@ internal data class DeviceProfile(
         fun read(activity: Activity): DeviceProfile {
             val mode = displayMode(activity)
             val webView = WebView.getCurrentWebViewPackage()
-            val app = activity.packageManager.getPackageInfo(activity.packageName, 0)
             val uiMode = activity.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
             return DeviceProfile(
                 manufacturer = Build.MANUFACTURER,
@@ -32,7 +31,7 @@ internal data class DeviceProfile(
                 androidVersion = Build.VERSION.RELEASE,
                 androidApi = Build.VERSION.SDK_INT,
                 securityPatch = Build.VERSION.SECURITY_PATCH,
-                playerVersion = app.versionName.orEmpty(),
+                playerVersion = appVersion(activity),
                 webViewPackage = webView?.packageName,
                 webViewVersion = webView?.versionName,
                 displayWidth = mode?.physicalWidth ?: 0,
@@ -41,6 +40,9 @@ internal data class DeviceProfile(
                 television = uiMode == Configuration.UI_MODE_TYPE_TELEVISION,
             )
         }
+
+        fun appVersion(activity: Activity): String =
+            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
 
         @Suppress("DEPRECATION")
         fun displayMode(activity: Activity): Display.Mode? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
