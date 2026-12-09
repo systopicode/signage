@@ -417,8 +417,10 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | 5 | Status und Befehle (Events, Reboot, Identify), Overview | ✓ 2026-12-08 in WSL (§5): Befehle über Hub-Antwort und Centrifugo, Player-Status und Presence, Events, Overview und Dashboard-Widget; offen: `sudo` am echten Gerät, Bildschirm wirklich aus (E4) |
 | 6 | DEV-Server auf dem lokalen Webserver (ohne Lars): aktive Version unter `public/var/signage/<server>/`, Player als Browserfenster, Status und Befehle ohne NanoPi | ✓ 2026-12-09: `server/dev/signage-dev.py` (Agent + eigener Centrifugo), Player mit `ws=`; Bedienung `.cursor/docs/signage.md` |
 | 6b | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
-| 7 | Dekarium vor Ort in Betrieb | |
-| 8 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |
+| 7 | Inhalt aus den Playern, Adressen zentral erzeugt und mitgeschrieben (§12, Schritt A) | |
+| 8 | Strukturiertes Rendering: Layer-Baum je Seite, System-Client im Player mit lokalem Transport (§12.4, Konzept) | |
+| 9 | Dekarium vor Ort in Betrieb | |
+| 10 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |
 
 ---
 
@@ -428,13 +430,101 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 |---|---|---|
 | E1 | Schnittstelle zu Lars' Hub (API, Auth, Ablage) | gemeinsam festlegen; Hub-Protokoll v1 (§7, `src/Hub/Endpoint.php`) als Vorschlag für die Seite Server ↔ Hub |
 | E2 | Identifikation des Players | `key` in der Kiosk-URL; später optional über MAC aus den DHCP-Leases des Servers |
-| E3 | Renderer im Player | ✓ entschieden 2026-12-08: eigener kleiner Renderer (`player.js`), nicht der System-Client |
+| E3 | Renderer im Player | 2026-12-08: eigener kleiner Renderer (`player.js`), nicht der System-Client. **Wieder offen** 2026-12-09: Seiten sollen laufen wie auf der Website (User) → Phase 8, §12.4 |
 | E4 | Hardware/OS der Player, Reboot | Player-Agent nötig für `reboot`/`screen`; abhängig vom Gerät (NanoPi, Mini-PC, Android-Box) |
 | E5 | Freigabe | Vier-Augen optional je Package (`released_by` ≠ `created_by`) |
 | E6 | Medien | so wie die Templates sie ausgeben; Transcoding (ffmpeg) später |
-| E7 | Mehrere Packages je Server | vorerst nein (ein Server = ein Package) |
+| E7 | Mehrere Packages je Server | vorerst nein (ein Server = ein Package). 2026-12-09: Inhalt kommt aus den Playern (§12) — geht das Package ganz im Server auf (Versionen am Server, Ordner `var/signage/hub/servers/<server>/vN/`)? Ersatzgerät = derselbe Server mit seinem Key, kein Package für mehrere Server nötig |
 | E8 | Signieren der Versionen (Vorschlag von Lars, `codex/plesk-local-publishing`) | je Kunde nach dessen Sicherheitskonzept: beides möglich, Einstellung (User 2026-12-09). Ebenso Deliver und Activate getrennt oder zusammen — schon da als Einstellung je Package (*Activate: On command / As soon as staged*) |
 | E9 | Zugangsdaten der Player am Server (Vorschlag von Lars) | heute anonym im geschlossenen Player-LAN. Sinnvoll, wenn Player im Kundennetz hängen oder native Befehle (Screenshot, Start-URL) dazukommen; mindestens Befehlskanäle nur vom Server beschreibbar machen |
+| E10 | Ordner lesbar | `var/signage/hub/…` (Hub) und `var/signage/dev/<server>/` (DEV-Server) statt `var/signage/<package id>/<n>/` und `var/signage-dev/`; Versionen `v4` statt `4`; `changes.txt` je Version. Hängt an E7 |
+| E11 | Versionsadressen (§12.3, Schritt B) | `/vN/<pfad>` statt vollständiger Versionsordner: kein Store, keine Hardlinks, aktive Version als `current.json`. Erst, wenn Schritt A für ein Projekt keine handgeschriebenen Adressen mehr findet |
+
+---
+
+## 12. Inhalt, Adressen, Rendering (Phase 7 und 8)
+
+Stand 2026-12-09, aus dem Gespräch mit dem User.
+
+### 12.1 Ziel
+
+- **Ein Paket enthält, was seine Player zeigen können** — nicht mehr, nicht
+  weniger. Heute entscheidet der Knoten des Packages: Dekarium mit nur
+  Insel 01 trägt 3,1 GB, gebraucht werden 283 MB (5 Seiten). Falsch
+  eingestellt fehlt Inhalt.
+- **Adressen von Dateien und Seiten entstehen an einer Stelle** im System
+  und sind je Kontext steuerbar: Website, CDN (z. B. AWS), Signage-Version.
+  Ziel des Gesamtprojekts, nicht nur für Signage (User 2026-12-09).
+- **Seiten im Player laufen wie auf der Website** (Phase 8).
+- Handgeschriebene Adressen (Seiten, Medien) werden nicht mitgezogen — und
+  sollen auch nicht vorkommen (User).
+
+### 12.2 Phase 7 — Schritt A: zentral erzeugen, mitschreiben
+
+1. **`Systopic\System\Http\Sources`** (system): die Adresse einer Datei
+   unter `public/` (`Sources::url('var/original/…')`, absolut `href()`) und
+   die Meldung eines Seiten-Links (`Sources::page($node, $address)`).
+   Kontexte (`SourceContext`) lassen sich stapeln: einer kann die Adresse
+   ändern (CDN, später `/vN/`), einer schreibt mit (Build).
+2. **Alle Medien-Adressen** gehen darüber (`Tables\Medias\Media`,
+   `Picture`, `Media\VariantList`, `Auth\Portrait`), die Seiten-Adressen
+   (`Cms\Tables\Pages\Rewritepaths::link/href`) melden ihre Seite.
+3. **Build-Render:** Der Builder holt jede Seite mit
+   `X-Signage-Build: <build>.<token>`. Das Frontend von signage (`boot()`)
+   prüft das Token gegen den Build-Ordner, legt einen Mitschreiber auf den
+   Stapel und schreibt am Ende `<build>/sources/<node>.json`
+   (`files`, `pages`).
+4. **Seitenauswahl aus den Playern:** Startseiten der Player aller Server
+   des Packages, ihr Teilbaum, dazu jede Seite, auf die eine dieser Seiten
+   verlinkt — rekursiv über die Mitschriften. Ohne Player der Knoten des
+   Packages (wie bisher, für die Vorschau).
+5. **Dateien:** Mitschrift ∪ Geparstes (CSS `url()`, Projekt-CSS/JS, was
+   das Template von Hand schreibt). Geparst, aber nicht mitgeschrieben →
+   Hinweis „hand-written address“ beim Build (später Fehler).
+6. **Player:** Klick auf eine Seite, die nicht in der Version ist → bleibt
+   stehen, meldet den Fehler im Status (Devices, Overview).
+
+### 12.3 Schritt B: Versionsadressen (Entscheidung E11)
+
+Wenn alles über `Sources` läuft, kann der Build-Kontext jede Datei an ihre
+Version binden: `/v23/var/original/film.mp4`; eine Version enthält nur, was
+neu ist, unter echtem Namen. Kein Store, keine Hardlinks, kein
+`current`-Link (aktive Version = `current.json`, der Player lädt
+`/vN/structure.json`). Aufräumen: `vN` bleibt, solange eine behaltene
+Version Dateien daraus braucht. CSS und Schriften (rendert kein PHP) liegen
+je Version oder werden umgeschrieben; `Picture` gibt dem JS eine
+Basisadresse für Varianten (`base`) — alle Varianten eines Mediums müssen
+dann im selben `vN` liegen.
+
+### 12.4 Phase 8 — Strukturiertes Rendering (Konzept)
+
+Heute ist eine Seite der Version ihr Body-HTML (`layers/<node>.json`),
+`player.js` tauscht den Body. Auf der Website rendert der Server einen
+Layer-Baum und schickt beim Navigieren nur, was sich geändert hat
+(`keep`/`update`/`new`, `server.js` wendet es an — panel-diff-rendering.md,
+diff-url-and-references.md).
+
+Vorschlag (User 2026-12-09, gedanklich derselbe Weg):
+
+- **In die Version:** je Seite das vollständige, strukturierte Rendering
+  (der Layer-Baum wie beim vollen Layer-Render, `beginLayers`, nicht der
+  Diff — Diffs hängen vom Ausgangszustand ab und lassen sich nicht alle
+  vorhalten).
+- **Im Player:** der System-Client (`domLayer.js`, `server.js`, …) mit
+  einem **lokalen Transport** statt XHR: ein GET auf eine Seite der
+  Version wird im Browser beantwortet — Zielbaum laden, gegen den
+  angezeigten Baum diffen (Adresse, View, Owner, Hash des HTML → `keep`
+  oder `new`), daraus dieselben Commands (`updateDocument`, `loadJS`, …)
+  bauen und an den Response-Handler von `server.js` geben. History, Fokus,
+  Projekt-JS, Übergänge laufen wie auf der Website; ein gehaltener Layer
+  (laufendes Video) bleibt stehen.
+- **Grenzen:** nur GET ohne Session und Formular. Jeder Zustand
+  (Filter, Query) muss als eigene Adresse in der Version liegen; PUT/POST
+  bekommen keine Antwort. `player.js` wird dünn: Start, Transport,
+  Centrifugo (Identify, Screen, Status).
+- **Voraussetzungen:** ein Export des Layer-Baums für Seiten (Pages-Stack,
+  `pages-renderer-progress.md`), eine Transport-Naht in `server.js`
+  (Client-Kern, Lead Oliver). E3 wird dafür wieder geöffnet.
 
 ---
 
@@ -447,7 +537,7 @@ hält. Übernommen mit `bin/import-hotfolder.php` (27 Seiten, 69 Medien;
 Templates `signage_start`, `signage_topic`, `signage_section`,
 `signage_playlist`, Details in `docs/signage.md`).
 
-Für Phase 8 bleibt der Ansatz: **die Wand führt den Zustand** (Thema,
+Für Phase 10 bleibt der Ansatz: **die Wand führt den Zustand** (Thema,
 Folie, Video, Autoplay, Bildschirmschoner), das Touch schickt nur Befehle
 (`select`, `close`, `slide`, `video`) über den Centrifugo des Servers, die
 Wand veröffentlicht `state`. Beides sind Player desselben Servers; PDF →
