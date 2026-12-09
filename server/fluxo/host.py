@@ -341,10 +341,15 @@ def open_wan_setup(address):
 def wan_setup_open(site):
     if site.setup_ssh:  # Older installations saved a permanent rule.
         return True
-    result = run("nft", "-j", "list", "set", *WAN_SETUP_TABLE, capture=True, check=False, timeout=3)
-    if result.returncode:
-        return False
-    return any(item.get("set", {}).get("elem") for item in json.loads(result.stdout)["nftables"])
+    try:
+        result = run("nft", "-j", "list", "set", *WAN_SETUP_TABLE, capture=True, check=False, timeout=3)
+        if result.returncode:
+            return None
+        sets = (item.get("set", {}) for item in json.loads(result.stdout)["nftables"])
+        setup = next((entry for entry in sets if entry.get("name") == WAN_SETUP_TABLE[-1]), {})
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return None
+    return bool(setup.get("elem")) if "timeout" in setup.get("flags", ()) else None
 
 
 def wireguard_config(site, private_key):

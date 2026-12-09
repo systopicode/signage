@@ -99,10 +99,10 @@ seine aktuelle IP ersetzen. Beim direkten Anschluss an Dekarium war es
 `192.168.2.2`. Die Adresse vor dem Kopieren prüfen.
 
 ```sh
-scp fluxo-server-installer-0.1.16.tar.gz pi@NANOPI_IP:~/
+scp fluxo-server-installer-0.1.17.tar.gz pi@NANOPI_IP:~/
 ssh pi@NANOPI_IP
 setup_dir=$(mktemp -d)
-tar -xzf ~/fluxo-server-installer-0.1.16.tar.gz -C "$setup_dir"
+tar -xzf ~/fluxo-server-installer-0.1.17.tar.gz -C "$setup_dir"
 sudo sh "$setup_dir/server/bootstrap.sh"
 sudo fluxo-server --version
 sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install
@@ -244,10 +244,12 @@ sudo fluxo-server check --expect-vpn
 `ping` sendet Prüfpakete zum WAN-Gateway und bei gekoppeltem VPN zum
 Hub. `status` zeigt auch den letzten WireGuard-Handshake. Gibt es einen
 Handshake ohne Ping-Antwort, ist die Gegenstelle auf ICMP-Freigabe zu prüfen.
-Eine neue Schlüsselanmeldung über den vorgesehenen VPN-Wartungsweg
-gehört zur Freigabe. Anschließend die direkte WAN-Ausnahme mit
-`sudo fluxo-server close-wan` sofort schließen. Andernfalls läuft sie
-automatisch ab.
+Die Freigabe braucht eine neue Schlüsselanmeldung über den VPN-Wartungsweg.
+In dieser SSH-Sitzung prüft `sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn`
+das Gerätekonto, die Adressen und die bestehende TCP-Verbindung im Tunnel.
+Anschließend `sudo fluxo-server close-wan` ausführen und
+`--expect-closed-wan` zum Prüfbefehl ergänzen. Die Ausnahme
+läuft auch ohne den manuellen Befehl automatisch ab.
 
 ## 4. HTTPS, Player und USB-Zertifikat
 

@@ -200,7 +200,8 @@ def configure(args):
         result = pair_wireguard(site, "nein" if site.vpn_enabled else "ja", choose_endpoint=False)
         if setup_ssh:
             print("Vor dem Schließen des WAN-Zugangs eine zweite SSH-Anmeldung über den "
-                  "VPN-Hub oder die lokale Konsole prüfen.")
+                  "VPN-Hub oder die lokale Konsole prüfen. In der SSH-Sitzung am Hub: "
+                  'sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn')
             if ask("Ist der Wartungszugang geprüft und kann WAN-SSH geschlossen werden (ja/nein)", "nein",
                    choice("ja", "nein")) == "ja":
                 close_wan_access(host.load_site())
@@ -208,7 +209,8 @@ def configure(args):
                 print("Abnahme offen. WAN-SSH schließt nach Ablauf oder Neustart automatisch. "
                       "Manuell schließen: sudo fluxo-server close-wan")
                 result = result or 1
-        result = max(result, check(argparse.Namespace(expect_vpn=host.load_site().vpn_enabled)))
+        result = max(result, check(argparse.Namespace(expect_vpn=host.load_site().vpn_enabled,
+                                                       expect_closed_wan=True, from_vpn=False)))
         host.clear_package_cache()
         handover(None)
         print(f"\nHTTPS am Player: Einen entbehrlichen USB-Stick einstecken und den USER-/CRT-Taster drücken. "
@@ -245,6 +247,7 @@ def prepare_access(user, connection):
 
 def handover(_args):
     site = host.load_site()
+    wan = host.wan_setup_open(site)
     values = [
         ("Gerät", "fluxo SERVER"),
         ("ID", site.device_id),
@@ -261,7 +264,7 @@ def handover(_args):
         ("Softwareversion", __version__),
         ("SSH-Konto", site.name),
         ("SSH-Port", "22 über WireGuard"),
-        ("WAN-SSH-Wartung", "offen" if host.wan_setup_open(site) else "geschlossen"),
+        ("WAN-SSH-Wartung", {True: "offen", False: "geschlossen", None: "nicht prüfbar"}[wan]),
         ("Tresorverweis für Gerätepasswort", site.name),
         ("Dateiname der HTTPS-Stamm-CA", f"{site.name}-ca.crt"),
     ]
@@ -335,7 +338,10 @@ def status(_args):
             print(f"{unit}: in diesem Modus nicht aktiviert")
         else:
             print(f"{unit}: {'aktiv' if host.service_active(unit) else 'inaktiv'}")
-    if host.wan_setup_open(site):
+    wan = host.wan_setup_open(site)
+    if wan is None:
+        print("WAN-SSH-Wartungsfreigabe nicht prüfbar.")
+    elif wan:
         print("WAN-SSH-Wartungsfreigabe offen. Schließen: sudo fluxo-server close-wan")
     if site.vpn_enabled and host.service_active("wg-quick@fluxo"):
         seconds = latest_handshake()
@@ -367,6 +373,23 @@ def vpn_ping(site):
     return probe("ping", "-I", "fluxo", "-c", "4", "-W", "3", "-w", "10", site.vpn_gateway)
 
 
+def maintenance_connection(site):
+    fields = os.environ.get("SSH_CONNECTION", "").split()
+    if len(fields) != 4 or os.environ.get("SUDO_USER") != site.name or not site.vpn_enabled:
+        return False
+    source, source_port, target, target_port = fields
+    if (source, target, target_port) != (site.vpn_gateway, site.vpn_address, "22"):
+        return False
+    sockets = diagnostics.command("ss", "-Htn", "state", "established")
+    for line in sockets.splitlines():
+        local, peer = line.split()[-2:]
+        if local == f"{target}:{target_port}" and peer == f"{source}:{source_port}":
+            return True
+        if local == f"[::ffff:{target}]:{target_port}" and peer == f"[::ffff:{source}]:{source_port}":
+            return True
+    return False
+
+
 def check(args):
     site = host.load_site()
     active = [unit for unit in host.UNITS if unit not in host.ISOLATED_UNITS or site.mode == "isoliert"]
@@ -385,13 +408,22 @@ def check(args):
     results.append(("Centrifugo Health", probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5", "http://127.0.0.1:8101/health")))
     results.append(("USER-Taster vom Zert-Dienst übernommen", diagnostics.CERT_BUTTON_READY.is_file()))
-    if site.vpn_enabled or args.expect_vpn:
+    if site.vpn_enabled or args.expect_vpn or args.from_vpn:
         active_vpn = site.vpn_enabled and host.service_active("wg-quick@fluxo")
         reachable = active_vpn and vpn_ping(site)
         results.append(("WireGuard-Handshake", active_vpn and bool(latest_handshake())))
         results.append(("Ping durch WireGuard", reachable))
     else:
         print("OFFEN WireGuard-Peer und tatsächlicher Tunneltest am Hub")
+    if args.expect_closed_wan:
+        wan = host.wan_setup_open(site)
+        results.append(("WAN-SSH-Ausnahme geschlossen und Paketfilter geladen",
+                        wan is False and diagnostics.firewall_loaded()))
+        if wan is None:
+            print("WAN-SSH-Ausnahme nicht prüfbar. Den geladenen Fluxo-Paketfilter kontrollieren.")
+    if args.from_vpn:
+        results.append((f"Diese SSH-Sitzung erreicht {site.name} über den WireGuard-Hub",
+                        maintenance_connection(site)))
     for item, ok in results:
         print(f"{'PASS' if ok else 'FAIL'} {item}")
     print("Am LAN-Client separat prüfen: DHCP-Lease, DNS und im isolierten LAN .local. Am Gerät: USB-Export und LED-Signal.")
@@ -449,6 +481,10 @@ def main():
                          help="passende Debian-Pakete aus einem entpackten Cache wiederverwenden")
     check_parser = commands.add_parser("check", help="lokale Dienste, HTTPS und optional VPN prüfen")
     check_parser.add_argument("--expect-vpn", action="store_true", help="fehlende VPN-Kopplung als Fehler melden")
+    check_parser.add_argument("--expect-closed-wan", action="store_true",
+                              help="den Paketfilter und die geschlossene WAN-SSH-Ausnahme prüfen")
+    check_parser.add_argument("--from-vpn", action="store_true",
+                              help="diese SSH-Sitzung als Fernwartungszugang über WireGuard prüfen")
     commands.add_parser("status", help="Gerät und Dienste anzeigen")
     commands.add_parser("uebergabe", help="kopierbare Geräteübersicht ohne Zugangsdaten anzeigen")
     commands.add_parser("wireguard", help="VPN-Peer konfigurieren")

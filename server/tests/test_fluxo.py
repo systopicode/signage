@@ -6,6 +6,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from argparse import Namespace
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -102,7 +103,8 @@ class ConfigTest(unittest.TestCase):
         ])
 
     def test_wan_setup_adds_only_a_timed_runtime_element(self):
-        state = {"nftables": [{"set": {"elem": ["192.0.2.4"]}}]}
+        state = {"nftables": [{"set": {"name": host.WAN_SETUP_TABLE[-1], "flags": ["timeout"],
+                                      "elem": ["192.0.2.4"]}}]}
         with mock.patch.object(host, "run") as run:
             host.open_wan_setup("192.0.2.4")
             run.assert_called_once_with("nft", "add", "element", "inet", "fluxo_server",
@@ -112,6 +114,40 @@ class ConfigTest(unittest.TestCase):
             state["nftables"][0]["set"]["elem"].clear()
             run.return_value.stdout = json.dumps(state)
             self.assertFalse(host.wan_setup_open(SITE))
+            run.return_value.returncode = 1
+            self.assertIsNone(host.wan_setup_open(SITE))
+
+    def test_maintenance_check_requires_a_live_connection_from_the_hub(self):
+        site = replace(SITE, vpn_public_key="hub-key", vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
+        connection = {"SUDO_USER": SITE.name, "SSH_CONNECTION": "10.213.67.1 50004 10.213.67.2 22"}
+        for socket, result in (
+            ("0 0 10.213.67.2:22 10.213.67.1:50004", True),
+            ("0 0 [::ffff:10.213.67.2]:22 [::ffff:10.213.67.1]:50004", True),
+            ("0 0 10.213.67.2:22 10.213.67.1:50005", False),
+            ("", False),
+        ):
+            with (self.subTest(socket=socket), mock.patch.dict(os.environ, connection, clear=True),
+                  mock.patch.object(diagnostics, "command", return_value=socket)):
+                self.assertEqual(cli.maintenance_connection(site), result)
+        with (mock.patch.dict(os.environ, connection | {"SUDO_USER": "pi"}, clear=True),
+              mock.patch.object(diagnostics, "command") as command):
+            self.assertFalse(cli.maintenance_connection(site))
+            command.assert_not_called()
+
+    def test_check_does_not_pass_for_a_missing_or_open_wan_filter(self):
+        args = Namespace(expect_vpn=False, expect_closed_wan=True, from_vpn=False)
+        with (mock.patch.object(host, "load_site", return_value=SITE),
+              mock.patch.object(host, "service_active", return_value=True),
+              mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(diagnostics, "https_health", return_value=True),
+              mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(cli, "probe", return_value=True), mock.patch("builtins.print")):
+            for wan, filter_loaded, result in ((False, True, 0), (False, False, 1),
+                                              (True, True, 1), (None, True, 1)):
+                with (self.subTest(wan=wan, filter_loaded=filter_loaded),
+                      mock.patch.object(host, "wan_setup_open", return_value=wan),
+                      mock.patch.object(diagnostics, "firewall_loaded", return_value=filter_loaded)):
+                    self.assertEqual(cli.check(args), result)
 
     def test_wan_setup_is_opened_before_a_later_service_can_fail(self):
         events = []

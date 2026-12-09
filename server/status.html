@@ -108,7 +108,12 @@
         showState(element, state);
       }
       showState(document.getElementById('vpn-status'), status?.wireguard);
-      document.getElementById('maintenance').hidden = status?.wan_maintenance !== true;
+      const maintenance = document.getElementById('maintenance');
+      const wan = status?.wan_maintenance;
+      maintenance.hidden = wan !== true && wan !== null;
+      maintenance.textContent = wan === null
+        ? 'Die WAN-SSH-Freigabe konnte nicht geprüft werden.'
+        : 'Am WAN ist die befristete SSH-Wartungsfreigabe eingerichtet.';
       document.getElementById('content-version').textContent = status
         ? status.content_version || 'Noch kein Inhalt' : 'Nicht verfügbar';
       showPlayers(status);

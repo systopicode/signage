@@ -165,6 +165,25 @@ Abnahme gehört zusätzlich eine erfolgreiche SSH-Anmeldung von einem
 Technikerrechner über den vorgesehenen Weg. Der Zugang zur
 WireGuard-Webverwaltung allein stellt diesen Weg nicht her.
 
+Für die Prüfung am Technikerrechner verbindet sich SSH über den
+eingerichteten Sprungserver mit der Tunnel-IP der Box. Beim aktuellen
+Hub liegen die WireGuard-Schnittstellen im Container. Der Sprungserver
+braucht daher einen freigegebenen Pfad, der den SSH-Verkehr aus Sicht
+des NanoPi von der Tunnel-IP des Hubs kommen lässt. Ein eigener
+Techniker-Peer allein genügt bei der aktuellen Gegenstellenroute am
+NanoPi nicht.
+
+```sh
+ssh -J TECHNIKER@SPRUNGSERVER fluxo-1001@10.213.67.2
+sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn
+sudo fluxo-server close-wan
+sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn --expect-closed-wan
+```
+
+In der Ersteinrichtung die Prüfung im zweiten Terminal durchführen und
+die Schließung im laufenden Assistenten bestätigen. Der separate
+`close-wan`-Aufruf ist für die Zeit nach Abschluss des Assistenten.
+
 Für befristete Fernwartung bietet sich eine Freigabe am Sprungserver an,
 die zentral pro Techniker und Ziel gesetzt, protokolliert und nach
 Ablauf automatisch entfernt werden kann. Damit bleiben die Firewall
