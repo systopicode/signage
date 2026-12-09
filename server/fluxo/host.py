@@ -129,6 +129,9 @@ def verify_host():
         raise ValueError("Dieser Installer ist für den NanoPi R3S-LTS mit ARM64 vorgesehen.")
     if not Path("/run/systemd/system").is_dir():
         raise ValueError("Das System muss mit systemd gestartet sein.")
+    if Path("/etc/signage/agent.json").is_file() or service_active("signage-agent"):
+        raise ValueError("Der CMS-Auslieferungsagent ist eingerichtet. "
+                         "Für den fluxo SERVER ein eigenes Debian verwenden.")
 
 
 def verify_network(site, previous):

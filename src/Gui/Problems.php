@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Systopic\Signage\Gui;
+
+use Systopic\Signage\Hub\Intake;
+use Systopic\Signage\Queries\Devices\Devices;
+use Systopic\Signage\Queries\Packages\Packages;
+use Systopic\Signage\Tables\Players\Model as Player;
+use Systopic\Signage\Tables\Servers\Model as Server;
+
+/**
+ * What needs a look, for the Overview and the dashboard: servers offline or
+ * with an error, servers behind the latest version of their package,
+ * players offline, kiosk browsers with a key that is no player yet.
+ */
+final class Problems
+{
+    /** @var list<array{level: string, server: Server, player: ?Player, text: string}> errors first */
+    public array $list = [];
+
+    public int $servers = 0;
+    public int $serversOnline = 0;
+    public int $players = 0;
+    public int $playersOnline = 0;
+
+    public static function of(Devices $devices, Packages $packages, ?int $now = null): self
+    {
+        $now ??= time();
+        $online = static fn(?\DateTimeImmutable $seen): bool => $seen !== null && $now - $seen->getTimestamp() <= Intake::ONLINE_SECONDS;
+        $out = new self();
+        $known = array_map(static fn(Player $p): string => (string) $p->key, $devices->players());
+        foreach ($devices->servers() as $server) {
+            $out->servers++;
+            $players = $devices->playersOf($server);
+            $out->players += count($players);
+            $up = $online($server->lastSeen);
+            if (!$up) {
+                $out->add('error', $server, null, $server->lastSeen === null ? 'Has never reported' : 'Offline since ' . Activity::when($server->lastSeen));
+            } else {
+                $out->serversOnline++;
+            }
+            $reported = $server->reported;
+            $error = trim((string) ($reported['error'] ?? ''));
+            if ($error !== '') {
+                $out->add('error', $server, null, $error);
+            }
+            $package = $server->package;
+            $latest = $package === null ? null : $packages->latest($package);
+            $active = (int) ($reported['active'] ?? 0);
+            if ($package === null) {
+                $out->add('warning', $server, null, 'Plays no package');
+            } elseif ($latest !== null && $active !== (int) $latest->number) {
+                $out->add('warning', $server, null, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest of ' . $package->name . ' is v' . (int) $latest->number);
+            }
+            foreach ($players as $player) {
+                if ($online($player->lastSeen)) {
+                    $out->playersOnline++;
+                } elseif ($up) {
+                    // a server offline says nothing about its players
+                    $out->add('warning', $server, $player, $player->lastSeen === null ? 'Has never been online' : 'Offline since ' . Activity::when($player->lastSeen));
+                }
+                if (!empty($player->reported['error'])) {
+                    $out->add('warning', $server, $player, 'Script error: ' . $player->reported['error']);
+                }
+            }
+            $unknown = array_diff(array_filter((array) ($reported['unknown'] ?? []), 'is_string'), $known);
+            if ($up && $unknown !== []) {
+                $out->add('warning', $server, null, count($unknown) . ' new player' . (count($unknown) === 1 ? '' : 's') . ' to add');
+            }
+        }
+        usort($out->list, static fn(array $a, array $b): int => ($a['level'] === 'error' ? 0 : 1) <=> ($b['level'] === 'error' ? 0 : 1));
+        return $out;
+    }
+
+    private function add(string $level, Server $server, ?Player $player, string $text): void
+    {
+        $this->list[] = ['level' => $level, 'server' => $server, 'player' => $player, 'text' => $text];
+    }
+}

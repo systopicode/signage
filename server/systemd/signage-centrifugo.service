@@ -1,0 +1,18 @@
+[Unit]
+Description=Centrifugo for the Fluxo Signage players (reload, commands)
+After=network.target
+
+[Service]
+User=signage
+Group=signage
+ExecStart=/usr/local/bin/centrifugo -c /etc/signage/centrifugo.json
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

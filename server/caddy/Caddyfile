@@ -1,0 +1,32 @@
+# Fluxo Signage server — what the players get (systopic/signage, plan §5).
+# Written by install.sh to /etc/caddy/Caddyfile.
+#
+#   /                     the active version (current -> versions/<n>)
+#   /player/?key=…        the player
+#   /connection/…         Centrifugo: reload and commands for the players
+
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	@connection path /connection/*
+	handle @connection {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		root * /var/lib/signage/current
+		# a new version switches `current`: ask again every time (ETag, cheap on the LAN)
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	log {
+		output file /var/log/caddy/signage.log {
+			roll_size 10MiB
+			roll_keep 3
+		}
+	}
+}

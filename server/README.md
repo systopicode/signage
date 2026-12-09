@@ -6,6 +6,11 @@ er das passende Administratorkonto an. Danach übernimmt er die
 Debian-Updates und richtet Netz, HTTPS, Centrifugo und WireGuard ein.
 Systemd startet die Dienste bei jedem Neustart.
 
+Für die CMS-Auslieferung auf einem separaten DEV-System gibt es den
+[CMS-Auslieferungsagenten](CMS-AGENT.md). Auf dem NanoPi für den
+Standortbetrieb gilt die Anleitung auf dieser Seite. Die Anbindung
+des fluxo SERVER an das CMS-Auslieferungsprotokoll steht noch aus.
+
 Bei einem fabrikneuen Gerät zuerst das offizielle Debian-Image auf den
 internen Speicher schreiben. Danach stellt `bootstrap.sh` einmalig das
 Kommando `sudo fluxo-server install` bereit. Der Assistent richtet die

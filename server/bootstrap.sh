@@ -25,7 +25,7 @@ install -d -m 755 "$install_dir/fluxo" "$install_dir/systemd" /usr/local/bin
 for source in "$source_dir"/fluxo/*.py; do
     install -m 644 "$source" "$install_dir/fluxo/"
 done
-for source in "$source_dir"/systemd/*.service "$source_dir"/systemd/*.timer; do
+for source in "$source_dir"/systemd/fluxo-*.service "$source_dir"/systemd/fluxo-*.timer; do
     install -m 644 "$source" "$install_dir/systemd/"
 done
 install -m 644 "$source_dir/status.html" "$install_dir/status.html"

@@ -1,26 +1,50 @@
 # systopic/signage
 
-Fluxo Signage: public screens, touch terminals and presentation walls as
-sites of Fluxo CMS. Editors maintain the content as pages; an approved state
-is exported as a versioned static HTML5 package and transferred to an
-on-site signage server that runs without PHP or a database.
+Fluxo Signage: public screens, touch terminals and presentation walls fed
+from Fluxo CMS. Editors maintain the content as pages; a subtree is exported
+as a versioned, immutable package and delivered through a hub (WireGuard) to
+an on-site server that runs without PHP or a database and serves its players.
 
 Status: early. The concept is in [.cursor/plans/signage.plan.md](.cursor/plans/signage.plan.md),
 the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/signage.md)
 (both German). Available so far:
 
+- Admin panel **Signage** (`panels/admin/015_signage/`): an overview of
+  what needs a look and the latest events (`overview/`, also a dashboard
+  widget), hubs, servers and players as a tree (`devices/`), packages and
+  their versions (`packages/`); tables `signage_*` in `src/Tables/`.
+- Status and commands: servers report their players (online, page shown,
+  errors); *Reboot*, *Restart services*, and for players *Identify*,
+  *Reload*, *Screen off/on* go out with the hub's answer and over
+  Centrifugo; everything lands in the events.
+- Export (`src/Export/`): *Build* renders the pages of a package and writes
+  a version to `var/signage/<package>/<number>/` (layers, structure, files,
+  manifest; unchanged files shared through `var/signage/store/`), with the
+  player from `public/player/`. `bin/build.php` does the same from the
+  command line. *Open* plays a version in the browser of the CMS
+  (`signage/preview/<package>/<number>/`, `src/Preview/`).
+- Delivery to the servers: *Deliver*, *Activate*, *Roll back* in the panel;
+  the CMS answers the hub protocol v1 for hubs of type `local`
+  (`signage/hub/v1/`, `src/Hub/Endpoint.php`).
+- [CMS delivery agent](server/CMS-AGENT.md) — Debian development setup
+  for CMS deliveries, the browser player and the hub protocol.
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,
   `Welcome.txt`, `config.txt`, `screensaver_*`) over into a site as pages
   and media.
 - `bin/publish-local.php` — places a finished export into a private, versioned
   directory on the CMS host.
-- [`server/`](server/README.md) — fluxo SERVER installer and operations
+- [fluxo SERVER](server/README.md) — Debian 13 installer and operations
   guide for the NanoPi R3S-LTS.
-- [`player/`](player/README.md) — Android project and test APK for the fluxo PLAYER.
+- [fluxo PLAYER](player/README.md) — Android project and signed APK download.
 
 ```bash
 cd <project>
 php vendor/systopic/signage/bin/import-hotfolder.php <hotfolder> <site> [--dry]
+php vendor/systopic/signage/bin/build.php <package id> <site url>
+
+# play a version locally
+php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
+# → http://127.0.0.1:8090/player/?key=<player key>
 ```
 
 ## Local publishing on Plesk
