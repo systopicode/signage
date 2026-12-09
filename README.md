@@ -1,24 +1,26 @@
 # systopic/signage
 
 Fluxo Signage: public screens, touch terminals and presentation walls fed
-from Fluxo CMS. Editors maintain the content as pages; a subtree is exported
-as a versioned, immutable package and delivered through a hub (WireGuard) to
-an on-site server that runs without PHP or a database and serves its players.
+from Fluxo CMS. Editors maintain the content as pages and export it as a
+versioned package. The on-site NanoPi verifies and activates the transferred
+package, then serves it to local players without PHP or a database. WireGuard
+provides a separate path for remote maintenance. Automated CMS delivery is
+currently available on the development setup.
 
 Playback runs in a regular browser. Open the published HTTPS kiosk URL on
 the player device to show the page assigned in the CMS. The optional
 Android app opens the same URL and adds guided setup, PIN-protected
 settings and managed kiosk features on supported devices.
 
-Status: early. The concept is in [.cursor/plans/signage.plan.md](.cursor/plans/signage.plan.md),
-the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/signage.md)
-(both German). Available so far:
+The [implementation status and operating notes](.cursor/docs/signage.md)
+and [design plan](.cursor/plans/signage.plan.md) are in German.
+The package includes the following components.
 
 - Admin panel **Signage** (`panels/admin/015_signage/`): an overview of
   what needs a look and the latest events (`overview/`, also a dashboard
   widget), hubs, servers and players as a tree (`devices/`), packages and
   their versions (`packages/`); tables `signage_*` in `src/Tables/`.
-- Status and commands: servers report their players (online, page shown,
+- Status and commands on DEV: servers report their players (online, page shown,
   errors); *Reboot*, *Restart services*, and for players *Identify*,
   *Reload*, *Screen off/on* go out with the hub's answer and over
   Centrifugo; everything lands in the events.

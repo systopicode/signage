@@ -120,8 +120,10 @@ sudo fluxo-server --version
 sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install
 ```
 
-Aus einem Signage-Checkout kann `sudo sh server/bootstrap.sh` direkt auf
-dem NanoPi ausgeführt werden. Für eine manuelle Aktualisierung das neue
+Alternativ auf dem NanoPi direkt aus einem Signage-Checkout
+`sudo sh server/bootstrap.sh` ausführen. Die getestete Archivversion
+0.1.19 stammt aus [Commit `f64da9f`](https://github.com/systopicode/signage/commit/f64da9f).
+Für eine manuelle Aktualisierung das neue
 Paket kopieren, entpacken und `bootstrap.sh` erneut ausführen. Mit
 `sudo fluxo-server install` die vorhandene Einrichtung prüfen und anwenden,
 damit neue Dienste und Einstellungen aktiv werden. Die Geräte-ID bleibt

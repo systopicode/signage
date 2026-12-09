@@ -1,7 +1,8 @@
 # systopic/signage — Stand und Bedienung
 
-Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
-[../plans/signage.plan.md](../plans/signage.plan.md).
+Stand 9. Dezember 2026. Aktuell sind fluxo SERVER 0.1.19 und die
+optionale Android-App fluxo PLAYER 0.1.25. Konzept und offene
+Entscheidungen stehen im [Signage-Plan](../plans/signage.plan.md).
 
 ## Was es gibt
 
@@ -23,7 +24,7 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
     Seiten), Aktivierung, Server, Versionen mit *Changes* (`+neu ~geändert
     −entfernt`), *To fetch* (Bytes ab der Vorversion) und *Open* (Vorschau
     im neuen Tab, als Start-Seite oder als Player). **Build** baut eine
-    Version, **Deliver** schickt sie an die Server des Packages; die
+    Version. Im DEV-Aufbau schickt **Deliver** sie an die Server des Packages. Die
     Server-Tabelle zeigt *Plays*, *Holds*, *Wanted* bzw. den Transfer.
   - Am Server (Devices): *Restart services*, *Reboot*; *Versions* (Stand
     laut Meldung, *Activate*, *Roll back*), *Setup* (Befehl für
@@ -46,15 +47,20 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
   `Frontend::early()` → `preview.php`; Plan §4).
 - Hub-Protokoll v1 für Hubs vom Typ `local`: `signage/hub/v1/`
   (`src/Hub/Endpoint.php`, Einstieg `hub.php`; Plan §7). Das CMS ist der Hub.
-- Server (`server/`, eigene README): Agent (Python), `install.sh` (Debian 12),
+- [CMS-Server auf DEV](../../server/CMS-AGENT.md): Agent (Python),
+  `server/install.sh` (Debian 12),
   Caddyfile, systemd-Units. Über Centrifugo: der Agent sieht, welche Player
   verbunden sind und was sie zeigen, und gibt Befehle an sie weiter
   (`reload`, `identify`, `screenOff`, `screenOn`); `reboot` und `restart`
   führt er selbst aus (sudo-Regel aus `install.sh`).
+- [fluxo SERVER auf dem NanoPi](../../server/README.md): geführte Einrichtung
+  für Debian 13 mit getrenntem WAN und LAN, DHCP und mDNS im isolierten
+  Player-LAN, WireGuard für Fernwartung und lokalem HTTPS. CMS-Exporte
+  werden als Version geprüft und vor Ort aktiviert.
 - Importer für Hotfolder des Altstands (`src/Import/`, `bin/import-hotfolder.php`).
-- Noch nicht: Netz des Servers (WAN/LAN, DHCP), WireGuard und Hub `server`
-  (Plan §10 ab Phase 6); Bildschirm wirklich aus (HDMI/CEC) — *Screen off*
-  legt heute Schwarz über die Seite.
+- Offen für den NanoPi sind automatische CMS-Auslieferung, A/B-Recovery
+  und die Abnahme auf frisch installiertem Gerät. Im CMS-DEV-Aufbau
+  blendet *Screen off* die Ausspielung schwarz aus. HDMI/CEC ist offen.
 
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
