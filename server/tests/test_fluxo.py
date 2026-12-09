@@ -162,16 +162,42 @@ class ConfigTest(unittest.TestCase):
             with (mock.patch.object(host, "CONFIG", data),
                   mock.patch.object(host, "DATA", data),
                   mock.patch.object(host, "CONTENT", data / "content"),
-                  mock.patch.object(host, "atomic_write"),
+                  mock.patch.object(host, "atomic_write") as write,
                   mock.patch.object(host, "relay_keys", return_value={"token": "test", "api": "test"}),
                   mock.patch.object(host, "prepare_lan"),
                   mock.patch.object(host, "set_hostname"),
                   mock.patch.object(host, "run", side_effect=system)):
                 with self.assertRaises(subprocess.CalledProcessError):
                     host.write_runtime(SITE, None, cli.STATIC, "192.0.2.4")
+        write.assert_any_call(host.WG_SERVICE_OVERRIDE, host.WG_START_POLICY, 0o644)
         self.assertIn(("nft", "add", "element", *host.WAN_SETUP_TABLE,
                        "{", "192.0.2.4", "timeout", "30m", "}"), events[-3:-1])
         self.assertEqual(events[-1], ("systemctl", "restart", "fluxo-lan"))
+
+    def test_wireguard_start_has_a_finite_deadline_and_retries(self):
+        self.assertIn("Environment=WG_ENDPOINT_RESOLUTION_RETRIES=3", host.WG_START_POLICY)
+        self.assertIn("TimeoutStartSec=30s", host.WG_START_POLICY)
+        self.assertIn("Restart=on-failure", host.WG_START_POLICY)
+        self.assertIn("RestartSec=30s", host.WG_START_POLICY)
+
+    def test_package_status_reports_pending_installs_and_removals(self):
+        plan = "HINWEIS: Dies ist nur eine Simulation.\nInst linux-image-test (6.1 repo [arm64])\nRemv prior [1.0]\n"
+        with mock.patch.object(host, "out", return_value=plan) as apt:
+            self.assertEqual(host.pending_package_changes(),
+                             ["Inst linux-image-test (6.1 repo [arm64])", "Remv prior [1.0]"])
+        apt.assert_called_once_with("apt-get", "--simulate", "dist-upgrade")
+
+    def test_relay_rejects_an_archive_without_the_pinned_hash(self):
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "centrifugo"
+            with (mock.patch.object(host, "CENTRIFUGO", binary),
+                  mock.patch.object(host, "download", side_effect=lambda _, target: target.write_bytes(b"fixture")) as download,
+                  mock.patch.object(host, "run") as run,
+                  self.assertRaisesRegex(ValueError, "SHA-256 von Centrifugo")):
+                host.install_relay()
+            self.assertFalse(binary.exists())
+        self.assertEqual(download.call_count, 1)
+        run.assert_not_called()
 
     def test_package_cache_only_accepts_current_hashes(self):
         with tempfile.TemporaryDirectory() as work:
@@ -254,7 +280,7 @@ class WireGuardSetupTest(unittest.TestCase):
         with (contextlib.redirect_stdout(output), mock.patch.object(host, "ensure_private_key", return_value="private"),
               mock.patch.object(host, "out", return_value="device-key"), mock.patch("builtins.input", side_effect=postpone),
               mock.patch.object(host, "persist_vpn") as persist, mock.patch.object(cli, "atomic_write") as write):
-            self.assertEqual(cli.pair_wireguard(SITE, "ja"), 0)
+            self.assertEqual(cli.pair_wireguard(SITE, "ja"), 1)
         persist.assert_not_called()
         write.assert_not_called()
         self.assertIn("sudo fluxo-server wireguard", output.getvalue())
@@ -363,7 +389,8 @@ class PasswordTest(unittest.TestCase):
         output = io.StringIO()
         system = mock.Mock()
         system.initial_site.return_value = None
-        system.load_site.return_value = SITE
+        system.REBOOT_REQUIRED.is_file.return_value = False
+        system.pending_package_changes.return_value = []
         system.install_dependencies.side_effect = lambda *_: events.append("APT")
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
               mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
@@ -377,15 +404,42 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(access, "lock_factory_accounts", side_effect=lambda: events.append("lock")),
               mock.patch.object(access, "install_banner", side_effect=lambda: events.append("banner")),
               mock.patch.object(cli, "pair_wireguard", return_value=0),
-              mock.patch.object(cli, "check", return_value=0),
+              mock.patch.object(cli, "check", return_value=0) as check,
               mock.patch.object(cli, "handover", side_effect=lambda _: print("Geräteübergabe"))):
             self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 0)
         self.assertEqual(events, ["fluxo-5873", "SSH", "lock", "banner", "APT"])
+        self.assertTrue(check.call_args.args[0].expect_vpn)
         message = output.getvalue()
         self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
         self.assertIn("Der Stick wird formatiert.", message)
         self.assertIn("sudo fluxo-server recovery", message)
+
+    def test_installer_leaves_wan_handoff_open_if_vpn_is_incomplete(self):
+        system = mock.Mock()
+        system.initial_site.return_value = None
+        system.REBOOT_REQUIRED.is_file.return_value = False
+        system.pending_package_changes.return_value = ["Inst waiting"]
+        report = io.StringIO()
+        with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(report),
+              mock.patch.dict(os.environ, {"SSH_CONNECTION": ""}),
+              mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+              mock.patch.object(cli, "host", system),
+              mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
+              mock.patch.object(cli, "prepare_access"),
+              mock.patch.object(cli, "collect", return_value=SITE),
+              mock.patch.object(cli, "ask", side_effect=["ja", "nein"]) as ask,
+              mock.patch.object(cli, "access"),
+              mock.patch.object(cli, "pair_wireguard", return_value=1),
+              mock.patch.object(cli, "close_wan_access") as close,
+              mock.patch.object(cli, "check", return_value=1),
+              mock.patch.object(cli, "handover")):
+            self.assertEqual(cli.configure(mock.Mock(provision_ssh="192.0.2.4", package_cache=None)), 1)
+        close.assert_not_called()
+        system.clear_package_cache.assert_not_called()
+        self.assertEqual(ask.call_count, 2)
+        self.assertIn("Inst waiting", report.getvalue())
+        self.assertIn("Inbetriebnahme offen", report.getvalue())
 
     def test_recovery_command_describes_the_hardware_step(self):
         output = io.StringIO()
@@ -465,10 +519,12 @@ class PublishTest(unittest.TestCase):
                 "index.html": "<html>CMS-Export</html>",
                 "player/index.html": "<html>Player</html>",
                 "player/player.js": "",
-                "layers/8.json": "{}",
+                "layers/8.json": json.dumps({"body": "<main>Foyer</main>"}),
                 "video.mp4": "original",
                 "structure.json": json.dumps({"pages": {"8": {"layer": "layers/8.json"}},
                                               "urls": {"/foyer/": 8},
+                                              "start": "/foyer/",
+                                              "assets": {"css": [], "js": [], "meta": []},
                                               "players": {"fixture": {"url": "/foyer/"},
                                                           "future": {"url": None}}}),
             }
@@ -482,7 +538,9 @@ class PublishTest(unittest.TestCase):
                 for name in files:
                     data = (source / name).read_bytes()
                     records[name] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-                (source / "manifest.json").write_text(json.dumps({"version": 1, "files": records}))
+                (source / "manifest.json").write_text(json.dumps({
+                    "version": 1, "package": {"id": 24}, "contentHash": "test", "files": records,
+                }))
 
             write_manifest()
             publish(content, source, "paket-24-v1", cms_export=True)
@@ -503,7 +561,33 @@ class PublishTest(unittest.TestCase):
             (source / "structure.json").write_text(json.dumps(structure))
             write_manifest()
             with self.assertRaisesRegex(ValueError, "Player-Zuordnung"):
-                publish(content, source, "paket-24-v2", cms_export=True)
+                publish(content, source, "paket-24-v2")
+            for key, value, message in (
+                ("start", "/fehlend/", "Startseite"),
+                ("assets", None, "Listen für CSS"),
+                ("assets", {"css": [None], "js": [], "meta": []}, "Listen für CSS"),
+            ):
+                with self.subTest(key=key, value=value):
+                    structure = json.loads(files["structure.json"])
+                    structure[key] = value
+                    (source / "structure.json").write_text(json.dumps(structure))
+                    write_manifest()
+                    with self.assertRaisesRegex(ValueError, message):
+                        publish(content, source, "paket-24-v2")
+            (source / "structure.json").write_text(files["structure.json"])
+            (source / "layers/8.json").write_text("{}")
+            write_manifest()
+            with self.assertRaisesRegex(ValueError, "keinen HTML-Inhalt"):
+                publish(content, source, "paket-24-v2")
+            (source / "layers/8.json").write_text(files["layers/8.json"])
+            write_manifest()
+            (source / "player/player.js").unlink()
+            with self.assertRaisesRegex(ValueError, "player/player.js"):
+                publish(content, source, "paket-24-v2")
+            (source / "player/player.js").write_text(files["player/player.js"])
+            (source / "manifest.json").unlink()
+            with self.assertRaisesRegex(ValueError, "fehlt manifest.json"):
+                publish(content, source, "paket-24-v2")
             self.assertEqual(active_version(content), "paket-24-v1")
             self.assertEqual((content / "current" / "video.mp4").read_text(), "original")
 
@@ -516,7 +600,11 @@ class PublishTest(unittest.TestCase):
             page.write_text("version 1")
             (source / "manifest.json").write_text('{"name":"Statisches Web-Paket"}')
             publish(content, source, "v1")
+            abandoned = content / "releases" / ".incoming-abandoned"
+            abandoned.mkdir()
+            (abandoned / "interrupted.mp4").write_bytes(b"partial")
             publish(content, source, "v1")
+            self.assertFalse(abandoned.exists())
             bad.mkdir()
             (bad / "index.html").symlink_to(page)
             with self.assertRaises(ValueError):

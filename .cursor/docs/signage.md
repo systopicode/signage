@@ -89,7 +89,15 @@ hier.
 Der vollständige Weg für automatische Lieferungen aus **Deliver** auf den
 NanoPi und die authentifizierte Steuerung der Android-App bleiben Teil
 der [Integration](../../server/CMS-AGENT.md). Dort ist der bestehende
-DEV-Agent beschrieben.
+DEV-Agent beschrieben. Vor automatischen Produktionslieferungen muss der
+CMS-Export beim Abruf der gerenderten CMS-Seiten TLS und das Weiterleitungsziel
+prüfen.
+
+Die lokale Abnahme gehört auf einen Player mit abgezogenem WAN und einem
+repräsentativen Export. Externe Dienste und erst zur Laufzeit geladene
+Dateien sind nur offline verfügbar, wenn die Ausspielung sie lokal
+bereitstellt. Die signierte App 0.1.25 benötigt die Standort-CA im
+Android-Systemvertrauensspeicher.
 
 ### Version bauen und ansehen
 

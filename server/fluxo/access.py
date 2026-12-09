@@ -18,7 +18,12 @@ SSH_SETTINGS = {
     "kbdinteractiveauthentication": "no",
     "permitemptypasswords": "no",
     "pubkeyauthentication": "yes",
+    "authenticationmethods": "publickey",
     "disableforwarding": "yes",
+    "allowagentforwarding": "no",
+    "allowtcpforwarding": "no",
+    "allowstreamlocalforwarding": "no",
+    "permittunnel": "no",
     "x11forwarding": "no",
 }
 

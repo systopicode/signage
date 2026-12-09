@@ -45,21 +45,35 @@ def locked(path):
         yield
 
 
-def copy_tree(source, target):
-    for entry in source.iterdir():
-        mode = entry.lstat().st_mode
-        dest = target / entry.name
-        if stat.S_ISDIR(mode):
-            dest.mkdir(mode=0o755)
-            copy_tree(entry, dest)
-        elif stat.S_ISREG(mode):
-            with entry.open("rb") as src, dest.open("xb") as dst:
-                os.fchmod(dst.fileno(), 0o644)
-                shutil.copyfileobj(src, dst)
-                dst.flush()
-                os.fsync(dst.fileno())
-        else:
-            raise ValueError(f"Nur reguläre Dateien und Verzeichnisse erlaubt: {entry}")
+def copy_regular(source, target, parent_fd):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(source.name, flags, dir_fd=parent_fd), "rb") as src:
+        if not stat.S_ISREG(os.fstat(src.fileno()).st_mode):
+            raise ValueError(f"Keine reguläre Datei: {source}")
+        with target.open("xb") as dst:
+            os.fchmod(dst.fileno(), 0o644)
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+
+
+def copy_tree(source, target, *, parent_fd=None):
+    folder = os.open(source if parent_fd is None else source.name,
+                     os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                mode = entry.stat(follow_symlinks=False).st_mode
+                dest = target / entry.name
+                if stat.S_ISDIR(mode):
+                    dest.mkdir(mode=0o755)
+                    copy_tree(source / entry.name, dest, parent_fd=folder)
+                elif stat.S_ISREG(mode):
+                    copy_regular(source / entry.name, dest, folder)
+                else:
+                    raise ValueError(f"Nur reguläre Dateien und Verzeichnisse erlaubt: {source / entry.name}")
+    finally:
+        os.close(folder)
     sync_dir(target)
 
 
@@ -73,6 +87,20 @@ def tree_digest(root):
             with item.open("rb") as stream:
                 digest.update(b"f" + hashlib.file_digest(stream, "sha256").digest())
     return digest.digest()
+
+
+def is_cms_export(stage):
+    if all((stage / name).is_file()
+           for name in ("structure.json", "player/index.html", "player/player.js")):
+        return True
+    manifest_path = stage / "manifest.json"
+    if not manifest_path.is_file():
+        return False
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return False
+    return isinstance(manifest, dict) and {"package", "version", "contentHash", "files"} <= manifest.keys()
 
 
 def verify_cms_export(stage):
@@ -117,10 +145,22 @@ def verify_cms_export(stage):
     pages, urls = structure.get("pages"), structure.get("urls")
     if not isinstance(pages, dict) or not pages or not isinstance(urls, dict) or not urls:
         raise ValueError("structure.json enthält keine Seiten und Adressen.")
+    start = structure.get("start")
+    if not isinstance(start, str) or start not in urls:
+        raise ValueError("structure.json enthält keine gültige Startseite.")
+    assets = structure.get("assets")
+    if not isinstance(assets, dict) or any(
+        not isinstance(assets.get(kind), list) or any(not isinstance(item, str) for item in assets[kind])
+        for kind in ("css", "js", "meta")
+    ):
+        raise ValueError("structure.json enthält keine gültigen Listen für CSS, JavaScript und Meta-Tags.")
     for page in pages.values():
         layer = page.get("layer") if isinstance(page, dict) else None
         if not isinstance(layer, str) or layer not in actual:
             raise ValueError("Für eine CMS-Seite fehlt der zugehörige Layer.")
+        data = json.loads(actual[layer].read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("body"), str):
+            raise ValueError(f"Der CMS-Layer enthält keinen HTML-Inhalt: {layer}.")
     if any(str(node) not in pages for node in urls.values()):
         raise ValueError("Eine Adresse im CMS-Export verweist auf eine fehlende Seite.")
     players = structure.get("players", {})
@@ -146,11 +186,14 @@ def publish(content, source, version, *, cms_export=False):
     releases.mkdir(parents=True, exist_ok=True, mode=0o755)
     with locked(content / ".publish.lock"):
         release = releases / version
+        for stale in releases.glob(".incoming-*"):
+            if not stale.is_symlink() and stale.is_dir():
+                shutil.rmtree(stale)
         stage = Path(tempfile.mkdtemp(prefix=".incoming-", dir=releases))
         link = content / ".current-next"
         try:
             copy_tree(source, stage)
-            if cms_export:
+            if cms_export or is_cms_export(stage):
                 verify_cms_export(stage)
             elif not any((stage / p).is_file() for p in ("index.html", "wall/index.html", "touch/index.html")):
                 raise ValueError("Im Paket fehlt index.html, wall/index.html oder touch/index.html.")

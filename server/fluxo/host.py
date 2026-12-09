@@ -31,6 +31,7 @@ WAN_SETUP_MINUTES = 30
 CA = DATA / "caddy" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
 CENTRIFUGO = Path("/usr/local/lib/fluxo-server/bin/centrifugo")
 CENTRIFUGO_VERSION = "6.9.7"
+CENTRIFUGO_SHA256 = "3f8fcb0022b5a793be5569f681df7a9936bfa65bfdfe86445fdc217e32fe06a4"
 ZEROCONF_VERSION = "0.154.1"
 ZEROCONF_LIBRARY = Path("/usr/local/lib/fluxo-server") / f"zeroconf-{ZEROCONF_VERSION}"
 ZEROCONF_WHEEL = ("https://files.pythonhosted.org/packages/b5/6c/"
@@ -39,6 +40,14 @@ ZEROCONF_WHEEL = ("https://files.pythonhosted.org/packages/b5/6c/"
                  ".manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl")
 ZEROCONF_SHA256 = "658d922f117d5574d5e62613df1f7b34e1c607d5a734e16c0e3fa106e1faa40b"
 WG_CONFIG = Path("/etc/wireguard/fluxo.conf")
+WG_SERVICE_OVERRIDE = Path("/etc/systemd/system/wg-quick@fluxo.service.d/90-fluxo.conf")
+WG_START_POLICY = """[Service]
+Environment=WG_ENDPOINT_RESOLUTION_RETRIES=3
+TimeoutStartSec=30s
+Restart=on-failure
+RestartSec=30s
+"""
+REBOOT_REQUIRED = Path("/run/reboot-required")
 UNITS = ("fluxo-firewall", "fluxo-lan", "fluxo-dns", "fluxo-relay", "fluxo-web", "fluxo-mdns", "fluxo-zert")
 ISOLATED_UNITS = ("fluxo-dns", "fluxo-mdns")
 PACKAGES = (
@@ -379,15 +388,12 @@ def install_relay():
     filename = f"centrifugo_{version}_linux_arm64.tar.gz"
     with tempfile.TemporaryDirectory(prefix="fluxo-relay-") as work:
         work = Path(work)
-        archive, sums = work / filename, work / "checksums.txt"
+        archive = work / filename
         download(f"{base}/{filename}", archive)
-        download(f"{base}/centrifugo_{version}_checksums.txt", sums)
-        expected = [item.split()[0].lower() for item in sums.read_text().splitlines()
-                    if len(item.split()) == 2 and item.split()[1].lstrip("*") == filename]
         with archive.open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
-        if expected != [actual]:
-            raise ValueError("SHA-256 von Centrifugo stimmt nicht mit der Herstellerdatei überein.")
+        if actual != CENTRIFUGO_SHA256:
+            raise ValueError("SHA-256 von Centrifugo stimmt nicht mit der geprüften Version überein.")
         with tarfile.open(archive, "r:gz") as bundle:
             members = [item for item in bundle.getmembers()
                        if item.name.removeprefix("./") == "centrifugo" and item.isfile()]
@@ -495,6 +501,11 @@ def clear_package_cache():
         (Path("/var/cache/apt") / filename).unlink(missing_ok=True)
 
 
+def pending_package_changes():
+    plan = out("apt-get", "--simulate", "dist-upgrade")
+    return [line for line in plan.splitlines() if line.startswith(("Inst ", "Remv "))]
+
+
 def ensure_private_key():
     path = CONFIG / "wireguard.key"
     if not path.is_file():
@@ -564,6 +575,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
     for filename in unit_files:
         atomic_write(Path("/etc/systemd/system") / filename,
                      (static / "systemd" / filename).read_bytes(), 0o644)
+    atomic_write(WG_SERVICE_OVERRIDE, WG_START_POLICY, 0o644)
     atomic_write(CONFIG / "site.json", site.json())
     set_hostname(site.name)
     run("systemctl", "daemon-reload")

@@ -10,7 +10,7 @@
    die voreingestellten FriendlyELEC-Debian-Quellen auf `deb.debian.org` um
    und sichert die ursprüngliche `sources.list`. Centrifugo wird in der
    festgelegten Release-Version als offizielles ARM64-Archiv geladen und
-   mit SHA-256 gegen die veröffentlichte Prüfsummenliste geprüft.
+   mit der im Installer hinterlegten Hersteller-Prüfsumme geprüft.
 3. **Konfiguration.** Das Programm erzeugt Dienstdateien, validiert
    Anbieter-Konfigurationen und speichert Geräte- und Netzparameter. Der
    private WireGuard-Schlüssel und die Relay-Schlüssel bleiben auf dem
@@ -37,6 +37,9 @@
    Peer am Hub, bestätigt den gespeicherten Peer und gibt Hub-Schlüssel und
    Tunnel-IPs ein. `sudo fluxo-server wireguard` setzt den Schritt bei
    Bedarf später fort. Handshake und Tunnel-Ping werden getrennt geprüft.
+   Ein fehlgeschlagener WireGuard-Start ist zeitlich begrenzt. Nach einem
+   Startfehler versucht systemd den Start in 30-Sekunden-Abständen erneut.
+   Bei einem Offline-Kaltstart bleiben die LAN-Dienste davon unabhängig.
 7. **Zertifikatsexport.** Der Tasterdienst übernimmt den USER-Taster.
    Jeder Tastendruck löscht genau einen ausgehängten USB-Stick, legt eine
    FAT32-Partition mit dem Namen `fluxo` an und exportiert das öffentliche Stammzertifikat. Ein
@@ -125,6 +128,9 @@ der Clients entfernen.
 `df -h / /var/lib/fluxo-server` zeigt nach der Einrichtung, wie viel
 Platz das konkrete Herstellerimage für Dienste und Inhalte bereitstellt.
 Bei großen späteren Paketen diese Belegung vor der Übernahme prüfen.
+Beim nächsten Import räumt der Server unvollständige Kopien eines
+abgebrochenen Imports auf. Vollständige Inhaltsversionen sammeln sich
+auf dem Gerät an. Dafür ist eine Aufbewahrungsregel vor der Serie offen.
 
 ## In welcher Reihenfolge prüfen
 
@@ -135,7 +141,7 @@ Bei großen späteren Paketen diese Belegung vor der Übernahme prüfen.
 | `sudo fluxo-server ping` | WAN-Gateway erreichbar. Bei konfiguriertem VPN antwortet zusätzlich die Tunnel-IP des Hubs. |
 | LAN-Test am angeschlossenen Client | IPv4 aus dem Pool, keine DHCP-Standardroute, beide `.local`-Namen zeigen mit abgezogenem WAN auf die LAN-IP. HTTPS funktioniert nach CA-Import. |
 | USB-Test am Gerät | Die rote LED blinkt beim Export schnell. Drei Pulse bestätigen das Aushängen, zwei lange Pulse zeigen einen Fehler an. |
-| Neustart | WAN/LAN, DHCP, HTTPS, Relay und nach Peer-Kopplung WireGuard wieder aktiv. |
+| Neustart | Zuerst mit abgezogenem WAN starten und im LAN ausspielen. Danach WAN verbinden und Handshake, Tunnel-Ping und eine neue Schlüsselanmeldung prüfen. |
 
 ```sh
 sudo journalctl -b -u fluxo-lan -u fluxo-dns -u fluxo-mdns -u fluxo-firewall --no-pager

@@ -98,15 +98,23 @@ Der optionale DNS-Alias aus dem Label funktioniert als eigener Hostname.
 
 ## 2. Assistenten installieren und starten
 
-Das Installer-Archiv vom Mac auf den NanoPi kopieren. `NANOPI_IP` durch
+Installer-Archiv und zugehörige `.sha256`-Datei auf dem Mac im gleichen
+Ordner ablegen und vor dem Kopieren prüfen.
+
+```sh
+shasum -a 256 -c fluxo-server-installer-0.1.19.tar.gz.sha256
+```
+
+Nach erfolgreicher Prüfung das Archiv vom Mac auf den NanoPi kopieren.
+`NANOPI_IP` durch
 seine aktuelle IP ersetzen. Beim direkten Anschluss an Dekarium war es
 `192.168.2.2`. Die Adresse vor dem Kopieren prüfen.
 
 ```sh
-scp fluxo-server-installer-0.1.18.tar.gz pi@NANOPI_IP:~/
+scp fluxo-server-installer-0.1.19.tar.gz pi@NANOPI_IP:~/
 ssh pi@NANOPI_IP
 setup_dir=$(mktemp -d)
-tar -xzf ~/fluxo-server-installer-0.1.18.tar.gz -C "$setup_dir"
+tar -xzf ~/fluxo-server-installer-0.1.19.tar.gz -C "$setup_dir"
 sudo sh "$setup_dir/server/bootstrap.sh"
 sudo fluxo-server --version
 sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install
@@ -139,10 +147,14 @@ mkdir "$setup_dir/packages"
 tar -xzf ~/fluxo-debian-trixie-arm64-cache-2026-12-09.tar.gz -C "$setup_dir/packages"
 ```
 
-Der Assistent lädt die signierten Debian-Paketlisten, installiert die
-regulären Updates und benötigten Dienste automatisch und räumt danach
-die regenerierbaren APT-Caches auf. Bei einem Paketcache werden nur
-Pakete wiederverwendet, deren Prüfsumme zum aktuellen Debian-Index passt.
+Der Assistent lädt die signierten Debian-Paketlisten und installiert die
+regulären Updates und benötigten Dienste automatisch. Am Ende meldet er
+noch anstehende Paketänderungen und einen von Debian gemeldeten
+Neustartbedarf. Bei verbleibenden Paketänderungen sind die Paketlisten
+für die Prüfung mit `apt-get --simulate dist-upgrade` noch vorhanden.
+Ansonsten räumt der Assistent die regenerierbaren APT-Caches auf. Beim
+optionalen Paketcache werden nur Pakete wiederverwendet, deren Prüfsumme
+zum aktuellen Debian-Index passt.
 Internet wird für die Paketlisten und gegebenenfalls zusätzliche
 Downloads benötigt.
 
@@ -237,7 +249,10 @@ DHCP und die `.local`-Ankündigungen der Box sind in diesem Modus aus.
    ohne Netzmaske eingeben. Der private Geräteschlüssel bleibt auf der Box.
 5. **Tunnel prüfen.** Der Assistent startet WireGuard dauerhaft und zeigt
    getrennte Ergebnisse für Handshake und Ping durch den Tunnel. Bei einem
-   Fehler den Peer am Hub prüfen und anschließend erneut testen.
+   Fehler den Peer am Hub prüfen und anschließend erneut testen. Eine
+   aufgeschobene Kopplung gilt als offene Inbetriebnahme. Der Server stellt
+   seine lokalen Dienste bereits bereit. Für die spätere Kopplung das
+   offene SSH-Terminal oder die lokale Konsole verwenden.
 
 ```sh
 sudo fluxo-server status
@@ -285,6 +300,11 @@ zeigt die Schritte an. Der USB-Modus wird am NanoPi mit MASK gestartet.
   nach dem Update weiterverwenden. Danach im isolierten LAN
   `https://fluxo-5873.local/` oder `https://led-wand-foyer.local/` öffnen.
   Vor der ersten Veröffentlichung die Adresse mit `/status.html` prüfen.
+- Für die erste Abnahme den Browser verwenden, der die importierte CA
+  als vertrauenswürdig anzeigt. Die signierte Android-App 0.1.25 benötigt
+  die Standort-CA im Android-Systemvertrauensspeicher. Der gewöhnliche
+  USB-Import legt sie im Benutzervertrauensspeicher ab. Die App-Abnahme
+  hängt deshalb vom Verwaltungsverfahren der konkreten Box ab.
 - `sudo fluxo-server check` prüft zusätzlich von der Box aus Caddy mit
   dem öffentlichen CA-Zertifikat für alle Namen, Centrifugo und die aktiven
   Dienste. Am echten Player mit abgezogenem WAN prüfen, dass sein System
@@ -330,14 +350,15 @@ Anschlussbaustein.
 
 Für eine aus **Signage → Packages** gebaute CMS-Version den vollständigen
 Versionsordner einschließlich `manifest.json` übertragen und die
-CMS-Prüfung einschalten.
+CMS-Prüfung explizit anfordern. Eindeutige CMS-Exporte prüft der
+Server auch beim Aufruf ohne `--cms-export`.
 
 ```sh
 sudo fluxo-server publish --cms-export /pfad/zur/cms-version paket-24-v3
 ```
 
-Der Server prüft Dateiliste, Dateigrößen, SHA-256 und die Verweise auf die
-Player-Seiten vor dem Umschalten. Eine fehlerhafte Lieferung lässt die
+Der Server prüft Dateiliste, Dateigrößen, SHA-256, Startseite, Layer und
+Player-Zuordnungen vor dem Umschalten. Eine fehlerhafte Lieferung lässt die
 bisherige Version aktiv. Anschließend die Kiosk-URL im Browser des
 Player-Geräts öffnen, zum Beispiel
 `https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. Die optionale

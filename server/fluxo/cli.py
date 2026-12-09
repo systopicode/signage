@@ -133,6 +133,7 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
            choice("ja", "nein")) == "nein":
         if not old.vpn_enabled:
             print("Später fortsetzen: sudo fluxo-server wireguard")
+            return 1
         return 0
     site = vpn_questions(old, choose_endpoint).verify()
     host.verify_network(site, old)
@@ -176,11 +177,13 @@ def configure(args):
             print("Die aktuelle SSH-Verbindung bleibt während der Einrichtung erhalten. "
                   "Neue Verbindungen am WAN sind nach Aktivierung der Firewall gesperrt.")
         host.verify_network(site, previous)
-        print(f"\n{site.name} · LAN {site.lan_address} · WAN {site.wan} · LAN {site.lan}")
+        print(f"\n{site.name} · LAN {site.lan_address}")
+        print(f"Buchsen prüfen: WAN {site.wan} zum Router oder Mac, LAN {site.lan} zum Player-Switch.")
         print(f"WireGuard-Endpunkt: {site.vpn_endpoint}")
         if setup_ssh:
             print(f"WAN-SSH während der Einrichtung für {setup_ssh}, höchstens {host.WAN_SETUP_MINUTES} Minuten.")
-        if ask("Diese Einrichtung anwenden (ja/nein)", "nein", choice("ja", "nein")) != "ja":
+        if ask("Stimmen Buchsen und Einstellungen, und soll die Einrichtung starten (ja/nein)", "nein",
+               choice("ja", "nein")) != "ja":
             print("Einrichtung abgebrochen.")
             return 0
         access.harden_ssh(user)
@@ -188,6 +191,7 @@ def configure(args):
         access.install_banner()
         print("\nInstalliere Debian-Dienste und prüfe die zusätzlichen Pakete.", flush=True)
         host.install_dependencies(site, args.package_cache)
+        pending = host.pending_package_changes()
         key = host.ensure_private_key()
         print("\nSchreibe und prüfe die Dienstkonfigurationen.", flush=True)
         host.write_runtime(site, previous, STATIC, setup_ssh)
@@ -198,7 +202,7 @@ def configure(args):
             print("Offline-Namen am Player-LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
         print("Systemprüfung: sudo fluxo-server check")
         result = pair_wireguard(site, "nein" if site.vpn_enabled else "ja", choose_endpoint=False)
-        if setup_ssh:
+        if setup_ssh and result == 0:
             print("Vor dem Schließen des WAN-Zugangs eine zweite SSH-Anmeldung über den "
                   "VPN-Hub oder die lokale Konsole prüfen. In der SSH-Sitzung am Hub: "
                   'sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn')
@@ -209,9 +213,23 @@ def configure(args):
                 print("Abnahme offen. WAN-SSH schließt nach Ablauf oder Neustart automatisch. "
                       "Manuell schließen: sudo fluxo-server close-wan")
                 result = result or 1
-        result = max(result, check(argparse.Namespace(expect_vpn=host.load_site().vpn_enabled,
+        elif setup_ssh:
+            print("WAN-SSH schließt nach Ablauf oder Neustart automatisch. "
+                  "Die Kopplung bis dahin im offenen Terminal oder später an der Konsole fortsetzen.")
+        result = max(result, check(argparse.Namespace(expect_vpn=True,
                                                        expect_closed_wan=True, from_vpn=False)))
-        host.clear_package_cache()
+        if pending:
+            print("OFFEN Debian-Paketänderungen. Vor der Abnahme mit apt-get --simulate dist-upgrade prüfen.")
+            for change in pending:
+                print(change)
+            result = 1
+        if host.REBOOT_REQUIRED.is_file():
+            print("OFFEN Debian meldet einen notwendigen Neustart. Danach erneut prüfen.")
+            result = 1
+        if result:
+            print("Inbetriebnahme offen. Die oben genannten Prüfungen abschließen.")
+        if not pending:
+            host.clear_package_cache()
         handover(None)
         print(f"\nHTTPS am Player: Einen entbehrlichen USB-Stick einstecken und den USER-/CRT-Taster drücken. "
               f"Der Stick wird formatiert. Nach drei LED-Pulsen {site.name}-ca.crt als Stamm-CA "

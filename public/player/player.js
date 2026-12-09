@@ -23,8 +23,18 @@
     const assignedPlayer = root === '/' && key !== '';
     const state = {structure: null, player: null, url: null, assets: null};
 
+    class ContentPending extends Error {}
+
     const fetchJson = async path => {
-        const response = await fetch(root + path, {cache: 'no-store'});
+        let response;
+        try {
+            response = await fetch(root + path, {cache: 'no-store'});
+        } catch (error) {
+            throw new ContentPending(`${path}: ${error.message}`);
+        }
+        if ([404, 408, 429].includes(response.status) || response.status >= 500) {
+            throw new ContentPending(`${path}: ${response.status}`);
+        }
         if (!response.ok) throw new Error(`${path}: ${response.status}`);
         return response.json();
     };
@@ -153,13 +163,8 @@
         if (state.structure && url && url !== state.url) show(url, location.hash);
     });
 
-    async function start() {
-        try {
-            state.structure = await fetchJson('structure.json');
-        } catch (error) {
-            notice('No content', 'This server has no active version yet.');
-            return;
-        }
+    async function initialPage() {
+        state.structure = await fetchJson('structure.json');
         if (key) {
             const players = state.structure.players || {};
             state.player = Object.prototype.hasOwnProperty.call(players, key) ? players[key] : null;
@@ -178,6 +183,19 @@
             return;
         }
         await show(url, assignedPlayer && wanted && wanted !== url ? '' : location.hash);
+    }
+
+    async function start(attempt = 0) {
+        try {
+            await initialPage();
+        } catch (error) {
+            if (root !== '/' || !(error instanceof ContentPending)) {
+                notice('Content unavailable', 'This server did not return a usable content version.');
+                return;
+            }
+            notice('Waiting for content', 'The player will try again automatically.');
+            setTimeout(() => start(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+        }
     }
 
     /*
@@ -331,6 +349,6 @@
     window.signagePlayer = {state, show};
     listen();
     document.documentElement.classList.add('signage-loading');
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(), {once: true});
     else start();
 })();
