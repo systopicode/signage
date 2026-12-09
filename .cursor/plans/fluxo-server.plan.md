@@ -1,8 +1,8 @@
-# Fluxo Server · Installation, Betrieb und Wiederherstellung
+# fluxo SERVER · Installation, Betrieb und Wiederherstellung
 
 Stand 2026-12-09 · Konzept zur Abstimmung
 
-Der Fluxo Server ist die Appliance für den Standort. Fluxo CMS verwaltet
+Der fluxo SERVER ist die Appliance für den Standort. Fluxo CMS verwaltet
 Standorte, Geräte und Freigaben. Der Server übernimmt freigegebene Pakete,
 stellt sie lokal bereit und betreibt das Relay. Player und Touch-Geräte
 arbeiten mit dem letzten aktiven Paket auch ohne CMS und VPN. Das
@@ -16,7 +16,7 @@ NanoPi R3S-LTS liegen im Signage-Repository unter
 reproduzierbare Debian-Image mit Wiederanlauf hin. Das Paket
 `systopic/signage` ist für den CMS-Teil zuständig. Dort ist
 `publish-local.php` zum Ablegen eines bereits fertigen Exports vorhanden.
-Die Übergabe eines freigegebenen Pakets an den Fluxo Server ist separat
+Die Übergabe eines freigegebenen Pakets an den fluxo SERVER ist separat
 zu implementieren.
 
 | Baustein | Aufgabe |
@@ -24,7 +24,7 @@ zu implementieren.
 | Debian-Image und Bootloader | Headless-Betrieb, schreibgeschütztes System, signierte Systemupdates und Boot-Rückfall |
 | `fluxo-server install` | Geführte Einrichtung von ID, optionalem Label, Netzprofil, WireGuard und HTTPS |
 | Caddy und Centrifugo | Lokale HTTPS-Auslieferung, WSS und Geräteberechtigungen |
-| WireGuard, Firewall und dnsmasq | Verbindung des Servers zum VPN-Hub, Trennung von WAN und LAN, DHCP und DNS im isolierten Player-Netz |
+| WireGuard, Firewall, dnsmasq und mDNS | Verbindung des Servers zum VPN-Hub, Trennung von WAN und LAN, DHCP, DNS und lokale Geräteerkennung im isolierten Player-Netz |
 | Paketannahme | Nach der Freigabe Signatur und Manifest prüfen, fehlende Dateien übernehmen, vollständige Version automatisch und atomar aktivieren, Vorversion für den Inhaltsrollback behalten |
 | Gerätestatus und Bedienung | Server- und Inhaltsversion, Player, freier Speicher, Systemslots und Update-Status im CMS (§6). Feste Aktionen je Player-App und Berechtigungsprüfung |
 | Wiederanlauf | Automatischer Boot-Rückfall, Service-Image und Neueinrichtung aus den vorhandenen CMS-Daten |
@@ -53,14 +53,14 @@ das Aushängen. [FriendlyELEC · USER-Taster](https://wiki.friendlyelec.com/wiki
    welche physische Buchse WAN und welche LAN ist.
 2. Vergebene vierstellige Geräte-ID hinterlegen. Bei Wiederholung des
    Installers bleibt sie erhalten. Label und DNS-Alias sind optional.
-3. LAN-Modus festlegen. Am eigenen Switch bietet der Server DHCP und
-   lokales DNS. Im Kundennetz übernimmt beides die Standort-IT. Die
-   vorgesehenen lokalen Basis-URLs lauten beispielsweise
-   `https://fluxo-5873/` und `https://led-wand-foyer/`.
+3. LAN-Modus festlegen. Am eigenen Switch bietet der Server DHCP, lokales
+   DNS und mDNS. Dort lauten die Offline-Adressen beispielsweise
+   `https://fluxo-5873.local/` und `https://led-wand-foyer.local/`.
+   Im Kundennetz richtet die Standort-IT DHCP und DNS ein.
 4. WireGuard-Schlüssel auf dem Gerät erzeugen und den öffentlichen
    Schlüssel für die Kopplung ausgeben. Der Assistent führt über die
    Registrierung des Peers am Hub bis zur Prüfung von Handshake und Ping.
-   Im CMS unter **Screens → Fluxo Server** die ID ihrem VPN-Peer und der
+   Im CMS unter **Screens → fluxo SERVER** die ID ihrem VPN-Peer und der
    Installation zuordnen. Danach HTTPS, DHCP oder Kundennetz sowie die
    lokale Wiedergabe prüfen.
 5. **Einrichtung abschließen.** Die Box speichert die wirksame
@@ -94,13 +94,14 @@ Migration haben. Ein Slotsprung ändert den aktiven Standortstand nicht.
 
 Der Datenbereich enthält Geräte- und Netzkonfiguration, TLS- und
 WireGuard-Material, den zuletzt bestätigten Stand der Spielerzuordnung
-sowie die freigegebenen Inhalte. Medien können bei Bedarf im laufenden
-Betrieb auf zugelassenen USB- oder microSD-Speicher umziehen. Das System
+sowie die freigegebenen Inhalte. Für die spätere Erweiterung im laufenden
+Betrieb ist ausschließlich microSD für Medien vorgesehen. USB-A dient
+dem Zertifikatsexport. Das System
 und die Standortkonfiguration bleiben auf dem eMMC. Ein Speicherwechsel
 wird erst nach Prüfung des vollständigen aktiven Pakets wirksam. Fehlt
 ein Medium, meldet der Server den Zustand, statt am falschen Pfad weiter
-zu schreiben. Eine Service-microSD bleibt eine Option zum Wiederanlauf
-oder Neuaufsetzen.
+zu schreiben. Neuinstallation und Wiederanlauf des Systems verwenden
+den internen eMMC.
 
 ## 4. Standortdaten und Inhaltsfreigabe
 
@@ -165,7 +166,7 @@ Player-Befehle.
 
 ## 6. Serverstatus im CMS
 
-Unter **Screens → Fluxo Server** zeigt die Geräteliste die laufende
+Unter **Screens → fluxo SERVER** zeigt die Geräteliste die laufende
 Serverversion, verfügbare Updates und auffällige Zustände. Die
 Gerätedetails zeigen die zugehörigen Prüfwerte und Zeitpunkte.
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxo Server Centrifugo Relay
+Description=fluxo SERVER Centrifugo Relay
 After=network.target
 
 [Service]

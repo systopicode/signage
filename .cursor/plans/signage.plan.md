@@ -258,7 +258,7 @@ Gateway-Namen aus §12 und dem Pfad `/wall/` bzw. `/touch/` setzen.
 Das jeweilige Geräte-Token gehört weiterhin zur Kiosk-Konfiguration.
 Wand-Rechner: Chromium-Kiosk, Touch (Surface): Edge-Kiosk.
 
-Unter **Screens → Fluxo Server** zeigt das CMS Erreichbarkeit,
+Unter **Screens → fluxo SERVER** zeigt das CMS Erreichbarkeit,
 Serverversion, aktive Inhaltsversion, verfügbares Systemupdate und den
 Status der Systempartitionen. Letzter Deploy, verbundene Geräte
 (Presence des Hubs über die API) und Zustand der Wand ergänzen die Ansicht.
@@ -317,7 +317,7 @@ Das [Systemschema](../docs/Fluxo-Signage-Systemuebersicht.pdf) hält das Zielbil
 
 ---
 
-## 12. Fluxo Server provisionieren und ans Standortnetz anschließen
+## 12. fluxo SERVER provisionieren und ans Standortnetz anschließen
 
 1. **Feste Geräte-ID vergeben.** Server und Player teilen die vierstellige
    Nummernreihe ab `1001`. Die nächste freie Nummer vor der Einrichtung im
@@ -325,7 +325,7 @@ Das [Systemschema](../docs/Fluxo-Signage-Systemuebersicht.pdf) hält das Zielbil
    `fluxo-server install` übernimmt die zugewiesene oder die bereits auf
    dem Gerät hinterlegte Nummer. Aus `5873` wird der feste Gerätename
    `fluxo-5873`. Ein erneuter Installationslauf übernimmt diese Identität.
-   Die Gerätekopplung im CMS unter **Screens → Fluxo Server** verknüpft die ID
+   Die Gerätekopplung im CMS unter **Screens → fluxo SERVER** verknüpft die ID
    mit dem zugehörigen WireGuard-Peer. Die ID dient zur Zuordnung. Der
    tatsächliche Zugriff setzt den registrierten Peer und die Berechtigung
    für den jeweiligen Dienst voraus.
@@ -342,10 +342,12 @@ Das [Systemschema](../docs/Fluxo-Signage-Systemuebersicht.pdf) hält das Zielbil
    lassen einen bereits vergebenen Alias bestehen. Bei einem
    Gerätetausch kann der Standort den Alias auf eine vorprovisionierte
    Ersatzbox umziehen. Geräte-ID und VPN-Schlüssel bleiben gerätebezogen.
-3. **Lokale HTTPS-Kurzadressen ausgeben.** Die feste Basis-URL ist
-   `https://fluxo-5873/`. Mit vergebenem Alias gibt es zusätzlich
-   `https://led-wand-foyer/`. Jede URL verwendet genau einen lokalen
-   Hostnamen. Beide zeigen auf dieselbe LAN-IP und liefern dieselben
+3. **Lokale HTTPS-Adressen ausgeben.** Im isolierten Player-LAN sind
+   `https://fluxo-5873.local/` und mit vergebenem Alias
+   `https://led-wand-foyer.local/` die per mDNS verfügbaren Adressen.
+   Die Kurznamen `https://fluxo-5873/` und `https://led-wand-foyer/`
+   bleiben über DNS erreichbar. Jede URL verwendet genau einen lokalen
+   Hostnamen. Alle zeigen auf dieselbe LAN-IP und liefern dieselben
    Pfade und Dienste aus. Die vorgesehenen Player müssen die Kurznamen
    über ihren lokalen DNS auflösen können. Caddy bekommt für jeden
    aktiven Namen ein passendes Zertifikat der internen CA. Deren
@@ -354,9 +356,10 @@ Das [Systemschema](../docs/Fluxo-Signage-Systemuebersicht.pdf) hält das Zielbil
    CMS-Verbindung verwendet weiterhin die VPN-Adresse des Servers.
 4. **LAN-Modus auswählen.** Am eigenen, isolierten Player-Switch vergibt
    der Server per dnsmasq IPv4-Adressen und kündigt sich als lokalen
-   DNS-Resolver an. Im bestehenden Kundennetz kommen Adressen und
-   Namensauflösung von der Standort-IT. Dort läuft der Fluxo Server mit
-   reservierter oder fest zugewiesener LAN-IP und deaktiviertem DHCP-Server.
+   DNS-Resolver an. Zusätzlich kündigt er beide `.local`-Namen per mDNS
+   nur auf diesem Port an. Im bestehenden Kundennetz kommen Adressen und
+   Namensauflösung von der Standort-IT. Dort läuft der fluxo SERVER mit
+   reservierter oder fest zugewiesener LAN-IP. DHCP und mDNS sind in diesem Modus aus.
 
 | Vorgabe für einen isolierten Player-Switch | Beispielwert |
 |---|---|
@@ -375,9 +378,9 @@ Box Player mit Inhalten und DNS, ohne ihnen einen Internet-Uplink
 bereitzustellen.
 
 Geräte-ID, Alias, Netzkonfiguration und Identität liegen im persistenten
-Datenbereich. Bei einem System-Rückfall werden DHCP und DNS daraus erneut
+Datenbereich. Bei einem System-Rückfall werden DHCP, DNS und mDNS daraus erneut
 konfiguriert. Bei einer Neueinrichtung liefert das CMS die Standortdaten
 und Spielerzuordnungen. Die Inbetriebnahme prüft eine DHCP-Zuweisung am
-Player-Port im isolierten Modus, die aktiven HTTPS-Kurznamen auf den
+Player-Port im isolierten Modus, die aktiven HTTPS-Namen auf den
 vorgesehenen Playern, das Ausbleiben von DHCP-Antworten am WAN-Port und
 die lokale Wiedergabe ohne VPN.

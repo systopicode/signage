@@ -1,5 +1,7 @@
 import contextlib
+import hashlib
 import io
+import json
 import os
 import subprocess
 import tempfile
@@ -8,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from fluxo import cli, config, host, usb
+from fluxo import access, cli, config, diagnostics, host, usb
 from fluxo.media import active_version, publish
 
 
@@ -20,6 +22,9 @@ class ConfigTest(unittest.TestCase):
     def test_device_names_and_default_endpoint(self):
         self.assertEqual(config.suggest_alias("Öffentliche LED-Wand"), "oeffentliche-led-wand")
         self.assertEqual(SITE.verify().names, ["fluxo-5873", "led-wand-foyer"])
+        self.assertEqual(SITE.mdns_names, ["fluxo-5873.local", "led-wand-foyer.local"])
+        self.assertEqual(replace(SITE, alias="").mdns_names, ["fluxo-5873.local"])
+        self.assertEqual(replace(SITE, mode="kundennetz").https_names, SITE.names)
         self.assertEqual(SITE.vpn_endpoint, "vpn.fluxo.systems:51820")
         self.assertEqual(config.default_pool(SITE.lan_address), (SITE.pool_first, SITE.pool_last))
 
@@ -47,6 +52,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("Foyer &lt;script&gt;", page)
         self.assertIn("<dd>5873</dd>", page)
         self.assertIn("<dd>led-wand-foyer</dd>", page)
+        self.assertIn("<dd>fluxo-5873.local, led-wand-foyer.local</dd>", page)
 
     def test_debian_mirror_migrates_factory_sources_with_one_backup(self):
         original = ("deb https://mirrors.aliyun.com/debian trixie main\n"
@@ -73,16 +79,87 @@ class ConfigTest(unittest.TestCase):
         self.assertNotIn("eth0", dns)
         self.assertIn("dhcp-option=option:router\n", dns)
         self.assertIn("host-record=fluxo-5873,led-wand-foyer,172.27.73.1", dns)
-        self.assertNotIn('dport 67 accept', host.firewall(replace(SITE, mode="kundennetz")))
+        customer_firewall = host.firewall(replace(SITE, mode="kundennetz"))
+        self.assertNotIn('dport 67 accept', customer_firewall)
+        self.assertNotIn('5353', customer_firewall)
         lan_rule = host.firewall(SITE)
         self.assertIn('iifname "eth1" ip saddr 172.27.73.0/24 tcp dport 443 accept', lan_rule)
-        self.assertNotIn('iifname "eth0" ip saddr', lan_rule)
+        self.assertIn('iifname "eth1" ip saddr 172.27.73.0/24 ip daddr { 224.0.0.251, 172.27.73.1 } '
+                      'udp dport 5353 accept', lan_rule)
+        self.assertIn('oifname != "eth1" udp sport 5353 drop', lan_rule)
+        self.assertIn('iifname "eth0" ip saddr @wan_setup_ipv4 tcp dport 22 accept', lan_rule)
+        self.assertIn("flags timeout", lan_rule)
+        self.assertIn("flush set inet fluxo_server wan_setup_ipv4", lan_rule)
         self.assertIn('policy drop', lan_rule)
-        self.assertIn('iifname "eth0" ip saddr 192.168.2.1 tcp dport 22 accept',
-                      host.firewall(replace(SITE, setup_ssh="192.168.2.1")))
+        self.assertEqual(host.mdns_config(SITE), f"PYTHONPATH={host.ZEROCONF_LIBRARY}\n"
+                         "FLUXO_MDNS_ADDRESS=172.27.73.1\n"
+                         'FLUXO_MDNS_NAMES="fluxo-5873.local led-wand-foyer.local"\n')
+        self.assertEqual(lan_rule, host.firewall(replace(SITE, setup_ssh="192.168.2.1")))
         relay = __import__("json").loads(host.relay_config(SITE, {"token": "t", "api": "k"}))
         self.assertEqual(relay["http_server"]["address"], "127.0.0.1")
-        self.assertEqual(relay["client"]["allowed_origins"], ["https://fluxo-5873", "https://led-wand-foyer"])
+        self.assertEqual(relay["client"]["allowed_origins"], [
+            "https://fluxo-5873", "https://led-wand-foyer", "https://fluxo-5873.local", "https://led-wand-foyer.local",
+        ])
+
+    def test_wan_setup_adds_only_a_timed_runtime_element(self):
+        state = {"nftables": [{"set": {"elem": ["192.0.2.4"]}}]}
+        with mock.patch.object(host, "run") as run:
+            host.open_wan_setup("192.0.2.4")
+            run.assert_called_once_with("nft", "add", "element", "inet", "fluxo_server",
+                                        "wan_setup_ipv4", "{", "192.0.2.4", "timeout", "30m", "}")
+            run.return_value = subprocess.CompletedProcess([], 0, json.dumps(state))
+            self.assertTrue(host.wan_setup_open(SITE))
+            state["nftables"][0]["set"]["elem"].clear()
+            run.return_value.stdout = json.dumps(state)
+            self.assertFalse(host.wan_setup_open(SITE))
+
+    def test_wan_setup_is_opened_before_a_later_service_can_fail(self):
+        events = []
+
+        def system(*command, **_):
+            events.append(command)
+            if command == ("systemctl", "restart", "fluxo-lan"):
+                raise subprocess.CalledProcessError(1, command)
+
+        with tempfile.TemporaryDirectory() as work:
+            data = Path(work)
+            with (mock.patch.object(host, "CONFIG", data),
+                  mock.patch.object(host, "DATA", data),
+                  mock.patch.object(host, "CONTENT", data / "content"),
+                  mock.patch.object(host, "atomic_write"),
+                  mock.patch.object(host, "relay_keys", return_value={"token": "test", "api": "test"}),
+                  mock.patch.object(host, "prepare_lan"),
+                  mock.patch.object(host, "set_hostname"),
+                  mock.patch.object(host, "run", side_effect=system)):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    host.write_runtime(SITE, None, cli.STATIC, "192.0.2.4")
+        self.assertIn(("nft", "add", "element", *host.WAN_SETUP_TABLE,
+                       "{", "192.0.2.4", "timeout", "30m", "}"), events[-3:-1])
+        self.assertEqual(events[-1], ("systemctl", "restart", "fluxo-lan"))
+
+    def test_package_cache_only_accepts_current_hashes(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work)
+            filename = "fluxo-fixture_2%3a1_all.deb"
+            (source / filename).write_bytes(b"fixture")
+            (source / "other-fixture_1_all.deb").write_bytes(b"altered")
+            digest = hashlib.sha256(b"fixture").hexdigest()
+            metadata = (f"Package: fluxo-fixture\nVersion: 2:1\nArchitecture: all\nSHA256: {digest}\n\n"
+                        f"Package: other-fixture\nVersion: 1\nArchitecture: all\nSHA256: {digest}\n")
+            with (mock.patch.object(host, "run", return_value=subprocess.CompletedProcess([], 0, metadata)),
+                  mock.patch.object(host, "atomic_write") as write, mock.patch("builtins.print")):
+                host.seed_package_cache(source)
+            write.assert_called_once_with(Path("/var/cache/apt/archives") / filename, b"fixture", 0o644)
+
+    def test_mdns_library_rejects_an_unverified_download(self):
+        with (tempfile.TemporaryDirectory() as work,
+              mock.patch.object(host, "ZEROCONF_LIBRARY", Path(work) / "zeroconf"),
+              mock.patch.object(host, "download", side_effect=lambda _, target: target.write_bytes(b"bad wheel")),
+              mock.patch.object(host, "run") as run):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                host.install_mdns()
+            self.assertFalse(host.ZEROCONF_LIBRARY.exists())
+            run.assert_not_called()
 
     def test_vpn_routes_only_to_hub_and_rejects_lan_overlap(self):
         hub = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
@@ -93,18 +170,42 @@ class ConfigTest(unittest.TestCase):
 
 
 class WireGuardSetupTest(unittest.TestCase):
+    def test_current_wireguard_configuration_is_not_restarted(self):
+        site = replace(SITE, vpn_public_key="hub-key", vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "fluxo.conf"
+            path.write_text(host.wireguard_config(site, "fixture"))
+            with mock.patch.object(host, "WG_CONFIG", path), mock.patch.object(host, "run") as run:
+                host.persist_vpn(site, "fixture")
+                host.persist_vpn(replace(site, vpn_endpoint="vpn.example.org:51820"), "fixture")
+        self.assertEqual(run.call_args_list, [
+            mock.call("modprobe", "wireguard"),
+            mock.call("systemctl", "enable", "--now", "wg-quick@fluxo.service"),
+            mock.call("modprobe", "wireguard"),
+            mock.call("systemctl", "enable", "wg-quick@fluxo.service"),
+            mock.call("systemctl", "restart", "wg-quick@fluxo.service"),
+        ])
+
     def test_device_status_requires_recent_handshake_and_wan_route(self):
         site = replace(SITE, vpn_public_key="fixture")
-        for route, handshake, expected in (("eth0", 990, "connected"), ("eth0", 800, "disconnected"),
-                                           ("", 990, "disconnected")):
-            with (self.subTest(route=route, handshake=handshake), mock.patch.object(host, "load_site", return_value=site),
-                  mock.patch.object(host, "default_wan", return_value=route),
-                  mock.patch.object(host, "service_active", return_value=True),
-                  mock.patch.object(cli, "latest_handshake", return_value=handshake),
+        for route, link, handshake, expected in (
+            ("eth0", "LOWER_UP", 990, "connected"), ("eth0", "LOWER_UP", 800, "disconnected"),
+            ("eth1", "LOWER_UP", 990, "disconnected"), ("eth0", "NO-CARRIER", 990, "disconnected"),
+        ):
+            def execute(*args):
+                if args[0] == "ip":
+                    return link if "link" in args else json.dumps([{"dev": route}])
+                return "active" if args[0] == "systemctl" else f"other\t999\nfixture\t{handshake}"
+
+            with (self.subTest(route=route, link=link, handshake=handshake),
+                  mock.patch.object(host, "load_site", return_value=site),
+                  mock.patch.object(diagnostics, "collect", return_value={"checks": {"lan": "ok"}}),
+                  mock.patch.object(diagnostics, "command", side_effect=execute),
                   mock.patch.object(cli.time, "time", return_value=1000), mock.patch.object(cli, "atomic_write") as write):
                 cli.write_device_status(None)
-                self.assertEqual(__import__("json").loads(write.call_args.args[1]),
-                                 {"wireguard": expected, "updated_at": 1000})
+                self.assertEqual(json.loads(write.call_args.args[1]),
+                                 {"wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
+                                  "player_contacts": []})
 
     def test_device_key_is_shown_before_the_hub_confirmation(self):
         output = io.StringIO()
@@ -138,6 +239,185 @@ class WireGuardSetupTest(unittest.TestCase):
         write.assert_called_once_with(host.CONFIG / "site.json", site.json())
         self.assertIn("FAIL WireGuard-Handshake", output.getvalue())
         self.assertIn("sudo fluxo-server check --expect-vpn", output.getvalue())
+
+
+class DiagnosticsTest(unittest.TestCase):
+    def test_player_contacts_expire_and_deduplicate_across_log_rotation(self):
+        def entry(ts, path, status=204):
+            return json.dumps({"ts": ts, "status": status, "request": {"uri": path}})
+
+        prefix = host.PLAYER_CONTACT_PATH
+        with tempfile.TemporaryDirectory() as work:
+            log = Path(work) / "player-contact.jsonl"
+            rotated = log.with_name("player-contact-older.jsonl")
+            rotated.write_text(entry(940, prefix + "1002") + "\n" + entry(945, prefix + "1003"))
+            log.write_text("\n".join((
+                entry(990, prefix + "1002"), entry(870, prefix + "1004"),
+                entry(993, prefix + "1005", 405), entry(995, prefix + "1006?test"), "{partial",
+            )))
+            self.assertEqual(diagnostics.player_contacts(1000, log),
+                             [{"id": "1002", "last_seen": 990}, {"id": "1003", "last_seen": 945}])
+
+    def test_isolated_checks_distinguish_exposed_relay_and_customer_mode(self):
+        local = SITE.lan_ip
+        ipv6 = "fe80::1"
+        sockets = ["tcp LISTEN 0 128 " + local + ":443 0.0.0.0:*",
+                   "tcp LISTEN 0 128 127.0.0.1:8100 0.0.0.0:*",
+                   "tcp LISTEN 0 128 127.0.0.1:8101 0.0.0.0:*",
+                   "udp UNCONN 0 0 0.0.0.0:67 0.0.0.0:*",
+                   f"udp UNCONN 0 0 {local}%eth1:53 0.0.0.0:*",
+                   f"tcp LISTEN 0 32 {local}%eth1:53 0.0.0.0:*",
+                   f"tcp LISTEN 0 32 [{ipv6}%eth1]:53 [::]:*",
+                   "udp UNCONN 0 0 0.0.0.0:5353 0.0.0.0:*"]
+        firewall = json.dumps({"nftables": [
+            {"chain": {"hook": "input", "policy": "drop"}},
+            {"chain": {"hook": "forward", "policy": "drop"}},
+        ]})
+
+        def execute(*args):
+            return {"ss": "\n".join(sockets), "ip": f"2: eth1 inet {SITE.lan_address}",
+                    "systemctl": "active", "nft": firewall, "curl": "200"}[args[0]]
+
+        with (tempfile.TemporaryDirectory() as work, mock.patch.object(host, "CONFIG", Path(work)),
+              mock.patch.object(host, "CA", Path(work) / "root.crt"),
+              mock.patch.object(diagnostics, "CERT_BUTTON_READY", Path(work) / "button"),
+              mock.patch.object(diagnostics, "command", side_effect=execute),
+              mock.patch.object(host, "wan_setup_open", side_effect=lambda site: bool(site.setup_ssh)),
+              mock.patch.object(diagnostics, "https_health", return_value=True) as https):
+            host.CA.touch()
+            diagnostics.CERT_BUTTON_READY.touch()
+            for filename, render in (("Caddyfile", host.caddy_config), ("firewall.nft", host.firewall),
+                                     ("dnsmasq.conf", host.dns_config), ("mdns.env", host.mdns_config)):
+                (host.CONFIG / filename).write_text(render(SITE))
+            report = diagnostics.collect(SITE)
+            self.assertEqual(set(report["checks"].values()), {"ok"})
+            self.assertEqual(len(report["checks"]), 8)
+            self.assertEqual(https.call_args_list, [mock.call(SITE, name) for name in SITE.https_names])
+            sockets.append("tcp LISTEN 0 128 [::]:8101 [::]:*")
+            self.assertEqual(diagnostics.collect(SITE)["checks"]["relay"], "fault")
+            (host.CONFIG / "dnsmasq.conf").write_text("wrong interface")
+            self.assertEqual(diagnostics.collect(SITE)["checks"]["dhcp"], "fault")
+            customer = diagnostics.collect(replace(SITE, mode="kundennetz", setup_ssh="192.0.2.1"))
+            self.assertTrue(customer["wan_maintenance"])
+            self.assertFalse({"dns", "dhcp", "mdns"} & customer["checks"].keys())
+
+
+class PasswordTest(unittest.TestCase):
+    def test_installer_stops_before_changing_services_with_factory_access(self):
+        with (tempfile.TemporaryDirectory() as work,
+              mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+              mock.patch.object(host, "verify_host"),
+              mock.patch.object(cli, "prepare_access"),
+              mock.patch.object(cli, "collect_identity", return_value=("5873", "Foyer")),
+              mock.patch.object(access, "verify", side_effect=ValueError("Zugang zuerst ändern")),
+              mock.patch.object(host, "initial_site", return_value=None),
+              mock.patch.object(host, "install_dependencies") as install):
+            with self.assertRaisesRegex(ValueError, "Zugang zuerst ändern"):
+                cli.configure(mock.Mock(provision_ssh=""))
+        install.assert_not_called()
+
+    def test_installer_uses_detected_ports_and_default_endpoint(self):
+        with (mock.patch.object(host, "ethernet_names", return_value=["eth0", "eth1"]),
+              mock.patch.object(host, "default_wan", return_value="eth0"),
+              mock.patch("builtins.input", side_effect=["", ""]), mock.patch("builtins.print")):
+            self.assertEqual(cli.collect(None, SITE.device_id, SITE.label), SITE)
+
+    def test_installer_guides_usb_export_and_recovery_after_handover(self):
+        events = []
+        output = io.StringIO()
+        system = mock.Mock()
+        system.initial_site.return_value = None
+        system.load_site.return_value = SITE
+        system.install_dependencies.side_effect = lambda *_: events.append("APT")
+        with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
+              mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+              mock.patch.object(cli, "host", system),
+              mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
+              mock.patch.object(cli, "prepare_access", side_effect=lambda user, _: events.append(user)),
+              mock.patch.object(access, "verify"),
+              mock.patch.object(cli, "collect", return_value=SITE),
+              mock.patch.object(cli, "ask", side_effect=["ja", "nein"]),
+              mock.patch.object(access, "harden_ssh", side_effect=lambda _: events.append("SSH")),
+              mock.patch.object(access, "lock_factory_accounts", side_effect=lambda: events.append("lock")),
+              mock.patch.object(access, "install_banner", side_effect=lambda: events.append("banner")),
+              mock.patch.object(cli, "pair_wireguard", return_value=0),
+              mock.patch.object(cli, "check", return_value=0),
+              mock.patch.object(cli, "handover", side_effect=lambda _: print("Geräteübergabe"))):
+            self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 0)
+        self.assertEqual(events, ["fluxo-5873", "SSH", "lock", "banner", "APT"])
+        message = output.getvalue()
+        self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
+        self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
+        self.assertIn("Der Stick wird formatiert.", message)
+        self.assertIn("sudo fluxo-server recovery", message)
+
+    def test_recovery_command_describes_the_hardware_step(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(cli.recovery(None), 0)
+        self.assertIn("MASK-Taste", output.getvalue())
+        self.assertIn("eMMC", output.getvalue())
+
+    def test_login_banner_keeps_noninteractive_ssh_output_clean(self):
+        command = access.SSH_BANNER + "printf payload"
+        environment = os.environ | {"SSH_TTY": "/dev/pts/1", "ENV": ""}
+        quiet = subprocess.run(["sh", "-c", command], env=environment, capture_output=True, check=True, text=True)
+        interactive = subprocess.run(["sh", "-ic", command], env=environment, capture_output=True, check=True, text=True)
+        self.assertEqual(quiet.stdout, "payload")
+        self.assertIn(access.LOGO, interactive.stdout)
+        self.assertTrue(interactive.stdout.endswith("payload"))
+
+    def test_ssh_reload_failure_restores_previous_config(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "00-fluxo-server.conf"
+            path.write_text("# previous\n")
+            expected = access.SSH_SETTINGS | {"allowusers": SITE.name}
+            settings = "\n".join(f"{key} {value}" for key, value in expected.items())
+            with (mock.patch.object(access, "SSH_DROP_IN", path),
+                  mock.patch.object(access, "has_key", return_value=True),
+                  mock.patch.object(host, "out", return_value=settings),
+                  mock.patch.object(host, "run", side_effect=[None, subprocess.CalledProcessError(1, ["systemctl"])])):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    access.harden_ssh(SITE.name)
+            self.assertEqual(path.read_text(), "# previous\n")
+
+    def test_account_gate_rejects_empty_and_factory_passwords(self):
+        for password, matches, error in (
+            ("fixture-hash", "pi", "eigenes Passwort"),
+            ("", None, "eigenes Passwort"),
+            ("fixture-hash", None, None),
+        ):
+            with (self.subTest(error=error, password=password),
+                  mock.patch.object(access, "password_hash", return_value=password),
+                  mock.patch.object(access, "matches_username", side_effect=lambda user, _: user == matches)):
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        access.verify(SITE.name)
+                else:
+                    access.verify(SITE.name)
+
+    def test_handover_contains_operational_fields_but_no_credentials(self):
+        output = io.StringIO()
+        site = replace(SITE, vpn_public_key="peer-public-key", vpn_address="10.213.67.2")
+        with (contextlib.redirect_stdout(output), mock.patch.object(host, "load_site", return_value=site),
+              mock.patch.object(host, "wan_setup_open", return_value=False)):
+            cli.handover(None)
+        summary = output.getvalue()
+        self.assertIn("Statusseite: https://led-wand-foyer.local/status.html", summary)
+        self.assertIn("VPN-IP der Box: 10.213.67.2", summary)
+        self.assertIn("SSH-Konto: fluxo-5873", summary)
+        self.assertNotIn("peer-public-key", summary)
+
+    def test_password_has_four_groups_and_requires_a_terminal(self):
+        nonterminal = io.StringIO()
+        with contextlib.redirect_stdout(nonterminal), self.assertRaises(ValueError):
+            cli.suggest_password(None)
+        self.assertEqual(nonterminal.getvalue(), "")
+        terminal = io.StringIO()
+        terminal.isatty = lambda: True
+        with contextlib.redirect_stdout(terminal):
+            self.assertEqual(cli.suggest_password(None), 0)
+        self.assertRegex(terminal.getvalue().strip(), r"^[2-9a-hjkmnp-z]{5}(?:-[2-9a-hjkmnp-z]{5}){3}$")
 
 
 class PublishTest(unittest.TestCase):

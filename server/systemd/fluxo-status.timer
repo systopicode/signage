@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxo Server VPN-Status regelmäßig aktualisieren
+Description=fluxo SERVER Geräteseite regelmäßig aktualisieren
 
 [Timer]
 OnBootSec=5s

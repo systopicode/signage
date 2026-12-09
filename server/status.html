@@ -3,57 +3,137 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fluxo Server · $hostname</title>
+  <title>fluxo SERVER · $hostname</title>
   <style>
     html { color-scheme: light; background: #f0f3f4; color: #161c1f; font: 1rem/1.5 system-ui, sans-serif; }
     body { margin: 0; }
-    main { max-width: 38rem; margin: 0 auto; padding: clamp(1.25rem, 6vw, 3rem); }
+    main { max-width: 42rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3rem); }
     header { background: #1f3a45; color: #f0f3f4; padding: 1.5rem; border-radius: 0.75rem; }
     h1 { margin: 0.25rem 0 0; line-height: 1.15; font-size: clamp(1.8rem, 5vw, 2.8rem); overflow-wrap: anywhere; }
     header p { margin: 0; color: #fcb60c; font-weight: 650; }
-    dl { margin: 1.5rem 0 0; }
-    dl div { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid #ccd5d9; }
+    section { margin-top: 1.75rem; }
+    h2 { margin: 0; font-size: 1.25rem; }
+    dl { margin: 0.4rem 0 0; }
+    dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid #ccd5d9; }
     dt { font-weight: 600; }
     dd { margin: 0; overflow-wrap: anywhere; }
-    [data-state="connected"] { color: #155739; font-weight: 650; }
-    [data-state="disconnected"] { color: #8d2924; font-weight: 650; }
+    [data-state="ok"], [data-state="connected"] { color: #155739; font-weight: 650; }
+    [data-state="fault"], [data-state="disconnected"] { color: #8d2924; font-weight: 650; }
+    .note { margin: 0.5rem 0; color: #41545c; font-size: 0.9rem; }
+    .warning { padding: 0.65rem 0.85rem; border-left: 3px solid #a36900; background: #fff3d3; }
+    .contacts { margin: 0.4rem 0 0; padding: 0; list-style: none; }
+    .contacts li { padding: 0.55rem 0; border-bottom: 1px solid #ccd5d9; }
   </style>
 </head>
 <body>
   <main>
-    <header><p>Fluxo Server</p><h1>$label</h1></header>
-    <dl>
-      <div><dt>Geräte-ID</dt><dd>$device_id</dd></div>
-      <div><dt>Hostname</dt><dd>$hostname</dd></div>
-      <div><dt>Lokaler Alias</dt><dd>$alias</dd></div>
-      <div><dt>Softwareversion</dt><dd>$software_version</dd></div>
-      <div><dt>WireGuard-VPN</dt><dd id="vpn-status" aria-live="polite">Status wird geprüft …</dd></div>
-    </dl>
+    <header><p>fluxo SERVER</p><h1>$label</h1></header>
+    <section aria-labelledby="services">
+      <h2 id="services">Dienste und Verbindungen</h2>
+      <p class="note" id="status-summary" role="status">Status wird geladen …</p>
+      <p class="warning" id="maintenance" hidden>Am WAN ist die befristete SSH-Wartungsfreigabe eingerichtet.</p>
+      <dl>
+        <div><dt>Player-LAN</dt><dd data-check="lan">–</dd></div>
+        <div><dt>HTTPS · TCP 443</dt><dd data-check="https">–</dd></div>
+        <div><dt>Centrifugo · lokal</dt><dd data-check="relay">–</dd></div>
+        <div><dt>DHCP · UDP 67</dt><dd data-check="dhcp">–</dd></div>
+        <div><dt>DNS · TCP/UDP 53</dt><dd data-check="dns">–</dd></div>
+        <div><dt>mDNS · UDP 5353</dt><dd data-check="mdns">–</dd></div>
+        <div><dt>Paketfilter</dt><dd data-check="firewall">–</dd></div>
+        <div><dt>USB-Zertifikatstaster</dt><dd data-check="certificate_button">–</dd></div>
+        <div><dt>WireGuard-VPN</dt><dd id="vpn-status">–</dd></div>
+      </dl>
+      <p class="note">Die Box prüft Dienste und Listener lokal. DHCP-Vergabe und Erreichbarkeit vom Player aus prüfst du am angeschlossenen Gerät. Die lokale Ausspielung braucht kein VPN.</p>
+    </section>
+    <section aria-labelledby="players">
+      <h2 id="players">fluxo PLAYER im LAN</h2>
+      <p class="note" id="player-summary">Kontakte werden geladen …</p>
+      <ul class="contacts" id="player-contacts"></ul>
+    </section>
+    <section aria-labelledby="device">
+      <h2 id="device">Gerät</h2>
+      <dl>
+        <div><dt>Geräte-ID</dt><dd>$device_id</dd></div>
+        <div><dt>Hostname</dt><dd>$hostname</dd></div>
+        <div><dt>Lokaler Alias</dt><dd>$alias</dd></div>
+        <div><dt>Offline-Namen im LAN</dt><dd>$mdns_names</dd></div>
+        <div><dt>Softwareversion</dt><dd>$software_version</dd></div>
+        <div><dt>Aktive Inhaltsversion</dt><dd id="content-version">–</dd></div>
+      </dl>
+    </section>
   </main>
   <script>
-    const vpnStatus = document.getElementById('vpn-status');
+    const checks = document.querySelectorAll('[data-check]');
+    const lanServices = new Set(['dhcp', 'dns', 'mdns']);
+    const summary = document.getElementById('status-summary');
     const stateLabels = new Map([
+      ['ok', 'In Ordnung'],
+      ['fault', 'Prüfen'],
       ['connected', 'Verbunden'],
       ['disconnected', 'Keine Verbindung'],
-      ['inactive', 'Nicht eingerichtet']
+      ['inactive', 'Nicht eingerichtet'],
+      ['external', 'Im Kundennetz deaktiviert']
     ]);
-    async function refreshVpnStatus() {
-      let state = 'unknown';
+    function showState(element, state) {
+      element.textContent = stateLabels.get(state) || 'Nicht verfügbar';
+      element.dataset.state = state || 'unknown';
+    }
+    function showPlayers(status) {
+      const contacts = document.getElementById('player-contacts');
+      const summary = document.getElementById('player-summary');
+      const players = status?.player_contacts;
+      contacts.replaceChildren();
+      if (!Array.isArray(players)) {
+        summary.textContent = 'Player-Kontakte nicht verfügbar.';
+        return;
+      }
+      summary.textContent = players.length
+        ? 'Geräte-IDs mit einem Kontakt in den letzten zwei Minuten.'
+        : 'Kein aktuelles Lebenszeichen einer Player-App.';
+      for (const player of players) {
+        const row = document.createElement('li');
+        row.textContent = 'ID ' + player.id + ' · zuletzt ' +
+          new Date(player.last_seen * 1000).toLocaleTimeString('de-DE');
+        contacts.append(row);
+      }
+    }
+    function showReport(status) {
+      summary.textContent = status
+        ? 'Prüfstand: ' + new Date(status.updated_at * 1000).toLocaleTimeString('de-DE')
+        : 'Keine aktuellen Prüfdaten verfügbar.';
+      for (const element of checks) {
+        const name = element.dataset.check;
+        const state = status?.lan_mode === 'kundennetz' && lanServices.has(name)
+          ? 'external' : status?.checks?.[name];
+        showState(element, state);
+      }
+      showState(document.getElementById('vpn-status'), status?.wireguard);
+      document.getElementById('maintenance').hidden = status?.wan_maintenance !== true;
+      document.getElementById('content-version').textContent = status
+        ? status.content_version || 'Noch kein Inhalt' : 'Nicht verfügbar';
+      showPlayers(status);
+    }
+    async function refreshStatus() {
+      let report = null;
+      const request = new AbortController();
+      const timeout = setTimeout(() => request.abort(), 5000);
       try {
-        const response = await fetch('/.well-known/fluxo-device-status', { cache: 'no-store' });
+        const response = await fetch('/.well-known/fluxo-device-status', { cache: 'no-store', signal: request.signal });
         if (response.ok) {
           const status = await response.json();
-          const age = Date.now() / 1000 - status.updated_at;
-          if (age >= -30 && age <= 95 && stateLabels.has(status.wireguard)) state = status.wireguard;
+          const serverDate = Date.parse(response.headers.get('Date'));
+          const age = (Number.isFinite(serverDate) ? serverDate : Date.now()) / 1000 - status.updated_at;
+          if (Number.isFinite(status.updated_at) && age >= -30 && age <= 95) report = status;
         }
       } catch {
-        state = 'unknown';
+        report = null;
+      } finally {
+        clearTimeout(timeout);
       }
-      vpnStatus.textContent = stateLabels.get(state) || 'Status nicht verfügbar';
-      vpnStatus.dataset.state = state;
+      showReport(report);
+      setTimeout(refreshStatus, 30000);
     }
-    refreshVpnStatus();
-    setInterval(refreshVpnStatus, 30000);
+    refreshStatus();
   </script>
 </body>
 </html>

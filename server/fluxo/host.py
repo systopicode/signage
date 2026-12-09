@@ -1,4 +1,4 @@
-"""Dateien und Dienste des Fluxo Server. Alle Änderungen betreffen nur die Appliance."""
+"""Dateien und Dienste des fluxo SERVER. Alle Änderungen betreffen nur die Appliance."""
 import hashlib
 import ipaddress
 import json
@@ -9,6 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from html import escape
 from pathlib import Path
 from string import Template
@@ -22,15 +23,27 @@ DATA = Path("/var/lib/fluxo-server")
 CONTENT = DATA / "content"
 DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
+PLAYER_CONTACT_LOG = Path("/run/fluxo-web/player-contact.jsonl")
+PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
 STATUS_TIMER = "fluxo-status.timer"
+WAN_SETUP_TABLE = ("inet", "fluxo_server", "wan_setup_ipv4")
+WAN_SETUP_MINUTES = 30
 CA = DATA / "caddy" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
 CENTRIFUGO = Path("/usr/local/lib/fluxo-server/bin/centrifugo")
 CENTRIFUGO_VERSION = "6.9.7"
+ZEROCONF_VERSION = "0.154.1"
+ZEROCONF_LIBRARY = Path("/usr/local/lib/fluxo-server") / f"zeroconf-{ZEROCONF_VERSION}"
+ZEROCONF_WHEEL = ("https://files.pythonhosted.org/packages/b5/6c/"
+                 "2ae812998bfc4c6ea1974e1208c12ecbf1f5bc15c3c41d3fa22d35b95a46/"
+                 f"zeroconf-{ZEROCONF_VERSION}-cp313-cp313-manylinux2014_aarch64"
+                 ".manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl")
+ZEROCONF_SHA256 = "658d922f117d5574d5e62613df1f7b34e1c607d5a734e16c0e3fa106e1faa40b"
 WG_CONFIG = Path("/etc/wireguard/fluxo.conf")
-UNITS = ("fluxo-firewall", "fluxo-lan", "fluxo-dns", "fluxo-relay", "fluxo-web", "fluxo-zert")
+UNITS = ("fluxo-firewall", "fluxo-lan", "fluxo-dns", "fluxo-relay", "fluxo-web", "fluxo-mdns", "fluxo-zert")
+ISOLATED_UNITS = ("fluxo-dns", "fluxo-mdns")
 PACKAGES = (
     "ca-certificates", "caddy", "curl", "dnsmasq-base", "dosfstools", "fdisk", "iproute2",
-    "iputils-ping", "kmod", "nftables", "python3-evdev", "util-linux", "wireguard-tools",
+    "iputils-ping", "kmod", "nftables", "python3-evdev", "python3-ifaddr", "util-linux", "wireguard-tools",
 )
 FACTORY_DEBIAN_MIRROR = re.compile(
     r"^([ \t]*deb(?:-src)?(?:[ \t]+\[[^\]\n]*\])?[ \t]+)"
@@ -169,8 +182,15 @@ def dns_config(site):
     ))
 
 
-def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS):
-    names = ", ".join(f"https://{name}" for name in site.names)
+def mdns_config(site):
+    names = " ".join(site.mdns_names)
+    return f'PYTHONPATH={ZEROCONF_LIBRARY}\nFLUXO_MDNS_ADDRESS={site.lan_ip}\nFLUXO_MDNS_NAMES="{names}"\n'
+
+
+def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
+                 player_contact_log=PLAYER_CONTACT_LOG):
+    names = ", ".join(f"https://{name}" for name in site.https_names)
+    contact_pattern = "^/" + re.escape(PLAYER_CONTACT_PATH.lstrip("/")) + "[0-9]{4}$"
     return f"""{{
     admin off
     auto_https disable_redirects
@@ -179,7 +199,44 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 {names} {{
     bind {site.lan_ip}
     tls internal
+    log {{
+        output file {player_contact_log} {{
+            roll_size 1MiB
+            roll_keep 2
+            roll_uncompressed
+        }}
+        format filter {{
+            wrap json
+            fields {{
+                request>headers delete
+                request>tls delete
+                request>remote_ip delete
+                request>remote_port delete
+                request>client_ip delete
+                resp_headers delete
+                user_id delete
+            }}
+        }}
+    }}
+    @ignore_contact_log not {{
+        method POST
+        path_regexp ignored_contact {contact_pattern}
+        header X-Fluxo-Player-Contact 1
+    }}
+    # Debian 13 packages Caddy 2.6, which calls this directive skip_log.
+    skip_log @ignore_contact_log
+    @player_contact path_regexp player_contact {contact_pattern}
+    handle @player_contact {{
+        @heartbeat {{
+            method POST
+            header X-Fluxo-Player-Contact 1
+        }}
+        header Cache-Control "no-store"
+        respond @heartbeat 204
+        respond 405
+    }}
     handle /.well-known/fluxo-health {{
+        header X-Fluxo-Player-Contact 1
         respond "ok" 200
     }}
     @device_page path /status.html /.well-known/fluxo-device
@@ -214,6 +271,7 @@ def device_page_html(site, template):
         device_id=escape(site.device_id),
         hostname=escape(site.name),
         alias=escape(site.alias or "–"),
+        mdns_names=escape(", ".join(site.mdns_names) or "–"),
         software_version=escape(__version__),
     )
 
@@ -223,7 +281,7 @@ def relay_config(site, keys):
         "http_server": {"address": "127.0.0.1", "port": 8100,
                         "internal_address": "127.0.0.1", "internal_port": "8101"},
         "health": {"enabled": True},
-        "client": {"allowed_origins": [f"https://{name}" for name in site.names],
+        "client": {"allowed_origins": [f"https://{name}" for name in site.https_names],
                    "token": {"hmac_secret_key": keys["token"]}},
         "http_api": {"key": keys["api"]},
         "channel": {"namespaces": [{"name": "control"}, {"name": "state"}]},
@@ -231,19 +289,26 @@ def relay_config(site, keys):
 
 
 def firewall(site):
-    ssh = ""
-    if site.setup_ssh:
-        family = "ip" if ipaddress.ip_address(site.setup_ssh).version == 4 else "ip6"
-        ssh = f'        iifname "{site.wan}" {family} saddr {site.setup_ssh} tcp dport 22 accept\n'
     dns = ""
+    mdns_output = ""
     if site.mode == "isoliert":
         dns = f'''        iifname "{site.lan}" ip protocol udp udp sport 68 udp dport 67 accept
         iifname "{site.lan}" ip saddr {site.subnet} udp dport 53 accept
         iifname "{site.lan}" ip saddr {site.subnet} tcp dport 53 accept
+        iifname "{site.lan}" ip saddr {site.subnet} ip daddr {{ 224.0.0.251, {site.lan_ip} }} udp dport 5353 accept
+'''
+        mdns_output = f'''    chain output {{
+        type filter hook output priority filter; policy accept;
+        oifname != "{site.lan}" udp sport 5353 drop
+    }}
 '''
     return f"""add table inet fluxo_server
 flush table inet fluxo_server
 table inet fluxo_server {{
+    set wan_setup_ipv4 {{
+        type ipv4_addr
+        flags timeout
+    }}
     chain input {{
         type filter hook input priority filter; policy drop;
         iifname "lo" accept
@@ -251,7 +316,8 @@ table inet fluxo_server {{
         ct state invalid drop
         iifname "{site.wan}" ip protocol udp udp sport 67 udp dport 68 accept
         iifname "{site.wan}" ip6 nexthdr ipv6-icmp icmpv6 type {{ nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert }} accept
-{ssh}{dns}        iifname "{site.lan}" ip saddr {site.subnet} tcp dport 443 accept
+        iifname "{site.wan}" ip saddr @wan_setup_ipv4 tcp dport 22 accept
+{dns}        iifname "{site.lan}" ip saddr {site.subnet} tcp dport 443 accept
         iifname "{site.lan}" ip saddr {site.subnet} icmp type echo-request accept
         iifname "fluxo" tcp dport 22 accept
         iifname "fluxo" icmp type echo-request accept
@@ -259,8 +325,23 @@ table inet fluxo_server {{
     chain forward {{
         type filter hook forward priority filter; policy drop;
     }}
-}}
+{mdns_output}}}
+flush set inet fluxo_server wan_setup_ipv4
 """
+
+
+def open_wan_setup(address):
+    run("nft", "add", "element", *WAN_SETUP_TABLE, "{", address,
+        "timeout", f"{WAN_SETUP_MINUTES}m", "}")
+
+
+def wan_setup_open(site):
+    if site.setup_ssh:  # Older installations saved a permanent rule.
+        return True
+    result = run("nft", "-j", "list", "set", *WAN_SETUP_TABLE, capture=True, check=False, timeout=3)
+    if result.returncode:
+        return False
+    return any(item.get("set", {}).get("elem") for item in json.loads(result.stdout)["nftables"])
 
 
 def wireguard_config(site, private_key):
@@ -309,6 +390,27 @@ def install_relay():
     run(str(CENTRIFUGO), "version")
 
 
+def install_mdns():
+    if (ZEROCONF_LIBRARY / "zeroconf" / "__init__.py").is_file():
+        return
+    with tempfile.TemporaryDirectory(prefix="fluxo-mdns-", dir=ZEROCONF_LIBRARY.parent) as work:
+        archive = Path(work) / "zeroconf.whl"
+        library = Path(work) / "library"
+        download(ZEROCONF_WHEEL, archive)
+        with archive.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != ZEROCONF_SHA256:
+                raise ValueError("Die SHA-256-Prüfsumme der Zeroconf-Bibliothek stimmt nicht.")
+        with zipfile.ZipFile(archive) as wheel:
+            wheel.extractall(library)
+        library.chmod(0o755)
+        for path in library.rglob("*"):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        run("/usr/bin/python3", "-s", "-c",
+            f"import zeroconf; assert zeroconf.__version__ == {ZEROCONF_VERSION!r}",
+            env=os.environ | {"PYTHONPATH": str(library)})
+        library.rename(ZEROCONF_LIBRARY)
+
+
 def configure_debian_mirror(sources=Path("/etc/apt/sources.list")):
     if not sources.is_file() or sources.is_symlink():
         return
@@ -324,21 +426,65 @@ def configure_debian_mirror(sources=Path("/etc/apt/sources.list")):
     print(f"Debian-Paketquellen auf deb.debian.org umgestellt. Sicherung: {backup}", flush=True)
 
 
-def install_dependencies():
+def seed_package_cache(source):
+    source = source.resolve(strict=True)
+    if not source.is_dir():
+        raise ValueError("Der Debian-Paketcache muss ein entpackter Ordner sein.")
+    packages = [item for item in sorted(source.glob("*.deb"))
+                if item.is_file() and not item.is_symlink()
+                and re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", item.name.split("_", 1)[0])]
+    if not packages:
+        raise ValueError("Im Paketcache fehlen Debian-Paketdateien.")
+    names = sorted({item.name.split("_", 1)[0] for item in packages})
+    available = run("apt-cache", "--no-all-versions", "show", *names, capture=True, check=False).stdout
+    expected = {}
+    headers = {"Package", "Version", "Architecture", "SHA256"}
+    for stanza in available.split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in stanza.splitlines()
+                      if ": " in line and line.split(": ", 1)[0] in headers)
+        if headers <= fields.keys():
+            version = fields["Version"].replace(":", "%3a")
+            filename = f'{fields["Package"]}_{version}_{fields["Architecture"]}.deb'
+            expected[filename] = fields["SHA256"]
+    count = 0
+    for package in packages:
+        if package.name in expected:
+            data = package.read_bytes()
+            if hashlib.sha256(data).hexdigest() != expected[package.name]:
+                continue
+            atomic_write(Path("/var/cache/apt/archives") / package.name, data, 0o644)
+            count += 1
+    print(f"{count} passende Debian-Pakete aus dem lokalen Cache übernommen.", flush=True)
+
+
+def install_dependencies(site, package_cache=None):
     if service_active("caddy") or service_active("dnsmasq"):
         raise ValueError("Ein bestehender Caddy- oder dnsmasq-Dienst ist aktiv. Erwartet wird ein frischer NanoPi.")
     # Das Debian-Paket soll vor dem Schreiben der Fluxo-Konfiguration
     # keinen eigenen Webdienst mit Default-Konfiguration öffnen.
     run("systemctl", "mask", "caddy.service")
     configure_debian_mirror()
-    env = os.environ | {"DEBIAN_FRONTEND": "noninteractive"}
-    run("apt-get", "update", env=env)
-    run("apt-get", "install", "-y", "--no-install-recommends", *PACKAGES, env=env)
+    env = os.environ | {"DEBIAN_FRONTEND": "noninteractive", "NEEDRESTART_MODE": "l"}
+    run("apt-get", "-o", "Acquire::Retries=3", "-o", "APT::Update::Error-Mode=any", "update", env=env)
+    if package_cache is not None:
+        seed_package_cache(package_cache)
+    options = ("-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold")
+    run("apt-get", *options, "--with-new-pkgs", "upgrade", env=env)
+    run("apt-get", *options, "--no-install-recommends", "install", *PACKAGES, env=env)
     for name in ("caddy", "fluxo-relay", "fluxo-dns"):
         if run("id", "-u", name, capture=True, check=False).returncode:
             run("useradd", "--system", "--user-group", "--no-create-home",
                 "--shell", "/usr/sbin/nologin", name)
     install_relay()
+    if site.mdns_names:
+        install_mdns()
+
+
+def clear_package_cache():
+    run("apt-get", "clean")
+    run("apt-get", "distclean")
+    for filename in ("pkgcache.bin", "srcpkgcache.bin"):
+        (Path("/var/cache/apt") / filename).unlink(missing_ok=True)
 
 
 def ensure_private_key():
@@ -358,15 +504,19 @@ def relay_keys():
 def persist_vpn(site, private_key):
     if site.vpn_enabled:
         run("modprobe", "wireguard")
-        atomic_write(WG_CONFIG, wireguard_config(site, private_key))
-        run("systemctl", "enable", "wg-quick@fluxo.service")
-        run("systemctl", "restart", "wg-quick@fluxo.service")
+        body = wireguard_config(site, private_key)
+        if WG_CONFIG.is_file() and WG_CONFIG.read_text() == body:
+            run("systemctl", "enable", "--now", "wg-quick@fluxo.service")
+        else:
+            atomic_write(WG_CONFIG, body)
+            run("systemctl", "enable", "wg-quick@fluxo.service")
+            run("systemctl", "restart", "wg-quick@fluxo.service")
     elif WG_CONFIG.is_file():
         run("systemctl", "disable", "--now", "wg-quick@fluxo.service")
         WG_CONFIG.unlink()
 
 
-def write_runtime(site, previous, static):
+def write_runtime(site, previous, static, setup_ssh=""):
     DATA.mkdir(parents=True, exist_ok=True, mode=0o755)
     CONTENT.mkdir(exist_ok=True, mode=0o755)
     caddy_home = DATA / "caddy"
@@ -383,11 +533,14 @@ def write_runtime(site, previous, static):
         "relay.json": relay_config(site, relay_keys()),
         "firewall.nft": firewall(site),
         "dnsmasq.conf": dns_config(site) if site.mode == "isoliert" else "",
+        "mdns.env": mdns_config(site) if site.mode == "isoliert" else "",
     }
     for name, body in artifacts.items():
         atomic_write(stage / name, body)
     run("nft", "-c", "-f", str(stage / "firewall.nft"))
-    run("caddy", "validate", "--adapter", "caddyfile", "--config", str(stage / "Caddyfile"),
+    validation = stage / "Caddyfile.validate"
+    atomic_write(validation, caddy_config(site, player_contact_log=stage / "player-contact.jsonl"))
+    run("caddy", "validate", "--adapter", "caddyfile", "--config", str(validation),
         env=os.environ | {"XDG_DATA_HOME": str(stage / "caddy-validate")})
     run(str(CENTRIFUGO), "checkconfig", "-c", str(stage / "relay.json"))
     if site.mode == "isoliert":
@@ -407,11 +560,13 @@ def write_runtime(site, previous, static):
     set_hostname(site.name)
     run("systemctl", "daemon-reload")
     for unit in UNITS:
-        if unit == "fluxo-dns" and site.mode == "kundennetz":
+        if unit in ISOLATED_UNITS and site.mode == "kundennetz":
             if previous and previous.mode == "isoliert":
                 run("systemctl", "disable", "--now", unit)
             continue
         run("systemctl", "enable", unit)
         run("systemctl", "restart", unit)
+        if unit == "fluxo-firewall" and setup_ssh:
+            open_wan_setup(setup_ssh)
     run("systemctl", "enable", "--now", STATUS_TIMER)
     run("systemctl", "start", "fluxo-status.service")

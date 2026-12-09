@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxo Server interne Ethernet-Adresse
+Description=fluxo SERVER interne Ethernet-Adresse
 Requires=fluxo-firewall.service
 After=fluxo-firewall.service network.target
 

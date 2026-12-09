@@ -10,7 +10,8 @@ from pathlib import Path
 from threading import Thread
 
 from fluxo.config import Site
-from fluxo.host import caddy_config, device_page_html
+from fluxo.diagnostics import player_contacts
+from fluxo.host import PLAYER_CONTACT_PATH, caddy_config, device_page_html
 from fluxo.media import publish
 
 
@@ -34,23 +35,28 @@ def main():
     caddy = shutil.which("caddy")
     if not caddy:
         raise SystemExit("Caddy fehlt. Der HTTPS-Test wurde nicht ausgeführt.")
-    with tempfile.TemporaryDirectory(prefix="fluxo-smoke-") as directory,             ThreadingHTTPServer(("127.0.0.1", 0), Relay) as relay:
+    with (tempfile.TemporaryDirectory(prefix="fluxo-smoke-") as directory,
+          ThreadingHTTPServer(("127.0.0.1", 0), Relay) as relay):
         Thread(target=relay.serve_forever, daemon=True).start()
         path = Path(directory)
         content, export, settings = (path / name for name in ("content", "export", "Caddyfile"))
         export.mkdir()
         (export / "index.html").write_text("Fluxo static content")
+        media = bytes(range(256)) * 4096
+        (export / "video-fixture.mp4").write_bytes(media)
         publish(content, export, "smoke")
         port = free_port()
-        site = Site("5873", "Foyer", "foyer", "eth0", "eth1", "kundennetz", "127.0.0.1/24")
+        site = Site("5873", "Foyer", "foyer", "eth0", "eth1", "isoliert", "127.0.0.1/24")
         device_page = path / "device" / "status.html"
         device_status = device_page.with_name("status.json")
         device_page.parent.mkdir()
         device_page.write_text(device_page_html(site, Path(__file__).resolve().parents[1] / "status.html"))
         device_status.write_text('{"wireguard":"connected","updated_at":1}\n')
-        settings.write_text(caddy_config(site, content, device_page, device_status)
-                            .replace("https://fluxo-5873", f"https://fluxo-5873:{port}")
-                            .replace("https://foyer", f"https://foyer:{port}")
+        hosts = ", ".join(f"https://{name}" for name in site.https_names)
+        test_hosts = ", ".join(f"https://{name}:{port}" for name in site.https_names)
+        contact_log = path / "player-contact.jsonl"
+        settings.write_text(caddy_config(site, content, device_page, device_status, contact_log)
+                            .replace(hosts, test_hosts, 1)
                             .replace("127.0.0.1:8100", f"127.0.0.1:{relay.server_port}"))
         env = os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")}
         log = path / "caddy.log"
@@ -58,10 +64,10 @@ def main():
             process = subprocess.Popen([caddy, "run", "--adapter", "caddyfile", "--config", str(settings)],
                                        env=env, stdout=file, stderr=file)
         ca = path / "data/caddy/pki/authorities/local/root.crt"
-        def request(name, url):
+        def request(name, url, *options):
             return subprocess.run(
                 ["curl", "--noproxy", "*", "-fsS", "--max-time", "2", "--cacert", str(ca),
-                 "--resolve", f"{name}:{port}:127.0.0.1", f"https://{name}:{port}{url}"],
+                 "--resolve", f"{name}:{port}:127.0.0.1", *options, f"https://{name}:{port}{url}"],
                 capture_output=True, text=True)
         try:
             for _ in range(40):
@@ -70,7 +76,7 @@ def main():
                 if ca.is_file() and request("fluxo-5873", "/.well-known/fluxo-health").returncode == 0:
                     break
                 time.sleep(0.1)
-            for name in ("fluxo-5873", "foyer"):
+            for name in site.https_names:
                 for url, expected in (("/", "Fluxo static content"),
                                       ("/.well-known/fluxo-health", "ok"),
                                       ("/status.html", device_page.read_text()),
@@ -79,12 +85,26 @@ def main():
                                       ("/connection/websocket/", "relay-path-ok")):
                     result = request(name, url)
                     assert result.returncode == 0 and result.stdout == expected, (name, url, result.stderr, log.read_text())
+            assert request("foyer.local", PLAYER_CONTACT_PATH + "1004", "-X", "POST").returncode != 0
+            contact = request("foyer.local", PLAYER_CONTACT_PATH + "1003", "-X", "POST",
+                              "-H", "X-Fluxo-Player-Contact: 1", "-H", "X-Private: fixture",
+                              "-w", "%{http_code}")
+            assert contact.returncode == 0 and contact.stdout == "204", (contact, log.read_text())
+            entries = player_contacts(int(time.time()), contact_log)
+            assert [entry["id"] for entry in entries] == ["1003"], (entries, log.read_text())
+            raw_log = contact_log.read_text()
+            assert len(raw_log.splitlines()) == 1 and "fixture" not in raw_log and "remote_ip" not in raw_log
+            downloaded = path / "partial-video"
+            partial = request("foyer.local", "/video-fixture.mp4", "--range", "100003-104098",
+                              "--output", str(downloaded), "--write-out", "%{http_code}")
+            assert partial.returncode == 0 and partial.stdout == "206", (partial, log.read_text())
+            assert downloaded.read_bytes() == media[100003:104099]
             (export / "index.html").write_text("Neue Inhaltsversion")
             (export / "status.html").write_text("Statusdatei aus dem Export")
             publish(content, export, "smoke-next")
-            assert request("foyer", "/").stdout == "Neue Inhaltsversion"
-            assert request("foyer", "/status.html").stdout == device_page.read_text()
-            print("PASS Caddy: HTTPS, Relay und dauerhafte Statusseite beim Inhaltswechsel.")
+            assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
+            assert request("foyer.local", "/status.html").stdout == device_page.read_text()
+            print("PASS Caddy: HTTPS, Video-Range, Relay, Statusseite beim Inhaltswechsel und Player-Kontakt.")
         finally:
             process.terminate()
             process.wait(timeout=10)

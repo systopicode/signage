@@ -1,9 +1,10 @@
-# Fluxo Server · Installation auf dem NanoPi
+# fluxo SERVER · Installation auf dem NanoPi
 
 Der Installationsassistent richtet einen **NanoPi R3S-LTS mit Debian 13 Core
-(ARM64)** als Fluxo Server ein. Er fragt die vorgegebene Geräte-ID, einen
-optionalen Namen sowie Netz- und VPN-Daten ab. Nach der Einrichtung startet
-systemd die Dienste bei jedem Neustart.
+(ARM64)** als fluxo SERVER ein. Nach Geräte-ID und optionalem Namen legt
+er das passende Administratorkonto an. Danach übernimmt er die
+Debian-Updates und richtet Netz, HTTPS, Centrifugo und WireGuard ein.
+Systemd startet die Dienste bei jedem Neustart.
 
 Bei einem fabrikneuen Gerät zuerst das offizielle Debian-Image auf den
 internen Speicher schreiben. Danach stellt `bootstrap.sh` einmalig das
@@ -12,9 +13,10 @@ Dienste ein und erzeugt die Schlüssel für diese Box.
 
 ## 1. Debian auf dem Gerät vorbereiten
 
-Der NanoPi startet Debian und Fluxo vom internen eMMC. microSD und
-USB-Laufwerke bleiben für eine spätere Speichererweiterung verfügbar.
-Das USB-Datenkabel dient bei der Einrichtung zur Übertragung des Images.
+Der NanoPi startet Debian und Fluxo vom internen eMMC. microSD ist als
+spätere Erweiterung für Inhalte vorgesehen. USB-A dient dem
+Zertifikatsexport. Am USB-C-Anschluss wird bei der Einrichtung das
+Herstellerimage per USB übertragen.
 
 1. Das offizielle **Debian 13 Core USB-Upgrade-Paket** für den NanoPi R3S
    herunterladen und entpacken.
@@ -33,9 +35,11 @@ Das USB-Datenkabel dient bei der Einrichtung zur Übertragung des Images.
    vom Kundennetz getrennt lassen.
 4. IP-Adresse im Router, über die lokale Debian-Konsole oder an der
    Mac-Internetfreigabe ermitteln. Die Debian-Konsole zeigt sie mit
-   `ip -br -4 addr`. Per SSH am NanoPi anmelden. FriendlyELEC dokumentiert
-   `pi` als Erstkonto. Vor dem Einsatz das Herstellerpasswort ändern und
-   den vorgesehenen Administrationszugang prüfen.
+   `ip -br -4 addr`. Die Erstanmeldung erfolgt auf der Konsole oder am
+   direkt angeschlossenen Rechner im Einrichtungsnetz. FriendlyELEC
+   dokumentiert `pi` als Erstkonto. Das Herstellerkonto ausschließlich im
+   getrennten Einrichtungsnetz verwenden. Das individuelle Passwort
+   richtet der Fluxo-Assistent ein.
    [FriendlyELEC · Debian Core](https://wiki.friendlyelec.com/wiki/index.php/NanoPi_R3S#Work_with_Debian_Core)
 
 Für den direkten Mac-Anschluss zuerst auf dem NanoPi prüfen:
@@ -50,9 +54,28 @@ Die Schnittstelle in der Zeile mit `default via` ist der WAN-Kandidat.
 Die Buchsenbezeichnungen am Gerät gehen vor. Bei Unsicherheit hilft
 Ein- und Ausstecken des LAN-Kabels und ein erneutes `ip -br link`.
 
+### Dekarium nach dem Löschen wieder einrichten
+
+- Für dieselbe Box wieder ID `1001`, Label **Dekarium** und Alias
+  `dekarium` verwenden. Am getrennten Player-Switch gilt das Profil
+  **isoliert**.
+- Ein neu geflashtes Gerät hat einen neuen SSH-Hostschlüssel. Bei einer
+  Warnung den neuen Fingerabdruck über einen vertrauenswürdigen Weg
+  prüfen, etwa an der lokalen Konsole mit
+  `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Anschließend
+  den alten Eintrag für die Geräteadresse gezielt mit
+  `ssh-keygen -R NANOPI_IP` entfernen und den neuen Schlüssel abgleichen.
+- Den vorhandenen Peer `fluxo-1001` am Hub mit dem neuen öffentlichen
+  Geräteschlüssel hinterlegen. Die zugewiesene IP `10.213.67.2`
+  beibehalten. Wenn das Portal keinen Schlüsseltausch zulässt, den alten
+  Peer entfernen und mit derselben IP neu anlegen.
+- Die neu erzeugte Stamm-CA am Zert-Knopf exportieren und die bisherige
+  CA auf den Testrechnern und angeschlossenen Playern ersetzen. Das gilt
+  auch dann, wenn die beiden `.local`-Adressen identisch bleiben.
+
 ### Geräte-IDs für Server und Player
 
-Fluxo Server und Fluxo Player verwenden projektübergreifend dieselbe
+fluxo SERVER und fluxo PLAYER verwenden projektübergreifend dieselbe
 vierstellige Nummernreihe ab `1001`. Vor der Einrichtung die nächste freie
 Nummer im internen Geräteverzeichnis eintragen und am Gerät als `ID ####`
 anbringen. Das Verzeichnis wird außerhalb des Repositories geführt. Es
@@ -66,17 +89,18 @@ Der optionale DNS-Alias aus dem Label funktioniert als eigener Hostname.
 
 ## 2. Assistenten installieren und starten
 
-Das Installer-Archiv vom Rechner auf den NanoPi kopieren. `NANOPI_IP` durch
-seine aktuelle IP ersetzen.
+Das Installer-Archiv vom Mac auf den NanoPi kopieren. `NANOPI_IP` durch
+seine aktuelle IP ersetzen. Beim direkten Anschluss an Dekarium war es
+`192.168.2.2`. Die Adresse vor dem Kopieren prüfen.
 
 ```sh
-scp fluxo-server-installer-0.1.6.tar.gz pi@NANOPI_IP:~/
+scp fluxo-server-installer-0.1.16.tar.gz pi@NANOPI_IP:~/
 ssh pi@NANOPI_IP
 setup_dir=$(mktemp -d)
-tar -xzf ~/fluxo-server-installer-0.1.6.tar.gz -C "$setup_dir"
+tar -xzf ~/fluxo-server-installer-0.1.16.tar.gz -C "$setup_dir"
 sudo sh "$setup_dir/server/bootstrap.sh"
 sudo fluxo-server --version
-sudo fluxo-server install
+sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install
 ```
 
 Aus einem Signage-Checkout kann `sudo sh server/bootstrap.sh` direkt auf
@@ -86,24 +110,78 @@ Paket kopieren, entpacken und `bootstrap.sh` erneut ausführen. Mit
 damit neue Dienste und Einstellungen aktiv werden. Die Geräte-ID bleibt
 erhalten. Anschließend Version und `sudo fluxo-server check` prüfen.
 
-**Direkt am Mac per WAN-SSH:** Wenn die SSH-Verbindung während der
-Einrichtung auch nach einem Verbindungsabbruch erneut möglich sein soll,
-beim letzten Kommando mit `--provision-ssh MAC_ETHERNET_IP` die exakte
-IPv4-Adresse des Macs angeben. Auf dem NanoPi zeigt
-`printf '%s\n' "$SSH_CONNECTION"` sie als erstes Feld. Die Ausnahme
-gilt nur für diese Quelladresse und bleibt bis zu
-`sudo fluxo-server close-wan` bestehen. Erst schließen, nachdem SSH über
-das VPN oder die lokale Konsole erreichbar ist.
+**Direkt am Mac per WAN-SSH** zeigt
+`printf '%s\n' "$SSH_CONNECTION"` auf dem NanoPi als erstes Feld die
+Quelladresse des Macs. Wer nach der Einrichtung noch einmal direkt
+verbinden muss, ergänzt beim letzten Befehl
+`--provision-ssh MAC_ETHERNET_IP`. Die Firewall akzeptiert neue
+Verbindungen für 30 Minuten ab Start der Fluxo-Firewall und nur von
+dieser Adresse. Die übrigen Fluxo-Dienste starten anschließend.
+`sudo fluxo-server close-wan` schließt das Fenster früher. Neustart oder
+Neuladen der Fluxo-Firewall schließt es ebenfalls. Bereits aufgebaute
+SSH-Sitzungen enden, sobald sie getrennt werden.
+
+**Optionaler Paketcache** für denselben Debian-Stand. Das Cache-Archiv
+zusammen mit dem Installer kopieren und vor dem letzten Befehl entpacken.
+Anschließend `--package-cache "$setup_dir/packages"` ergänzen.
+
+```sh
+mkdir "$setup_dir/packages"
+tar -xzf ~/fluxo-debian-trixie-arm64-cache-2026-12-09.tar.gz -C "$setup_dir/packages"
+```
+
+Der Assistent lädt die signierten Debian-Paketlisten, installiert die
+regulären Updates und benötigten Dienste automatisch und räumt danach
+die regenerierbaren APT-Caches auf. Bei einem Paketcache werden nur
+Pakete wiederverwendet, deren Prüfsumme zum aktuellen Debian-Index passt.
+Internet wird für die Paketlisten und gegebenenfalls zusätzliche
+Downloads benötigt.
+
+### SSH- und sudo-Zugang
+
+`pi` ist beim Herstellerimage das Konto für den ersten Einstieg.
+Aus der Geräte-ID bildet der Assistent den neuen Benutzernamen,
+beispielsweise `fluxo-1001`. Für dieses Konto vergibst du ein
+individuelles Passwort. Optional zeigt der Assistent einmalig einen
+Zufallsvorschlag an. Das gewählte Passwort gehört in den Team-Tresor.
+
+1. Am Mac einen vorhandenen persönlichen SSH-Schlüssel verwenden. Bei
+   Bedarf mit `ssh-keygen -t ed25519 -f ~/.ssh/fluxo_admin` einen neuen
+   Schlüssel mit Passphrase anlegen und mit
+   `ssh-add ~/.ssh/fluxo_admin` laden. Eine vorhandene Schlüsseldatei
+   beim Erzeugen unangetastet lassen.
+2. Im Assistenten den **öffentlichen** Schlüssel einfügen, beispielsweise
+   den Inhalt von `~/.ssh/fluxo_admin.pub`. Im zweiten Terminal als
+   `fluxo-1001` per Schlüssel anmelden, anschließend `sudo -v` ausführen
+   und das neue Gerätepasswort prüfen. Die erste Sitzung offen halten.
+   Nach dem Anwenden lässt OpenSSH nur das neue Konto per Schlüssel zu.
+   Die Passwörter von `pi` und `root` werden gesperrt. Das neue Passwort
+   bleibt für `sudo` und die lokale Gerätekonsole gültig.
+3. Für die Wartung den vorgesehenen Zugang über den WireGuard-Hub
+   prüfen und erst danach den NanoPi beim Kunden anschließen. Im
+   Geräteverzeichnis stehen SSH-Benutzer, Zugangsstatus und Tresorverweis.
+   Player-PINs gehören ebenfalls in den Team-Tresor.
+
+Nach der WireGuard-Abfrage zeigt der Assistent die kopierbare Geräteübergabe
+für das Geräteverzeichnis. Sie enthält Geräte-ID, Name, Alias, Status-URL,
+LAN/DHCP, VPN-Peer, Endpunkt und Tunnel-IPs, Softwareversion, SSH-Konto
+und Port, WAN-Wartungsstatus, CA-Dateiname und einen Tresorverweis.
+Sie lässt sich jederzeit mit
+`sudo fluxo-server uebergabe` erneut anzeigen.
+
+Das Fluxo-Logo erscheint beim Start des Installers und bei der
+interaktiven SSH-Anmeldung. Die SSH-Anmeldung zeigt zusätzlich den Hostnamen.
+Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 
 ### Was der Assistent fragt
 
 | Eingabe | Beispiel und Bedeutung |
 |---|---|
 | Geräte-ID | `5873` → `fluxo-5873`. Bei erneuter Einrichtung bleibt die ID erhalten. |
-| Anzeigename und optionaler DNS-Alias | „LED-Wand Foyer“ → `led-wand-foyer`. Beide lokalen HTTPS-Adressen führen zum selben Gerät. |
-| WAN und LAN | Beispiel `eth0` für WAN, `eth1` für LAN. Die tatsächliche Reihenfolge am Gerät prüfen. |
-| LAN-Modus | **isoliert** für einen eigenen Player-Switch mit Fluxo-DHCP, **kundennetz** für vorhandene Kunden-Dienste mit fester LAN-IP. |
-| LAN-IP und DHCP-Pool | Standard `172.27.73.1/24`, Pool `172.27.73.50–172.27.73.199`. Der Installer prüft Überschneidungen mit vorhandenen Routen. |
+| Anzeigename | „LED-Wand Foyer“ ergibt den Alias `led-wand-foyer`. Beide lokalen HTTPS-Adressen führen zum selben Gerät. |
+| Zugang | Ein Gerätepasswort vergeben und den öffentlichen SSH-Schlüssel einfügen. Zweite Anmeldung und `sudo` prüfen. |
+| Netzwerkdetails manuell einstellen | Normalerweise Enter für **nein**. Der Assistent erkennt WAN und LAN und verwendet **isoliert**, `172.27.73.1/24` und DHCP `172.27.73.50–172.27.73.199`. Im Kundennetz **ja** wählen und die freigegebenen Netzwerte eingeben. |
+| WireGuard-Endpunkt | Vorgabe `vpn.fluxo.systems:51820`, bei Bedarf überschreiben. |
 | Einrichtung anwenden | Erst die ausdrückliche Bestätigung installiert Pakete und aktiviert die Dienste. |
 | WireGuard | Nach der Grundinstallation zeigt der Assistent den öffentlichen Geräteschlüssel und wartet auf die Registrierung am Hub. |
 
@@ -112,10 +190,17 @@ vorkonfigurierten Debian-Spiegel in `/etc/apt/sources.list` auf
 `deb.debian.org` um. Er legt die ursprüngliche Datei als
 `/etc/apt/sources.list.friendlyelec` ab. Andere Paketquellen werden übernommen.
 
+Im isolierten Player-LAN empfiehlt der Installer
+`https://fluxo-5873.local/` und bei vergebenem Alias
+`https://led-wand-foyer.local/`. Beide Namen werden automatisch per mDNS
+am LAN-Port angekündigt. Player mit mDNS erreichen sie im selben Netz
+auch ohne WAN, Standardgateway oder externen DNS. dnsmasq liefert
+zusätzlich die bisherigen Kurznamen `fluxo-5873` und `led-wand-foyer`.
+Die Player erhalten keine Standardroute per DHCP. Der NanoPi leitet
+zwischen LAN und WAN keinen Verkehr weiter.
+
 Im Kundennetz legt die IT die DNS-Einträge für die gewählten Servernamen an.
-Im isolierten Netz beantwortet dnsmasq diese Namen. Die Player erhalten
-keine Standardroute per DHCP. WAN und LAN werden durch den NanoPi nicht
-verbunden.
+DHCP und die `.local`-Ankündigungen der Box sind in diesem Modus aus.
 
 ## 3. WireGuard mit dem Hub koppeln
 
@@ -137,8 +222,7 @@ verbunden.
    `10.213.67.1/32`. **Zusätzliche erlaubte IP-Adressen** bleiben leer.
    Der Hub ordnet dem Peer dadurch nur dessen eigene Tunnel-IP zu.
 4. **Peer speichern und zum Terminal zurückkehren.** Im Assistenten `ja`
-   wählen. Den vorbelegten Endpunkt `vpn.fluxo.systems:51820` übernehmen oder
-   passend ändern. Den **öffentlichen Schlüssel des Hubs** aus der
+   wählen. Den **öffentlichen Schlüssel des Hubs** aus der
    Schnittstellenübersicht von `wg0`, die vergebene Tunnel-IP der Box und
    die Hub-Adresse `10.213.67.1` eingeben. Die beiden IPs im Assistenten
    ohne Netzmaske eingeben. Der private Geräteschlüssel bleibt auf der Box.
@@ -155,15 +239,21 @@ sudo fluxo-server check --expect-vpn
 `ping` sendet Prüfpakete zum WAN-Gateway und bei gekoppeltem VPN zum
 Hub. `status` zeigt auch den letzten WireGuard-Handshake. Gibt es einen
 Handshake ohne Ping-Antwort, ist die Gegenstelle auf ICMP-Freigabe zu prüfen.
-Erst nach Prüfung des regulären Administrationszugangs die temporäre
-WAN-SSH-Freigabe mit `sudo fluxo-server close-wan` schließen.
+Eine neue Schlüsselanmeldung über den vorgesehenen VPN-Wartungsweg
+gehört zur Freigabe. Anschließend die direkte WAN-Ausnahme mit
+`sudo fluxo-server close-wan` sofort schließen. Andernfalls läuft sie
+automatisch ab.
 
 ## 4. HTTPS, Player und USB-Zertifikat
 
-- Die Fluxo-Geräteseite mit ID, Hostname, Alias, Version und WireGuard-Status
-  ist im LAN unter `https://fluxo-5873/status.html` erreichbar. Der Assistent
+- Die Geräteseite mit ID, Namen, aktiver Inhaltsversion und Betriebsprüfungen
+  ist im isolierten LAN unter `https://fluxo-5873.local/status.html` erreichbar. Der Assistent
   speichert sie außerhalb der Inhaltsversionen. Die Startadresse `/` ist
   für den jeweils aktiven Export vorgesehen.
+- Unter **fluxo PLAYER im LAN** stehen Geräte-IDs aus aktuellen
+  Kontaktmeldungen der eingerichteten Android-App. Die Start-URL der App
+  muss zum Server im direkt erreichbaren LAN führen. Ab zwei Minuten ohne
+  Meldung entfernt die nächste Serverprüfung die ID aus der Liste.
 - Am isolierten LAN einen Rechner als DHCP-Client anschließen. Er sollte
   eine Adresse aus dem gewählten Pool erhalten und den NanoPi anpingen
   können. Internetzugriff über die Box ist im isolierten Modus nicht vorgesehen.
@@ -174,13 +264,21 @@ WAN-SSH-Freigabe mit `sudo fluxo-server close-wan` schließen.
   Die rote System-LED blinkt schnell während des Exports. Drei deutliche
   rote Pulse nach dem Aushängen zeigen den Erfolg an. Zwei lange Pulse
   melden einen Fehler. Das Einstecken allein löst keine Formatierung aus.
-- Nur das exportierte öffentliche Stammzertifikat wird auf dem Player als
-  vertrauenswürdig installiert. Danach die vollständige Eingabe
-  `https://fluxo-5873/` oder `https://led-wand-foyer/` öffnen.
+
+Der Assistent wiederholt den USB-Hinweis in der Abschlussübersicht.
+Danach kann er die Anleitung für die USB-Wiederherstellung anzeigen.
+Später ist sie mit `sudo fluxo-server recovery` verfügbar. Der Befehl
+zeigt die Schritte an. Der USB-Modus wird am NanoPi mit MASK gestartet.
+- Das exportierte öffentliche Stammzertifikat auf dem Player als
+  vertrauenswürdig installieren. Bestehende Geräte können dieselbe CA
+  nach dem Update weiterverwenden. Danach im isolierten LAN
+  `https://fluxo-5873.local/` oder `https://led-wand-foyer.local/` öffnen.
+  Vor der ersten Veröffentlichung die Adresse mit `/status.html` prüfen.
 - `sudo fluxo-server check` prüft zusätzlich von der Box aus Caddy mit
-  dem echten öffentlichen CA-Zertifikat, Centrifugo und die aktiven Dienste.
-  Der Menüimport und das Öffnen im tatsächlichen Player bleiben
-  separate Hardware-Prüfschritte.
+  dem öffentlichen CA-Zertifikat für alle Namen, Centrifugo und die aktiven
+  Dienste. Am echten Player mit abgezogenem WAN prüfen, dass sein System
+  `.local` auflöst und HTTPS nach dem CA-Import öffnet. Bei Geräten ohne
+  mDNS bleibt der Kurzname über den lokalen DHCP-DNS verfügbar.
 
 ### USB-Stick per Terminal prüfen oder vorbereiten
 

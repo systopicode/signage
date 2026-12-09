@@ -76,6 +76,14 @@ class Site:
         return [self.name, self.alias] if self.alias else [self.name]
 
     @property
+    def mdns_names(self):
+        return [f"{name}.local" for name in self.names] if self.mode == "isoliert" else []
+
+    @property
+    def https_names(self):
+        return self.names + self.mdns_names
+
+    @property
     def subnet(self):
         return ipv4(self.lan_address).network
 

@@ -14,9 +14,9 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
   and media.
 - `bin/publish-local.php` — places a finished export into a private, versioned
   directory on the CMS host.
-- [`server/`](server/README.md) — Fluxo Server installer and operations
+- [`server/`](server/README.md) — fluxo SERVER installer and operations
   guide for the NanoPi R3S-LTS.
-- [`player/`](player/README.md) — Android project and test APK for the Fluxo Player.
+- [`player/`](player/README.md) — Android project and test APK for the fluxo PLAYER.
 
 ```bash
 cd <project>
