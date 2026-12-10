@@ -26,6 +26,8 @@ final class Model extends TableRow
 
     /** For the server, what it does itself. */
     public const SERVER = ['reboot' => 'Reboot', 'restart' => 'Restart services'];
+    /** For a server played on this machine (Gui\DevServer::emulated): server/dev/dev-server-daemon.py ends. */
+    public const DEV = ['stop' => 'Stop DEV server'];
     /** For a player (or all players of the server): passed on over Centrifugo. */
     public const PLAYER = ['reload' => 'Reload', 'identify' => 'Identify', 'screenOff' => 'Screen off', 'screenOn' => 'Screen on'];
 
@@ -78,5 +80,5 @@ final class Model extends TableRow
         set => $this->__set__(__PROPERTY__, $value);
     }
 
-    public string $label { get => self::SERVER[(string) $this->command] ?? self::PLAYER[(string) $this->command] ?? (string) $this->command; }
+    public string $label { get => self::SERVER[(string) $this->command] ?? self::DEV[(string) $this->command] ?? self::PLAYER[(string) $this->command] ?? (string) $this->command; }
 }

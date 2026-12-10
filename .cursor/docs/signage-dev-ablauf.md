@@ -4,73 +4,80 @@ Wie eine Version vom CMS bis in den Browser-Player kommt, wenn der Rechner
 des CMS auch den Server spielt (Phase 6). Bedienung und Fallen:
 [signage.md](signage.md) → „DEV-Server auf diesem Rechner“.
 
-Beispiel: Projekt `dekarium.screens`, Package 1 „Dekarium“, Server
-`dekarium-01`, Player „Insel 01“ (Key `beafc0d27384a3ef`), Stand 2026-12-09.
-Pfade relativ zum Projektordner `V:\www\projects.signage\dekarium.screens`.
+Beispiel: Projekt `dekarium.screens`, Server `dekarium-01` (id 1, Key
+`b0bfaa1d5af4812d`), Player „Insel 01“ (Key `beafc0d27384a3ef`), Stand
+2026-12-10 (Versionsadressen `/v<k>/…`, kein Store, Plan §12.3). Pfade relativ zum
+Projektordner `V:\www\projects.signage\dekarium.screens`.
 
 Diagramme: Mermaid (VS Code: Erweiterung *Markdown Preview Mermaid Support*).
 
 ## 1. Überblick
 
 Drei Rollen auf einem Rechner: **Hub** (das CMS selbst), **Server**
-(Agent + Centrifugo) und **Player** (ein Browser). Sie reden nur über HTTP
-und WebSocket miteinander — genau wie später über das Netz.
+(Agent + Centrifugo + kleiner Webserver) und **Player** (ein Browser). Sie
+reden nur über HTTP und WebSocket miteinander — genau wie später über das
+Netz.
 
 ```mermaid
 flowchart LR
   subgraph HUB["HUB = das CMS · Apache + PHP (Laragon)"]
-    ED["Editor im Admin<br/>Signage › Packages, Devices"]
+    ED["Editor im Admin<br/>Signage › Devices › Server"]
     BUILD["Builder<br/>src/Export/Builder.php"]
-    SITE["die Website selbst<br/>(Seiten, Medien)"]
+    SITE["die Website selbst<br/>(Seiten, Medien)<br/>schreibt mit: Recording"]
     EP["Hub-Endpoint<br/>public/signage/hub/v1/<br/>src/Hub/Endpoint.php"]
-    PREV["Vorschau Open<br/>public/signage/preview/1/4/"]
+    PREV["Vorschau Open<br/>public/signage/preview/1/12/"]
     DB[("MySQL dekarium.screens<br/>Tabellen signage_*")]
   end
 
-  subgraph HFS["var/signage/ · Build-Ordner des Hubs"]
-    HSTORE["store/ sha256"]
-    HV["1/4/ = Package 1, Version 4"]
+  subgraph HFS["var/signage/hub/ · was der Hub hält"]
+    HV["servers/dekarium-01/v10/, v12/<br/>je Ordner nur Neues"]
+    REC[".recordings/ (nur während Build)"]
   end
 
-  subgraph SRV["SERVER = python signage-dev.py"]
+  subgraph SRV["SERVER = python dev-server-daemon.py"]
     AG["Agent<br/>server/agent/signage-agent.py"]
-    CF["Centrifugo 6.9.7<br/>WebSocket 127.0.0.1:8400<br/>API 127.0.0.1:8401"]
+    WS["Webserver der Player<br/>127.0.0.1:8402<br/>/ = site/, /connection/ → 8000"]
   end
 
-  subgraph SFS["var/signage-dev/dekarium-01/ · Arbeitsordner des Agents"]
-    SSTORE["store/ sha256"]
-    SV["versions/3, versions/4"]
+  CF["Centrifugo des CMS (systopic/relay, Laragon)<br/>127.0.0.1:8000, API 8001<br/>Kanäle signage:dekarium.screens.dekarium-01.…"]
+
+  subgraph SFS["var/signage/dev/dekarium-01/ · Arbeitsordner des Agents"]
+    SV["site/v10/, site/v12/<br/>manifests/v10.json, v12.json"]
+    ACT["site/current.json = aktive Version"]
   end
 
-  ACT["public/var/signage/dekarium-01/<br/>= aktive Version (current)"]
-  PL["PLAYER = Browser, nicht angemeldet<br/>.../dekarium-01/player/?key=...&ws=..."]
+  PL["PLAYER = Browser, nicht angemeldet<br/>http://127.0.0.1:8402/player/?key=..."]
 
   ED -->|Build| BUILD
-  BUILD -->|rendert jede Seite per HTTP, ohne Session| SITE
-  BUILD --> HSTORE
+  BUILD -->|rendert die Seiten der Player per HTTP,<br/>Header X-Signage-Record| SITE
+  SITE -->|Dateien, Seitenlinks| REC
+  BUILD -.liest.-> REC
   BUILD --> HV
-  BUILD -->|neue Version| DB
+  BUILD -->|neue Version des Servers| DB
   ED -->|Deliver, Activate, Befehle| DB
   ED -->|Open| PREV
   PREV -.liest.-> HV
 
   AG -->|POST status alle 10 s| EP
   EP <-->|Soll und Ist| DB
-  AG -->|GET manifest/4, GET file/sha256| EP
+  AG -->|GET manifest/12, GET file/sha256| EP
   EP -.liest.-> HV
-  EP -.liest.-> HSTORE
-  AG --> SSTORE
-  SSTORE -->|Hardlinks| SV
-  SV -->|Activate: Hardlinks| ACT
+  AG -->|Dateien an ihre Adresse| SV
+  SV -->|Activate: current.json, Loader| ACT
   AG <-->|HTTP-API: publish, presence, history| CF
+  CF -->|SSE: poke auf …agent| AG
+  EP -->|Relay: Tabelle geändert| CF
+  C2["Hub\Push (Deliver, Activate, Befehl)"] -->|poke| CF
+  WS -.liefert.-> SV
+  WS -.liefert.-> ACT
 
-  PL -->|statische Dateien über Apache| ACT
-  PL <-->|WebSocket| CF
+  PL -->|statische Dateien an der Wurzel| WS
+  PL <-->|WebSocket über /connection/| WS
 ```
 
-Der Player spricht **nie** mit dem CMS: nur mit den statischen Dateien in
-`public/var/signage/dekarium-01/` und mit Centrifugo. Dass beides unter der
-Adresse des CMS liegt, ist auf DEV Zufall (Apache ist halt schon da).
+Der Player spricht **nie** mit dem CMS: nur mit dem Webserver auf 8402,
+der `site/` an der Wurzel ausliefert und `/connection/` an Centrifugo
+weiterreicht — wie Caddy auf dem Gerät.
 
 ## 2. Der Ablauf Schritt für Schritt
 
@@ -85,34 +92,37 @@ sequenceDiagram
   participant P as Player (Browser)
 
   Note over E,C: Bauen
-  E->>C: Packages › Build
-  C->>C: jede Seite per curl rendern → layers/, Dateien → store/, var/signage/1/4/
-  C->>C: DB: signage_versions v4
+  E->>C: Devices › dekarium-01 › Build
+  C->>C: Seite jedes Players rendern (curl + X-Signage-Record), Unterseiten,<br/>bei Navigation „links“ die verlinkten Seiten (nur Links im Body)
+  C->>C: nur neue/geänderte Dateien → servers/dekarium-01/v12/, Adressen /v<k>/…, changes.txt
+  C->>C: DB: signage_versions v12 (server 1)
 
   Note over E,A: Ausliefern
-  E->>C: Deliver v4 (DB: Soll deliver = 4)
-  loop alle 10 s
-    A->>H: POST status (aktive Version, Versionen, Player, done)
-    H-->>A: deliver 4, activate, commands
-  end
-  A->>H: GET manifest/4
-  A->>H: GET file/sha256 (nur was im store fehlt, fortsetzbar)
-  A->>A: sha256 prüfen, versions/4 aus Hardlinks, structure.json prüfen
-  A->>H: POST status (versions: 3, 4)
+  E->>C: Deliver v12 (DB: Soll deliver = 12)
+  C->>F: poke auf signage:<präfix>agent (Hub\Push über Relay)
+  F-->>A: poke (SSE) — sonst spätestens nach 10 s
+  A->>H: POST status (aktive Version, Versionen, Player, done)
+  H-->>A: deliver 12, activate, commands, versions
+  A->>H: GET manifest/12
+  A->>H: GET file/sha256 (nur was unter site/v<k>/<pfad> fehlt, fortsetzbar)
+  A->>A: sha256 prüfen, nach site/v<k>/<pfad>, structure.json prüfen, manifests/v12.json
+  A->>H: POST status (versions: 10, 12)
 
   Note over E,P: Aktivieren
-  E->>C: Activate v4 (oder sofort, wenn Package auf „As soon as staged“)
+  E->>C: Activate v12 (oder sofort, wenn der Server auf „As soon as staged“ steht)
+  C->>F: poke
+  F-->>A: poke (SSE)
   A->>H: POST status
-  H-->>A: activate 4
-  A->>A: public/var/signage/dekarium-01 neu aus Hardlinks von versions/4
-  A->>F: publish signage:all {reload, version 4}
+  H-->>A: activate 12
+  A->>A: Loader nach site/, site/current.json per rename
+  A->>F: publish signage:all {reload, version 12}
   F-->>P: reload
-  P->>P: lädt structure.json, layers/2.json neu
+  P->>P: liest /current.json, lädt /v12/player/player.js, /v12/structure.json, /v12/layers/2.json
   P->>F: publish signage:status.key (zeigt /insel_01/)
 
   Note over E,P: Status und Befehle
   A->>F: presence signage:player.key, history signage:status.key
-  A->>H: POST status (Player online, url)
+  A->>H: POST status (Player online, url, Fehler)
   H->>C: DB: Server, Player, Events → Overview, Devices
   E->>C: Devices › Identify (DB: signage_commands)
   H-->>A: commands [identify, player key]
@@ -123,116 +133,141 @@ sequenceDiagram
 
 ## 3. Was in den Ordnern liegt
 
-### Hub-Seite: `var/signage/` (vom Builder geschrieben, PHP)
+### Hub-Seite: `var/signage/hub/` (vom Builder geschrieben, PHP)
 
 ```
-var/signage/
-├── store/                         jede Datei aller Versionen genau einmal, Name = ihr sha256
-│   ├── 0c78…dbf1c                 z. B. ein Video (128 MB)
-│   ├── …                          335 Dateien
-│   └── hashes.json                Cache Pfad → [Größe, Zeit, sha256]: große Dateien
+var/signage/hub/
+├── hashes.json                    Cache Pfad → [Größe, Zeit, sha256]: große Dateien
 │                                  werden nur neu gehasht, wenn sie sich geändert haben
-└── 1/                             Package-ID 1 „Dekarium“
-    ├── 2/  3/                     ältere Versionen
-    └── 4/                         Version 4 — genau das, was ein Server ausliefert;
-        │                          ihre Wurzel ist "/" (Adressen sind umgeschrieben)
-        ├── manifest.json          alle 336 Dateien mit sha256 + Größe, contentHash, Package, Nummer
-        ├── structure.json         Startseite, Seiten (Knoten → URL, Titel, Layer),
-        │                          URL → Knoten, Player (Key → Server, Startseite
-        │                          /insel_01/, Auflösung, Touch), CSS/JS/Meta
-        ├── index.html             Lader: holt nur player/player.js
-        ├── player/                index.html + player.js (aus public/player/ des Pakets)
-        ├── layers/<knoten>.json   60 Seiten: Titel, Body-Klasse, Body-HTML
-        ├── css/ js/ fonts/ img/   die Projektdateien, die die Seiten benutzen
-        └── var/formats/… var/original/…   Medien: Bildformate, Videos (261 Dateien)
+├── .recordings/<id>/<knoten>.json während eines Builds: was jede Seite benutzt hat
+└── servers/
+    └── dekarium-01/               ein Server = sein Paket (Name als Slug)
+        ├── v10/                   nur, was mit v10 neu kam: dekarium.css samt
+        │                          Schriften und SVGs (114 KB), Rest lag in v9
+        └── v12/                   konsolidiert: alle 87 Dateien im eigenen Ordner
+            ├── changes.txt        gegen v10: +neu ~geändert -entfernt, KB zum Holen, Pfade
+            │                      (nur für Menschen, nicht im Manifest)
+            ├── manifest.json      format 2; je Datei sha256, Größe und v (ihr Ordner)
+            ├── source.json        Rohstruktur und Roh-Layer: Consolidate ohne Rendern
+            ├── structure.json     Startseite, Seiten (Knoten → URL, Titel, Layer
+            │                      /v12/layers/2.json), URL → Knoten, Player (Key →
+            │                      Startseite, reach, pages, Auflösung, Touch), CSS/JS/Meta
+            ├── index.html         Loader (wie player/index.html)
+            ├── player/            index.html (Loader: liest /current.json) + player.js
+            ├── layers/<knoten>.json   5 Seiten: Titel, Body-Klasse, Body-HTML
+            ├── css/ js/ fonts/ img/   die Projektdateien, die die Seiten benutzen
+            └── var/formats/… var/original/…   Medien: Bildformate, Videos
 ```
 
 - **Keine HTML-Datei pro Seite.** Eine Seite ist `layers/<knoten>.json`;
   `player.js` setzt ihren Body ein und lädt CSS/JS des Projekts einmal.
-  Links zwischen Seiten lädt der Player selbst (kein Request ans CMS).
-- **Alles außer `manifest.json` ist ein Hardlink in `store/`.** Version 4
-  zeigt 2,9 GB, belegt aber nur, was neu ist; zehn Versionen mit denselben
-  Videos kosten die Videos einmal.
+  Links zwischen Seiten lädt der Player selbst (kein Request ans CMS);
+  Links auf Seiten außerhalb (oder außerhalb der `pages` des Players)
+  sperrt er und meldet sie als Fehler.
+- **Ein Ordner enthält nur, was mit seiner Version neu kam; nichts ist
+  verlinkt.** Jede Adresse nennt den Ordner (`/v9/var/formats/…`). Eine
+  unveränderte Datei bleibt, wo sie ist; Bildvarianten und eine CSS mit
+  ihren Schriften ziehen nur gemeinsam um. *Consolidate* legt alles in
+  eine neue Version, danach lassen sich die alten entfernen.
 - **Wie der Builder baut** (`src/Export/`):
-  1. Seiten unter dem Knoten des Packages (`PageChoice`).
-  2. Jede Seite per **PHP curl** von der Website holen, ohne Session — was
-     ein Besucher sieht, kommt in die Version; unveröffentlicht = 404 =
-     bleibt draußen.
-  3. `Layer` zieht Titel, Body-Klasse und Body heraus, `Rebase` schreibt
-     die Adressen auf `/` um.
-  4. Benutzte Dateien aus `public/` dazulegen (auch `url()` in CSS;
-     fehlende Bildformate erst bei der Site anfordern) → `Store` hasht und
-     verlinkt.
-  5. Player-Dateien, `structure.json` (mit den Playern aller Server dieses
-     Packages), `manifest.json`.
+  1. Die Player des Servers mit Seite; je Player Seite + Unterseiten
+     (`PageChoice`), bei *Navigation: links* rekursiv die verlinkten Seiten.
+  2. Jede Seite per **PHP curl** von der Website holen, ohne Session, mit
+     `X-Signage-Record` — was ein Besucher sieht, kommt in die Version;
+     unveröffentlicht = 404 = bleibt draußen. Die Seite schreibt dabei mit,
+     welche Dateien (`Sources::url/href/prefix`, auch Assets) und Seiten
+     (`Sources::page`) sie benutzt (`Recording`).
+  3. `Layer` zieht Titel, Body-Klasse und Body heraus (Adressen noch roh,
+     so auch in `source.json`). Einem Seitenlink wird nur gefolgt, wenn er
+     im Body steht.
+  4. Mitgeschriebene Dateien aus `public/` dazunehmen (auch `url()` in CSS;
+     fehlende Bildformate erst bei der Site anfordern), hashen
+     (`hashes.json`). `Folders` entscheidet je Datei den Ordner, `Rebase`
+     schreibt die Adressen auf `/v<k>/…` um. Von Hand gebaute
+     `var/`-Adressen im HTML → Hinweis.
+  5. Neue Dateien kopieren, Player-Dateien, `structure.json`,
+     `manifest.json`, `source.json`, `changes.txt`.
   6. Gleicher `contentHash` wie die letzte Version → keine neue Version.
-- Der **Hub hat keinen eigenen Ordner**: Er ist die PHP-Route
-  `signage/hub/v1/` im CMS und liest direkt aus diesem Build-Ordner.
+- Der **Hub hat keinen eigenen Prozess**: Er ist die PHP-Route
+  `signage/hub/v1/` im CMS und liest direkt aus `var/signage/hub/`.
 
-### Server-Seite: `var/signage-dev/dekarium-01/` (vom Agent geschrieben, Python)
+### Server-Seite: `var/signage/dev/dekarium-01/` (vom Agent geschrieben, Python)
 
 Auf dem NanoPi heißt dieser Ordner `/var/lib/signage/`.
 
 ```
-var/signage-dev/dekarium-01/
-├── store/<sha256>       vom Hub geholt und geprüft (335 Dateien)
-├── versions/
-│   ├── 3/               Hardlinks in store/ — behalten werden: aktive,
-│   └── 4/               gewünschte und eine ältere zum Zurückschalten
-├── active               "4" — nur Windows; auf Linux ist current ein Symlink
-├── commands.json        ausgeführte Befehle (IDs), bis der Hub sie als done kennt
-├── centrifugo.json      Config des lokalen Centrifugo (Ports, Namespace, API-Key)
-└── centrifugo.log
+var/signage/dev/dekarium-01/
+├── site/                das liefert der Webserver an der Wurzel aus
+│   ├── v9/ v10/ v12/    die Dateien unter /v<k>/<pfad>, vom Hub geholt und
+│   │                    geprüft; was keine behaltene Version braucht, geht
+│   ├── current.json     {"version":12,"structure":"/v12/structure.json",
+│   │                     "player":"/v12/player/player.js"}
+│   ├── index.html       Loader der aktiven Version
+│   └── player/index.html
+├── manifests/           v10.json, v12.json: gehaltene Versionen — behalten
+│                        werden aktive, gewünschte und eine ältere zum Zurückschalten
+├── incoming/            Dateien im Transfer (<sha256>.part, fortsetzbar)
+└── commands.json        ausgeführte Befehle (IDs), bis der Hub sie als done kennt
 ```
 
-### Was ausgeliefert wird: `public/var/signage/dekarium-01/`
+`current.json` nennt auf DEV auch das Kanal-Präfix: `"channels":
+"dekarium.screens.dekarium-01."`.
 
-Der Ordner `current` des Servers: dieselben Dateien wie `versions/4`, als
-Hardlinks (Apache unter Windows folgt keiner Junction). Bei *Activate* baut
-der Agent ihn neu und tauscht per Umbenennen. `public/var` ist weder in Git
-noch im Sync.
+Bis 2026-12-10 (Agent 0.3): `store/`, `versions/v<n>/` aus Hardlinks,
+`current` (Symlink bzw. unter Windows ein Ordner aus Hardlinks). Agent 0.4
+entfernt das beim Start.
+
+`var/` ist weder in Git noch im Sync (`.htsync` → `ignore`).
 
 ## 4. Prozesse und Bibliotheken
 
 | Prozess | Gestartet von | Code | Bibliotheken |
 |---|---|---|---|
-| Apache + PHP (fcgid) | Laragon | CMS, Panels `015_signage`, Builder, Hub-Endpoint (`hub.php`), Vorschau (`preview.php`) | PHP curl (Builder), `systopic/db` (ORM) |
-| MySQL 8.4 | Laragon | Tabellen `signage_hubs`, `_packages`, `_versions`, `_servers`, `_players`, `_commands`, `_events` | — |
-| `python …/server/dev/signage-dev.py` | du, Konsole im Projektordner | schreibt `centrifugo.json`, startet Centrifugo, lädt den Agent, beendet beides mit Ctrl+C | nur Python-Standardbibliothek |
-| Agent (im selben Python-Prozess) | `signage-dev.py` | `server/agent/signage-agent.py`: Hub-Protokoll, store, Versionen, Aktivieren, Befehle | nur Standardbibliothek: `urllib`, `ssl`, `hashlib`, `json` — keine pip-Pakete |
-| `centrifugo.exe` 6.9.7 | `signage-dev.py` (Kindprozess) | `C:/laragon/bin/centrifugo/` | — |
+| Apache + PHP (fcgid) | Laragon | CMS, Panels `015_signage`, Builder, Hub-Endpoint (`hub.php`), Vorschau (`preview.php`), Recording (`Frontend::boot`) | PHP curl (Builder), `systopic/db` (ORM), `systopic/system` `Http\Sources` |
+| MySQL 8.4 | Laragon | Tabellen `signage_hubs`, `_servers`, `_players`, `_versions`, `_commands`, `_events` (`_packages` nur Altlast) | — |
+| `python …/server/dev/dev-server-daemon.py` | du, Konsole im Projektordner | prüft die Config des Centrifugo des CMS, startet den Webserver, lädt den Agent, Ctrl+C beendet beides | nur Python-Standardbibliothek |
+| Agent (im selben Python-Prozess) | `dev-server-daemon.py` | `server/agent/signage-agent.py`: Hub-Protokoll, Dateien nach `site/v<k>/`, Versionen, Aktivieren (`current.json`), Befehle; Thread `push` hört per SSE auf das poke | nur Standardbibliothek: `urllib`, `ssl`, `hashlib`, `hmac`, `json` — keine pip-Pakete |
+| Webserver der Player (Thread) | `dev-server-daemon.py` | `http.server` mit Range, WebSocket-Tunnel für `/connection/` | Standardbibliothek |
+| `centrifugo.exe` | Laragon (Procfile, systopic/relay) | `C:/laragon/bin/centrifugo/`, Config `C:/laragon/etc/centrifugo/config.json` — derselbe für Relay und Signage | — |
 | Browser-Player | du, Browser ohne Anmeldung | `player/player.js` | kein Framework; WebSocket direkt mit dem JSON-Protokoll von Centrifugo |
 
 ## 5. Centrifugo-Kanäle (Namespace `signage`)
 
+Auf DEV mit Präfix nach `signage:` (`dekarium.screens.dekarium-01.`), auf
+dem Gerät ohne.
+
 | Kanal | sendet | hört | Inhalt |
 |---|---|---|---|
+| `signage:agent` | Hub (`Hub\Push`) | Agent (SSE, Token mit `channels`) | `poke`: melde dich jetzt |
 | `signage:all` | Agent (API) | alle Player | `reload` nach Activate, Befehle an alle |
 | `signage:player.<key>` | Agent (API) | ein Player — seine Presence heißt „online“ | `identify`, `screenOff`, `screenOn`, `reload` |
 | `signage:status.<key>` | Player | Agent (letzter Eintrag der History) | was er zeigt (`url`), Fehler |
 | `signage:hello` | Player | Agent (History, 50) | sein Key — auch wenn er in der Version unbekannt ist |
 
-Ports auf DEV: 8400 WebSocket (`&ws=ws://127.0.0.1:8400/connection/websocket`),
-8401 API und `/health`. Auf dem Gerät reicht Caddy `/connection/` am selben
-Host weiter, dort braucht der Player kein `ws=`.
+Ports auf DEV: 8000 WebSocket/SSE, 8001 API und `/health` (Centrifugo des
+CMS), 8402 Webserver der Player (reicht `/connection/` an 8000 weiter, der
+Player braucht kein `ws=`). Daneben der Relay-Kanal `data:dekarium.dev/signage_servers`:
+jede Meldung des Agents zeichnet offene Admin-Seiten neu.
 
 ## 6. DEV und Gerät nebeneinander
 
 | | Gerät (NanoPi) | DEV auf diesem Rechner |
 |---|---|---|
 | Hub | CMS über VPN (später Hub `server` von Lars) | dasselbe CMS, Hub `local` |
-| Arbeitsordner des Agents | `/var/lib/signage/` | `var/signage-dev/dekarium-01/` |
-| aktive Version | `current` → `versions/4` (Symlink) | `public/var/signage/dekarium-01/` (Hardlinks) |
-| Webserver für Player | Caddy | Apache (Laragon) |
-| Centrifugo | systemd-Dienst `signage-centrifugo`, über Caddy am selben Host | Kindprozess, `127.0.0.1:8400` |
-| Agent | systemd-Dienst `signage-agent` | in `signage-dev.py` |
+| Arbeitsordner des Agents | `/var/lib/signage/` | `var/signage/dev/dekarium-01/` |
+| aktive Version | `site/current.json` | dasselbe |
+| Cache | Caddy: `/v<k>/` immutable, sonst no-cache | dasselbe im Webserver-Thread |
+| Webserver für Player | Caddy | Thread in `dev-server-daemon.py`, `127.0.0.1:8402` |
+| Centrifugo | systemd-Dienst `signage-centrifugo`, über Caddy am selben Host; der des CMS getrennt, Verbindung über das VPN | einer für CMS und Server (Laragon), Kanäle mit Präfix |
+| Agent | systemd-Dienst `signage-agent` | in `dev-server-daemon.py` |
 | Befehle reboot / restart | per sudo systemctl | schlagen fehl (kein sudo), der Hub bekommt sie als Fehler zurück |
-| Player | Kiosk-Browser / App am Bildschirm | Browserfenster, `…/player/?key=…&ws=…` |
+| Player | Kiosk-Browser / App am Bildschirm | Browserfenster, `http://127.0.0.1:8402/player/?key=…` |
 
 ## 7. Abgrenzung: Vorschau „Open“
 
-*Open* in Packages zeigt eine Version **ohne** Server:
-`public/signage/preview/1/4/player/?key=…` liest direkt aus
-`var/signage/1/4/` (PHP, nur angemeldet, Adressen beim Ausliefern
-umgeschrieben). Kein Agent, kein Centrifugo, keine Befehle, kein Status —
-zum Ansehen einer Version. Der DEV-Server dagegen prüft den ganzen Weg.
+*Open* in der Versionsliste des Servers zeigt eine Version **ohne** Server:
+`public/signage/preview/1/12/player/?key=…` (Server-ID, Nummer) liest direkt
+aus `var/signage/hub/servers/dekarium-01/v<k>/` (PHP, nur angemeldet;
+`current.json` wird erzeugt, Adressen beim Ausliefern umgeschrieben). Kein Agent, kein Centrifugo, keine Befehle,
+kein Status — zum Ansehen einer Version. Der DEV-Server dagegen prüft den
+ganzen Weg.

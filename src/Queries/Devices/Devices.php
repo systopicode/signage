@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Systopic\Signage\Queries\Devices;
 
-use Systopic\Db\Schema\Provisioner;
 use Systopic\Db\Schema\Registry;
 use Systopic\Db\Scope;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
@@ -36,7 +35,7 @@ final class Devices
         foreach ([Hub::class, Server::class, Player::class] as $class) {
             Registry::register($class);
         }
-        $rows = $scope->rows(__DIR__ . '/Devices.sql', [], provisioner: new Provisioner($scope->connection));
+        $rows = $scope->rows(__DIR__ . '/Devices.sql', [], provisioner: \Systopic\Signage\Queries\Versions\Versions::provisioner($scope));
         $tree = new self();
         $seen = [];
         foreach ($rows->records() as $record) {
@@ -125,11 +124,5 @@ final class Devices
             }
         }
         return null;
-    }
-
-    /** @return list<Server> the servers that play a package */
-    public function serversWithPackage(int $packageId): array
-    {
-        return array_values(array_filter($this->servers(), static fn(Server $s): bool => $s->relationId('package') === $packageId));
     }
 }

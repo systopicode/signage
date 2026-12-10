@@ -30,6 +30,11 @@ final class Model extends TableRow
 
     public const INPUTS = ['none' => 'None', 'touch' => 'Touch'];
 
+    /** How far it may navigate — what of the site goes into the version for it (plan §12.2). */
+    public const REACH_LINKS = 'links';
+    public const REACH_PAGE  = 'page';
+    public const REACHES = [self::REACH_LINKS => 'Its page, below, and what they link to', self::REACH_PAGE => 'Only its page and the pages below'];
+
     #[Col(length: 120)]
     public ?string $name = '' {
         get => $this->__get__(__PROPERTY__);
@@ -43,6 +48,13 @@ final class Model extends TableRow
 
     /** The page it shows first; its URL is the start URL. */
     public ?Node $node {
+        get => $this->__get__(__PROPERTY__);
+        set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /** How far it may navigate: REACH_LINKS or REACH_PAGE. */
+    #[Col(length: 16)]
+    public ?string $reach = self::REACH_LINKS {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
     }

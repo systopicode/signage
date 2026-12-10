@@ -46,13 +46,29 @@ final class Rebase
         return false;
     }
 
+    /**
+     * The same, and every file of the version goes into the folder it lies
+     * in: `/projects/x/public/css/a.css` → `/v7/css/a.css` (plan §12.3).
+     * Addresses of pages and of files the version does not hold only move
+     * to the root.
+     */
+    public function withFolders(Folders $folders): self
+    {
+        $copy = clone $this;
+        $copy->folders = $folders;
+        return $copy;
+    }
+
+    private ?Folders $folders = null;
+
     /** One address, moved to the version root. */
     public function address(string $address): string
     {
         foreach ($this->prefixes as $prefix) {
             if (str_starts_with($address, $prefix)) {
                 $slash = str_contains($prefix, '\/') ? '\/' : '/';
-                return $slash . substr($address, strlen($prefix));
+                $rest = substr($address, strlen($prefix));
+                return $slash . $this->folder($rest, $slash) . $rest;
             }
         }
         return $address;
@@ -61,11 +77,27 @@ final class Rebase
     /** Every address in a text, moved to the version root. */
     public function text(string $text): string
     {
-        $map = [];
-        foreach ($this->prefixes as $prefix) {
-            $map[$prefix] = str_contains($prefix, '\/') ? '\/' : '/';
+        if ($this->folders === null) {
+            $map = [];
+            foreach ($this->prefixes as $prefix) {
+                $map[$prefix] = str_contains($prefix, '\/') ? '\/' : '/';
+            }
+            return strtr($text, $map);
         }
-        return strtr($text, $map);
+        // only the prefix is replaced; what follows it is looked at, not taken (a srcset holds several)
+        $alternatives = implode('|', array_map(static fn(string $p): string => preg_quote($p, '~'), $this->prefixes));
+        $pattern = '~(?:' . $alternatives . ')(?=((?:\\\\/|[^"\'<>\\\\]){0,1024}))~';
+        return (string) preg_replace_callback($pattern, function (array $m): string {
+            $slash = str_contains($m[0], '\/') ? '\/' : '/';
+            return $slash . $this->folder($m[1], $slash);
+        }, $text);
+    }
+
+    /** `v7/` for an address of a file the version holds, else nothing. */
+    private function folder(string $rest, string $slash): string
+    {
+        $v = $this->folders?->of($rest);
+        return $v === null ? '' : "v$v$slash";
     }
 
     /**

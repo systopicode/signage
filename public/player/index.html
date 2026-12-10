@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="signage-loading">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,23 @@
   .signage-notice { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; text-align: center; }
   .signage-notice strong { font-size: 3rem; color: #fff; letter-spacing: .05em; }
 </style>
-<script src="player.js" defer></script>
+<script>
+  // The loader (plan §12.3): current.json says which version plays and where
+  // its player script lies (/v<n>/player/player.js). Same page at / and /player/.
+  (async () => {
+    try {
+      const response = await fetch(new URL('../current.json', location.href), {cache: 'no-store'});
+      if (!response.ok) throw new Error(String(response.status));
+      window.signageCurrent = await response.json();
+      const script = document.createElement('script');
+      script.src = window.signageCurrent.player;
+      document.head.append(script);
+    } catch (error) {
+      const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>No content</strong><span>This server has no active version yet.</span></div>'; };
+      document.body ? say() : document.addEventListener('DOMContentLoaded', say);
+    }
+  })();
+</script>
 </head>
 <body></body>
 </html>

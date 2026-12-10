@@ -6,12 +6,14 @@ signage-agent — the part of a Fluxo Signage server that talks to the hub
 Every few seconds it reports to the hub and gets back what it is to do:
 
   deliver vN   fetch version N: the manifest, then every file it does not
-               hold yet (by sha256, resumable), check each file, build
-               versions/N from hard links into the store, check the
-               structure. Only a complete, checked version is "held".
-  activate vN  switch `current` to versions/N in one step (a symlink
-               replaced by rename) and tell the players to reload
-               (Centrifugo, channel signage:all).
+               hold yet (by sha256, resumable), check each file, put it
+               where the manifest says (site/v<k>/<path>), check the
+               structure. Only a complete, checked version is "held"
+               (manifests/vN.json).
+  activate vN  write site/current.json (one rename) with the addresses of
+               the structure and the player of N, copy its loaders to
+               site/index.html and site/player/index.html, tell the
+               players to reload (Centrifugo, channel signage:all).
 
   commands     reboot, restart (caddy, Centrifugo) through sudo; reload,
                identify, screenOff, screenOn passed on to the players.
@@ -22,46 +24,76 @@ Each report also says how its players are: online (Centrifugo presence on
 signage:player.<key>), what they last said (signage:status.<key>), and the
 keys that said hello but are not in the version (signage:hello).
 
-Without the hub nothing changes: the web server keeps serving `current`.
+The hub does not wait for the next round: on Deliver, Activate and a
+command it publishes a poke on signage:agent of the server's Centrifugo
+(LIVE: over the VPN; DEV: the one Centrifugo of the CMS). The agent listens
+there (unidirectional SSE, a token it signs itself) and reports at once;
+the round every `poll` seconds stays as the fallback. After it carried out
+something it reports at once too, so the CMS shows it within a second.
 
-Layout below `data` (default /var/lib/signage):
+Without the hub nothing changes: the web server keeps serving `site`.
 
-  store/<sha256>        every file once
-  versions/<n>/         complete, checked versions
-  versions/.incoming-n  a version being built
-  current -> versions/n what the players get
+Layout below `data` (default /var/lib/signage), plan §12.3:
+
+  site/                  what the web server serves at the root of the host
+    v<k>/<path>          the files, in the folder of the version that
+                         brought them (manifest: `v`); a file that did not
+                         change stays where it is, a folder never changes
+    current.json         {"version", "structure", "player"}: what plays
+    index.html, player/index.html   the loaders of the active version
+  manifests/v<n>.json    the versions it holds (complete and checked)
+  incoming/<sha256>      files being fetched (.part: resumable)
+  commands.json          commands carried out, until the hub has them
+
+No store, no links: a file lies once, in its folder. Versions of format 1
+(every file in the folder of its version, before 2026-12-10) are not
+taken: build again on the hub. The layout of older agents (store/,
+versions/, current) is removed on start.
 
 Config: /etc/signage/agent.json (or --config):
 
   {"hub": "https://cms/…/signage/hub/v1/", "key": "<server key>",
    "data": "/var/lib/signage", "insecure": false,
-   "centrifugo": {"api": "http://127.0.0.1:8001/api", "key": "…"}}
+   "centrifugo": {"api": "http://127.0.0.1:8001/api", "key": "…",
+                  "client": "http://127.0.0.1:8000", "secret": "…",
+                  "prefix": ""}}
 
-  "link": another path for `current` (DEV: a folder below the document
-  root of the CMS host, server/dev/signage-dev.py). On Windows `current`
-  is a folder of hard links to the version, not a symlink: Apache there
-  does not follow junctions (AH00038). It is switched by two renames, not
-  atomic; the number of the active version is kept in `<data>/active`.
+  client, secret: where the agent listens for the poke of the hub, and the
+  token secret of that Centrifugo (client.token.hmac_secret_key); without
+  them it only polls. prefix: before every channel name after `signage:`,
+  where one Centrifugo serves several servers (DEV: `<project>.<server>.`);
+  written to current.json as `channels` for the players.
 
   python3 signage-agent.py [--config FILE] [--once]
 """
 
 import argparse
+import base64
 import hashlib
+import hmac
 import json
 import os
+import re
 import shutil
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.3.0'
+AGENT = '0.5.0'
 PROTOCOL = 1
+# the manifest format it takes (src/Export/Manifest.php)
+FORMAT = 2
+# what a version holds besides the site's files; the agent needs each
+GENERATED = ('structure.json', 'index.html', 'player/index.html', 'player/player.js')
+# what older agents left in `data`
+OLD_LAYOUT = ('store', 'versions', 'current', 'current.new', 'current.old', 'active')
 CHUNK = 1024 * 1024
 # report during a transfer at most this often (seconds)
 REPORT_EVERY = 10
@@ -69,6 +101,12 @@ REPORT_EVERY = 10
 
 def log(*parts):
     print(datetime.now().strftime('%Y-%m-%d %H:%M:%S'), *parts, flush=True)
+
+
+def number_of(name):
+    """The number in `v12` or `v12.json`; None for other names."""
+    match = re.fullmatch(r'v(\d+)(?:\.json)?', name)
+    return int(match.group(1)) if match else None
 
 
 class HubError(Exception):
@@ -81,16 +119,22 @@ class Agent:
         self.key = config['key']
         self.data = config.get('data', '/var/lib/signage')
         self.centrifugo = config.get('centrifugo') or {}
+        self.prefix = str(self.centrifugo.get('prefix') or '')
+        # set by a poke of the hub: the next round starts at once
+        self.wake = threading.Event()
         self.context = ssl.create_default_context()
         if config.get('insecure'):
             # a DEV hub with its own certificate
             self.context.check_hostname = False
             self.context.verify_mode = ssl.CERT_NONE
-        self.store = os.path.join(self.data, 'store')
-        self.versions = os.path.join(self.data, 'versions')
-        self.current = config.get('link') or os.path.join(self.data, 'current')
-        os.makedirs(self.store, exist_ok=True)
-        os.makedirs(self.versions, exist_ok=True)
+        self.site = os.path.join(self.data, 'site')
+        self.manifests = os.path.join(self.data, 'manifests')
+        self.incoming = os.path.join(self.data, 'incoming')
+        for folder in (self.site, self.manifests, self.incoming):
+            os.makedirs(folder, exist_ok=True)
+        self.drop_old_layout()
+        # a folder no manifest needs, left by a run that stopped: cleared once
+        self.collected = False
         self.error = None
         self.transfer = None
         self.last_report = 0.0
@@ -114,6 +158,14 @@ class Agent:
             json.dump(self.commands, out)
         os.replace(temporary, self.commands_file)
 
+    def drop_old_layout(self):
+        """store/, versions/ and `current` of agents before 0.4: the hub delivers again."""
+        for name in OLD_LAYOUT:
+            path = os.path.join(self.data, name)
+            if os.path.lexists(path):
+                remove_folder(path) if os.path.isdir(path) else os.remove(path)
+                log(f'old layout: {name} removed')
+
     # ---- the hub ----------------------------------------------------
 
     def request(self, call, body=None, headers=None, timeout=60):
@@ -132,6 +184,10 @@ class Agent:
         except (urllib.error.URLError, OSError) as e:
             raise HubError(f'{call}: {e}') from None
 
+    def report_extra(self):
+        """More for the report - for a subclass (server/dev/dev-server-daemon.py: `stopped`)."""
+        return {}
+
     def report(self):
         """Tells the hub how things stand; returns what it is to do."""
         usage = shutil.disk_usage(self.data)
@@ -149,6 +205,7 @@ class Agent:
             'unknown': unknown,
             'done': done,
             'time': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+            **self.report_extra(),
         }
         # short: without the hub the round ends quickly, the players play on
         with self.request('status', body, timeout=20) as response:
@@ -187,22 +244,24 @@ class Agent:
         out = {}
         keys = set()
         try:
-            with open(os.path.join(self.current, 'structure.json'), encoding='utf-8') as source:
+            structure = self.current().get('structure') or ''
+            safe_address(structure)
+            with open(at(self.site, structure), encoding='utf-8') as source:
                 keys = set((json.load(source).get('players') or {}).keys())
-        except (OSError, ValueError):
+        except (OSError, ValueError, HubError):
             pass
         for key in sorted(keys):
-            presence = self.centrifugo_api('presence_stats', {'channel': f'signage:player.{key}'})
+            presence = self.centrifugo_api('presence_stats', {'channel': self.channel(f'player.{key}')})
             if presence is None:
                 continue
             info = {'online': int(presence.get('num_clients') or 0) > 0}
-            history = self.centrifugo_api('history', {'channel': f'signage:status.{key}', 'limit': 1, 'reverse': True})
+            history = self.centrifugo_api('history', {'channel': self.channel(f'status.{key}'), 'limit': 1, 'reverse': True})
             publications = (history or {}).get('publications') or []
             if publications:
                 data = publications[0].get('data') or {}
                 info.update({name: data.get(name) for name in ('url', 'error', 'time', 'screen')})
             out[key] = info
-        hello = self.centrifugo_api('history', {'channel': 'signage:hello', 'limit': 50, 'reverse': True}) or {}
+        hello = self.centrifugo_api('history', {'channel': self.channel('hello'), 'limit': 50, 'reverse': True}) or {}
         unknown = []
         for publication in hello.get('publications') or []:
             key = str((publication.get('data') or {}).get('key') or '')
@@ -219,7 +278,7 @@ class Agent:
                 continue
             name = str(command.get('command') or '')
             player = command.get('player')
-            ok, message = self.execute(name, player)
+            ok, message = self.execute(name, player, command)
             log(f'command {number} {name}{" " + player if player else ""}: {"ok" if ok else "failed"} {message}')
             self.commands['executed'].append(number)
             self.commands['done'].append({'id': number, 'ok': ok, 'message': message})
@@ -232,9 +291,10 @@ class Agent:
                     log('report before reboot:', e)
                 self.system('reboot')
 
-    def execute(self, name, player):
+    def execute(self, name, player, command=None):
+        # command: all the hub sent (id, created …) - for a subclass, server/dev/dev-server-daemon.py
         if name in ('reload', 'identify', 'screenOff', 'screenOn'):
-            channel = f'signage:player.{player}' if player else 'signage:all'
+            channel = self.channel(f'player.{player}' if player else 'all')
             result = self.centrifugo_api('publish', {'channel': channel, 'data': {'type': name}})
             return (result is not None, 'sent to ' + ('the player' if player else 'all players'))
         if name == 'reboot':
@@ -263,26 +323,28 @@ class Agent:
     # ---- what it holds ----------------------------------------------
 
     def held(self):
-        out = []
-        for name in os.listdir(self.versions):
-            if name.isdigit() and os.path.isdir(os.path.join(self.versions, name)):
-                out.append(int(name))
-        return sorted(out)
+        return sorted(n for n in (number_of(name) for name in os.listdir(self.manifests)) if n is not None)
+
+    def manifest(self, number):
+        """manifests/v<n>.json of a version it holds; None for others."""
+        try:
+            with open(os.path.join(self.manifests, f'v{number}.json'), encoding='utf-8') as source:
+                return json.load(source)
+        except (OSError, ValueError):
+            return None
+
+    def current(self):
+        """site/current.json: what plays; {} before the first version."""
+        try:
+            with open(os.path.join(self.site, 'current.json'), encoding='utf-8') as source:
+                current = json.load(source)
+        except (OSError, ValueError):
+            return {}
+        return current if isinstance(current, dict) else {}
 
     def active(self):
-        if os.name == 'nt':
-            try:
-                with open(os.path.join(self.data, 'active'), encoding='utf-8') as source:
-                    name = source.read().strip()
-            except OSError:
-                return None
-            return int(name) if name.isdigit() and os.path.isdir(self.current) else None
-        try:
-            target = os.readlink(self.current)
-        except OSError:
-            return None
-        name = os.path.basename(os.path.normpath(target))
-        return int(name) if name.isdigit() else None
+        version = self.current().get('version')
+        return int(version) if isinstance(version, int) or str(version or '').isdigit() else None
 
     # ---- deliver ----------------------------------------------------
 
@@ -290,50 +352,48 @@ class Agent:
         number = int(deliver['version'])
         with self.request(f'manifest/{number}') as response:
             manifest = json.load(response)
+        if int(manifest.get('format') or 1) < FORMAT:
+            raise HubError(f'manifest v{number}: format 1 (a version from before 2026-12-10), build again on the hub')
         files = manifest.get('files') or {}
-        missing = {}
+        # sha256 -> where it goes; a file the version needs at two places is fetched once
+        wanted = {}
+        sizes = {}
         for path, file in files.items():
-            safe_path(path)
-            sha = file['sha256']
-            if not os.path.isfile(os.path.join(self.store, sha)):
-                missing[sha] = int(file['size'])
+            target = at(self.site, address_of(files, path))
+            size = int(file['size'])
+            # a folder never changes: a file there with its size was checked when it came
+            if os.path.isfile(target) and os.path.getsize(target) == size:
+                continue
+            wanted.setdefault(file['sha256'], []).append(target)
+            sizes[file['sha256']] = size
         self.transfer = {
             'version': number,
-            'files': len(missing),
+            'files': len(wanted),
             'filesDone': 0,
-            'bytes': sum(missing.values()),
+            'bytes': sum(sizes.values()),
             'bytesDone': 0,
         }
-        log(f'v{number}: {len(missing)} of {len(files)} files to fetch, {self.transfer["bytes"]} bytes')
-        for sha, size in missing.items():
-            self.fetch(sha, size)
+        log(f'v{number}: {len(wanted)} of {len(files)} files to fetch, {self.transfer["bytes"]} bytes')
+        for sha, targets in wanted.items():
+            fetched = self.fetch(sha, sizes[sha])
+            for index, target in enumerate(targets):
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                temporary = target + '.new'
+                if index == len(targets) - 1:
+                    replace(fetched, temporary)
+                else:
+                    shutil.copyfile(fetched, temporary)
+                replace(temporary, target)
             self.transfer['filesDone'] += 1
             self.maybe_report()
-
-        incoming = os.path.join(self.versions, f'.incoming-{number}')
-        if os.path.exists(incoming):
-            shutil.rmtree(incoming)
-        for path, file in files.items():
-            target = os.path.join(incoming, *path.split('/'))
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            source = os.path.join(self.store, file['sha256'])
-            try:
-                os.link(source, target)
-            except OSError:
-                shutil.copyfile(source, target)
-        with open(os.path.join(incoming, 'manifest.json'), 'w', encoding='utf-8') as out:
-            json.dump(manifest, out)
-        check_version(incoming)
-        final = os.path.join(self.versions, str(number))
-        if os.path.exists(final):
-            shutil.rmtree(final)
-        os.rename(incoming, final)
+        check_version(self.site, manifest)
+        write_json(os.path.join(self.manifests, f'v{number}.json'), manifest)
         self.transfer = None
         log(f'v{number}: held')
 
     def fetch(self, sha, size):
-        """One file into the store, resumed from a .part, checked against its sha256."""
-        target = os.path.join(self.store, sha)
+        """One file into incoming/, resumed from a .part, checked against its sha256."""
+        target = os.path.join(self.incoming, sha)
         part = target + '.part'
         have = os.path.getsize(part) if os.path.isfile(part) else 0
         if have > size:
@@ -361,7 +421,8 @@ class Agent:
         if digest.hexdigest() != sha:
             os.remove(part)
             raise HubError(f'file {sha[:12]}…: checksum differs, fetched again next round')
-        os.replace(part, target)
+        replace(part, target)
+        return target
 
     def maybe_report(self):
         if time.monotonic() - self.last_report >= REPORT_EVERY:
@@ -373,26 +434,33 @@ class Agent:
     # ---- activate ---------------------------------------------------
 
     def activate(self, number):
-        target = os.path.join(self.versions, str(number))
-        if not os.path.isdir(target):
+        manifest = self.manifest(number)
+        if manifest is None:
             raise HubError(f'activate v{number}: not held')
-        os.makedirs(os.path.dirname(os.path.abspath(self.current)), exist_ok=True)
-        temporary = self.current + '.new'
-        if os.name == 'nt':
-            switch_folder(target, temporary, self.current)
-            with open(os.path.join(self.data, 'active'), 'w', encoding='utf-8') as out:
-                out.write(str(number))
-        else:
-            if os.path.lexists(temporary):
-                os.remove(temporary)
-            # relative when the link sits in the data folder: it survives a move of the folder
-            here = os.path.dirname(os.path.abspath(self.current))
-            os.symlink(os.path.relpath(target, here) if here == os.path.abspath(self.data) else os.path.abspath(target), temporary)
-            os.replace(temporary, self.current)
+        files = manifest.get('files') or {}
+        # the loaders first: they read current.json, the same in every version so far
+        for name in ('index.html', 'player/index.html'):
+            target = os.path.join(self.site, *name.split('/'))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(at(self.site, address_of(files, name)), target + '.new')
+            replace(target + '.new', target)
+        current = {
+            'version': number,
+            'structure': address_of(files, 'structure.json'),
+            'player': address_of(files, 'player/player.js'),
+        }
+        if self.prefix:
+            current['channels'] = self.prefix
+        write_json(os.path.join(self.site, 'current.json'), current)
         log(f'v{number}: active')
         self.publish({'type': 'reload', 'version': number})
 
-    def publish(self, data, channel='signage:all'):
+    def channel(self, name):
+        """signage:<prefix><name>: the prefix where one Centrifugo serves several servers."""
+        return f'signage:{self.prefix}{name}'
+
+    def publish(self, data, channel=None):
+        channel = channel or self.channel('all')
         api = self.centrifugo.get('api')
         if not api:
             return
@@ -408,7 +476,10 @@ class Agent:
     # ---- keep what is needed ----------------------------------------
 
     def tidy(self, answer):
-        """Keeps the active version, the wanted ones and one to roll back to; the store keeps their files."""
+        """
+        Keeps the active version, the wanted ones and one to roll back to (if
+        the hub still has it: `versions` in its answer); then the files they need.
+        """
         held = self.held()
         active = self.active()
         keep = {active}
@@ -416,37 +487,58 @@ class Agent:
             keep.add(int(answer['deliver']['version']))
         if answer.get('activate'):
             keep.add(int(answer['activate']))
+        known = answer.get('versions')
+        known = None if not isinstance(known, list) else {int(n) for n in known}
         if active is not None:
-            older = [n for n in held if n < active]
+            older = [n for n in held if n < active and (known is None or n in known)]
             if older:
                 keep.add(max(older))
         removed = False
         for number in held:
             if number not in keep:
-                shutil.rmtree(os.path.join(self.versions, str(number)))
+                os.remove(os.path.join(self.manifests, f'v{number}.json'))
                 log(f'v{number}: removed')
                 removed = True
-        for name in os.listdir(self.versions):
-            if name.startswith('.incoming-') and self.transfer is None:
-                shutil.rmtree(os.path.join(self.versions, name))
-        if removed:
+        deliver = answer.get('deliver')
+        if deliver and int(deliver['version']) not in self.held():
+            # its files are on their way: nothing goes until it is held
+            return
+        for name in os.listdir(self.incoming):
+            os.remove(os.path.join(self.incoming, name))
+        if removed or not self.collected:
             self.collect_garbage()
+            self.collected = True
 
     def collect_garbage(self):
+        """Every file below site/v<k>/ that no manifest it holds names goes, then empty folders."""
         used = set()
         for number in self.held():
-            with open(os.path.join(self.versions, str(number), 'manifest.json'), encoding='utf-8') as source:
-                used.update(file['sha256'] for file in (json.load(source).get('files') or {}).values())
-        for name in os.listdir(self.store):
-            if len(name) == 64 and name not in used:
-                os.remove(os.path.join(self.store, name))
+            files = (self.manifest(number) or {}).get('files') or {}
+            used.update(address_of(files, path)[1:] for path in files)
+        count = 0
+        for name in os.listdir(self.site):
+            folder = os.path.join(self.site, name)
+            if number_of(name) is None or not os.path.isdir(folder):
+                continue
+            for here, _, names in os.walk(folder, topdown=False):
+                for file in names:
+                    path = os.path.join(here, file)
+                    if os.path.relpath(path, self.site).replace(os.sep, '/') not in used:
+                        os.remove(path)
+                        count += 1
+                if not os.listdir(here):
+                    os.rmdir(here)
+        if count:
+            log(f'{count} files no version needs removed')
 
     # ---- the loop ---------------------------------------------------
 
     def round(self):
         answer = self.report()
         # commands first: a fetch can take long
+        done = len(self.commands['done'])
         self.carry_out(answer.get('commands'))
+        changed = len(self.commands['done']) != done
         deliver = answer.get('deliver')
         if deliver and int(deliver['version']) not in self.held():
             self.stage(deliver)
@@ -454,11 +546,73 @@ class Agent:
         wanted = answer.get('activate')
         if wanted and int(wanted) != self.active():
             self.activate(int(wanted))
+            changed = True
         self.tidy(answer)
         self.error = None
+        if changed:
+            # the CMS shows it now, not a round later
+            self.report()
+
+    # ---- the poke of the hub ----------------------------------------
+
+    def token(self, seconds=43200):
+        """A connection token (HS256) for the Centrifugo it listens on, subscribed to signage:agent."""
+        def part(data):
+            return base64.urlsafe_b64encode(json.dumps(data, separators=(',', ':')).encode()).rstrip(b'=').decode()
+        head = part({'alg': 'HS256', 'typ': 'JWT'}) + '.' + part({
+            'sub': 'signage-agent',
+            'exp': int(time.time()) + seconds,
+            'channels': [self.channel('agent')],
+        })
+        signature = hmac.new(str(self.centrifugo['secret']).encode(), head.encode(), hashlib.sha256).digest()
+        return head + '.' + base64.urlsafe_b64encode(signature).rstrip(b'=').decode()
+
+    def listen(self):
+        """
+        Holds a unidirectional SSE connection to Centrifugo; a publication on
+        signage:agent wakes the loop. Reconnects with a growing pause; a
+        token runs 12 h, then Centrifugo closes and a new one is signed.
+        """
+        base = str(self.centrifugo.get('client') or '').rstrip('/')
+        wait = 2
+        while True:
+            try:
+                url = base + '/connection/uni_sse?cf_connect=' + urllib.parse.quote(json.dumps({'token': self.token(), 'name': 'signage-agent'}))
+                # pings come every 25 s: a minute without a line is a dead connection
+                with urllib.request.urlopen(url, timeout=60) as stream:
+                    for raw in stream:
+                        line = raw.decode('utf-8', 'replace').strip()
+                        if not line.startswith('data:'):
+                            continue
+                        try:
+                            message = json.loads(line[5:].strip() or '{}')
+                        except ValueError:
+                            continue
+                        if 'connect' in message:
+                            log('push: listening on', self.channel('agent'))
+                            wait = 2
+                        elif message.get('pub') or (message.get('push') or {}).get('pub'):
+                            self.wake.set()
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                log(f'push: {e}; again in {wait} s (polling meanwhile)')
+            time.sleep(wait)
+            wait = min(60, wait * 2)
+
+    def keep_channels(self):
+        """current.json names the prefix of the channels for the players: brought up to date on start."""
+        current = self.current()
+        if current and current.get('channels', '') != self.prefix:
+            current.pop('channels', None)
+            if self.prefix:
+                current['channels'] = self.prefix
+            write_json(os.path.join(self.site, 'current.json'), current)
+            self.publish({'type': 'reload'})
 
     def run(self, once=False):
         log(f'signage-agent {AGENT}, hub {self.hub}, data {self.data}')
+        self.keep_channels()
+        if not once and self.centrifugo.get('client') and self.centrifugo.get('secret'):
+            threading.Thread(target=self.listen, name='push', daemon=True).start()
         while True:
             try:
                 self.round()
@@ -471,27 +625,9 @@ class Agent:
                 traceback.print_exc()
             if once:
                 return 0 if self.error is None else 1
-            time.sleep(self.poll)
-
-
-def switch_folder(target, temporary, link):
-    """Windows (DEV): `link` becomes a folder of hard links to the files of `target`."""
-    for folder in (temporary, link + '.old'):
-        if os.path.lexists(folder):
-            remove_folder(folder)
-    for here, _, names in os.walk(target):
-        there = os.path.join(temporary, os.path.relpath(here, target))
-        os.makedirs(there, exist_ok=True)
-        for name in names:
-            try:
-                os.link(os.path.join(here, name), os.path.join(there, name))
-            except OSError:
-                shutil.copyfile(os.path.join(here, name), os.path.join(there, name))
-    if os.path.lexists(link):
-        os.rename(link, link + '.old')
-    os.rename(temporary, link)
-    if os.path.lexists(link + '.old'):
-        remove_folder(link + '.old')
+            # the next round: after `poll` seconds, or at once on a poke
+            self.wake.wait(self.poll)
+            self.wake.clear()
 
 
 def remove_folder(folder):
@@ -502,26 +638,68 @@ def remove_folder(folder):
         shutil.rmtree(folder)
 
 
+def replace(source, target):
+    """os.replace; on Windows (DEV) the web server may hold the target a moment."""
+    for attempt in range(20):
+        try:
+            return os.replace(source, target)
+        except PermissionError:
+            if os.name != 'nt' or attempt == 19:
+                raise
+            time.sleep(0.1)
+
+
+def write_json(target, data):
+    with open(target + '.new', 'w', encoding='utf-8') as out:
+        json.dump(data, out)
+    replace(target + '.new', target)
+
+
 def safe_path(path):
     parts = path.split('/')
     if path.startswith('/') or '..' in parts or '' in parts or '\\' in path:
         raise HubError(f'manifest: bad path {path!r}')
 
 
-def check_version(folder):
-    """A version plays only when its structure holds: every page has its layer, every player its page."""
-    with open(os.path.join(folder, 'structure.json'), encoding='utf-8') as source:
+def safe_address(address):
+    """/v<k>/<path>: a file in a version folder, nothing else."""
+    head, _, rest = address.partition('/v')
+    folder, _, path = rest.partition('/')
+    if head or not folder.isdigit():
+        raise HubError(f'manifest: bad address {address!r}')
+    safe_path(path)
+
+
+def address_of(files, path):
+    """Where a version plays a file: /v<k>/<path>."""
+    safe_path(path)
+    v = files[path].get('v')
+    if not isinstance(v, int) or v < 1:
+        raise HubError(f'manifest: {path} has no folder')
+    return f'/v{v}/{path}'
+
+
+def at(site, address):
+    return os.path.join(site, *address.lstrip('/').split('/'))
+
+
+def check_version(site, manifest):
+    """A version plays only when it is all there: every page has its layer, every player its page."""
+    files = manifest.get('files') or {}
+    for name in GENERATED:
+        if name not in files or not os.path.isfile(at(site, address_of(files, name))):
+            raise HubError(f'version check: {name} missing')
+    with open(at(site, address_of(files, 'structure.json')), encoding='utf-8') as source:
         structure = json.load(source)
     for node, page in (structure.get('pages') or {}).items():
-        if not os.path.isfile(os.path.join(folder, *page['layer'].split('/'))):
+        layer = str(page.get('layer') or '')
+        safe_address(layer)
+        if not os.path.isfile(at(site, layer)):
             raise HubError(f'version check: page {node} has no layer')
     urls = structure.get('urls') or {}
     for key, player in (structure.get('players') or {}).items():
         if player.get('url') not in urls:
             raise HubError(f'version check: player {player.get("name", key)} has no page')
-    for name in ('index.html', 'player/index.html', 'player/player.js'):
-        if not os.path.isfile(os.path.join(folder, *name.split('/'))):
-            raise HubError(f'version check: {name} missing')
 
 
 def main():

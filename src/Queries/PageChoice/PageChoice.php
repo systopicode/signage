@@ -10,8 +10,8 @@ use Systopic\Cms\Tables\Pages\Page;
 use Systopic\Db\Scope;
 
 /**
- * The pages to choose from — as the source of a package, as the page of a
- * player — in the order of the page tree, and the address of one of them.
+ * The pages to choose from — as the page of a player — in the order of the
+ * page tree, the address of one of them, and which lie below which.
  */
 final class PageChoice
 {

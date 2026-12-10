@@ -1,15 +1,19 @@
 # systopic/signage — Stand und Bedienung
 
-Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
+Stand 2026-12-10. Konzept, Phasen und offene Entscheidungen:
 [../plans/signage.plan.md](../plans/signage.plan.md).
 
 ## Was es gibt
 
 - Tabellen `signage_hubs`, `signage_servers`, `signage_players`,
-  `signage_packages`, `signage_versions`, `signage_commands`,
-  `signage_events` (`src/Tables/`, ORM; der Provisioner legt sie beim
-  ersten Lesen an). Abfragen in `src/Queries/` (`Devices`, `Packages`,
+  `signage_versions`, `signage_commands`, `signage_events` (`src/Tables/`,
+  ORM; der Provisioner legt sie beim ersten Lesen an, Datenumzüge in
+  `src/Migrations/`). Abfragen in `src/Queries/` (`Devices`, `Versions`,
   `PageChoice`, `Activity`).
+- **Der Server ist das Paket** (Plan §12, E7, 2026-12-09): seine Versionen
+  enthalten die Seiten seiner Player. `signage_packages` und die Spalten
+  `…_package_id` sind nur noch Altlast — die Migrationen `VersionServer`
+  und `ServerAutoActivate` haben sie übernommen, `db audit` räumt sie ab.
 - Hauptpanel **Signage** (`panels/admin/015_signage/`, nach Pages):
   - *Overview* (`cmsAdmin`, `cmsEditor`): was einen Blick braucht (Server
     offline oder mit Fehler, nicht auf der neuesten Version, Player
@@ -19,14 +23,13 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
   - *Devices* (`cmsAdmin`): Baum Hub ▸ Server ▸ Player im Pylon, Editor des
     gewählten Geräts in main (`?hub=`, `?server=`, `?player=`, `?all=1`).
     Felder speichern bei Änderung (`saveField`, `src/Gui/Field.php`).
-  - *Packages* (`cmsAdmin`, `cmsEditor`): Name, Quelle (Knoten oder alle
-    Seiten), Aktivierung, Server, Versionen mit *Changes* (`+neu ~geändert
-    −entfernt`), *To fetch* (Bytes ab der Vorversion) und *Open* (Vorschau
-    im neuen Tab, als Start-Seite oder als Player). **Build** baut eine
-    Version, **Deliver** schickt sie an die Server des Packages; die
-    Server-Tabelle zeigt *Plays*, *Holds*, *Wanted* bzw. den Transfer.
-  - Am Server (Devices): *Restart services*, *Reboot*; *Versions* (Stand
-    laut Meldung, *Activate*, *Roll back*), *Setup* (Befehl für
+  - Am Server (Devices): *Restart services*, *Reboot*; Feld *Activate*
+    (*On command* / *As soon as staged*); *Versions*: Stand laut Meldung
+    (*Plays*, *Holds*, *Wanted*, Transfer), **Build** (neue Version aus den
+    Seiten seiner Player), *Activate*, *Roll back*, dazu die Liste der
+    Versionen mit *Changes* (`+neu ~geändert −entfernt`), *To fetch*
+    (Bytes ab der Vorversion), *Open* (Vorschau im neuen Tab, als
+    Start-Seite oder als Player) und **Deliver**; *Setup* (Befehl für
     `server/install.sh`), Player mit der gemeldeten Seite, *Identify all*,
     *Reload all*, *New players* (Schlüssel, die sich beim Server gemeldet
     haben, mit *Add as player*), *Commands* und *Events*.
@@ -36,13 +39,24 @@ Stand 2026-12-08. Konzept, Phasen und offene Entscheidungen:
     er sie als erledigt meldet; Events (`signage_events`) entstehen aus den
     Meldungen (`src/Hub/Intake.php`) und aus den Aktionen im CMS (mit
     Benutzer).
-  - Player hängt an einer Seite (`signage_player_node_id`); die Auswahl ist
-    auf die Quelle des Packages seines Servers beschränkt, die Start-URL
-    wird angezeigt.
-- Export (`src/Export/`, Plan §3): Seiten per HTTP rendern, nach
-  `var/signage/<package>/<number>/` schreiben, Dateien als Hardlinks aus
-  `var/signage/store/`. Player-Renderer in `public/player/` (Plan §4).
-- Vorschau `signage/preview/<package>/<number>/` (`src/Preview/`, Einstieg
+  - Player hängt an einer Seite (`signage_player_node_id`), die Start-URL
+    wird angezeigt. *Navigation* (`signage_player_reach`): `links` (Standard)
+    nimmt die Seite, ihre Unterseiten und rekursiv die verlinkten Seiten in
+    die Version, `page` nur Seite und Unterseiten — andere Links sperrt der
+    Player dann (`structure.json` `players[key].pages`, `player.js`
+    `allowed()`); ein gesperrter Klick landet als Fehler beim Player.
+- Export (`src/Export/`, Plan §3, §12): Seiten per HTTP rendern, nach
+  `var/signage/hub/servers/<server>/v<n>/` schreiben (dazu `changes.txt`,
+  nicht im Manifest). Ein Versionsordner enthält nur, was mit ihr neu kam;
+  die Version adressiert jede Datei in ihrem Ordner (`/v<k>/<pfad>`,
+  Manifest Format 2, Plan §12.3). Kein Store, keine Hardlinks.
+  Welche Dateien und Seiten eine Seite braucht, schreibt sie beim Rendern
+  selbst mit (`Recording`, Header `X-Signage-Record`, Adressen aus
+  `systopic/system` `Http\Sources`, Doku dort `.cursor/docs/sources.md`).
+  Verlinkte Seiten zählen nur, wenn der Link im Body steht (nicht im Head:
+  Breadcrumb-JSON-LD, hreflang). Von Hand gebaute `var/`-Adressen meldet
+  der Build als Hinweis. Player-Renderer in `public/player/` (Plan §4).
+- Vorschau `signage/preview/<server id>/<number>/` (`src/Preview/`, Einstieg
   `Frontend::early()` → `preview.php`; Plan §4).
 - Hub-Protokoll v1 für Hubs vom Typ `local`: `signage/hub/v1/`
   (`src/Hub/Endpoint.php`, Einstieg `hub.php`; Plan §7). Das CMS ist der Hub.
@@ -62,43 +76,87 @@ hier.
 ## Projekt einrichten
 
 - Eine Installation = ein Projekt (Sites sind seit 2026-12-08 verworfen,
-  Plan, „Entschieden“). Ein Projekt kann mehrere Packages haben (Teilbäume).
+  Plan, „Entschieden“). Ein Projekt kann mehrere Server haben, jeder baut
+  seine eigenen Versionen.
 - `composer require systopic/signage` (auf DEV per Path-Repo eine Junction auf
   `packages/signage`).
-- `var/signage/` darf nicht gesynct werden (Versionen, Store: GB-Bereich).
+- `var/signage/` darf nicht gesynct werden (Versionen: GB-Bereich;
+  `.htsync` schließt `var` aus):
+
+```
+var/signage/
+  hub/                      was dieses CMS als Hub hält (Builder, Hub\Endpoint)
+    hashes.json             Cache der sha256 je Quelldatei (Folgebau in Sekunden)
+    servers/<server>/v<n>/  was mit Version n neu kam: Dateien unter echtem Pfad,
+                            dazu manifest.json, source.json, changes.txt
+    .recordings/            Mitschriften während eines Builds (kurzlebig)
+  dev/<server>/             der DEV-Server auf diesem Rechner (Agent)
+```
+
+`<server>` ist der Name des Servers als Slug (`dekarium-01`), ohne Namen
+`server-<id>`. Umbenennen im CMS verschiebt den Hub-Ordner mit; zwei Server
+gleichen Slugs lässt das CMS nicht zu.
 
 ### Version bauen und ansehen
 
-Der erste Bau kopiert alle Medien und erzeugt fehlende Bildformate (Dekarium:
-2,9 GB, ~1 min) — dafür die Kommandozeile, danach reicht *Build* im Panel
-(Folgebau: Sekunden).
+Der erste Bau kopiert die Medien der Seiten und erzeugt fehlende
+Bildformate (Dekarium mit nur Insel 01: 87 Dateien, 270 MB; früher der ganze
+Baum: 336 Dateien, 2,9 GB) — bei großen Mengen die Kommandozeile, sonst
+*Build* am Server (Folgebau: unter einer Sekunde, „Nothing changed“ ohne
+Änderung).
 
 ```
 cd <project>
-php vendor/systopic/signage/bin/build.php <package id> <site url>
-php vendor/systopic/signage/bin/build.php 1 https://192.168.10.157/projects.signage/dekarium.screens/public/
+php vendor/systopic/signage/bin/build.php <server id or name> <site url>
+php vendor/systopic/signage/bin/build.php dekarium-01 https://192.168.10.157/projects.signage/dekarium.screens/public/
 ```
 
-Ansehen: *Open* in der Versionsliste (angemeldet als Editor/Admin). Ohne CMS,
-genau wie der Server sie spielt:
+Ansehen: *Open* in der Versionsliste (angemeldet als Editor/Admin; die
+Vorschau setzt `current.json` und die Ordner `v<k>` selbst zusammen). Genau
+wie der Server sie spielt: der DEV-Server (unten). Ein einzelner
+Versionsordner ist seit 2026-12-10 nicht mehr für sich spielbar.
 
-```
-php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
-http://127.0.0.1:8090/player/?key=<player-key>
-```
+### Versionen, Ordner, Aufräumen
+
+- Eine Datei, die sich seit der letzten Version nicht geändert hat, bleibt
+  in deren Ordner; eine neue Version enthält nur Neues. In der Liste:
+  ● vollständig (alle Dateien im eigenen Ordner), ↓ inkrementell (Tooltip:
+  auf welchen Versionen sie aufbaut). *To fetch* ist zugleich, was ihr
+  eigener Ordner belegt. *Deliver* steht nur bei Versionen, die der Server
+  nicht hat (sonst „Plays“, „On the server“, „Fetching“).
+  Bildvarianten (`<stem>--…`) und eine CSS-Datei mit ihren Schriften und
+  SVGs ziehen nur gemeinsam um. Der Server holt nur, was unter
+  `/v<k>/<pfad>` noch fehlt (*To fetch*).
+- **Consolidate** (Button bei *Versions*, sichtbar, wenn die letzte Version
+  Dateien aus älteren Ordnern adressiert): neue Version, Inhalt der
+  letzten, alle Dateien im eigenen Ordner. Kopiert, rendert nichts
+  (`source.json`). Danach *Deliver*/*Activate*, dann alte Versionen
+  entfernen.
+- **Entfernen** geht immer nach Ketten, es bleibt nie ein halber Ordner:
+  - Eine Version, deren Dateien eine andere benutzt, zeigt statt des
+    Papierkorbs ein Ketten-Symbol (ohne Funktion, Tooltip „Used by v…“).
+  - Der Papierkorb der neuesten Version einer Kette nimmt alle Versionen
+    mit, deren Ordner sie benutzt (die Bestätigung nennt sie).
+  - Gesperrt bleiben nur die letzte Version (ihre Nummer darf nicht wieder
+    vergeben werden), die aktive und die zu holende/aktivierende.
+  - *Remove unused* entfernt alles, was keine dieser Versionen braucht.
+- Die Vorversion, die der Server zum Zurückschalten hält, darf weg (der
+  Benutzer hat die aktive getestet): Der Hub schickt in seiner Antwort
+  `versions` mit, der Agent wirft gehaltene Versionen weg, die dort fehlen.
+  *Roll back* bietet nur Versionen an, die der Hub noch hat.
 
 Die Site-URL ist die, unter der die Seiten anonym abrufbar sind; ihr Pfad
 ist die Wurzel, die beim Export nach `/` wandert.
 
 ### Server anbinden (Hub `local`)
 
-1. Devices: Hub vom Typ `local` (das CMS selbst), darunter den Server, ihm
-   das Package geben.
+1. Devices: Hub vom Typ `local` (das CMS selbst), darunter den Server und
+   seine Player, jedem Player eine Seite.
 2. Am Server unter *Setup* die Zeile kopieren, auf dem Gerät als root im
    Ordner `server/` ausführen (`server/README.md`). Auf DEV mit
    `--insecure` (eigenes Zertifikat).
-3. Packages: *Build*, dann *Deliver*. Ohne *Activate* (auto) holt der Server
-   die Version nur; *Activate* am Server spielt sie.
+3. Am Server: *Build*, dann *Deliver* an der Version. Mit *Activate: On
+   command* holt der Server die Version nur; *Activate* spielt sie.
 
 Testen ohne Gerät und ohne root (WSL): `bash server/install.sh --prefix ~/sigtest
 --hub … --key … --insecure`, Ports in `~/sigtest/etc/signage/centrifugo.json`
@@ -119,43 +177,102 @@ Befehle im CMS geben, eine Runde des Agents (`--once`), dann nachsehen.
 Ablauf mit Diagrammen, Ordnerinhalten, Prozessen und Kanälen:
 [signage-dev-ablauf.md](signage-dev-ablauf.md).
 
-Der Rechner des CMS spielt den Server: derselbe Agent wie auf dem NanoPi und
-ein eigener Centrifugo, Apache liefert die aktive Version aus. Die Zeile
-dafür steht in Devices → Server → *Setup* → *On this machine (DEV)*
-(nur bei Hub `local`, `src/Gui/DevServer.php`):
+Der Rechner des CMS spielt den Server: derselbe Agent wie auf dem NanoPi
+und ein kleiner Webserver an Stelle von Caddy, auf dem **Centrifugo des
+CMS** (systopic/relay, Laragon). Die Zeile dafür steht in Devices → Server
+→ *Setup* → *On this machine (DEV)* (nur bei Hub `local`,
+`src/Gui/DevServer.php`):
 
 ```
 cd <projekt>
-python vendor/systopic/signage/server/dev/signage-dev.py --hub <hub> --key <server key>
-  --data var/signage-dev/<server> --link public/var/signage/<server>
-  --centrifugo C:/laragon/bin/centrifugo/centrifugo.exe [--insecure]
+python vendor/systopic/signage/server/dev/dev-server-daemon.py --hub <hub> --key <server key>
+  --data var/signage/dev/<server> --channels <projekt>.<server>. [--insecure]
 ```
 
-- `<server>` = Name des Servers als Slug (`dekarium-01`), ohne Namen
-  `server-<id>`. Umbenennen fängt einen neuen Ordner an (der alte kann weg);
-  zwei Server gleichen Namens teilten sich einen — also eindeutig benennen.
-- Der Hub hat keinen eigenen Ordner: Hub `local` ist das CMS selbst
-  (`<site>/signage/hub/v1/`, PHP), es liefert aus seinem Build-Ordner
-  `var/signage/<package id>/<nummer>/` + `var/signage/store/`.
-- `var/signage-dev/<server>/`: Store, Versionen, `centrifugo.json`
-  (mit API-Schlüssel), Log — nicht öffentlich, nicht gesynct.
-- `public/var/signage/<server>/`: die aktive Version (unter Windows ein
-  Ordner aus Hardlinks, siehe Fallen). `public/var` ist weder gesynct
-  noch in Git.
-- Das Projekt braucht in `public/.htaccess` im Block `# >>> project`:
-  `RewriteRule ^var/signage/ - [END]` (sonst verbietet die Vorlage unter
-  `var/` HTML und Ordner).
+- **Ein Centrifugo für beides** (seit 2026-12-10): LIVE haben CMS und
+  Server je einen, verbunden über das VPN; auf DEV spielt der des CMS
+  beide Rollen. Damit Server mehrerer Projekte sich nicht hören, trägt
+  jeder Kanal ein Präfix: `signage:dekarium.screens.dekarium-01.all`
+  (`--channels`; der Agent schreibt es als `channels` in `current.json`,
+  `player.js` liest es dort). Die Config
+  (`C:/laragon/etc/centrifugo/config.json`) braucht einmalig: Namespace
+  `signage`, `client.allow_anonymous_connect_without_token`, Origin
+  `http://127.0.0.1:8402`, `uni_sse.enabled` — `dev-server-daemon.py` sagt,
+  was fehlt.
+- **Push statt Warten:** *Deliver*, *Activate* und Befehle schicken ein
+  „poke“ auf `signage:<präfix>agent` (`Hub\Push`, über Relay). Der Agent
+  hört dort per SSE (Token signiert er selbst mit dem Secret des
+  Centrifugo), meldet sich sofort und meldet nach getaner Arbeit gleich
+  wieder. Jede Meldung schreibt die Server-Zeile, Relay zeichnet offene
+  Admin-Seiten neu. Getestet: Deliver und Activate je unter 1 s, Identify
+  im selben Augenblick. Ohne Relay oder Verbindung: Runde alle 10 s.
+- Ports: der Webserver der Player 8402, Centrifugo 8000 (API 8001).
+  Der Webserver liefert `<data>/site` **an der Wurzel seines Hosts** aus
+  (mit Range für Videos; `/v<k>/` immutable, der Rest no-cache) und reicht
+  `/connection/` per WebSocket an Centrifugo weiter — wie Caddy auf dem
+  Gerät. Eine Version adressiert ihre Dateien ab `/` (`/v12/css/…`); unter
+  einem Pfad des CMS-Hosts fehlen CSS und Bilder (siehe Fallen).
+- Der Hub hat keinen eigenen Prozess: Hub `local` ist das CMS selbst
+  (`<site>/signage/hub/v1/`, PHP), es liefert aus `var/signage/hub/`.
+- `var/signage/dev/<server>/`: `site/` (`v<k>/`, `current.json`, Loader),
+  `manifests/v<n>.json`, `incoming/`, `commands.json` — nicht öffentlich, nicht
+  gesynct. Keine Regel in `public/.htaccess` nötig.
 - Player: ein Browser auf demselben Rechner, am besten einer, der nicht
   am CMS angemeldet ist. Adresse unter *Setup* bzw. beim Player (*DEV URL*):
-  `<site>/var/signage/<server>/player/?key=<key>&ws=ws://127.0.0.1:8400/connection/websocket`.
-  `ws=` sagt dem Player, wo Centrifugo läuft (auf dem Gerät reicht Caddy
-  `/connection/` am selben Host weiter). Von einer https-Seite aus geht
-  `ws://127.0.0.1` (Loopback ist von Mixed Content ausgenommen).
-- Ctrl+C beendet Agent und Centrifugo. Bleibt Centrifugo nach einem harten
-  Abbruch stehen, nimmt der nächste Start ihn weiter.
+  `http://127.0.0.1:8402/player/?key=<key>`. `--bind 0.0.0.0` lässt auch
+  Geräte im LAN zu.
+- **Debug im Player** (seit 2026-12-10): `…/player/?key=<key>&debug=1`.
+  Im CMS setzt PHP das Debug-Tool in die Seite (`frontend::render()`), der
+  Player bekommt von dort nur Daten — deshalb liefert `dev-server-daemon.py` das
+  Tool selbst unter `/_debug/` aus: `sysdebug.js` = die Skripte in der
+  Reihenfolge von `SCRIPTS` aus `tools/debug/frontend.php` (gelesen, nicht
+  kopiert), dazu `loadStyles` auf `/_debug/css/…` und eine Config für den
+  Host. Ordner des Tools: von selbst neben `packages/signage` oder über dem
+  Projekt, sonst `--debug-tool`. `player.js` schreibt in den Prompt `js`
+  (Version, jede Seite mit ihren Links und wohin sie führen, gesperrte
+  Links, Befehle, Socket, Skriptfehler) und zeichnet die Seiten der Version
+  als Baum in `panelTreeDebug` (wie der Route-Baum im CMS, gezeigte Seite
+  `selected`). `p()` steht auch dem Projekt-JS zur Verfügung. Ein Gerät hat
+  kein `/_debug/` (404, Hinweis in der Konsole). `player.js` kommt mit der
+  Version: wirkt erst nach Build/Deliver/Activate.
+  Noch nicht: der Layer-Baum der Seite (`domLayersClient`) — `Layer`
+  entfernt die `<!--cms-layer:…-->`-Marken, und die Layer-Daten (Namen,
+  Templates) stehen in den Client-Daten im Head, die der Export weglässt.
+- **Start, Restart, Stop im CMS** (Kopf des Servers in Devices, nur bei
+  einem DEV-Server; *Reboot* fehlt dort, kein sudo):
+  - *Start* (`startDev`, `DevServer::start()`): startet den Daemon unter
+    Windows per WMI (`Win32_Process.Create` über PowerShell: kein Kind von
+    Apache/php-cgi, überlebt die Anfrage und einen Apache-Neustart) in
+    einem eigenen Konsolenfenster „Signage DEV <server>“, sonst
+    `setsid nohup`. Ausgabe ins Fenster **und** per `--log` (Tee im
+    Daemon) nach `var/signage/dev/<server>/daemon.log` — Start leert die
+    Datei, ein Restart schreibt weiter. Fenster schließen = Daemon aus.
+    Python: `SIGNAGE_PYTHON`, Laragons `bin/python/python-*` (neben dessen
+    PHP) oder der PATH. Die Aktion wartet bis 8 s, ob der Kanal des Agents
+    aufgeht; klappt es nicht, zeigt sie die Konsolenzeile und das Ende
+    des Logs.
+  - *Restart* (Befehl `restart`) und *Stop* (Befehl `stop`,
+    `Commands\Model::DEV`, für Geräte abgelehnt) gehen an den Daemon:
+    `restart` startet ihn mit denselben Argumenten neu (neuer Code, Ausgabe
+    weiter in Konsole bzw. Log), `stop` beendet ihn. Einen Befehl von vor
+    seinem Start (`created` in der Antwort des Hubs) meldet er als nicht
+    ausgeführt — sonst beendete ein Klick, während er aus war, den
+    nächsten Start sofort.
+  - Ctrl+C in der Konsole geht weiter. Centrifugo läuft mit Laragon weiter.
+- **Status über Relay** (`DevServer::status()`, für Punkt, Kopf, Overview,
+  Problems): läuft = der Kanal `signage:<präfix>agent` hat einen
+  Abonnenten (`Relay::channelOpen()`, der Agent hört dort per uni_sse).
+  Die letzte Meldung vor `stop` trägt `stopped` → „Stopped …“ sofort, per
+  Relay neu gezeichnet. Eine Meldung jünger als 20 s zählt als online
+  (der Agent meldet sich, bevor er hört). Ohne Relay: wie ein Gerät
+  (120 s nach der letzten Meldung). Ein abgeschossener Daemon steht beim
+  nächsten Zeichnen auf „Not running“, nicht live. Die Player-Punkte
+  folgen weiter ihrer letzten Meldung.
+- Bis 2026-12-10 hieß das Skript `signage-dev.py`.
 - Getestet 2026-12-09 mit headless Edge ohne Anmeldung: Deliver, Activate,
-  Wechsel auf v3 und zurück (Reload), Identify, Reload all, Screen off/on,
-  Status und Presence in CMS und Overview.
+  Wechsel und zurück (Reload), Identify, Reload all, Screen off/on, Status
+  und Presence in CMS und Overview; abends v8 aus dem neuen Ordner mit CSS,
+  Bildern und gesperrtem Link auf eine Seite außerhalb der Version.
 
 ### HZD-Altstand (Hotfolder-Import, Plan Anhang A)
 
@@ -221,7 +338,20 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Zeiten im CLI-Test eine Stunde „zu früh“ | ohne Cookie `cmsTimezone` zeigt `LocalTime` die Server-Zone (CLI: UTC) | kein Fehler; im Browser stimmt es |
 | `pkill -f <muster>` in `wsl.exe -- bash -c '…'` beendet die eigene Shell (Exit 15) | das Muster steht auch in der Befehlszeile der Shell | `pgrep -x centrifugo`/`pkill -x centrifugo`, oder das Muster in einem Skript |
 | Headless Edge mit neuem `--user-data-dir` lädt Erweiterungen und meldet sich an | Edge meldet sich implizit mit dem Windows-Konto an und synchronisiert | `--no-first-run --disable-sync --disable-extensions --disable-features=msImplicitSignin,msEdgeSync`; Profil danach löschen |
-| DEV-Server: Apache antwortet 403, Log `AH00038 … doesn't point to a file or directory` | Apache (Laragon, Windows) folgt keiner Junction, auch nicht einer mit `mklink /J` | der Agent legt `current` unter Windows als Ordner aus Hardlinks an (`switch_folder`), die Nummer in `<data>/active` |
-| DEV-Server: `structure.json` geht, `/player/` 403 | die Vorlage der `.htaccess` lässt unter `var/` nur bestimmte Dateitypen zu | Projektregel `RewriteRule ^var/signage/ - [END]` im Block `# >>> project` |
+| DEV-Server: Apache antwortet 403, Log `AH00038 … doesn't point to a file or directory` | Apache (Laragon, Windows) folgt keiner Junction, auch nicht einer mit `mklink /J` | keine Links mehr: seit Agent 0.4 (2026-12-10) liegt alles echt unter `site/`, `dev-server-daemon.py` liefert es selbst aus |
+| DEV-Player unter `<site>/var/signage/…/player/` ohne CSS und Bilder (Splash fehlt), ein Test mit `structure.json` sieht trotzdem gut aus | eine Version adressiert ihre Dateien ab der Wurzel des Hosts (`/css/…`), unter einem Pfad des CMS zeigen sie ins Leere | eigener Webserver an der Wurzel (`dev-server-daemon.py`, Port 8402); beim Testen einen Screenshot ansehen, nicht nur Statuscodes |
+| Build zieht den ganzen Baum mit (v5: 289 Dateien, 2,9 GB statt 87) | dem Link-Folgen reichte jede mitgeschriebene Seitenadresse, auch die im Breadcrumb-JSON-LD des Heads | nur Links folgen, deren Adresse im Body des Layers steht (`Builder::shows`) |
+| Version gehört „keinem Server“ nach dem Umbau | `signage_version_server_id` fehlt, solange keine Abfrage sie nennt | `Versions.sql` nennt alle Spalten; die Migration `VersionServer` füllt sie beim Anlegen |
 | DEV-Player reagiert nach dem Wechsel auf eine alte Version auf keinen Befehl mehr | `player.js` vor v4 (2026-12-09) kennt `ws=` nicht und verbindet sich unter einem Pfad nicht | Version neu bauen; einmal von Hand neu laden |
-| `__pycache__/` im Paket nach `signage-dev.py` | `importlib` schreibt Bytecode neben das geladene Modul | `sys.dont_write_bytecode = True` vor dem Laden (drin) |
+| `__pycache__/` im Paket nach `dev-server-daemon.py` | `importlib` schreibt Bytecode neben das geladene Modul | `sys.dont_write_bytecode = True` vor dem Laden (drin) |
+| *Start* (DEV-Server) startet nichts, `daemon.log` bleibt unberührt — aus der CLI geht es | unter Apache (mod_fcgid) enthält `PATH` nur PHP und system32 (`FcgidInitialEnv` in `fcgid.conf`), `powershell.exe` wird nicht gefunden | PowerShell über den vollen Pfad (`%SystemRoot%\System32\WindowsPowerShell\v1.0\`); testen mit `env -i` und den Variablen aus `fcgid.conf` |
+| Konsolenzeile des DEV-Servers: `can't open file 'C:\Users\…\vendor\…'` | in `cmd` wechselt `cd V:\…` das Laufwerk nicht (braucht `/d`) | Befehl mit absoluten Pfaden, ohne `cd` (`DevServer::command()`) |
+| DEV-Daemon aus einem CLI-Test gestartet: holt Versionen, meldet aber nie, Befehle bleiben „Waiting for the server“ | in der CLI ist `Endpoint::url()` `http://`; Apache leitet auf https um, der POST des Berichts wird zum GET | im Payload `"server": {"HTTPS": "on", "SERVER_PORT": "443"}`; aus dem Browser kommt https von selbst |
+| Agent: `manifest vN: format 1 … build again on the hub` | Version vor 2026-12-10 (volle Ordner, kein `v` je Datei); Agent 0.4 nimmt sie nicht | im CMS neu bauen (*Build*), die neue Version liefern |
+| Agent wirft beim Format-Check, obwohl das Manifest Format 2 hat | die Meta des Manifests steht **oben** (`format`, `version`, …), nur die Dateien unter `files` — kein `meta`-Schlüssel im JSON | `manifest.get('format')`; in PHP `Manifest::load()` legt sie in `$meta` |
+| Entfernen meldet viel mehr freien Platz, als da war (12,4 GB statt ~3 GB) | die alte Ablage verlinkte jede Datei hart aus dem Store; jede gelöschte Verknüpfung zählte voll | `Cleanup::delete` zählt eine Datei nur, wenn sie die letzte Verknüpfung war (`stat()['nlink']`, geht auch unter Windows) |
+| DEV-Player reagiert nach dem Umstieg auf den Centrifugo des CMS auf keinen Befehl, Presence „offline“ | `player.js` kommt mit der Version: eine Version vor 2026-12-10 mittags kennt das Kanal-Präfix nicht und hört auf `signage:all`, der Agent sendet auf `signage:<präfix>all` | neu bauen, liefern, aktivieren, dann den Player einmal von Hand neu laden |
+| `dev-server-daemon.py` bricht beim Start ab: `UnicodeEncodeError: 'charmap' codec can't encode character` | Windows-Konsole (cp1252) druckt kein `→` oder `…` | Ausgaben in ASCII halten; zur Not `PYTHONIOENCODING=utf-8` |
+| Entfernen einer Version: `1451 Cannot delete or update a parent row … signage_server_staged_version_id` | die Server-Zeile nennt die Version (gehalten/staged, aktiv, deliver, activate) per Fremdschlüssel | `Cleanup::remove` setzt diese Felder vor dem Löschen auf null; die nächste Meldung des Agents setzt sie neu |
+| Bild oder Video 404 nur auf dem Server, die Seite selbst stimmt | Projekt-JS setzt eine Adresse selbst zusammen (`'/var/formats/' + name`); `Rebase` sieht nur fertige Adressen und setzt `/v<k>/` nicht ein | Adresse aus dem HTML nehmen (`data-…`, `currentSrc`), nicht im JS bauen |
+| Nach dem Update auf Agent 0.4 antwortet `/player/` mit 404 | der Agent entfernt beim Start die alte Ablage (`store/`, `versions/`, `current`); bis eine Version im neuen Format geliefert und aktiv ist, liegt unter `site/` kein Loader | Version bauen, *Deliver*, *Activate* (oder *Activate: As soon as staged*) |

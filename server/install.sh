@@ -91,7 +91,8 @@ else
 fi
 
 say "agent"
-mkdir -p "$LIB" "$ETC" "$DATA"
+# site/: what Caddy serves; the agent fills it
+mkdir -p "$LIB" "$ETC" "$DATA/site"
 install -m 755 "$HERE/agent/signage-agent.py" "$LIB/signage-agent.py"
 
 say "configuration"
@@ -132,6 +133,10 @@ else:
     else:
         existing.update(SIGNAGE_NAMESPACE)
     print('kept:', centrifugo_file, '(namespace signage brought up to date)')
+# the agent listens for the poke of the hub (signage:agent) over SSE, with
+# a token it signs with this secret
+centrifugo.setdefault('uni_sse', {})['enabled'] = True
+centrifugo.setdefault('client', {}).setdefault('token', {}).setdefault('hmac_secret_key', secrets.token_hex(32))
 with open(centrifugo_file, 'w') as out:
     json.dump(centrifugo, out, indent=2)
 
@@ -143,7 +148,12 @@ if os.environ['SIGNAGE_KEY']:
 agent['data'] = os.environ['SIGNAGE_DATA']
 agent['insecure'] = os.environ['SIGNAGE_INSECURE'] == 'true' or bool(agent.get('insecure'))
 internal = centrifugo['http_server']
-agent['centrifugo'] = {'api': 'http://{}:{}/api'.format(internal.get('internal_address', '127.0.0.1'), internal.get('internal_port', '8001')), 'key': centrifugo['http_api']['key']}
+agent['centrifugo'] = {
+    'api': 'http://{}:{}/api'.format(internal.get('internal_address', '127.0.0.1'), internal.get('internal_port', '8001')),
+    'key': centrifugo['http_api']['key'],
+    'client': 'http://{}:{}'.format(internal.get('address', '127.0.0.1'), internal.get('port', 8000)),
+    'secret': centrifugo['client']['token']['hmac_secret_key'],
+}
 with open(agent_file, 'w') as out:
     json.dump(agent, out, indent=2)
 print('written:', agent_file, '→ hub', agent['hub'])

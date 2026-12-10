@@ -1,8 +1,10 @@
 # Fluxo Signage server — what the players get (systopic/signage, plan §5).
 # Written by install.sh to /etc/caddy/Caddyfile.
 #
-#   /                     the active version (current -> versions/<n>)
-#   /player/?key=…        the player
+#   /v<k>/…               the files of the versions, in the folder of the
+#                         version that brought them: never change
+#   /current.json         what plays (written by the agent on activate)
+#   /player/?key=…        the player (its loader reads /current.json)
 #   /connection/…         Centrifugo: reload and commands for the players
 
 {
@@ -16,9 +18,16 @@
 		reverse_proxy 127.0.0.1:8000
 	}
 
+	@versioned path_regexp ^/v[0-9]+/
+	handle @versioned {
+		root * /var/lib/signage/site
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
 	handle {
-		root * /var/lib/signage/current
-		# a new version switches `current`: ask again every time (ETag, cheap on the LAN)
+		root * /var/lib/signage/site
+		# current.json and the loaders change with a version: ask again every time
 		header Cache-Control "no-cache"
 		file_server
 	}

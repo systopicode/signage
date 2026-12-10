@@ -1,30 +1,60 @@
 /*
  * Fluxo Signage player (systopic/signage, plan §4).
  *
- * The kiosk browser opens `/player/?key=<player key>` on its server. This
- * script loads `structure.json` of the active version, finds the player by
- * its key and shows the page it hangs on: the layer file of that address
- * (`layers/<node>.json`) goes into the body; the stylesheets and scripts of
- * the project are loaded once. Links to other pages of the version load
+ * The kiosk browser opens `/player/?key=<player key>` on its server. The
+ * loader there (`player/index.html`) reads `/current.json` — which version
+ * plays, where its structure and this script lie (`/v<n>/…`, plan §12.3) —
+ * and starts this script. It loads the structure, finds the player by its
+ * key and shows the page it hangs on: the layer file of that address goes
+ * into the body; the stylesheets and scripts of the project are loaded
+ * once. Links to other pages of the version load
  * their layer instead of a request to the CMS. The address stays
  * `/player/?key=…&url=<page>` so a reload shows the same page.
  *
  * Without a key the version's first page is shown (preview); with an
  * unknown key the player shows its key, to be assigned in the CMS.
+ *
+ * `&debug=1` (DEV): the debug tool of the CMS from `/_debug/sysdebug.js`
+ * (only the DEV server has it, server/dev/dev-server-daemon.py). The player
+ * prints what it does into the prompt `js` (version, each page with its
+ * links and where they lead, blocked links, commands, the socket, script
+ * errors) and draws the pages of the version as a tree (`panelTreeDebug`,
+ * as the route tree in the CMS). The project's scripts may call p() too.
  */
 (() => {
     'use strict';
 
-    // the folder above player/: `/` on the server, a path of the CMS in the preview
-    const root = new URL('../', document.currentScript?.src || location.href).pathname;
+    // the folder above player/ (the page, not this script: it lies in a version folder):
+    // `/` on the server, a path of the CMS in the preview
+    const root = new URL('../', location.href).pathname;
+    // what the loader read from current.json; without it a version of the old layout
+    const current = window.signageCurrent || null;
     const params = new URLSearchParams(location.search);
     const key = params.get('key') || '';
-    // DEV (server/dev/signage-dev.py): Centrifugo is not on this host, the kiosk URL names it
+    // DEV (server/dev/dev-server-daemon.py): Centrifugo is not on this host, the kiosk URL names it
     const socketUrl = /^wss?:\/\//.test(params.get('ws') || '') ? params.get('ws') : null;
     const state = {structure: null, player: null, url: null, assets: null};
 
+    // DEV: the debug tool (header comment); without it every say() is nothing
+    const debug = params.get('debug') === '1';
+    const debugging = !debug ? Promise.resolve(false) : new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = '/_debug/sysdebug.js';
+        script.onload = () => resolve(typeof window.p === 'function');
+        script.onerror = () => {
+            console.warn('signage: no debug tool at /_debug/ (only the DEV server has one)');
+            resolve(false);
+        };
+        document.head.append(script);
+    });
+    const say = (...values) => {
+        if (debug && window.sysdebug && typeof window.p === 'function') window.p(...values);
+    };
+
+    // an address of the version (`/v9/layers/2.json`) as it is, a bare name below the root
     const fetchJson = async path => {
-        const response = await fetch(root + path, {cache: 'no-store'});
+        // a file in a version folder never changes; anything else may
+        const response = await fetch(/^(\/|https?:)/.test(path) ? path : root + path, {cache: /\/v\d+\//.test(path) ? 'default' : 'no-store'});
         if (!response.ok) throw new Error(`${path}: ${response.status}`);
         return response.json();
     };
@@ -81,11 +111,21 @@
         const query = new URLSearchParams();
         if (key) query.set('key', key);
         if (socketUrl) query.set('ws', socketUrl);
+        if (debug) query.set('debug', '1');
         query.set('url', url);
         return location.pathname + '?' + query.toString() + hash;
     }
 
-    /** The page of an address of the version, or null. */
+    /**
+     * Whether the player may show a page: with `pages` in its structure only
+     * those (its page, below, and with reach `links` what they link to).
+     */
+    function allowed(node) {
+        const pages = state.player?.pages;
+        return !Array.isArray(pages) || pages.includes(Number(node));
+    }
+
+    /** The page of an address of the version the player may show, or null. */
     function pageOf(href) {
         let target;
         try {
@@ -96,7 +136,52 @@
         if (target.origin !== location.origin) return null;
         const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';
         const node = state.structure.urls[path];
-        return node === undefined ? null : {url: path, hash: target.hash};
+        return node === undefined || !allowed(node) ? null : {url: path, hash: target.hash};
+    }
+
+    /** The path of a link to a page of this host the player does not show, or null (a file, another host). */
+    function outsidePage(href) {
+        let target;
+        try {
+            target = new URL(href, location.href);
+        } catch {
+            return null;
+        }
+        if (target.origin !== location.origin || !target.pathname.startsWith(root)) return null;
+        if (target.pathname === location.pathname) return null;   // only a hash or a query of this page
+        return target.pathname.endsWith('/') ? target.pathname : null;
+    }
+
+    /** Debug: where a link of the page leads, in the words of the click handler. */
+    function linkTarget(href) {
+        if (href.startsWith('#')) return 'anchor';
+        let target;
+        try {
+            target = new URL(href, location.href);
+        } catch {
+            return 'invalid';
+        }
+        if (target.origin !== location.origin) return 'other host';
+        const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';
+        const node = state.structure.urls[path];
+        if (node !== undefined) return allowed(node) ? 'page ' + node : 'blocked: page ' + node + ' is not for this player';
+        return outsidePage(href) ? 'blocked: not in the version' : 'file';
+    }
+
+    /** Debug: the pages of the version as a tree (parent in structure.json), the shown one selected. */
+    function pageTree() {
+        const pages = state.structure.pages;
+        const path = new Set();
+        for (let node = state.structure.urls[state.url]; pages[node]; node = pages[node].parent) path.add(String(node));
+        const box = node => ({
+            label: node + '  ' + pages[node].url,
+            marks: ['page', String(state.structure.urls[state.url]) === node ? 'selected' : null, path.has(node) ? 'inPath' : null].filter(Boolean),
+            info: {node: Number(node), url: pages[node].url, title: pages[node].title, layer: pages[node].layer,
+                parent: pages[node].parent ?? null, player: allowed(node) ? 'may show' : 'blocked'},
+            children: Object.keys(pages).filter(child => String(pages[child].parent) === node).map(box),
+        });
+        const roots = Object.keys(pages).filter(node => pages[pages[node].parent] === undefined).map(box);
+        sysdebug.getPrompt('panelTreeDebug', 'boxTree').update({events: [{values: [{type: 'boxTree', content: roots}]}]});
     }
 
     async function show(url, hash = '', push = false) {
@@ -132,6 +217,16 @@
             state.scripts = true;
             for (const src of state.structure.assets.js || []) await loadJs(src);
         }
+        if (debug && window.sysdebug) {
+            say('signage: page ' + url + (push ? ' (link)' : ''), {
+                node: Number(node), title: layer.title, layer: state.structure.pages[node].layer,
+                bodyClass: layer.bodyClass, bodyId: layer.bodyId || null,
+                links: [...document.body.querySelectorAll('a[href]')].map(link => ({
+                    href: link.getAttribute('href'), text: link.textContent.trim().slice(0, 60), to: linkTarget(link.getAttribute('href')),
+                })),
+            });
+            pageTree();
+        }
         document.dispatchEvent(new CustomEvent('signage:page', {detail: {url, node, player: state.player}}));
     }
 
@@ -140,7 +235,17 @@
         const link = event.target.closest?.('a[href]');
         if (!link || link.target || !state.structure) return;
         const page = pageOf(link.getAttribute('href'));
-        if (!page) return;
+        if (!page) {
+            // a page the version does not hold, or not for this player: stay, and say so (Devices, Overview)
+            const outside = outsidePage(link.getAttribute('href'));
+            if (outside) {
+                event.preventDefault();
+                lastError = 'link to a page outside the version: ' + outside;
+                say('signage: blocked link ' + outside, linkTarget(link.getAttribute('href')));
+                sendStatus();
+            }
+            return;
+        }
         event.preventDefault();
         if (page.url === state.url && page.hash) {
             location.hash = page.hash;
@@ -155,12 +260,15 @@
     });
 
     async function start() {
+        await debugging;
         try {
-            state.structure = await fetchJson('structure.json');
+            state.structure = await fetchJson(current?.structure || 'structure.json');
         } catch (error) {
+            say('signage: no structure', String(error), current);
             notice('No content', 'This server has no active version yet.');
             return;
         }
+        say('signage: version ' + (current?.version ?? '?'), {key, current, player: state.structure.players[key] ?? null, start: state.structure.start});
         if (key) {
             state.player = state.structure.players[key] || null;
             if (!state.player) {
@@ -169,7 +277,7 @@
             }
         }
         const wanted = params.get('url');
-        const url = (wanted && state.structure.urls[wanted] !== undefined) ? wanted : (state.player?.url || state.structure.start);
+        const url = (wanted && state.structure.urls[wanted] !== undefined && allowed(state.structure.urls[wanted])) ? wanted : (state.player?.url || state.structure.start);
         if (!url) {
             notice(state.player?.name || 'Player', 'No page assigned.');
             return;
@@ -189,12 +297,17 @@
      *                                       page and every minute
      *   signage:hello                       its key, also when unknown
      *
+     * Where one Centrifugo serves several servers (DEV: the hub of the CMS),
+     * every name has the server's prefix from current.json (`channels`):
+     * `signage:<prefix>all`. On a device the prefix is empty.
+     *
      * Not in the preview of the CMS (root is not `/` there): the CMS has no
      * such hub for players. Elsewhere below the root only with `ws=` in the
      * kiosk URL (a DEV server on the machine of the CMS).
      */
     const STATUS_SECONDS = 60;
     let publish = null;
+    const channel = name => 'signage:' + (current?.channels || '') + name;
 
     function listen(attempt = 0) {
         if ((root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
@@ -213,11 +326,12 @@
                 }
                 if (message.connect) {
                     connected = true;
-                    send({subscribe: {channel: 'signage:all'}});
+                    say('signage: connected', {socket: socket.url, channels: [channel('all'), ...(key ? [channel('player.' + key)] : [])]});
+                    send({subscribe: {channel: channel('all')}});
                     if (key) {
-                        send({subscribe: {channel: 'signage:player.' + key}});
+                        send({subscribe: {channel: channel('player.' + key)}});
                         publish = (channel, data) => send({publish: {channel, data}});
-                        publish('signage:hello', {key});
+                        publish(channel('hello'), {key});
                         sendStatus();
                     }
                 }
@@ -228,7 +342,9 @@
         // the server restarts, the network drops: try again, slower each time (max. 30 s)
         socket.onclose = () => {
             publish = null;
-            setTimeout(() => listen(connected ? 0 : attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+            const wait = Math.min(30000, 1000 * 2 ** (connected ? 0 : attempt));
+            if (connected || attempt === 0) say('signage: socket closed, again in ' + wait / 1000 + ' s');
+            setTimeout(() => listen(connected ? 0 : attempt + 1), wait);
         };
     }
 
@@ -236,12 +352,13 @@
     let lastError = null;
     window.addEventListener('error', event => {
         lastError = String(event.message || 'script error').slice(0, 200);
+        say('signage: script error', lastError, (event.filename || '') + ':' + (event.lineno || 0));
     });
 
     function sendStatus() {
         if (!publish) return;
         try {
-            publish('signage:status.' + key, {
+            publish(channel('status.' + key), {
                 url: state.url,
                 error: lastError,
                 time: new Date().toISOString(),
@@ -256,6 +373,7 @@
     document.addEventListener('signage:page', () => sendStatus());
 
     function command(data) {
+        say('signage: command ' + data.type, data);
         switch (data.type) {
             case 'reload':
                 location.reload();

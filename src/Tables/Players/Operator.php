@@ -31,9 +31,8 @@ final class Operator
      * Sets a field from the editor; a string is the problem, nothing was changed then.
      *
      * @param array<int, Server> $servers the servers it may move to
-     * @param ?int $source the node of its server's package (NULL: all pages)
      */
-    public static function assign(Model $player, string $field, string $value, array $servers, PageChoice $pages, ?int $source): ?string
+    public static function assign(Model $player, string $field, string $value, array $servers, PageChoice $pages): ?string
     {
         $value = trim($value);
         switch ($field) {
@@ -54,8 +53,8 @@ final class Operator
                     $player->node = null;
                     return null;
                 }
-                if (!$pages->isWithin((int) $value, $source)) {
-                    return 'This page is not part of the package of the server.';
+                if (!isset($pages->pages[(int) $value])) {
+                    return 'This page does not exist.';
                 }
                 $player->node = Node::withId((int) $value);
                 return null;
@@ -77,6 +76,12 @@ final class Operator
                     [$player->width, $player->height] = [$player->height, $player->width];
                 }
                 $player->orientation = $value;
+                return null;
+            case 'reach':
+                if (!isset(Model::REACHES[$value])) {
+                    return 'Unknown choice.';
+                }
+                $player->reach = $value;
                 return null;
             case 'input':
                 if (!isset(Model::INPUTS[$value])) {

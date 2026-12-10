@@ -6,7 +6,7 @@ namespace Systopic\Signage\Panels\Root\Admin\Signage\Overview;
 
 use Systopic\Signage\Gui\Problems;
 use Systopic\Signage\Queries\Devices\Devices;
-use Systopic\Signage\Queries\Packages\Packages;
+use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\System\Auth\Session;
 use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 
@@ -25,7 +25,7 @@ class Panel extends CmsPanel
     }
 
     public Problems $problems {
-        get => Problems::of($this->devices, Packages::of($this->scope));
+        get => Problems::of($this->devices, Versions::of($this->scope));
     }
 
     /**

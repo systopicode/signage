@@ -8,8 +8,8 @@ use DateTimeImmutable;
 use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 
 /**
- * admin/signage — hubs, servers and players (`devices/`), and the packages
- * they play (`packages/`). See .cursor/plans/signage.plan.md §8.
+ * admin/signage — the overview (`overview/`), and hubs, servers and players
+ * with the versions of each server (`devices/`). See .cursor/plans/signage.plan.md §8, §12.
  */
 class Panel extends CmsPanel
 {
@@ -57,6 +57,22 @@ class Panel extends CmsPanel
             : ['is-offline', 'Offline since ' . \Systopic\System\Sys\LocalTime::format($lastSeen, \Systopic\System\Sys\LocalTime::DATETIME)];
     }
 
+    /**
+     * The state of a server: a DEV server from the relay (does its daemon
+     * run now, Gui\DevServer::status()), any other from its last report.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function serverStatus(\Systopic\Signage\Tables\Servers\Model $server): array
+    {
+        return \Systopic\Signage\Gui\DevServer::status($server) ?? self::status($server->lastSeen);
+    }
+
+    public static function serverDot(\Systopic\Signage\Tables\Servers\Model $server): string
+    {
+        return self::dotOf(self::serverStatus($server));
+    }
+
     /** The id of the user acting — for created stamps and events. */
     public static function userId(): ?int
     {
@@ -66,7 +82,13 @@ class Panel extends CmsPanel
 
     public static function dot(?DateTimeImmutable $lastSeen): string
     {
-        [$class, $title] = self::status($lastSeen);
+        return self::dotOf(self::status($lastSeen));
+    }
+
+    /** @param array{0: string, 1: string} $status */
+    private static function dotOf(array $status): string
+    {
+        [$class, $title] = $status;
         $title = htmlspecialchars($title, ENT_QUOTES);
         return "<span class='signageDot $class' title='$title' role='img' aria-label='$title'></span>";
     }

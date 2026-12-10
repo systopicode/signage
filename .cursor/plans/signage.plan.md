@@ -1,6 +1,6 @@
 # Fluxo Signage — Gesamtkonzept
 
-Stand 2026-12-08 · überarbeitet, Grundlage für die Umsetzung
+Stand 2026-12-09 · überarbeitet, Grundlage für die Umsetzung
 
 Grundlage: die Pakete `system`, `cms`, `relay`. Ziel: Inhalte für Public
 Screens, Touch-Terminals und Präsentationswände im CMS pflegen und als
@@ -26,6 +26,20 @@ Entschieden:
   der Player ist ein Browserfenster auf demselben Rechner (zum Testen ein
   anderer Browser, nicht angemeldet). Aufruf über einen Link wie die
   Vorschau. Das kommt vor den Hub `server` (Phase 6).
+  **Korrigiert 2026-12-09:** unter einem Pfad des CMS fehlen CSS und
+  Bilder (eine Version adressiert ab `/`). Der DEV-Server bringt einen
+  eigenen kleinen Webserver mit (`127.0.0.1:8402`, Wurzel = aktive
+  Version, `/connection/` → Centrifugo); `public/var/signage/` entfällt.
+- 2026-12-09: **Der Server ist das Paket** (E7, E10). Versionen gehören
+  dem Server, ihr Inhalt kommt aus den Seiten seiner Player (§12);
+  Build, Deliver und Versionen stehen in Devices am Server, das Panel
+  Packages und `signage_packages` entfallen. Ordner
+  `var/signage/hub/servers/<server>/v<n>/` mit `changes.txt`,
+  `var/signage/dev/<server>/`. Die „Packages“ in §1–§9 meinen seither den
+  Inhalt eines Servers.
+- 2026-12-09: **Reichweite je Player** (`signage_player_reach`): `links`
+  (Standard: Seite, Unterseiten und rekursiv verlinkte Seiten) oder `page`
+  (nur Seite und Unterseiten, andere Links sperrt der Player).
 
 ---
 
@@ -69,7 +83,7 @@ Grundsätze:
 | **Hub** | VPN-Server, mit dem sich CMS und Server verbinden; Zwischenspeicher und Weiterleitung von Versionen, Status, Befehlen | CMS (Eintrag), Betrieb durch Lars' Hub |
 | **Server** | Gerät im Zielnetz (NanoPi), mit einem Hub verbunden; empfängt Versionen, installiert, schaltet um, meldet; Gateway zu den Playern | CMS |
 | **Player** | Abspieleinheit: Kiosk-Browser, HDMI zum Display, optional USB-Touch o. a. Eingabe; hängt an einem Server und an einer Seite | CMS |
-| **Package** | Export der Seiten unterhalb einer `node_id` (`null` = alles); jeder Bau ergibt eine **Version** | CMS |
+| **Package** | ~~Export der Seiten unterhalb einer `node_id`~~ seit 2026-12-09 der Inhalt eines Servers: die Seiten seiner Player; jeder Bau ergibt eine **Version** des Servers | CMS (am Server) |
 
 ### Datenmodell (`src/Tables/`)
 
@@ -92,26 +106,38 @@ in `config.local.json` unter `packages.signage.hubs.<hub>`
 (`system/.cursor/docs/config-struktur.md`).
 
 Ein Server hat genau ein Package. Ein Package kann an mehrere Server gehen
-(z. B. zwei Standorte, Ersatzgerät).
+(z. B. zwei Standorte, Ersatzgerät). **Überholt 2026-12-09:** Versionen
+hängen am Server (`signage_version_server_id`, Zählung je Server); neu sind
+`signage_server_auto_activate` und `signage_player_reach`. Ein Ersatzgerät
+bekommt den Key des alten Servers. `signage_packages`,
+`signage_server_package_id`, `signage_version_package_id` übernehmen die
+Migrationen `VersionServer`/`ServerAutoActivate`; `db audit` entfernt sie.
 
 ---
 
 ## 3. Package und Version
 
 `Export\Builder` erzeugt aus einem Package eine Version (Button *Build* in
-Packages oder `bin/build.php` für den ersten, großen Bau):
+Packages oder `bin/build.php` für den ersten, großen Bau).
+**Seit 2026-12-09** (§12): *Build* am Server, `bin/build.php <server> <url>`,
+Ordner `var/signage/hub/store/` und `var/signage/hub/servers/<server>/v<n>/`
+(dazu `changes.txt`), `structure.json` mit `server` statt `package` und je
+Player `reach` und `pages`. **Seit 2026-12-10** (§12.3, E11): kein Store,
+Versionsordner enthalten nur Neues, Adressen `/v<k>/<pfad>`.
 
 ```
-var/signage/                          (nicht gesynct)
-  store/<sha256>        jede Datei einmal; Versionen sind Hardlinks darauf
-  store/hashes.json     Cache [size, mtime, sha256] je Quelldatei → Folgebau in Sekunden
-  <package>/<number>/   eine Version, ausgeliefert an der Wurzel ihres Hosts
-    manifest.json       meta (package, version, created, contentHash), files: { path: { sha256, size } }
-    structure.json      die Gesamtstruktur, siehe unten
+var/signage/hub/                      (nicht gesynct)
+  hashes.json           Cache [size, mtime, sha256] je Quelldatei → Folgebau in Sekunden
+  servers/<server>/v<n>/  was mit Version n neu kam, unter echtem Pfad
+    manifest.json       format 2, server, version, created, contentHash, consolidated,
+                        files: { path: { sha256, size, v } } — v = Ordner der Datei
+    source.json         Rohstruktur, Roh-Layer, Familien: Consolidate ohne Rendern
+    changes.txt         gegen die Version davor
+    structure.json      die Gesamtstruktur, siehe unten (Layer-Adressen /v<k>/layers/…)
     layers/<node>.json  je Seite: title, lang, bodyClass/Id, body (HTML), css, js, meta
-    index.html, player/ der Player (aus public/player/ des Pakets)
-    css/ js/ var/formats/ var/original/ …   die Dateien des Projekts unter
-                        ihrem Pfad relativ zu public/
+    index.html, player/ Loader und player.js (aus public/player/ des Pakets)
+    css/ js/ var/formats/ var/original/ …   Dateien des Projekts unter
+                        ihrem Pfad relativ zu public/, nur wenn neu oder geändert
 ```
 
 `structure.json`:
@@ -166,8 +192,11 @@ http://<server>/player/?key=<player-key>
 
 1. `player/index.html` lädt `player/player.js` — ein eigener, kleiner
    Renderer, nicht der System-Client (E3 entschieden).
-2. `player.js` holt `/structure.json` (no-store), sucht sich über `key` in
-   `players` und lädt die Layer-Datei der Start-URL.
+2. Der Loader liest `/current.json` (no-store) und lädt das `player.js`
+   der aktiven Version (`/v<k>/player/player.js`); das holt die Struktur
+   von dort (`/v<k>/structure.json`), sucht sich über `key` in `players`
+   und lädt die Layer-Datei der Start-URL. Seit 2026-12-10; davor
+   `/structure.json` an der Wurzel.
 3. Erste Seite: Meta und CSS laden (abgewartet), dann Titel, `lang`,
    Body-Klasse/-Id und Body setzen, Inline-Skripte ausführen, Projekt-JS
    einmal laden. Danach je Seite das Event `signage:page`.
@@ -229,18 +258,29 @@ Antwort sagt, was zu tun ist; kein Push nötig, geht durch jede NAT):
 
 1. CMS *Deliver vN* setzt `deliver_version_id` der Server des Packages
    (bei `auto_activate` auch `activate_version_id`).
-2. Agent holt `manifest/N`, lädt nur Dateien, deren sha256 sein Store nicht
-   hat (`file/<sha256>`, Range → Abbruch wird fortgesetzt), prüft jede.
-3. **Stage**: `versions/N` aus Hardlinks, Struktur geprüft (jede Seite hat
-   ihren Layer, jeder Player seine Seite, Player-Dateien da). Erst dann
-   „gehalten“. Das laufende Programm bleibt aktiv.
-4. **Activate** (CMS *Activate*, oder sofort bei `auto_activate`): Symlink
-   `current` per rename ersetzt, `reload` auf `signage:all`.
+2. Agent holt `manifest/N`, lädt nur Dateien, die nicht schon unter
+   `site/v<k>/<pfad>` liegen (`file/<sha256>`, Range → Abbruch wird
+   fortgesetzt), prüft jede und legt sie dorthin, wo das Manifest sagt.
+3. **Stage**: Struktur geprüft (jede Seite hat ihren Layer, jeder Player
+   seine Seite, Player-Dateien da), Manifest als `manifests/vN.json`. Erst
+   dann „gehalten“. Das laufende Programm bleibt aktiv.
+4. **Activate** (CMS *Activate*, oder sofort bei `auto_activate`): Loader
+   nach `site/index.html` und `site/player/index.html`, `site/current.json`
+   per rename, `reload` auf `signage:all`. (Bis 2026-12-10: Store,
+   `versions/N` aus Hardlinks, Symlink `current`.)
 5. Jede Meldung trägt `active`, `versions` (gehalten), `transfer`, `error`,
    `disk` → CMS (`report`, `active_version_id`, `staged_version_id`).
+   **Push (2026-12-10):** *Deliver*, *Activate* und Befehle schicken ein
+   „poke“ auf `signage:agent` des Server-Centrifugo (`Hub\Push`); der
+   Agent hört per SSE, meldet sofort und nach getaner Arbeit gleich
+   wieder; jede Meldung schreibt die Server-Zeile → Relay zeichnet offene
+   Admin-Seiten neu. LIVE: CMS und Server je ein Centrifugo, das poke über
+   das VPN an die API des Servers (offen, mit §10); DEV: ein Centrifugo
+   (der von Relay) für beide, Kanäle mit Präfix `<projekt>.<server>.`.
+   Die 10-s-Runde bleibt als Rückfall.
    *Roll back* = Activate der neuesten gehaltenen Version unter der aktiven;
-   der Agent behält aktive, gewollte und eine Vorversion, der Store nur
-   deren Dateien. Eine unvollständige Version wird nie aktiv.
+   der Agent behält aktive, gewollte und eine Vorversion und unter
+   `site/v<k>/` nur die Dateien, die deren Manifeste nennen. Eine unvollständige Version wird nie aktiv.
 
 Getestet 2026-12-08 in WSL (Ubuntu, `install.sh --prefix`) gegen das CMS auf
 DEV: v2 3,0 GB in 43 s, v3 als Diff 1 Datei/9 KB, Activate/Roll back aus
@@ -321,7 +361,7 @@ Lars über `system/.cursor/team/`).
 |---|---|---|---|
 | Overview | `/admin/signage/overview/` (erstes Kind, öffnet mit `/admin/signage/`) | `cmsAdmin`, `cmsEditor` | was offline ist, Fehler, was nicht aktuell ist, neue Player; alle Server; letzte Events; Dashboard-Widget *Signage* ✓ Phase 5 |
 | Devices | `/admin/signage/devices/` | `cmsAdmin` | Baum Hub ▸ Server ▸ Player |
-| Packages | `/admin/signage/packages/` | `cmsAdmin`, `cmsEditor` | Packages und ihre Versionen |
+| ~~Packages~~ | ~~`/admin/signage/packages/`~~ | | entfällt 2026-12-09: Versionen, *Build*, *Deliver* am Server in Devices. Offen: Editoren (`cmsEditor`) sehen Devices nicht und können damit nicht mehr bauen |
 
 ### Devices
 
@@ -385,13 +425,15 @@ Lars über `system/.cursor/team/`).
 ## 9. Paketstruktur `systopic/signage`
 
 ```
-src/Tables/{Hubs,Servers,Players,Packages,Versions,Deliveries,Events}/
-src/Export/        Builder, Layer, Rebase, Store, Manifest, Cli      ✓ 2026-12-08
+src/Tables/{Hubs,Servers,Players,Versions,Commands,Events}/  (Packages entfallen 2026-12-09)
+src/Export/        Builder, Layer, Rebase, Manifest, Cli            ✓ 2026-12-08
+                   Files, Folders, Cleanup, Recording (Store entfällt) ✓ 2026-12-10
 src/Hub/           Endpoint (Hub-Protokoll v1 für `local`)          ✓ 2026-12-08
                    später: Hub (Interface), Server, Command, Status
 src/Http/Send.php  Antworten vor dem Panel-Baum (Datei mit Range, JSON)
 src/Import/        Hotfolder, HotfolderName                  ✓ 2026-11-26 (HZD-Altstand)
-panels/admin/015_signage/   Overview, devices/, packages/
+panels/admin/015_signage/   overview/, devices/ (packages/ entfallen 2026-12-09)
+src/Export/Recording.php, src/Migrations/        ✓ 2026-12-09
 src/Preview/       Server, Readdress (Vorschau im CMS)            ✓ 2026-12-08
 src/Frontend.php, preview.php  Einstieg der Vorschau (Frontend::early)
 public/player/     index.html, player.js (Renderer; Transport folgt) ✓ 2026-12-08
@@ -415,10 +457,10 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | 3 | Player-Loader: Version im Browser lauffähig (*Open locally*), Navigation offline | ✓ 2026-12-08: Renderer, *Open* (Vorschau im CMS), Navigation über Layer (headless Edge an `/` und unter Pfad); offen: Test am Touch-Gerät |
 | 4 | Hub `local` + Server-Image auf NanoPi: Download, Stage, Activate, `reload`, Rollback; Test ohne Netz | ✓ 2026-12-08 in WSL (§5); offen: Caddy-Test, NanoPi, Netz (WAN/LAN, DHCP) |
 | 5 | Status und Befehle (Events, Reboot, Identify), Overview | ✓ 2026-12-08 in WSL (§5): Befehle über Hub-Antwort und Centrifugo, Player-Status und Presence, Events, Overview und Dashboard-Widget; offen: `sudo` am echten Gerät, Bildschirm wirklich aus (E4) |
-| 6 | DEV-Server auf dem lokalen Webserver (ohne Lars): aktive Version unter `public/var/signage/<server>/`, Player als Browserfenster, Status und Befehle ohne NanoPi | ✓ 2026-12-09: `server/dev/signage-dev.py` (Agent + eigener Centrifugo), Player mit `ws=`; Bedienung `.cursor/docs/signage.md` |
+| 6 | DEV-Server auf dem lokalen Webserver (ohne Lars): aktive Version unter `public/var/signage/<server>/`, Player als Browserfenster, Status und Befehle ohne NanoPi | ✓ 2026-12-09: `server/dev/signage-dev.py` (Agent + eigener Centrifugo); Bedienung `.cursor/docs/signage.md`. **Fehler im ersten Test:** unter dem CMS-Pfad fehlten CSS und Bilder (nur Statuscodes geprüft). Behoben am selben Abend: eigener Webserver an der Wurzel (8402) mit WebSocket-Tunnel, Screenshot geprüft |
 | 6b | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
-| 7 | Inhalt aus den Playern, Adressen zentral erzeugt und mitgeschrieben (§12, Schritt A) | |
-| 8 | Strukturiertes Rendering: Layer-Baum je Seite, System-Client im Player mit lokalem Transport (§12.4, Konzept) | |
+| 7 | Inhalt aus den Playern, Adressen zentral erzeugt und mitgeschrieben (§12, Schritt A) | ✓ 2026-12-09 (nicht committet): Sources (system), Recording, Reichweite je Player, Server = Paket, neue Ordner; Dekarium v8: 87 Dateien, 270 MB (vorher 336, 2,9 GB). Benchmark systopic.net ab `/pit_green/`: 23 von 24 Seiten über die Hauptnavigation, 154 Dateien, 147 MB, keine handgeschriebenen `var/`-Adressen, 0,31 s je Seite |
+| 8 | Strukturiertes Rendering: Layer-Baum je Seite, System-Client im Player mit lokalem Transport (§12.4, Konzept) | Konzept: [signage-phase8.md](signage-phase8.md) |
 | 9 | Dekarium vor Ort in Betrieb | |
 | 10 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |
 
@@ -434,11 +476,11 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | E4 | Hardware/OS der Player, Reboot | Player-Agent nötig für `reboot`/`screen`; abhängig vom Gerät (NanoPi, Mini-PC, Android-Box) |
 | E5 | Freigabe | Vier-Augen optional je Package (`released_by` ≠ `created_by`) |
 | E6 | Medien | so wie die Templates sie ausgeben; Transcoding (ffmpeg) später |
-| E7 | Mehrere Packages je Server | vorerst nein (ein Server = ein Package). 2026-12-09: Inhalt kommt aus den Playern (§12) — geht das Package ganz im Server auf (Versionen am Server, Ordner `var/signage/hub/servers/<server>/vN/`)? Ersatzgerät = derselbe Server mit seinem Key, kein Package für mehrere Server nötig |
+| E7 | Mehrere Packages je Server | **Entschieden 2026-12-09 (User): das Package geht im Server auf.** Versionen am Server, Build/Deliver/Versionen in Devices; Ersatzgerät = derselbe Server mit seinem Key |
 | E8 | Signieren der Versionen (Vorschlag von Lars, `codex/plesk-local-publishing`) | je Kunde nach dessen Sicherheitskonzept: beides möglich, Einstellung (User 2026-12-09). Ebenso Deliver und Activate getrennt oder zusammen — schon da als Einstellung je Package (*Activate: On command / As soon as staged*) |
 | E9 | Zugangsdaten der Player am Server (Vorschlag von Lars) | heute anonym im geschlossenen Player-LAN. Sinnvoll, wenn Player im Kundennetz hängen oder native Befehle (Screenshot, Start-URL) dazukommen; mindestens Befehlskanäle nur vom Server beschreibbar machen |
-| E10 | Ordner lesbar | `var/signage/hub/…` (Hub) und `var/signage/dev/<server>/` (DEV-Server) statt `var/signage/<package id>/<n>/` und `var/signage-dev/`; Versionen `v4` statt `4`; `changes.txt` je Version. Hängt an E7 |
-| E11 | Versionsadressen (§12.3, Schritt B) | `/vN/<pfad>` statt vollständiger Versionsordner: kein Store, keine Hardlinks, aktive Version als `current.json`. Erst, wenn Schritt A für ein Projekt keine handgeschriebenen Adressen mehr findet |
+| E10 | Ordner lesbar | **Umgesetzt 2026-12-09:** `var/signage/hub/{store,servers/<server>/v<n>}` (Hub) und `var/signage/dev/<server>/` (DEV-Server); Versionen `v4` auch beim Agent (alte Ordner `4` werden erkannt); `changes.txt` je Version (nicht im Manifest). Umbenennen des Servers verschiebt den Hub-Ordner |
+| E11 | Versionsadressen (§12.3, Schritt B) | **Umgesetzt 2026-12-10:** `/v<k>/<pfad>` statt vollständiger Versionsordner: kein Store, keine Hardlinks, aktive Version als `current.json`; Consolidate und Entfernen alter Versionen im CMS. Details §12.3 |
 
 ---
 
@@ -484,6 +526,22 @@ Stand 2026-12-09, aus dem Gespräch mit dem User.
 6. **Player:** Klick auf eine Seite, die nicht in der Version ist → bleibt
    stehen, meldet den Fehler im Status (Devices, Overview).
 
+**Umgesetzt 2026-12-09**, mit diesen Abweichungen:
+
+- Header `X-Signage-Record: <id>.<token>.<node>`, Mitschriften in
+  `var/signage/hub/.recordings/<id>/<node>.json` (`files`, `prefixes`,
+  `pages`), nach dem Build gelöscht (`src/Export/Recording.php`).
+- Einem Seitenlink wird nur gefolgt, wenn seine Adresse im **Body** des
+  Layers steht — das Breadcrumb-JSON-LD im Head hatte sonst den ganzen
+  Baum mitgezogen (v5: 2,9 GB).
+- Die Reichweite ist eine Einstellung **je Player** (`links`/`page`), nicht
+  je Package; `structure.json` `players[key].pages` nennt die erlaubten
+  Knoten, `player.js` sperrt alle anderen. Ohne Player mit Seite baut der
+  Server nicht (kein Rückfall auf einen Knoten).
+- `Assets::href` läuft über `Sources::address()`; die Dekarium-Templates
+  (Logo, App-Icon, Manifest) über `Sources::url()`. Doku:
+  `system/.cursor/docs/sources.md`.
+
 ### 12.3 Schritt B: Versionsadressen (Entscheidung E11)
 
 Wenn alles über `Sources` läuft, kann der Build-Kontext jede Datei an ihre
@@ -496,7 +554,43 @@ je Version oder werden umgeschrieben; `Picture` gibt dem JS eine
 Basisadresse für Varianten (`base`) — alle Varianten eines Mediums müssen
 dann im selben `vN` liegen.
 
+**Umgesetzt 2026-12-10.**
+
+- **Manifest Format 2:** je Datei `v`, der Ordner, in dem sie liegt. Eine
+  Datei, die sich gegenüber der letzten Version nicht geändert hat (Pfad
+  und sha256 gleich), behält ihr `v`; alles andere kommt nach `vN`.
+  Gruppen ziehen nur gemeinsam um (Union-Find, `Export\Folders`): die
+  Varianten eines Bildes (`<stem>--…`, „Familie“) und eine CSS-Datei mit
+  allem, was sie relativ adressiert (Schriften, SVGs). Ändert sich die
+  CSS, ziehen ihre Schriften mit — `url(../fonts/…)` bleibt so gültig.
+- **Adressen:** `Rebase` setzt hinter den Site-Präfix `v<k>/`, wenn der
+  Rest eine bekannte Datei oder ein Familien-Präfix nennt (auch in
+  JSON mit `\/`, in `srcset`, mit `?v=`). Layer, Struktur, Loader und
+  `player.js` sind erzeugt; gleiches sha256 → bleiben in ihrem Ordner.
+- **Server (Agent 0.4):** `site/` an der Wurzel (`v<k>/…`, `current.json`,
+  Loader), `manifests/v<n>.json`, `incoming/`. Caddy: `/v<k>/` immutable,
+  der Rest no-cache. Alte Ablage (`store/`, `versions/`, `current`)
+  entfernt der Agent beim Start; Format-1-Manifeste nimmt er nicht.
+- **Consolidate** (Button am Server, wenn die letzte Version Dateien aus
+  älteren Ordnern adressiert): neue Version mit dem Inhalt der letzten,
+  jede Datei in ihrem eigenen Ordner — aus `source.json`, ohne Rendern.
+- **Entfernen** nach Ketten (`Cleanup::options`, User 2026-12-10): eine
+  Version, deren Ordner eine andere benutzt, ist nicht einzeln löschbar
+  (Ketten-Symbol); die neueste einer Kette geht mit allen Versionen, deren
+  Ordner sie benutzt. Gesperrt nur die letzte, die aktive, die zu
+  holende/aktivierende (`Cleanup::kept`); *Remove unused* nimmt alles
+  andere, was diese nicht brauchen. Die Rückfallversion des Servers darf
+  weg: Antwort des Hubs mit `versions`, der Agent wirft Fehlende weg.
+  Danach löscht `Cleanup::collect` jede Datei in `servers/<server>/v*/`,
+  die keine verbleibende Version braucht.
+- Getestet auf DEV (dekarium-01): v9 (erster Bau Format 2, alles in v9),
+  v10 nach CSS-Änderung (10 Dateien/115 KB neu, Agent holte nur diese),
+  v12 konsolidiert, v2–v9 und v11 entfernt (Hub von ~3,4 GB auf ~540 MB).
+
 ### 12.4 Phase 8 — Strukturiertes Rendering (Konzept)
+
+Ausführlich: [signage-phase8.md](signage-phase8.md) (Exportformat des
+Layer-Baums, Diff im Player, Transport-Naht in `server.js`).
 
 Heute ist eine Seite der Version ihr Body-HTML (`layers/<node>.json`),
 `player.js` tauscht den Body. Auf der Website rendert der Server einen

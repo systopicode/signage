@@ -10,13 +10,16 @@ use Systopic\Db\Schema\Index;
 use Systopic\Db\TableRow;
 use Systopic\Db\Type\Text;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
-use Systopic\Signage\Tables\Packages\Model as Package;
 use Systopic\Signage\Tables\Versions\Model as Version;
 
 /**
  * A server — `signage_servers`. The device in the target network (a NanoPi
- * with two LAN ports): connected to a hub, it receives the versions of its
- * package, switches to them atomically and serves its players.
+ * with two LAN ports): connected to a hub, it receives its versions,
+ * switches to them atomically and serves its players.
+ *
+ * The server is the package (plan §12, E7): what its players show is built
+ * into its versions (`signage_versions`); the server in the CMS is a place,
+ * not a device — a spare device takes over with the same key.
  */
 final class Model extends TableRow
 {
@@ -35,8 +38,8 @@ final class Model extends TableRow
         set => $this->__set__(__PROPERTY__, $value);
     }
 
-    /** What the server plays. One package per server. */
-    public ?Package $package {
+    /** A new version plays as soon as the server has it checked (else: Activate). */
+    public bool $autoActivate = false {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
     }
@@ -94,6 +97,18 @@ final class Model extends TableRow
     public ?DateTimeImmutable $lastSeen {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
+    }
+
+    /**
+     * Its folder (`var/signage/hub/servers/<folder>/`, DEV `var/signage/dev/<folder>/`):
+     * the name as a slug (`dekarium-01`), `server-<id>` without a name.
+     */
+    public string $folder {
+        get {
+            $name = strtr(mb_strtolower(trim((string) $this->name)), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
+            $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', $name), '-');
+            return $slug !== '' ? $slug : 'server-' . (int) $this->id;
+        }
     }
 
     /** The last report, decoded; [] before the first. */

@@ -11,12 +11,10 @@ $player = $this->player;
 $server = $player->server;
 [, $status] = Signage::status($player->lastSeen);
 $servers = array_map(static fn($s): string => (string) $s->name, $this->serversById());
-$source = $this->sourceOf($server);
 $pages = $this->pages;
-$options = Field::pageOptions($pages->pages, static fn(int $node): bool => $pages->isWithin($node, $source), '— none —');
+$options = Field::pageOptions($pages->pages, null, '— none —');
 $node = $player->relationId('node');
 $link = $node !== null ? PageChoice::link($this->scope, $node) : null;
-$package = $server?->package;
 $seen = $player->reported;
 $commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
     '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s">%s</button>',
@@ -52,9 +50,10 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
     <main class="fieldGrid">
         <?= Field::text('Name', 'name', $player->name) ?>
         <?= Field::select('Server', 'server', $player->relationId('server'), $servers) ?>
-        <?= Field::select('Page', 'node', $node ?? '', $options, 'is-wide', $package === null
-            ? 'The server plays no package yet: all pages are offered.'
-            : 'Its address is the start URL. Pages of the package ' . $package->name . '.') ?>
+        <?= Field::select('Page', 'node', $node ?? '', $options, 'is-wide', 'Its address is the start URL. The page and the pages below it go into the versions of its server.') ?>
+        <?= Field::select('Navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, 'is-wide', ($player->reach ?? Player::REACH_LINKS) === Player::REACH_PAGE
+            ? 'Links to other pages are blocked on the screen.'
+            : 'Pages its pages link to go into the versions as well.') ?>
         <?= Field::readonly('Start URL', $link ?? '—', 'is-wide', $node !== null && $link === null ? 'The page has no address in the default language.' : '') ?>
         <h3>Display</h3>
         <?= Field::text('Width', 'width', $player->width, '', 'Pixels', 'number') ?>

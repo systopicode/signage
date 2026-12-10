@@ -33,6 +33,8 @@ final class Model extends TableRow
         'deliver' => 'Deliver',
         'activate' => 'Activate',
         'rollBack' => 'Roll back',
+        'consolidate' => 'Consolidate',
+        'removeVersions' => 'Versions removed',
         'command' => 'Command',
         'done' => 'Done',
         'failed' => 'Failed',

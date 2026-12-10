@@ -6,6 +6,7 @@ namespace Systopic\Signage\Tables\Commands;
 
 use DateTimeImmutable;
 use Systopic\Db\Type\Text;
+use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\System\Tables\Users\Model as User;
@@ -17,8 +18,12 @@ final class Operator
     public static function create(Server $server, ?Player $player, string $command, ?int $userId): Model|string
     {
         $forPlayer = isset(Model::PLAYER[$command]);
-        if (!$forPlayer && !isset(Model::SERVER[$command])) {
+        $forDev = isset(Model::DEV[$command]);
+        if (!$forPlayer && !$forDev && !isset(Model::SERVER[$command])) {
             return "Unknown command $command.";
+        }
+        if ($forDev && !DevServer::emulated($server)) {
+            return 'Only a server played on this machine (DEV) knows this command.';
         }
         if ($player !== null && !$forPlayer) {
             return 'This command is for the server, not a player.';
@@ -42,6 +47,8 @@ final class Operator
             'id' => (int) $command->id,
             'command' => (string) $command->command,
             'player' => $command->player?->key,
+            // unix time: the DEV daemon does not stop for a click from before its start
+            'created' => $command->created?->getTimestamp(),
         ];
     }
 

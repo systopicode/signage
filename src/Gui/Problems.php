@@ -6,14 +6,14 @@ namespace Systopic\Signage\Gui;
 
 use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Queries\Devices\Devices;
-use Systopic\Signage\Queries\Packages\Packages;
+use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
 
 /**
  * What needs a look, for the Overview and the dashboard: servers offline or
- * with an error, servers behind the latest version of their package,
- * players offline, kiosk browsers with a key that is no player yet.
+ * with an error, servers behind their latest version, players offline,
+ * kiosk browsers with a key that is no player yet.
  */
 final class Problems
 {
@@ -25,7 +25,7 @@ final class Problems
     public int $players = 0;
     public int $playersOnline = 0;
 
-    public static function of(Devices $devices, Packages $packages, ?int $now = null): self
+    public static function of(Devices $devices, Versions $versions, ?int $now = null): self
     {
         $now ??= time();
         $online = static fn(?\DateTimeImmutable $seen): bool => $seen !== null && $now - $seen->getTimestamp() <= Intake::ONLINE_SECONDS;
@@ -35,9 +35,11 @@ final class Problems
             $out->servers++;
             $players = $devices->playersOf($server);
             $out->players += count($players);
-            $up = $online($server->lastSeen);
+            // a DEV server: whether its daemon runs now (relay), not two minutes later
+            $dev = DevServer::status($server);
+            $up = $dev !== null ? $dev[0] === 'is-online' : $online($server->lastSeen);
             if (!$up) {
-                $out->add('error', $server, null, $server->lastSeen === null ? 'Has never reported' : 'Offline since ' . Activity::when($server->lastSeen));
+                $out->add('error', $server, null, $dev !== null ? $dev[1] : ($server->lastSeen === null ? 'Has never reported' : 'Offline since ' . Activity::when($server->lastSeen)));
             } else {
                 $out->serversOnline++;
             }
@@ -46,13 +48,12 @@ final class Problems
             if ($error !== '') {
                 $out->add('error', $server, null, $error);
             }
-            $package = $server->package;
-            $latest = $package === null ? null : $packages->latest($package);
+            $latest = $versions->latest($server);
             $active = (int) ($reported['active'] ?? 0);
-            if ($package === null) {
-                $out->add('warning', $server, null, 'Plays no package');
-            } elseif ($latest !== null && $active !== (int) $latest->number) {
-                $out->add('warning', $server, null, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest of ' . $package->name . ' is v' . (int) $latest->number);
+            if ($latest === null) {
+                $out->add('warning', $server, null, 'No version built yet');
+            } elseif ($active !== (int) $latest->number) {
+                $out->add('warning', $server, null, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest is v' . (int) $latest->number);
             }
             foreach ($players as $player) {
                 if ($online($player->lastSeen)) {

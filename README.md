@@ -1,9 +1,10 @@
 # systopic/signage
 
 Fluxo Signage: public screens, touch terminals and presentation walls fed
-from Fluxo CMS. Editors maintain the content as pages; a subtree is exported
-as a versioned, immutable package and delivered through a hub (WireGuard) to
-an on-site server that runs without PHP or a database and serves its players.
+from Fluxo CMS. Editors maintain the content as pages; the pages the players
+of a server show are exported as a versioned, immutable package and delivered
+through a hub (WireGuard) to that on-site server, which runs without PHP or a
+database and serves its players.
 
 Status: early. The concept is in [.cursor/plans/signage.plan.md](.cursor/plans/signage.plan.md),
 the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/signage.md)
@@ -11,18 +12,25 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
 
 - Admin panel **Signage** (`panels/admin/015_signage/`): an overview of
   what needs a look and the latest events (`overview/`, also a dashboard
-  widget), hubs, servers and players as a tree (`devices/`), packages and
-  their versions (`packages/`); tables `signage_*` in `src/Tables/`.
+  widget), hubs, servers and players as a tree with the versions of each
+  server (`devices/`); tables `signage_*` in `src/Tables/`.
 - Status and commands: servers report their players (online, page shown,
   errors); *Reboot*, *Restart services*, and for players *Identify*,
   *Reload*, *Screen off/on* go out with the hub's answer and over
   Centrifugo; everything lands in the events.
-- Export (`src/Export/`): *Build* renders the pages of a package and writes
-  a version to `var/signage/<package>/<number>/` (layers, structure, files,
-  manifest; unchanged files shared through `var/signage/store/`), with the
-  player from `public/player/`. `bin/build.php` does the same from the
-  command line. *Open* plays a version in the browser of the CMS
-  (`signage/preview/<package>/<number>/`, `src/Preview/`).
+- Export (`src/Export/`): *Build* renders the page of each player of a
+  server, the pages below it and (per player) the pages they link to, and
+  writes a version to `var/signage/hub/servers/<server>/v<number>/` (layers,
+  structure, manifest, `changes.txt`, and only the files that are new: a
+  version addresses every file in the folder of the version that brought
+  it, `/v<k>/<path>`), with the player from `public/player/`.
+  *Consolidate* puts the content of the latest version into a new one with
+  every file in its own folder; older versions can then be removed. Which
+  files and pages a page uses is recorded while it renders
+  (`systopic/system` `Http\Sources`, `src/Export/Recording.php`).
+  `bin/build.php` does the same from the command line. *Open* plays a
+  version in the browser of the CMS (`signage/preview/<server id>/<number>/`,
+  `src/Preview/`).
 - Delivery to the servers: *Deliver*, *Activate*, *Roll back* in the panel;
   the CMS answers the hub protocol v1 for hubs of type `local`
   (`signage/hub/v1/`, `src/Hub/Endpoint.php`).
@@ -35,10 +43,10 @@ the current state and how to use it in [.cursor/docs/signage.md](.cursor/docs/si
 ```bash
 cd <project>
 php vendor/systopic/signage/bin/import-hotfolder.php <hotfolder> <site> [--dry]
-php vendor/systopic/signage/bin/build.php <package id> <site url>
+php vendor/systopic/signage/bin/build.php <server id or name> <site url>
 
 # play a version locally
-php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
+php -S 127.0.0.1:8090 -t var/signage/hub/servers/<server>/v<number>
 # → http://127.0.0.1:8090/player/?key=<player key>
 ```
 
