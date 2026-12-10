@@ -29,6 +29,12 @@ for source in "$source_dir"/systemd/fluxo-*.service "$source_dir"/systemd/fluxo-
     install -m 644 "$source" "$install_dir/systemd/"
 done
 install -m 644 "$source_dir/status.html" "$install_dir/status.html"
+if ! getent hosts "$(hostname)" >/dev/null; then
+    (
+        cd "$install_dir"
+        /usr/bin/python3 -Es -c 'from socket import gethostname; from fluxo.host import ensure_local_hostname; ensure_local_hostname(gethostname())'
+    )
+fi
 stage=$(mktemp /usr/local/bin/.fluxo-server.XXXXXX)
 trap 'rm -f -- "$stage"' EXIT HUP INT TERM
 cat > "$stage" <<'EOF'

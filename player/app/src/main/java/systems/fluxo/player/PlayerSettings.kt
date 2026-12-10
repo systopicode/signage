@@ -73,14 +73,24 @@ internal class PlayerSettings(context: Context) {
     }
 
     val deviceId: String? get() = preferences.getString("device_id", null)
+    val pinRevision: String? get() = preferences.getString("pin_hash", null)
+    var preferredDisplayMode: String?
+        get() = preferences.getString("preferred_display_mode", null)
+        set(value) { preferences.edit().putString("preferred_display_mode", value).apply() }
+    var pageScrolling: Boolean
+        get() = preferences.getBoolean("page_scrolling", true)
+        set(value) { preferences.edit().putBoolean("page_scrolling", value).apply() }
     val label: String get() = preferences.getString("label", "").orEmpty()
     val startAddress: StartAddress?
         get() = preferences.getString("start_url", null)?.let(StartAddress::parse)
 
+    @Synchronized
     fun completeSetup(deviceId: String, label: String, address: StartAddress, credential: PinCredential) {
         editConfiguration(deviceId, label, address)
             .putString("pin_salt", credential.salt)
             .putString("pin_hash", credential.hash)
+            .remove("pin_failures")
+            .remove("pin_blocked_until")
             .apply()
     }
 
@@ -101,6 +111,8 @@ internal class PlayerSettings(context: Context) {
         preferences.edit().putString("start_url", address.url).apply()
     }
 
+
+    @Synchronized
     fun setPin(credential: PinCredential) {
         preferences.edit()
             .putString("pin_salt", credential.salt)
@@ -110,6 +122,7 @@ internal class PlayerSettings(context: Context) {
             .apply()
     }
 
+    @Synchronized
     fun checkPin(pin: String): PinCheck {
         val now = System.currentTimeMillis()
         val blockedUntil = preferences.getLong("pin_blocked_until", 0)
@@ -132,6 +145,7 @@ internal class PlayerSettings(context: Context) {
     }
 
 }
+
 
 internal data class PinCheck(val accepted: Boolean = false, val waitSeconds: Long = 0)
 

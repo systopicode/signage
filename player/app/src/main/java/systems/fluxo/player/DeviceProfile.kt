@@ -45,10 +45,12 @@ internal data class DeviceProfile(
             activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
 
         @Suppress("DEPRECATION")
-        fun displayMode(activity: Activity): Display.Mode? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            activity.display?.mode
+        fun display(activity: Activity): Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
         } else {
-            activity.windowManager.defaultDisplay.mode
+            activity.windowManager.defaultDisplay
         }
+
+        fun displayMode(activity: Activity): Display.Mode? = display(activity)?.mode
     }
 }

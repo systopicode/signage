@@ -22,7 +22,7 @@
             .diagnostics, .fit-guide { margin-top: .35em }
         }
         .edge, .inset { position: fixed; z-index: 2; pointer-events: none }
-        .edge { inset: 0; border: 1px solid #fff; box-shadow: inset 0 0 0 1px #161c1f }
+        .edge { inset: 0; border: clamp(3px, .55vmin, 8px) solid #fff; box-shadow: inset 0 0 0 2px #161c1f }
         .inset { inset: 5%; border: 1px dashed #fcb60c }
         video, canvas { position: absolute; width: 100%; height: 100%; inset: 0 }
         video { object-fit: cover; opacity: .8 }
@@ -42,7 +42,7 @@
     </div>
     <div class="fit-guide">
         <div class="square" aria-hidden="true"></div>
-        <p>Der weiße Rahmen soll ganz sichtbar sein. Fehlt eine Kante, wähle am Fernseher ein Bildformat ohne Zoom.</p>
+        <p>Der weiße Rahmen soll ganz sichtbar sein. Fehlt eine Kante, wähle am Fernseher ein Bildformat ohne Zoom. Die gestrichelte Linie zeigt 5 % Randabstand.</p>
     </div>
 </main>
 <script>

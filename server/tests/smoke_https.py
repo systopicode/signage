@@ -86,12 +86,15 @@ def main():
                     result = request(name, url)
                     assert result.returncode == 0 and result.stdout == expected, (name, url, result.stderr, log.read_text())
             assert request("foyer.local", PLAYER_CONTACT_PATH + "1004", "-X", "POST").returncode != 0
-            contact = request("foyer.local", PLAYER_CONTACT_PATH + "1003", "-X", "POST",
+            capabilities = request("foyer.local", "/.well-known/fluxo-health", "-i")
+            assert "x-fluxo-player-display: 1" in capabilities.stdout.lower()
+            contact = request("foyer.local", PLAYER_CONTACT_PATH + "1003?display=3840x2160@59940", "-X", "POST",
                               "-H", "X-Fluxo-Player-Contact: 1", "-H", "X-Private: fixture",
                               "-w", "%{http_code}")
             assert contact.returncode == 0 and contact.stdout == "204", (contact, log.read_text())
             entries = player_contacts(int(time.time()), contact_log)
             assert [entry["id"] for entry in entries] == ["1003"], (entries, log.read_text())
+            assert entries[0]["display"] == {"width": 3840, "height": 2160, "refresh_millihertz": 59940}
             raw_log = contact_log.read_text()
             assert len(raw_log.splitlines()) == 1 and "fixture" not in raw_log and "remote_ip" not in raw_log
             downloaded = path / "partial-video"

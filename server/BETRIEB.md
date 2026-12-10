@@ -32,8 +32,15 @@
    `/connection/websocket` dorthin. Die Centrifugo-Verwaltungs-API bleibt
    lokal. Player-Tokens und Gerätekanäle werden in der späteren
    CMS-Integration zugeordnet.
-6. **VPN-Kopplung.** Der Assistent zeigt nach dem Start der lokalen Dienste
-   den öffentlichen Geräteschlüssel. Der Betreiber registriert damit einen
+6. **VPN-Kopplung.** Bei der ersten Einrichtung vom Rechner aus zeigt der
+   Assistent nach Installation der WireGuard-Werkzeuge den öffentlichen
+   Geräteschlüssel. Er prüft Handshake und Tunnel-Ping, bevor er Debian
+   aktualisiert, den bisherigen Zugang abschaltet oder die Fluxo-Firewall
+   lädt. Scheitert der Test, bleibt der Einrichtungszugang verfügbar.
+   Nach der Korrektur am Hub testet der Assistent im selben Fenster
+   erneut über das angeschlossene WAN-Kabel. An der lokalen
+   Konsole erscheint die Kopplung nach dem Start der lokalen Dienste.
+   Der Betreiber registriert mit dem Geräteschlüssel einen
    Peer am Hub, bestätigt den gespeicherten Peer und gibt Hub-Schlüssel und
    Tunnel-IPs ein. `sudo fluxo-server wireguard` setzt den Schritt bei
    Bedarf später fort. Handshake und Tunnel-Ping werden getrennt geprüft.
@@ -100,9 +107,21 @@ seine ID per HTTPS an die Adresse der Startseite, falls diese direkt im LAN
 erreichbar ist. Caddy nimmt die Meldung über den bestehenden LAN-Port 443
 entgegen. Der Statusdienst liest die Zeitstempel aus dem begrenzten flüchtigen
 Kontaktprotokoll in `/run/fluxo-web`. Die Geräteseite zeigt Kontakte aus den
-letzten zwei Minuten. Die selbst gemeldete ID dient der lokalen Diagnose.
+letzten zwei Minuten. Wenn Player und Server die Displaymeldung unterstützen,
+steht dort zusätzlich der von Android gemeldete Modus mit Auflösung und
+Bildrate. Die Meldung lässt sich auch bei einer fehlerhaften Ausspielung
+empfangen, solange die App und ihre LAN-Verbindung laufen. Sie dient der
+lokalen Diagnose. Das Bild am Panel wird separat geprüft.
 Für die Zuordnung und Steuerung im CMS ist die authentifizierte Kopplung
 vorgesehen.
+
+Ab fluxo PLAYER 0.1.27 kann die Statusseite zusätzlich **Konfigurieren**
+anzeigen. Der [Büroassistent](../player/README.md#orbsmart-im-büro-einrichten)
+registriert dafür die feste Player-IP und den Fingerabdruck des
+Gerätezertifikats. Der Server prüft beides beim Statuslauf. Er verlinkt
+erreichbare registrierte Boxen direkt über HTTPS. Beim Entfernen einer Box
+`sudo fluxo-server remove-player PLAYER_IP` ausführen. Nach einem IP-Wechsel
+den Player mit dem Assistenten erneut registrieren.
 
 ### Zertifikatsrotation
 

@@ -11,8 +11,8 @@ android {
         applicationId = "systems.fluxo.player"
         minSdk = 28
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.1.25"
+        versionCode = 41
+        versionName = "0.1.40"
     }
 
     buildTypes {
@@ -26,6 +26,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
 }
 
 kotlin.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)

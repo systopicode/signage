@@ -1,4 +1,4 @@
-# fluxo PLAYER · Android-App
+# fluxo PLAYER · Android und Debian
 
 Stand 2026-12-09 · Konzept zur Abstimmung
 
@@ -73,3 +73,13 @@ Das Gradle-Projekt liegt unter `signage/player/` neben `signage/server/`. In `pl
 Auf dem vorhandenen Mac ist Android Studio installiert. Im Standardpfad ist noch kein Android-SDK sichtbar und `adb` war beim Nachsehen nicht im Suchpfad. Handy-Modell, Android-Version, verfügbare WebView und die konkrete Orbsmart-Firmware werden beim Start des Baus erfasst. Ein fertiger Standort-Export mit repräsentativem Video und einer anspruchsvollen Animation dient als Testinhalt.
 
 [Android Debug Bridge](https://developer.android.com/tools/adb) · [APK-Signierung](https://developer.android.com/studio/publish/app-signing)
+
+## 7. Produktiver fluxo PLAYER auf Debian 13
+
+Für den dedizierten Mini-PC wird ein eigenständiger fluxo PLAYER auf Debian 13 (`amd64`) eingerichtet. Die Umsetzung beginnt, sobald das Gerät da ist. Ziel ist eine produktive Installation mit demselben Einrichtungs- und Bedienablauf wie bei der Android-App.
+
+- **Installation.** Eine geführte, wiederholbare Installationsroutine richtet die Player-Anwendung, Chromium und den Kiosk-Autostart ein. Nach dem Einschalten oder Neustart startet der Player selbstständig. Einrichtung und Zertifikatsvertrauen bleiben bei Updates erhalten.
+- **Einrichtung über LAN.** Beim ersten Start ist das lokale HTTPS-Webinterface auch ohne angeschlossenen Bildschirm erreichbar. Der fluxo SERVER zeigt den registrierten Player auf seiner Statusseite mit **Konfigurieren** an. Die Einrichtung vergibt die vierstellige Geräte-ID, ein Label, die HTTPS-Start-URL und eine Geräte-PIN. Das lokale Wartungsmenü und das Webinterface verwenden dieselbe PIN. Die Geräte-ID wird lokal angezeigt und im Webinterface geändert.
+- **Ausspielung und Bedienung.** Chromium rendert die veröffentlichte Webseite hardwarebeschleunigt im Vollbild. Das Webinterface bietet Testbild, Ausspielung, Reload und Neustart. Es zeigt Auflösung, Bildwiederholrate und Ausrichtung an und erlaubt Änderungen, soweit die Hardware sie unterstützt. Der lokale PIN-geschützte Einstieg bleibt auch am Gerät erreichbar.
+- **Anbindung.** Geräteprofil, Statusmeldungen und unterstützte Fernbefehle nutzen denselben Vertrag mit fluxo SERVER und CMS wie die Android-App. Dazu gehören die freigegebenen Einstellungsänderungen und der Screenshot der Ausspielung. Die Kopplung verwendet bestätigtes HTTPS-Vertrauen und eigene Gerätezugangsdaten.
+- **Hardware und Inbetriebnahme.** Ziel sind 16 GB RAM und native 4K-Ausgabe bei 60 Hz. Für System und Player genügen 128–256 GB SSD. Bei der Inbetriebnahme die hardwarebeschleunigte Wiedergabe mit den anspruchsvollsten realen 4K-Inhalten sowie 1920 × 1200 am Dell prüfen. Dazu kommen der Wiederanlauf nach Stromausfall und die Bedienung über das Webinterface ohne HDMI.

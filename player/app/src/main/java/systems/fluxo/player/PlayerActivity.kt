@@ -4,8 +4,10 @@ import android.app.Activity
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PointF
 import android.os.Build
@@ -27,6 +29,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -34,6 +37,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -47,11 +51,41 @@ class PlayerActivity : Activity() {
     private lateinit var settings: PlayerSettings
     private lateinit var kiosk: KioskMode
     private val handler = Handler(Looper.getMainLooper())
+    private val officeDisplay by lazy { OfficeDisplayControls(this, handler, settings) { kiosk.ownsDevice } }
+    private var officeRevision = -1L
+    private var officeProfile: PlayerOfficeProfile? = null
+    private var playerWeb: PlayerWeb? = null
+    private val playerWebAssets by lazy {
+        val logo = BitmapFactory.decodeResource(resources, R.drawable.fluxo_logo)
+        val png = ByteArrayOutputStream()
+        logo.compress(Bitmap.CompressFormat.PNG, 100, png)
+        logo.recycle()
+        mapOf(
+            "/fluxo-logo.png" to png.toByteArray(),
+            "/player-ui.css" to assets.open("player-ui.css").use { it.readBytes() },
+            "/player-ui.js" to assets.open("player-ui.js").use { it.readBytes() },
+        )
+    }
+    private val openPlayerWeb = object : Runnable {
+        override fun run() {
+            val profile = officeProfile ?: return
+            val web = PlayerWeb(profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity), playerWebAssets) { action, fields, reply ->
+                handler.post { officeAction(action, fields, reply) }
+            }
+            try {
+                web.start(5000, true)
+                playerWeb = web
+            } catch (_: java.io.IOException) {
+                web.stop()
+                handler.postDelayed(this, 5000)
+            }
+        }
+    }
     private val gatewayDiscovery by lazy { GatewayDiscovery(this, handler) }
-    private val playerContact by lazy { PlayerContact(this, handler) }
+    private val playerContact by lazy { PlayerContact(this, handler) { DeviceProfile.displayMode(this) } }
     private var offerSetupAddress: ((StartAddress?) -> Unit)? = null
     private val pinWorker = Executors.newSingleThreadExecutor()
-    private val certificateWorker = Executors.newSingleThreadExecutor()
+    private val maintenanceWorker = Executors.newSingleThreadExecutor()
     private var playback: PlaybackView? = null
     private var screen = Screen.Setup
     private var dialog: AlertDialog? = null
@@ -155,11 +189,111 @@ class PlayerActivity : Activity() {
                 handleBack()
             }
         }
-        settings.startAddress?.let { play(it) } ?: showSetup()
+        officeDisplay.restoreOutput()
+        refreshOfficeProfile()
+        settings.startAddress?.let { play(it) } ?: if (officeProfile != null) startDemo() else showSetup()
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val hadOfficeProfile = officeProfile != null
+        refreshOfficeProfile()
+        if (!hadOfficeProfile && officeProfile != null && screen == Screen.Setup) startDemo()
+    }
+
+    private fun refreshOfficeProfile() {
+        val revision = PlayerOfficeProfile.revision(this)
+        if (officeRevision == revision) return
+        officeRevision = revision
+        handler.removeCallbacks(openPlayerWeb)
+        playerWeb?.stop()
+        playerWeb = null
+        officeProfile = runCatching { PlayerOfficeProfile.read(this) }.getOrNull()
+        if (officeProfile != null) {
+            handler.post(openPlayerWeb)
+            if (kiosk.ownsDevice) {
+                PlayerBranding.setDeviceName(this, settings.deviceId)
+                updateOfficeWallpaper()
+            }
+        }
+    }
+
+    private fun updateOfficeWallpaper() {
+        if (officeProfile == null || !kiosk.ownsDevice) return
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val size = PlayerBranding.wallpaperSize(DeviceProfile.displayMode(this), portrait)
+        maintenanceWorker.execute { PlayerBranding.installWallpaper(applicationContext, size) }
+    }
+
+    private fun officeAction(action: String, fields: Map<String, String>, reply: (String?) -> Unit) {
+        if (isFinishing || isDestroyed || pending != null || preparingPin || dialog != null) {
+            reply("Der Player ist beschäftigt. Bitte erneut versuchen.")
+            return
+        }
+        when (action) {
+            "/playback-scroll" -> {
+                setPageScrolling(fields["scroll"] == "1")
+                reply(null)
+            }
+            "/display-rotation" -> officeDisplay.rotate(fields["rotation"], reply)
+            "/display-output" -> officeDisplay.applyOutput(fields["mode"], reply)
+            "/demo" -> {
+                startDemo()
+                reply(null)
+            }
+            "/play", "/reload" -> {
+                val command = if (action == "/play" || screen == Screen.Demo) PlayerCommand.RestartPlayback
+                    else PlayerCommand.Reload
+                executeCommand(command) { reply(officeError(it)) }
+            }
+            "/save" -> {
+                val current = settings.deviceId
+                val id = fields["id"].orEmpty()
+                val label = fields["label"].orEmpty().trim()
+                val url = fields["url"].orEmpty().trim()
+                val address = url.takeIf { it.length <= 2048 }?.let(StartAddress::fromInput)
+                    ?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
+                val pin = fields["pin"].orEmpty()
+                val error = when {
+                    !id.matches(Regex("[0-9]{4}")) || id.toInt() < 1001 -> R.string.device_id_invalid
+                    label.length > 80 -> R.string.label_too_long
+                    address == null -> R.string.start_url_invalid
+                    (current == null || pin.isNotEmpty()) && !PinCredential.canSet(pin) ->
+                        if (PinCredential.accepts(pin)) R.string.pin_weak else R.string.pin_invalid
+                    else -> null
+                }
+                if (error != null) {
+                    reply(getString(error))
+                } else if (pin.isEmpty()) {
+                    play(checkNotNull(address), PendingStart(local = LocalConfiguration(id, label, address),
+                        result = { reply(officeError(it)) }))
+                } else {
+                    createPin(pin) { credential ->
+                        play(checkNotNull(address), PendingStart(setup = SetupCredentials(id, label, credential),
+                            result = { reply(officeError(it)) }))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setPageScrolling(enabled: Boolean) {
+        settings.pageScrolling = enabled
+        playback?.setPageScrolling(enabled)
+    }
+
+    private fun officeError(result: PlayerCommandResult): String? =
+        (result as? PlayerCommandResult.Rejected)?.let { getString(it.message, *it.arguments.toTypedArray()) }
 
     private fun showSetup(idValue: String = "", urlValue: String = "", labelValue: String = "") {
         gatewayDiscovery.stop()
+        if (officeProfile != null) {
+            show(Screen.Setup, panels.page(R.string.setup, footerVersion = DeviceProfile.appVersion(this)) {
+                panels.body(this, getString(R.string.office_setup_hint))
+                panels.button(this, R.string.open_demo, action = ::startDemo)
+            })
+            return
+        }
         show(Screen.Setup, panels.page(R.string.setup, footerVersion = DeviceProfile.appVersion(this)) {
             panels.body(this, getString(kioskStatus()))
             val demo = panels.button(this, R.string.open_demo, action = ::startDemo)
@@ -189,6 +323,7 @@ class PlayerActivity : Activity() {
             panels.body(this, getString(R.string.menu_hint))
             panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
             panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
+            panels.button(this, R.string.display_title, action = ::showLocalDisplay)
             demo.requestFocus()
         })
         if (foreground) offerSetupAddress?.let(gatewayDiscovery::start)
@@ -243,17 +378,16 @@ class PlayerActivity : Activity() {
         interrupted?.result?.invoke(PlayerCommandResult.Rejected(R.string.command_cancelled))
 
         val profile = DeviceProfile.read(this)
+        val deviceId = settings.deviceId.orEmpty()
         show(Screen.Settings, panels.page(R.string.settings, message, profile.playerVersion) {
             panels.body(this, getString(kioskStatus()))
-            val id = panels.field(this, R.string.device_id, R.string.device_id_hint, InputType.TYPE_CLASS_NUMBER, 4)
+            panels.body(this, getString(R.string.device_id_readonly, deviceId))
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
             panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
-            id.setText(edits?.id ?: settings.deviceId.orEmpty())
             label.setText(edits?.label ?: settings.label)
             url.setText((edits?.address ?: settings.startAddress)?.url.orEmpty())
             panels.button(this, R.string.save_settings, primary = true) save@{
-                val deviceId = validatedId(id) ?: return@save
                 val address = addressFrom(url) ?: return@save
                 val deviceLabel = label.text.toString().trim()
                 hideKeyboard(url)
@@ -274,6 +408,13 @@ class PlayerActivity : Activity() {
                 panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
                 panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
                 panels.button(this, R.string.open_demo, action = ::startDemo)
+                panels.button(this, R.string.display_title, action = ::showLocalDisplay)
+                addView(CheckBox(this@PlayerActivity).apply {
+                    setText(R.string.allow_page_scroll)
+                    isChecked = settings.pageScrolling
+                    setOnCheckedChangeListener { _, checked -> setPageScrolling(checked) }
+                })
+                if (kiosk.ownsDevice) panels.button(this, R.string.restart_device, action = ::confirmDeviceRestart)
                 panels.section(this, R.string.device_details)
                 val browser = listOfNotNull(profile.webViewPackage, profile.webViewVersion).joinToString(" · ")
                 panels.body(this, getString(
@@ -392,6 +533,29 @@ class PlayerActivity : Activity() {
         openDialog(prompt)
     }
 
+    private fun showLocalDisplay() {
+        val state = officeDisplay.state()
+        val active = state.activeMode?.officeLabel() ?: getString(R.string.unknown)
+        val builder = AlertDialog.Builder(this).setTitle(getString(R.string.display_active, active))
+            .setNegativeButton(R.string.close_dialog, null)
+        if (state.modes.size < 2) {
+            builder.setMessage(R.string.display_no_alternative)
+        } else {
+            val keys = listOf(OfficeDisplayControls.AUTO) + state.modes.map { it.officeKey() }
+            val options = listOf(getString(R.string.display_auto)) + state.modes.map { it.officeLabel() }
+            var selected = keys.indexOf(state.selectedMode).coerceAtLeast(0)
+            builder.setSingleChoiceItems(options.toTypedArray(), selected) { _, index -> selected = index }
+            builder.setPositiveButton(R.string.display_apply) { _, _ ->
+                officeDisplay.applyOutput(keys[selected]) { error ->
+                    if (!isDestroyed) {
+                        Toast.makeText(this, error ?: getString(R.string.display_applied), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        openDialog(builder.create())
+    }
+
     private fun showCertificateCheck(input: String) {
         val address = StartAddress.fromInput(input)?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
         val contents = android.widget.LinearLayout(this).apply {
@@ -410,7 +574,7 @@ class PlayerActivity : Activity() {
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
             button.isEnabled = false
             status.setText(R.string.cert_checking)
-            certificateWorker.execute {
+            maintenanceWorker.execute {
                 val result = ServerCertificateCheck.check(address)
                 handler.post {
                     if (dialog === prompt) {
@@ -579,6 +743,19 @@ class PlayerActivity : Activity() {
         openDialog(prompt)
     }
 
+    private fun confirmDeviceRestart() {
+        if (!settingsUnlocked || !kiosk.ownsDevice) return
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.restart_device)
+            .setMessage(R.string.restart_device_confirm)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.restart_now) { _, _ ->
+                if (settingsUnlocked && !kiosk.reboot()) {
+                    Toast.makeText(this, R.string.restart_device_error, Toast.LENGTH_LONG).show()
+                }
+            }.create()
+        openDialog(prompt)
+    }
+
     private fun play(address: StartAddress, draft: PendingStart? = null, reconnecting: Boolean = false) {
         detachPlayback()
         handler.removeCallbacks(retry)
@@ -608,6 +785,7 @@ class PlayerActivity : Activity() {
         }
         playback = view
         root.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        view.setPageScrolling(settings.pageScrolling)
         playbackTimeout = Runnable { playbackCallbacks.failed(view, R.string.state_timeout) }.also {
             handler.postDelayed(it, 20_000)
         }
@@ -640,6 +818,9 @@ class PlayerActivity : Activity() {
                     local != null -> settings.setConfiguration(local.id, local.label, view.address)
                     else -> settings.setStartAddress(view.address)
                 }
+                if (officeProfile != null && kiosk.ownsDevice) {
+                    PlayerBranding.setDeviceName(this@PlayerActivity, settings.deviceId)
+                }
                 refreshPlayerContact()
                 if (local == null) Toast.makeText(this@PlayerActivity, R.string.setup_saved, Toast.LENGTH_SHORT).show()
             }
@@ -663,7 +844,9 @@ class PlayerActivity : Activity() {
                 if (draft.result == null && draft.local == null) {
                     Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
                 }
-                if (draft.setup != null) showSetup(draft.setup.id, address.url, draft.setup.label)
+                if (draft.result != null && settings.deviceId == null && officeProfile != null) startDemo()
+                else if (draft.result != null && settings.startAddress != null) settings.startAddress?.let { play(it) }
+                else if (draft.setup != null) showSetup(draft.setup.id, address.url, draft.setup.label)
                 else if (settingsUnlocked) showSettings(draft.local, getString(R.string.state_invalid_start))
                 else settings.startAddress?.let { play(it) }
                 return
@@ -794,8 +977,10 @@ class PlayerActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) updateWindow()
-        else {
+        if (hasFocus) {
+            updateWindow()
+            if (settings.deviceId == null && !kiosk.locked) PlayerBranding.offerHomeShortcut(this)
+        } else {
             serviceBackPressedAt = null
             serviceTaps = 0
         }
@@ -803,7 +988,11 @@ class PlayerActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        root.post { playback?.updateDemoResolution(DeviceProfile.displayMode(this)) }
+        root.post {
+            officeDisplay.restoreOutput()
+            playback?.updateDemoResolution(DeviceProfile.displayMode(this))
+            updateOfficeWallpaper()
+        }
     }
 
     @SuppressLint("GestureBackNavigation") // This handles physical remote keys. System Back uses the registered callback.
@@ -1006,9 +1195,10 @@ class PlayerActivity : Activity() {
         detachPlayback()
         handler.removeCallbacksAndMessages(null)
         pinWorker.shutdownNow()
-        certificateWorker.shutdownNow()
+        maintenanceWorker.shutdownNow()
         gatewayDiscovery.close()
         playerContact.close()
+        playerWeb?.stop()
         super.onDestroy()
     }
 

@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
+import android.view.Display
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Proxy
@@ -12,8 +13,13 @@ import java.net.URI
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import javax.net.ssl.HttpsURLConnection
+import kotlin.math.roundToInt
 
-internal class PlayerContact(context: Context, private val main: Handler) {
+internal class PlayerContact(
+    context: Context,
+    private val main: Handler,
+    private val displayMode: () -> Display.Mode?,
+) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile
@@ -22,7 +28,15 @@ internal class PlayerContact(context: Context, private val main: Handler) {
     private val send = object : Runnable {
         override fun run() {
             val contact = endpoint ?: return
-            if (pending?.isDone != false) pending = worker.submit { report(contact) }
+            if (pending?.isDone != false) {
+                val mode = displayMode()?.let {
+                    if (it.physicalWidth in 1..16384 && it.physicalHeight in 1..16384 &&
+                        it.refreshRate.isFinite() && it.refreshRate in 1f..1000f) {
+                        "${it.physicalWidth}x${it.physicalHeight}@${(it.refreshRate * 1000).roundToInt()}"
+                    } else null
+                }
+                pending = worker.submit { report(contact, mode) }
+            }
             main.postDelayed(this, 30_000)
         }
     }
@@ -45,7 +59,7 @@ internal class PlayerContact(context: Context, private val main: Handler) {
     }
 
     @Suppress("DEPRECATION") // Take a fresh snapshot so isolated LANs work alongside Wi-Fi.
-    private fun report(contact: URI) {
+    private fun report(contact: URI, mode: String?) {
         val manager = connectivity ?: return
         for (network in manager.allNetworks) {
             if (endpoint != contact || Thread.currentThread().isInterrupted) return
@@ -60,9 +74,11 @@ internal class PlayerContact(context: Context, private val main: Handler) {
                     address is Inet4Address && !address.isLoopbackAddress && !address.isAnyLocalAddress &&
                         link.routes.any { !it.isDefaultRoute && it.gateway?.isAnyLocalAddress != false && it.matches(address) }
                 }
-                if (!direct || !acceptsContact(network, contact)) continue
+                if (!direct) continue
+                val includeMode = contactSupportsDisplay(network, contact) ?: continue
                 if (endpoint != contact || Thread.currentThread().isInterrupted) return
-                connection = open(network, contact)
+                val target = if (includeMode && mode != null) URI("$contact?display=$mode") else contact
+                connection = open(network, target)
                 connection.requestMethod = "POST"
                 connection.setRequestProperty("X-Fluxo-Player-Contact", "1")
                 if (connection.responseCode == HttpsURLConnection.HTTP_NO_CONTENT) return
@@ -74,11 +90,13 @@ internal class PlayerContact(context: Context, private val main: Handler) {
         }
     }
 
-    private fun acceptsContact(network: Network, contact: URI): Boolean {
+    private fun contactSupportsDisplay(network: Network, contact: URI): Boolean? {
         val probe = open(network, contact.resolve("/.well-known/fluxo-health"))
         return try {
-            probe.responseCode == HttpsURLConnection.HTTP_OK &&
-                probe.getHeaderField("X-Fluxo-Player-Contact") == "1"
+            if (probe.responseCode == HttpsURLConnection.HTTP_OK &&
+                probe.getHeaderField("X-Fluxo-Player-Contact") == "1") {
+                probe.getHeaderField("X-Fluxo-Player-Display") == "1"
+            } else null
         } finally {
             probe.disconnect()
         }

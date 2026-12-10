@@ -30,7 +30,8 @@ class PlayerStartupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val policy = context.getSystemService(DevicePolicyManager::class.java)
-        if (policy?.isDeviceOwnerApp(context.packageName) != true || PlayerSettings(context).deviceId == null) return
+        if (policy?.isDeviceOwnerApp(context.packageName) != true) return
+        if (PlayerSettings(context).deviceId == null && !PlayerOfficeProfile.installed(context)) return
         context.startActivity(Intent(context, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
@@ -73,6 +74,21 @@ internal class KioskMode(private val activity: Activity) {
             true
         } catch (rejected: SecurityException) {
             Log.w("FluxoKiosk", "Android rejected the kiosk exit", rejected)
+            false
+        }
+    }
+
+    fun reboot(): Boolean {
+        val devicePolicy = policy ?: return false
+        if (!ownsDevice) return false
+        return try {
+            devicePolicy.reboot(admin)
+            true
+        } catch (rejected: SecurityException) {
+            Log.w("FluxoKiosk", "Android rejected the requested reboot", rejected)
+            false
+        } catch (busy: IllegalStateException) {
+            Log.w("FluxoKiosk", "Android cannot reboot right now", busy)
             false
         }
     }

@@ -21,7 +21,7 @@ adb devices
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Für die USB-Installation das Gerät entsperren, USB-Debugging aktivieren und den Mac am Gerät bestätigen. Die Debug-App trägt die Android-Paketkennung `systems.fluxo.player.debug`. Eine bereits installierte Fluxo-Produktiv-App behält ihre eigene Paketkennung und Daten.
+Für die USB-Installation das Gerät entsperren, **USB debugging** aktivieren und den Mac am Gerät bestätigen. Die Debug-App trägt die Android-Paketkennung `systems.fluxo.player.debug`. Eine bereits installierte Fluxo-Produktiv-App behält ihre eigene Paketkennung und Daten.
 
 ## Release als Download bereitstellen
 
@@ -40,13 +40,13 @@ Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und
 
 ## Am Gerät ausprobieren
 
-1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Die weiße Linie markiert den Bildrand, die gestrichelte Linie liegt fünf Prozent innen. Das Quadrat soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am Player die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
+1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Der breite weiße Rahmen markiert den Bildrand. Die gelb gestrichelte Linie markiert fünf Prozent Randabstand zur Orientierung bei beschnittenen HDMI-Bildern. Das Quadrat soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am Player die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
 2. Die vierstellige Player-ID, optional ein Gerätelabel, die Start-URL und eine Geräte-PIN hinterlegen. Bei der Ersteinrichtung sucht der Player im angeschlossenen LAN oder WLAN nach dem lokalen fluxo SERVER. Im isolierten Player-LAN schlägt die App den festen Namen `fluxo-<ID>.local` vor, sofern Android ihn auflösen kann und HTTPS verifiziert ist. Aus `Foyer links` wird zum Beispiel `https://fluxo-5873.local/foyer-links/`. Ohne Label schlägt sie `https://fluxo-5873.local/` vor. Den optionalen Standortalias kannst du manuell eintragen. Es muss einen entsprechenden veröffentlichten Inhaltspfad geben. Ohne erkannten Server bleibt das Feld leer. Eine manuelle Eingabe bleibt beim Ändern des Labels oder beim Netzwechsel erhalten. Kurzformen wie `google.de` oder `fluxo-5873.local/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
 3. Während der Wiedergabe **siebenmal rasch auf dieselbe freie Stelle** tippen. Die Geste funktioniert auf der ganzen Ausspielfläche. Mit einer Fernbedienung **Zurück etwa eine Sekunde gedrückt halten** oder die **Menütaste** verwenden, sofern das Gerät eine hat. Nach Eingabe der Geräte-PIN stoppt die Wiedergabe und die Einstellungen öffnen sich. **Speichern und schließen** übernimmt die Änderungen und lädt die Start-URL. **Zurück** lädt die bisherige Start-URL. **Player beenden** schließt die App nach einer Bestätigung.
 4. **Server-Zertifikat** öffnet die Anleitung zur Installation der Standort-CA vom USB-Stick und prüft nach Eingabe der Start-URL TLS und den Fluxo-Statusdienst am selben Host. Für die signierte App 0.1.25 muss die CA im Android-Systemvertrauensspeicher liegen. Ein gewöhnlicher USB-Import installiert sie im Benutzervertrauensspeicher. Diese CAs berücksichtigt der Debug-Build. Für die Grundausspielung genügt ein Browser, der der installierten CA vertraut. Der Name in der URL muss im Zertifikat stehen. Den geräteabhängigen USB-Import und die Verwaltung des Vertrauensspeichers beschreibt der [Player-Plan](../.cursor/plans/fluxo-player.plan.md#3-kopplung-und-zertifikate).
-5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar.
+5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar. Wenn fluxo PLAYER selbst Androids Device Owner ist, steht dort ab 0.1.28 auch **Gerät neu starten**. Nach der Bestätigung startet Android neu und öffnet die gespeicherte Ausspielung im verwalteten Kiosk. [Android-API für den Geräteneustart](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName))
 
-Im PIN-Menü lassen sich Player-ID, Gerätelabel und Start-URL zusammen speichern sowie die PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/player-app` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
+Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/player-app` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
 
 ### CMS-Ausspielung einrichten
 
@@ -61,7 +61,7 @@ fluxo PLAYER nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer d
 ### Eine neue Box als verwaltetes Gerät einrichten
 
 1. Die Box als dediziertes Gerät ohne Android-Konten, weitere Benutzer oder Arbeitsprofil bereitstellen. Auf einer frisch eingerichteten Box ohne Konten kann die Einrichtung per ADB ohne Werksreset funktionieren. [Android-Dokumentation zur Einrichtung](https://developer.android.com/work/guide#fully_managed_device)
-2. USB-Debugging aktivieren, den Rechner am Gerät bestätigen und die APK installieren. Sind mehrere Geräte verbunden, mit `adb -s <Seriennummer>` die richtige Box auswählen.
+2. **USB debugging** aktivieren, den Rechner am Gerät bestätigen und die APK installieren. Sind mehrere Geräte verbunden, mit `adb -s <Seriennummer>` die richtige Box auswählen.
 
    ```sh
    adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -73,6 +73,170 @@ fluxo PLAYER nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer d
 3. fluxo PLAYER öffnen und Geräte-ID, Name, Start-URL und eine individuelle PIN einrichten. ID, Name und Start-URL im Geräteverzeichnis dokumentieren. Die PIN im Team-Tresor ablegen. Die App hat keinen vorgegebenen Master-PIN und lehnt bei der Einrichtung und bei PIN-Änderungen einfache Zahlenfolgen und wiederkehrende Muster ab. Anschließend im PIN-Menü **Verwalteter Kioskmodus aktiv** prüfen. Nach einem Neustart ohne manuelle Android-Entsperrung startet der konfigurierte Player automatisch.
 
 APKs als Update mit derselben Paketkennung und Signatur installieren. Geräte-ID, Label, Start-URL und PIN bleiben in den lokalen App-Daten erhalten. Die Geräte-PIN gehört in den Team-Tresor. Als Device Owner ist die App vor normaler Deinstallation durch den Gerätenutzer geschützt. Ist die PIN verloren, hängt der Wiederzugang vom vorgesehenen Administrations- oder Wiederherstellungsverfahren ab. Ein Werksreset löscht die lokale Konfiguration. [Android-Dokumentation zu Device Owner](https://developer.android.com/reference/android/app/admin/DevicePolicyManager)
+
+### Orbsmart im Büro einrichten
+
+Der Büroassistent installiert die APK, aktiviert die Geräteverwaltung,
+richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusseite ein.
+
+1. **Box beim ersten Mal mit Maus und Bildschirm vorbereiten.**
+   - Netzteil an USB-C, Bildschirm an HDMI und Ethernet ins Player-LAN
+     stecken. Eine USB-Maus kommt an die **USB-Host-Buchse**. Die
+     Orbsmart-Fernbedienung geht ebenfalls.
+   - **Settings → Device Preferences → Inputs & Devices → USB** öffnen.
+     **USB Mode** auf **Device** stellen.
+   - **Settings → Device Preferences → Additional settings** öffnet eine
+     zweite Einstellungs-App. Fehlt dort unter **System** der Eintrag
+     **Developer options**, zurück zur Hauptliste gehen. Unter **About device** oder
+     **About tablet** den Eintrag **Build number** siebenmal anklicken. Danach
+     unter **System → Developer options** den Schalter **USB debugging** einschalten.
+   - Die **USB-OTG-Buchse** per Datenkabel direkt mit dem Rechner verbinden und
+     **Allow USB debugging?** auf der Box bestätigen. Falls kein Dialog
+     erscheint, **USB Mode** prüfen, das Kabel neu einstecken und bei Bedarf
+     ein anderes Datenkabel verwenden.
+   - Die Box braucht eine feste oder reservierte IPv4-Adresse. Der fluxo SERVER
+     braucht den aktuellen Softwarestand und einen erreichbaren SSH-Zugang.
+
+   [Orbsmart-Anleitung für USB und OTG](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/#support) · [Android-Anleitung für Developer options](https://developer.android.com/studio/debug/dev-options)
+2. **Assistent starten.** Den Starter für dein Betriebssystem aus der
+   Tabelle unten öffnen. Wenn der Assistent noch keine autorisierte Box sieht,
+   zeigt er die Schritte für Maus und HDMI an. Nach der Freigabe mit Enter
+   erneut nach der Box suchen.
+   Der Assistent verwendet die aktuellste signierte APK im Ordner
+   `releases`. Wenn mehrere Boxen angeschlossen sind, die gewünschte
+   auswählen. Beim ersten Durchlauf das SSH-Ziel und die HTTPS-Adresse der
+   Statusseite angeben. Der Assistent merkt sich beides. Beim ersten Durchlauf
+   einmal der ausgegebenen öffentlichen Büro-CA vertrauen.
+3. **Player öffnen.** Beim ersten Start fragt der Android-Launcher, ob
+   **fluxo PLAYER** zum Startbildschirm hinzugefügt werden soll. Den Dialog
+   einmal am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
+   die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
+   den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
+   Auf der fluxo SERVER Statusseite nach dem nächsten
+   Statuslauf **Neuer Player → Konfigurieren** wählen. Zugangscode aus dem
+   Assistenten für die erste Anmeldung verwenden. Im Browser ID, Label,
+   Start-URL und PIN eingeben und **Speichern und starten** drücken. Nach
+   erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
+   Browser und lokales Menü verwenden danach dieselbe
+   Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
+
+Die Statusseite öffnet `https://<Player-IP>:8765/` direkt auf der Box. Das
+läuft bei abgezogenem HDMI-Kabel über das Player-LAN. Im Browser stehen
+auch Testbild, Ausspielung starten und Seite neu laden zur Verfügung.
+Für den direkten Zugriff am Mac `https://<Player-IP>:8765/` öffnen und mit
+der Geräte-PIN anmelden. Die öffentliche Büro-CA `office-ca.crt` aus dem
+Assistenten in die Schlüsselbundverwaltung importieren und für SSL als
+vertrauenswürdig festlegen. [Apple-Anleitung zum Zertifikatsvertrauen](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
+
+Während das Webinterface eine Aktion verarbeitet, sind die Formulare kurz gesperrt.
+Wenn ein Browser dieselbe Anfrage wiederholt, führt der Player die Aktion nur einmal aus.
+Nach dem Absenden lädt der Browser die Einstellungen neu. Die Rückmeldung erscheint einmalig.
+Beim Aktualisieren der Browserseite wird das Formular nicht erneut gesendet.
+
+Unter **Anzeige** zeigt **Aktives Signal** die laufende Ausgabeauflösung
+und Bildwiederholrate.
+Die Auswahl basiert auf den Modi, die Android für das aktuelle Display meldet.
+Im Webinterface **Auflösung** und **Bildwiederholrate** auswählen und
+**Übernehmen** drücken. Android kann den gewünschten Modus ablehnen. In diesem
+Fall stellt der Player die vorherige Einstellung wieder her. Über
+**Automatisch** lässt sich die Ausgabe jederzeit wieder Android überlassen.
+Lokal ist dieselbe Auswahl unter **Wartung → Anzeige** verfügbar, auch auf
+Geräten ohne Geräteverwaltung. Bei nur einem gemeldeten Modus zeigt die App
+den aktuellen Wert an. Die geräteweite **Systemrotation** im Webinterface
+setzt Geräteverwaltung und die beim Büro-Setup erteilte Android-Freigabe voraus.
+
+Die Liste enthält die vom Android-Ausgabetreiber freigegebenen Modi für den
+angeschlossenen Bildschirm. Das Datenblatt des Monitors kann zusätzliche
+Auflösungen nennen. Unter **Webseite** ist **Seite scrollen erlauben**
+standardmäßig aktiv. Browserzoom bleibt gesperrt.
+
+Die Büro-CA für das Player-Webinterface und die CA der Start-URL können
+verschieden sein. Für Ausspielungen mit Standort-CA muss Android dieser
+weiterhin vertrauen.
+
+#### Einrichtung per Ethernet am S89L
+
+Der S89L nimmt nach dem Einschalten von **USB debugging** auch ADB-Verbindungen
+über Ethernet an. Im Bürotest lief das über ein Ethernet-Kabel direkt am Mac.
+Beide Geräte brauchen erreichbare IPv4-Adressen im selben Netz. Bei einer
+direkten Verbindung kann die macOS-Internetfreigabe der Box eine Adresse geben.
+
+1. Die IPv4-Adresse der Box unter **Settings → Device Preferences → About → Status** ablesen.
+2. Den Starter mit `--adb-address <IPv4-Adresse>` aufrufen. Beispiel für macOS:
+
+   ```sh
+   ./Player\ einrichten.command --adb-address 192.168.2.3
+   ```
+
+3. **Allow USB debugging?** auf der Box bestätigen und am Rechner Enter
+   drücken. Android verwendet dieselbe Meldung auch für Ethernet. Danach
+   läuft der Assistent mit der signierten APK und dem Büroprofil weiter.
+
+#### Erststart auf einem neuen Einrichtungsrechner
+
+| Betriebssystem | Assistent | Was beim Erststart benötigt wird |
+|---|---|---|
+| Windows 11 | `setup-player.cmd` doppelklicken | Der Starter richtet bei Bedarf den OpenSSH-Client, Python und OpenSSL ein. Fehlendes ADB lädt er von Google. Windows fragt bei Bedarf nach der Installationsfreigabe. |
+| Ubuntu | Im Terminal `sh setup-player.sh` | Fehlende Pakete installiert der Starter über APT. Die Ubuntu-Pakete für ADB und USB-Geräteregeln müssen in den Paketquellen verfügbar sein. |
+| macOS | `Player einrichten.command` doppelklicken | Python 3.9 oder neuer muss verfügbar sein. OpenSSH und OpenSSL werden auf Verfügbarkeit geprüft. Fehlendes ADB lädt der Starter von Google. |
+
+Der Ordner `player` muss die signierte APK unter `releases` enthalten.
+Ein Android Studio oder bereits eingerichtet gewesener Mac ist für den Ablauf
+über ADB nicht erforderlich. Um die Werkzeuge vor dem Anschließen der Box
+zu prüfen, den jeweiligen Starter im Terminal mit `--check-host` ausführen.
+Unter Windows bei Bedarf im Geräte-Manager den vom Hersteller vorgesehenen
+USB-Treiber installieren oder autorisiertes ADB über WLAN verwenden.
+[Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) · [Android-USB-Treiber für Windows](https://developer.android.com/studio/run/oem-usb)
+
+Der Büroassistent bereitet Gerätebenennung und Hintergrund vor. Vor der
+Einrichtung heißt die Box **fluxo PLAYER**. Danach folgt der Android-Name
+der Geräte-ID, etwa **fluxo-5873**. Hierfür erteilt der Assistent der
+verwalteten App einmal per ADB die Android-Berechtigung für Gerätename und
+Systemrotation. Bei bereits eingerichteten Boxen den Büroassistenten mit
+der neuen APK erneut ausführen, um diese Freigabe zu ergänzen. Zum Branding
+des S89L gehört der petrolfarbene Android-Hintergrund mit fluxo-Logo.
+Der Player erzeugt ihn passend zur aktuellen Hoch- oder Querformatausrichtung.
+Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
+
+#### Erster Test am Orbsmart S89L
+
+1. Auf der Statusseite den neuen Player öffnen und über **Testbild anzeigen**
+   die Anzeige am Monitor prüfen.
+2. Mit einer Test-ID und einer erreichbaren HTTPS-Testseite einrichten.
+   Danach prüfen, ob der Android-Name der ID folgt und dieselbe Geräte-PIN
+   das Webinterface und das lokale Menü öffnet. Dort **Player beenden**
+   wählen und den Hintergrund auf der Android-Startoberfläche prüfen.
+3. Die Box neu starten. Die Ausspielung muss automatisch wieder anlaufen.
+   Bei abgezogenem HDMI-Kabel prüfen, ob das Webinterface erreichbar bleibt.
+   Für den Betrieb **USB debugging** deaktivieren. Unter **USB Mode** die Option **Host** wählen,
+   wenn die OTG-Buchse später für einen USB-Stick oder Touchscreen verwendet wird.
+
+#### Manuelle Einrichtung am Mac
+
+Für diesen Ablauf muss der Mac bereits per ADB autorisiert sein. `adb devices`
+muss den Orbsmart als `device` führen. Bei `unauthorized` ist zunächst die
+Bestätigung am Android-Gerät nötig. Auf einer frischen Box ohne autorisierten
+Zugang ist dafür ein funktionierendes Display oder eine vom Hersteller
+bereitgestellte Vorprovisionierung erforderlich. [Android Debug Bridge](https://developer.android.com/tools/adb)
+
+Auf einer dedizierten Box ohne bestehende Geräteverwaltung die signierte
+Release-APK installieren und die App als Device Owner einrichten. `SERIAL`
+steht für die zuvor geprüfte Kennung des Orbsmart.
+
+```sh
+adb -s SERIAL install -r fluxo-player.apk
+adb -s SERIAL shell dpm set-device-owner systems.fluxo.player/.FluxoDeviceAdmin
+adb -s SERIAL shell am start -n systems.fluxo.player/.PlayerActivity
+scrcpy -s SERIAL --no-audio
+```
+
+In der Spiegelung am Mac das lokale Setup mit ID, Start-URL und PIN
+abschließen. Nach dem Neustart `adb -s SERIAL shell dumpsys activity activities`
+prüfen. Es muss `mLockTaskModeState=LOCKED` melden und die App muss ohne
+Eingriff gestartet sein. Danach im Player-LAN am fluxo SERVER die
+Statusseite prüfen und den Test mit abgezogenem HDMI-Kabel wiederholen.
+Den Orbsmart für den späteren Betrieb mit deaktiviertem Debugging
+übergeben. [scrcpy für macOS](https://github.com/Genymobile/scrcpy/blob/master/doc/macos.md)
 
 ### Ausspielung ohne Geräteverwaltung
 

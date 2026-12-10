@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">fluxo PLAYER</string>
+    <string name="display_title">Anzeige</string>
+    <string name="display_active">Aktive Ausgabe · %1$s</string>
+    <string name="display_no_alternative">Android meldet keine weiteren Ausgabemodi für diese Anzeige.</string>
+    <string name="display_auto">Automatisch</string>
+    <string name="display_apply">Übernehmen</string>
+    <string name="display_applied">Ausgabemodus übernommen.</string>
+    <string name="allow_page_scroll">Seite scrollen erlauben</string>
     <string name="setup">Player einrichten</string>
+    <string name="office_setup_hint">Öffne die Statusseite des fluxo SERVER und wähle bei diesem Player „Konfigurieren“.</string>
     <string name="settings">Player-Einstellungen</string>
     <string name="device_id">Player-ID</string>
+    <string name="device_id_readonly">Player-ID %1$s</string>
     <string name="device_id_hint">Vierstellige ID</string>
     <string name="device_id_help">Übernimm die vierstellige Geräte-ID vom Etikett.</string>
     <string name="device_id_invalid">Bitte eine vierstellige ID ab 1001 eingeben.</string>
@@ -57,6 +66,10 @@
     <string name="label_too_long">Das Label darf höchstens 80 Zeichen lang sein.</string>
     <string name="exit_playback">Player beenden</string>
     <string name="exit_playback_confirm">Die Ausspielung wird beendet. Soll der Player geschlossen werden?</string>
+    <string name="restart_device">Gerät neu starten</string>
+    <string name="restart_device_confirm">Android startet neu. Danach läuft die Ausspielung mit den gespeicherten Einstellungen weiter.</string>
+    <string name="restart_now">Jetzt neu starten</string>
+    <string name="restart_device_error">Android konnte das Gerät gerade nicht neu starten.</string>
     <string name="kiosk_title">Kioskmodus prüfen</string>
     <string name="kiosk_active">Verwalteter Kioskmodus aktiv</string>
     <string name="kiosk_available">Kiosk-Freigabe erkannt</string>

@@ -36,6 +36,7 @@ internal class PlaybackView(
     private var video: WebChromeClient.CustomViewCallback? = null
     private var loaded = false
     private var failed = false
+    private var pageScrolling = false
     private var lastMainUrl = address.url
     private var navigationAddress = address
 
@@ -76,8 +77,7 @@ internal class PlaybackView(
             override fun onPageFinished(view: WebView, url: String) {
                 if (failed || !navigationAddress.allows(url) || url != lastMainUrl) return
                 if (lockViewport) {
-                    // Keep the document fixed to the display while preserving scrollable controls inside it.
-                    evaluateJavascript(LOCK_VIEWPORT_SCRIPT) { reportLoaded(url) }
+                    updateScrollPolicy { reportLoaded(url) }
                 } else reportLoaded(url)
             }
 
@@ -140,6 +140,16 @@ internal class PlaybackView(
 
     fun start() = loadUrl(address.url)
 
+    fun setPageScrolling(enabled: Boolean) {
+        pageScrolling = enabled && address.url != DEMO_URL
+        if (lockViewport && loaded) updateScrollPolicy()
+    }
+
+    private fun updateScrollPolicy(after: (() -> Unit)? = null) {
+        val script = if (pageScrolling) UNLOCK_VIEWPORT_SCRIPT else LOCK_VIEWPORT_SCRIPT
+        evaluateJavascript(script) { after?.invoke() }
+    }
+
     fun updateDemoResolution(mode: Display.Mode?) {
         if (mode == null || address.url != DEMO_URL || url != DEMO_URL) return
         evaluateJavascript("window.setOutputResolution(${mode.physicalWidth}, ${mode.physicalHeight})", null)
@@ -169,8 +179,25 @@ internal class PlaybackView(
         const val DEMO_URL = "https://player-demo.fluxo.invalid/"
 
         private const val LOCK_VIEWPORT_SCRIPT = """
-            document.documentElement.style.setProperty('overflow', 'hidden', 'important');
-            document.documentElement.style.setProperty('touch-action', 'none', 'important');
+            (() => {
+                const root = document.documentElement;
+                const style = root.style;
+                const locked = {'overflow': 'hidden', 'touch-action': 'none'};
+                if (!root.__fluxoViewportStyles) {
+                    root.__fluxoViewportStyles = Object.keys(locked).map(key =>
+                        [key, style.getPropertyValue(key), style.getPropertyPriority(key)]);
+                }
+                Object.entries(locked).forEach(([key, value]) => style.setProperty(key, value, 'important'));
+            })();
+        """
+        private const val UNLOCK_VIEWPORT_SCRIPT = """
+            (() => {
+                const root = document.documentElement;
+                if (root.__fluxoViewportStyles) {
+                    root.__fluxoViewportStyles.forEach(([key, value, priority]) => root.style.setProperty(key, value, priority));
+                }
+                delete root.__fluxoViewportStyles;
+            })();
         """
     }
 }

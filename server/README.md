@@ -22,6 +22,85 @@ Dienste ein und erzeugt die Schlüssel für diese Box.
 
 ## 1. Debian auf dem Gerät vorbereiten
 
+### Einrichtung vom Mac, Windows oder Ubuntu
+
+Das Setup-Paket entpacken oder einen Signage-Checkout verwenden.
+Der Startbefehl prüft die Voraussetzungen und öffnet anschließend den
+gemeinsamen Assistenten.
+
+| Rechner | Start aus dem entpackten Ordner | Beim ersten Start |
+|---|---|---|
+| Aktuelles macOS | `sh server/setup.sh` | Im Apple-Dialog die Command Line Tools installieren und anschließend im selben Terminal Enter drücken. macOS stellt danach Python bereit. |
+| Ubuntu | `sh server/setup.sh` | Fehlendes Python und OpenSSH über APT installieren. Für das USB-Werkzeug lädt der Assistent die nötigen Build-Pakete. |
+| Windows 11 x64 | `server\setup.cmd` | Fehlendes Python über WinGet und OpenSSH über die Windows-Funktionen installieren. Den FriendlyELEC-Rockchip-Treiber einmalig aus `05_Tools` installieren. |
+
+Der Befehl lädt das festgelegte FriendlyELEC-Paket bei Bedarf herunter,
+prüft Größe und SHA-256 und entpackt es. Unter macOS und Ubuntu verwendet
+er `rkdeveloptool` und baut das Werkzeug bei Bedarf. Auf einem neuen Mac
+lädt der erste Lauf den
+festgelegten Rockchip-Quellstand sowie eine per SHA-256 geprüfte
+libusb-Version. Die gebaute Datei bleibt im Setup-Ordner. Im MASK-Modus muss genau ein
+RK3566 angeschlossen sein. Nach Bestätigung schreibt der Assistent auf
+den internen Speicher. Unter Windows öffnet er das mitgelieferte
+RKDevTool. Dort den Schreibvorgang ausführen und nach Erfolg das Fenster
+schließen. Die USB-Schreibfolge ist auf der jeweiligen Plattform mit
+dem NanoPi abzunehmen.
+
+**Nach dem Flashen** das Terminal offen lassen und die dort angezeigten
+Schritte ausführen.
+
+1. USB-Datenkabel abziehen und das Netzteil des NanoPi anschließen.
+2. Die Buchse **WAN** per Netzwerkkabel direkt mit der Ethernet-Buchse
+   oder dem Ethernet-Adapter des Einrichtungsrechners verbinden.
+   Die Buchse **LAN** am NanoPi bleibt bis zum Ende der Einrichtung frei.
+3. Die Internetverbindung des Einrichtungsrechners für genau diesen
+   Ethernet-Anschluss freigeben. Der NanoPi bekommt darüber eine IP-Adresse
+   und Internetzugang. Die Adresse zeigt die Debian-Konsole mit
+   `ip -br -4 addr` an.
+4. Im wartenden Terminal nur die IP-Adresse eingeben. Der Assistent
+   überträgt Fluxo per SSH und öffnet die geführte Einrichtung,
+   beginnend mit der Geräte-ID.
+
+Am Mac beginnt die Suche nach der Adresse automatisch, sobald der
+Schritt zum Netzwerkkabel angezeigt wird. Findet die Internetfreigabe
+genau einen passenden NanoPi, wartet der Assistent bis SSH antwortet
+und schlägt dessen Adresse zur Bestätigung vor. Falls er nach 90 Sekunden
+keine eindeutige Adresse findet, kannst du noch einmal suchen oder eine
+Adresse eingeben.
+
+Für den direkten Mac-Anschluss geht das Kabel von der **WAN**-Buchse
+zum Ethernet-Adapter am Mac. In **Systemeinstellungen → Allgemein →
+Freigabe** die Internetfreigabe öffnen. Bei **Verbindung teilen** den
+aktiven Internetanschluss und bei **Für Geräte mit** ausschließlich den
+betreffenden Ethernet-Adapter wählen. Nach der Einrichtung die Freigabe
+wieder ausschalten. [Apple-Anleitung zur Internetfreigabe](https://support.apple.com/de-de/guide/mac-help/mchlp1540/mac)
+
+Alternativ kann **WAN** an einen Router angeschlossen werden, mit dem
+auch der Einrichtungsrechner verbunden ist. In diesem Fall steht die
+IPv4-Adresse des NanoPi in der Geräteliste des Routers.
+
+Eine vorhandene ZIP lässt sich mit `--archive PFAD_ZUR_ZIP` verwenden.
+Bei einem Abbruch steht die heruntergeladene ZIP für einen weiteren Versuch
+bereit. Nach erfolgreicher Einrichtung entfernt `setup` die eigene ZIP
+und die entpackten Kopien im Setup-Ordner. Mit `--archive` angegebene
+ZIP-Dateien und das einmal gebaute USB-Werkzeug bleiben verfügbar.
+Für die einzelnen Schritte stehen `prepare` und, bei installiertem
+`rkdeveloptool`, die reine USB-Erkennung `probe` zur Verfügung.
+
+Sobald das frisch geflashte Debian am WAN-Port per SSH erreichbar ist,
+das lokale Serverpaket übertragen und den Fluxo-Assistenten starten.
+Die IP des NanoPi einsetzen. Für Windows ist auch der OpenSSH-Client
+erforderlich.
+
+Mit diesem Befehl kannst du nach einem Verbindungsfehler an der
+Einrichtung weiterarbeiten. Das bereits geschriebene Debian bleibt auf dem Gerät.
+
+```sh
+python3 server/setup-host.py install NANOPI_IP
+```
+
+### Herstellerweg und manuelle Einrichtung
+
 Der NanoPi startet Debian und Fluxo vom internen eMMC. microSD ist als
 spätere Erweiterung für Inhalte vorgesehen. USB-A dient dem
 Zertifikatsexport. Am USB-C-Anschluss wird bei der Einrichtung das
@@ -249,12 +328,13 @@ DHCP und die `.local`-Ankündigungen der Box sind in diesem Modus aus.
    Schnittstellenübersicht von `wg0`, die vergebene Tunnel-IP der Box und
    die Hub-Adresse `10.213.67.1` eingeben. Die beiden IPs im Assistenten
    ohne Netzmaske eingeben. Der private Geräteschlüssel bleibt auf der Box.
-5. **Tunnel prüfen.** Der Assistent startet WireGuard dauerhaft und zeigt
-   getrennte Ergebnisse für Handshake und Ping durch den Tunnel. Bei einem
-   Fehler den Peer am Hub prüfen und anschließend erneut testen. Eine
-   aufgeschobene Kopplung gilt als offene Inbetriebnahme. Der Server stellt
-   seine lokalen Dienste bereits bereit. Für die spätere Kopplung das
-   offene SSH-Terminal oder die lokale Konsole verwenden.
+5. **Tunnel prüfen.** Der Assistent zeigt getrennte Ergebnisse für Handshake
+   und Ping. Bei einer frischen SSH-Einrichtung pausiert er bei einem Fehler,
+   sodass der Einrichtungszugang verfügbar bleibt. Den aktuellen öffentlichen
+   Geräteschlüssel und das leere Pre-Shared-Key-Feld am gespeicherten Peer
+   prüfen. Schlägt der Handshake nach dem Leeren weiter fehl, nur diesen Peer
+   deaktivieren und speichern, dann wieder aktivieren und speichern. Im
+   offenen Terminal bei `[testen]` Enter drücken.
 
 ```sh
 sudo fluxo-server status

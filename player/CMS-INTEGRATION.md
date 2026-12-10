@@ -15,6 +15,16 @@ Die sichtbare Player-ID stammt aus dem gemeinsamen Fluxo-Geräteverzeichnis. Bei
 
 Bei der ersten Kopplung liefert die Start-URL die Serveradresse als Vorgabe. Bei `https://fluxo-5873.local/kiosk1/` ist `https://fluxo-5873.local` der Server und `/kiosk1/` der Inhaltspfad. Der Name kann ebenso der konfigurierte Standortalias sein. Die App prüft am Server eine definierte Fluxo-Kennung über HTTPS, bevor sie Kopplungsdaten sendet. Nach erfolgreicher Zuordnung speichert sie den bestätigten Server getrennt von der Start-URL. Ein Wechsel der Seite oder einer Weiterleitung verschiebt Statusmeldungen und Zugangsdaten erst nach einer kontrollierten neuen Kopplung zu einem anderen Server.
 
+Für die Vorbereitung im Büro die signierte APK per USB-Stick oder über einen lokalen HTTPS-Download installieren. Der Einmalcode und das bestätigte Server-Zertifikat reichen beim ersten App-Start für die Kopplung. Label und Ausspielung sollen danach aus dem CMS übernommen werden, auch wenn am Einsatzort kein Display anzeigt. Zur Abnahme den Orbsmart nach dem Einrichten ohne HDMI starten und prüfen, ob er über LAN erreichbar ist und ein geändertes Profil übernimmt. Dabei auch den automatischen App-Start auf der konkreten Firmware prüfen.
+
+## Lokales Webinterface am Player
+
+Die APK liefert die Konfigurationsoberfläche über HTTPS direkt auf der Android-Box aus. Beim ersten Start zeigt der Player auf HDMI das Testbild, während das Webinterface im Player-LAN erreichbar ist. Der [Büroassistent](README.md#orbsmart-im-büro-einrichten) installiert die APK per ADB und hinterlegt die reservierte IPv4-Adresse und den Zertifikatsfingerabdruck am fluxo SERVER. Auf der Statusseite erscheint das verifizierte Gerät als neuer Player. Die endgültige vierstellige Player-ID wird im Webinterface vergeben.
+
+Auf `/status.html` zeigt der fluxo SERVER den registrierten Player mit **Konfigurieren** an. Der Link öffnet die geprüfte Adresse der Android-Box im Browser des Technikers. Die Statusseite übernimmt dafür keine frei gemeldeten Links. Für den ersten Start meldet sich der Techniker mit dem Zugangscode des Büroassistenten an. Nach dem Einrichten verwenden das Webinterface und das lokale Menü dieselbe Geräte-PIN. Eine PIN-Änderung beendet die bisherige Websitzung. Techniker ändern die Geräte-ID im Webinterface, und die Box übernimmt die ID in den Android-Namen. Das lokale Menü zeigt die ID an. Nach erfolgreicher Übernahme startet die Ausspielung auf HDMI. Der fluxo SERVER bleibt der Einstieg für Techniker im Player-LAN. Standortübergreifende Geräteaktionen laufen über die authentifizierte CMS-Anbindung.
+
+Für den ersten Test am S89L die [Hardware-Checkliste](README.md#erster-test-am-orbsmart-s89l) verwenden. Zusätzlich prüfen, dass abgelaufene Websitzungen und falsch zugeordnete Geräteadressen keinen Zugang gewähren.
+
 ## Geräteprofil und Zustand
 
 | Daten im CMS | Bedeutung |
@@ -29,6 +39,10 @@ Bei der ersten Kopplung liefert die Start-URL die Serveradresse als Vorgabe. Bei
 
 Das Gerät sendet Status bei der Kopplung, nach Wiederverbindung, bei relevanten Änderungen und als sparsames Lebenszeichen. Nach länger ausbleibendem Kontakt zeigt das CMS die zuletzt bestätigten Werte und deren Alter. Zugangsdaten, PINs, Geräte-Seriennummern, persönliche Konten und MAC-Adressen werden nicht übertragen.
 
+Bei einem schwarzen Display helfen letzter Kontakt, Android-Ausgabemodus und ein Screenshot der Ausspielung bei der Diagnose. Ein Screenshot bestätigt das gerenderte App-Bild. Ob das Panel tatsächlich ein HDMI-Signal anzeigt, wird am Display geprüft. Die physische HDMI-Auflösung lässt sich aus einer Android-App nur anfragen. Ob die Firmware sie übernimmt, hängt vom Gerät ab. Einen fernbedienten Wechsel erst nach einem Test auf der konkreten Orbsmart-Firmware anbieten. Bei einem Wechsel auf Zeit bleibt die vorherige Einstellung bis zur Bestätigung als Rückfall erhalten. [Android-API für die Wahl des Ausgabemodus](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#preferredDisplayModeId)
+
+Die lokale Statusseite zeigt Diagnosewerte an. Schreibende Geräteaktionen gehören hinter die authentifizierte Player-Kopplung. Für die Systemausgabe wird zuerst am konkreten Orbsmart geprüft, ob ein Hersteller- oder verwalteter Systemzugang den HDMI-Modus lesen, umstellen und auch ohne Bild wiederherstellen kann. Die Abnahme erfordert einen Neustart ohne sichtbares Bild, den Wechsel auf 1080p und eine Rückkehr zum vorherigen Modus bei ausbleibender Bestätigung.
+
 Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Serveradresse. Als lokale Echtzeitverbindung nutzt die App `wss://<server>/connection/websocket`. Der fluxo SERVER führt den letzten gemeldeten Zustand und vermittelt ihn über WireGuard an das CMS. Dazu braucht der Player weder eine öffentliche CMS-Adresse noch einen eigenen WireGuard-Peer.
 
 Seit 0.1.24 meldet der Player für die lokale Server-Statusseite im direkt
@@ -38,6 +52,10 @@ an den Host der gespeicherten Start-URL, wenn dessen Zertifikat gültig ist und
 er die Kontaktfunktion ausdrücklich ankündigt. Auf der Statusseite zeigt der
 Server die zuletzt gemeldeten IDs für zwei Minuten an. Diese lokale Anzeige
 dient der Kontaktprüfung. Die authentifizierte CMS-Anbindung ist davon unabhängig.
+
+Ab 0.1.26 ergänzt die App in derselben Meldung die von Android gemeldete
+Auflösung und Bildrate, wenn der Server diese Erweiterung ankündigt. Auf
+einem älteren Server bleibt die bisherige Kontaktanzeige verfügbar.
 
 ## Feste Aktionen
 

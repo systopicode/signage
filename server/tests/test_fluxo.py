@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from fluxo import access, cli, config, diagnostics, host, usb
+from fluxo import access, cli, config, diagnostics, host, player_admin, usb
 from fluxo.media import active_version, publish
 
 
@@ -156,6 +156,7 @@ class ConfigTest(unittest.TestCase):
             events.append(command)
             if command == ("systemctl", "restart", "fluxo-lan"):
                 raise subprocess.CalledProcessError(1, command)
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
 
         with tempfile.TemporaryDirectory() as work:
             data = Path(work)
@@ -267,7 +268,7 @@ class WireGuardSetupTest(unittest.TestCase):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                                  {"wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
-                                  "player_contacts": []})
+                                  "player_contacts": [], "player_admin": []})
 
     def test_device_key_is_shown_before_the_hub_confirmation(self):
         output = io.StringIO()
@@ -304,6 +305,27 @@ class WireGuardSetupTest(unittest.TestCase):
 
 
 class DiagnosticsTest(unittest.TestCase):
+    def test_player_configuration_links_require_a_registered_lan_certificate(self):
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(player_admin, "REGISTRY", Path(work)):
+            address = str(next(host_address for host_address in SITE.subnet.hosts() if str(host_address) != SITE.lan_ip))
+            peer = b"fixture-certificate"
+            wanted = hashlib.sha256(peer).hexdigest()
+            with self.assertRaises(ValueError):
+                player_admin.register(SITE, "127.0.0.1", wanted)
+            player_admin.register(SITE, address, wanted)
+            with mock.patch.object(player_admin.http.client, "HTTPSConnection") as https:
+                connection = https.return_value
+                connection.sock.getpeercert.return_value = b"another-certificate"
+                self.assertEqual(player_admin.players(SITE), [])
+                connection.request.assert_not_called()
+                connection.sock.getpeercert.return_value = peer
+                connection.getresponse.return_value.status = 200
+                connection.getresponse.return_value.read.return_value = b'{"service":"fluxo-player","id":null,"label":""}'
+                self.assertEqual(player_admin.players(SITE), [{"address": address, "id": None, "label": ""}])
+                connection.request.assert_called_once_with("GET", "/health", headers={"Connection": "close"})
+            player_admin.remove(SITE, address)
+            self.assertEqual(player_admin.players(SITE), [])
+
     def test_player_contacts_expire_and_deduplicate_across_log_rotation(self):
         def entry(ts, path, status=204):
             return json.dumps({"ts": ts, "status": status, "request": {"uri": path}})
@@ -314,11 +336,15 @@ class DiagnosticsTest(unittest.TestCase):
             rotated = log.with_name("player-contact-older.jsonl")
             rotated.write_text(entry(940, prefix + "1002") + "\n" + entry(945, prefix + "1003"))
             log.write_text("\n".join((
-                entry(990, prefix + "1002"), entry(870, prefix + "1004"),
+                entry(990, prefix + "1002?display=1920x1080@59940"), entry(870, prefix + "1004"),
                 entry(993, prefix + "1005", 405), entry(995, prefix + "1006?test"), "{partial",
+                entry(996, prefix + "1007?display=99999x1080@60000"),
+                entry(997, prefix + "1008?display=1920x1080@1000001"),
             )))
             self.assertEqual(diagnostics.player_contacts(1000, log),
-                             [{"id": "1002", "last_seen": 990}, {"id": "1003", "last_seen": 945}])
+                             [{"id": "1002", "last_seen": 990, "display": {
+                                 "width": 1920, "height": 1080, "refresh_millihertz": 59940}},
+                              {"id": "1003", "last_seen": 945}])
 
     def test_isolated_checks_distinguish_exposed_relay_and_customer_mode(self):
         local = SITE.lan_ip
@@ -384,6 +410,63 @@ class PasswordTest(unittest.TestCase):
               mock.patch("builtins.input", side_effect=["", ""]), mock.patch("builtins.print")):
             self.assertEqual(cli.collect(None, SITE.device_id, SITE.label), SITE)
 
+    def test_remote_first_install_checks_vpn_before_locking_factory_access(self):
+        candidate = replace(SITE, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
+        for attempts, answers, after_preflight in (
+            ([False], ["abbrechen"], []),
+            ([True, True], ["ja", "nein"], ["ssh", "apt", "runtime", "vpn"]),
+            ([False, True, True], ["testen", "ja", "nein"], ["vpn", "ssh", "apt", "runtime", "vpn"]),
+        ):
+            events = []
+            results = iter(attempts)
+            with (self.subTest(attempts=attempts), tempfile.TemporaryDirectory() as work,
+                  contextlib.redirect_stdout(io.StringIO()),
+                  mock.patch.dict(os.environ, {"SSH_CONNECTION": "192.0.2.4 12345 192.0.2.10 22"}),
+                  mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+                  mock.patch.object(cli, "host") as system,
+                  mock.patch.object(cli, "access") as credentials,
+                  mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
+                  mock.patch.object(cli, "prepare_access"),
+                  mock.patch.object(cli, "collect", return_value=SITE),
+                  mock.patch("builtins.input", side_effect=["", *answers]),
+                  mock.patch.object(cli, "wireguard_candidate", return_value=candidate),
+                  mock.patch.object(cli, "start_wireguard", return_value="test-key"),
+                  mock.patch.object(cli, "verify_wireguard", side_effect=lambda _: events.append("vpn") or next(results)),
+                  mock.patch.object(cli, "close_wan_access"),
+                  mock.patch.object(cli, "check", return_value=0),
+                  mock.patch.object(cli, "handover")):
+                system.initial_site.return_value = None
+                system.REBOOT_REQUIRED.is_file.return_value = False
+                system.pending_package_changes.return_value = []
+                credentials.harden_ssh.side_effect = lambda _: events.append("ssh")
+                system.write_runtime.side_effect = lambda *_: events.append("runtime")
+                system.install_dependencies.side_effect = lambda *_, **_options: events.append("apt")
+                self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 0 if after_preflight else 1)
+                self.assertEqual(events, ["vpn", *after_preflight])
+                if after_preflight:
+                    system.write_runtime.assert_called_once_with(candidate, None, cli.STATIC, "192.0.2.4")
+                else:
+                    credentials.lock_factory_accounts.assert_not_called()
+                    system.persist_vpn.assert_called_once_with(SITE, "test-key")
+
+    def test_installer_reports_explicit_cancellation_before_changing_services(self):
+        with (tempfile.TemporaryDirectory() as work,
+              contextlib.redirect_stdout(io.StringIO()),
+              mock.patch.dict(os.environ, {"SSH_CONNECTION": "192.0.2.4 12345 192.0.2.10 22"}),
+              mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+              mock.patch.object(cli, "host") as system,
+              mock.patch.object(cli, "access") as credentials,
+              mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
+              mock.patch.object(cli, "prepare_access"),
+              mock.patch.object(cli, "collect", return_value=SITE),
+              mock.patch("builtins.input", return_value="nein")):
+            system.initial_site.return_value = None
+            self.assertEqual(cli.configure(Namespace(provision_ssh="", package_cache=None)),
+                             cli.INSTALL_DECLINED)
+            system.install_wireguard_tools.assert_not_called()
+            system.install_dependencies.assert_not_called()
+            credentials.lock_factory_accounts.assert_not_called()
+
     def test_installer_guides_usb_export_and_recovery_after_handover(self):
         events = []
         output = io.StringIO()
@@ -391,7 +474,7 @@ class PasswordTest(unittest.TestCase):
         system.initial_site.return_value = None
         system.REBOOT_REQUIRED.is_file.return_value = False
         system.pending_package_changes.return_value = []
-        system.install_dependencies.side_effect = lambda *_: events.append("APT")
+        system.install_dependencies.side_effect = lambda *_, **_options: events.append("APT")
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
               mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
               mock.patch.object(cli, "host", system),

@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -104,12 +105,16 @@ def hosts_for_hostname(contents, previous_name, name):
     return "\n".join(lines) + "\n"
 
 
-def set_hostname(name):
+def ensure_local_hostname(name):
     hosts = Path("/etc/hosts")
     current = hosts.read_text()
     updated = hosts_for_hostname(current, out("hostname"), name)
     if updated != current:
         atomic_write(hosts, updated, hosts.stat().st_mode & 0o777)
+
+
+def set_hostname(name):
+    ensure_local_hostname(name)
     run("hostnamectl", "set-hostname", name)
 
 
@@ -204,75 +209,76 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
     names = ", ".join(f"https://{name}" for name in site.https_names)
     contact_pattern = "^/" + re.escape(PLAYER_CONTACT_PATH.lstrip("/")) + "[0-9]{4}$"
     return f"""{{
-    admin off
-    auto_https disable_redirects
-    skip_install_trust
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
 }}
 {names} {{
-    bind {site.lan_ip}
-    tls internal
-    log {{
-        output file {player_contact_log} {{
-            roll_size 1MiB
-            roll_keep 2
-            roll_uncompressed
-        }}
-        format filter {{
-            wrap json
-            fields {{
-                request>headers delete
-                request>tls delete
-                request>remote_ip delete
-                request>remote_port delete
-                request>client_ip delete
-                resp_headers delete
-                user_id delete
-            }}
-        }}
-    }}
-    @ignore_contact_log not {{
-        method POST
-        path_regexp ignored_contact {contact_pattern}
-        header X-Fluxo-Player-Contact 1
-    }}
-    # Debian 13 packages Caddy 2.6, which calls this directive skip_log.
-    skip_log @ignore_contact_log
-    @player_contact path_regexp player_contact {contact_pattern}
-    handle @player_contact {{
-        @heartbeat {{
-            method POST
-            header X-Fluxo-Player-Contact 1
-        }}
-        header Cache-Control "no-store"
-        respond @heartbeat 204
-        respond 405
-    }}
-    handle /.well-known/fluxo-health {{
-        header X-Fluxo-Player-Contact 1
-        respond "ok" 200
-    }}
-    @device_page path /status.html /.well-known/fluxo-device
-    handle @device_page {{
-        root * {device_page.parent}
-        rewrite * /{device_page.name}
-        header Cache-Control "no-store"
-        file_server
-    }}
-    handle /.well-known/fluxo-device-status {{
-        root * {device_status.parent}
-        rewrite * /status.json
-        header Cache-Control "no-store"
-        file_server
-    }}
-    @relay path /connection/websocket /connection/websocket/
-    handle @relay {{
-        rewrite * /connection/websocket
-        reverse_proxy 127.0.0.1:8100
-    }}
-    handle {{
-        root * {content / 'current'}
-        file_server
-    }}
+	bind {site.lan_ip}
+	tls internal
+	log {{
+		output file {player_contact_log} {{
+			roll_size 1MiB
+			roll_keep 2
+			roll_uncompressed
+		}}
+		format filter {{
+			wrap json
+			fields {{
+				request>headers delete
+				request>tls delete
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				resp_headers delete
+				user_id delete
+			}}
+		}}
+	}}
+	@ignore_contact_log not {{
+		method POST
+		path_regexp ignored_contact {contact_pattern}
+		header X-Fluxo-Player-Contact 1
+	}}
+	# Debian 13 packages Caddy 2.6, which calls this directive skip_log.
+	skip_log @ignore_contact_log
+	@player_contact path_regexp player_contact {contact_pattern}
+	handle @player_contact {{
+		@heartbeat {{
+			method POST
+			header X-Fluxo-Player-Contact 1
+		}}
+		header Cache-Control "no-store"
+		respond @heartbeat 204
+		respond 405
+	}}
+	handle /.well-known/fluxo-health {{
+		header X-Fluxo-Player-Contact 1
+		header X-Fluxo-Player-Display 1
+		respond "ok" 200
+	}}
+	@device_page path /status.html /.well-known/fluxo-device
+	handle @device_page {{
+		root * {device_page.parent}
+		rewrite * /{device_page.name}
+		header Cache-Control "no-store"
+		file_server
+	}}
+	handle /.well-known/fluxo-device-status {{
+		root * {device_status.parent}
+		rewrite * /status.json
+		header Cache-Control "no-store"
+		file_server
+	}}
+	@relay path /connection/websocket /connection/websocket/
+	handle @relay {{
+		rewrite * /connection/websocket
+		reverse_proxy 127.0.0.1:8100
+	}}
+	handle {{
+		root * {content / 'current'}
+		file_server
+	}}
 }}
 """
 
@@ -471,20 +477,34 @@ def seed_package_cache(source):
     print(f"{count} passende Debian-Pakete aus dem lokalen Cache übernommen.", flush=True)
 
 
-def install_dependencies(site, package_cache=None):
-    if service_active("caddy") or service_active("dnsmasq"):
-        raise ValueError("Ein bestehender Caddy- oder dnsmasq-Dienst ist aktiv. Erwartet wird ein frischer NanoPi.")
-    # Das Debian-Paket soll vor dem Schreiben der Fluxo-Konfiguration
-    # keinen eigenen Webdienst mit Default-Konfiguration öffnen.
-    run("systemctl", "mask", "caddy.service")
+APT_INSTALL_OPTIONS = ("-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold")
+
+
+def prepare_package_install(package_cache):
     configure_debian_mirror()
     env = os.environ | {"DEBIAN_FRONTEND": "noninteractive", "NEEDRESTART_MODE": "l"}
     run("apt-get", "-o", "Acquire::Retries=3", "-o", "APT::Update::Error-Mode=any", "update", env=env)
     if package_cache is not None:
         seed_package_cache(package_cache)
-    options = ("-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold")
-    run("apt-get", *options, "--with-new-pkgs", "upgrade", env=env)
-    run("apt-get", *options, "--no-install-recommends", "install", *PACKAGES, env=env)
+    return env
+
+
+def install_wireguard_tools(package_cache):
+    env = prepare_package_install(package_cache)
+    run("apt-get", *APT_INSTALL_OPTIONS, "--no-install-recommends", "install",
+        "iputils-ping", "wireguard-tools", env=env)
+    return env
+
+
+def install_dependencies(site, package_cache=None, *, apt_env=None):
+    if service_active("caddy") or service_active("dnsmasq"):
+        raise ValueError("Ein bestehender Caddy- oder dnsmasq-Dienst ist aktiv. Erwartet wird ein frischer NanoPi.")
+    # Das Debian-Paket soll vor dem Schreiben der Fluxo-Konfiguration
+    # keinen eigenen Webdienst mit Default-Konfiguration öffnen.
+    run("systemctl", "mask", "caddy.service")
+    env = apt_env if apt_env is not None else prepare_package_install(package_cache)
+    run("apt-get", *APT_INSTALL_OPTIONS, "--with-new-pkgs", "upgrade", env=env)
+    run("apt-get", *APT_INSTALL_OPTIONS, "--no-install-recommends", "install", *PACKAGES, env=env)
     for name in ("caddy", "fluxo-relay", "fluxo-dns"):
         if run("id", "-u", name, capture=True, check=False).returncode:
             run("useradd", "--system", "--user-group", "--no-create-home",
@@ -504,6 +524,31 @@ def clear_package_cache():
 def pending_package_changes():
     plan = out("apt-get", "--simulate", "dist-upgrade")
     return [line for line in plan.splitlines() if line.startswith(("Inst ", "Remv "))]
+
+
+def validate_caddy(site, stage):
+    with tempfile.TemporaryDirectory(prefix="caddy-validate-", dir=stage) as directory:
+        scratch = Path(directory)
+        validation = scratch / "Caddyfile"
+        atomic_write(validation, caddy_config(site, player_contact_log=scratch / "player-contact.jsonl"))
+        result = run("caddy", "validate", "--adapter", "caddyfile", "--config", str(validation),
+                     capture=True, env=os.environ | {"XDG_DATA_HOME": str(scratch)})
+        for line in result.stderr.splitlines():
+            fields = line.split("\t", 4)
+            level, logger, message = fields[1:4] if len(fields) >= 4 else ("", "", "")
+            if line.startswith("{"):
+                try:
+                    entry = json.loads(line)
+                    level, logger, message = (entry.get(key, "") for key in ("level", "logger", "msg"))
+                except json.JSONDecodeError:
+                    pass
+            if level in ("INFO", "info") or (
+                level in ("WARN", "warn") and logger in ("http", "http.auto_https")
+                and message == "automatic HTTP->HTTPS redirects are disabled"
+            ):
+                continue
+            print(line, file=sys.stderr)
+    print("HTTPS-Konfiguration geprüft. Der Player-Zugang verwendet HTTPS.", flush=True)
 
 
 def ensure_private_key():
@@ -557,10 +602,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
     for name, body in artifacts.items():
         atomic_write(stage / name, body)
     run("nft", "-c", "-f", str(stage / "firewall.nft"))
-    validation = stage / "Caddyfile.validate"
-    atomic_write(validation, caddy_config(site, player_contact_log=stage / "player-contact.jsonl"))
-    run("caddy", "validate", "--adapter", "caddyfile", "--config", str(validation),
-        env=os.environ | {"XDG_DATA_HOME": str(stage / "caddy-validate")})
+    validate_caddy(site, stage)
     run(str(CENTRIFUGO), "checkconfig", "-c", str(stage / "relay.json"))
     if site.mode == "isoliert":
         run("dnsmasq", "--test", f"--conf-file={stage / 'dnsmasq.conf'}")

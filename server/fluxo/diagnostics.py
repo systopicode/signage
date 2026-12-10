@@ -8,7 +8,8 @@ from . import host
 from .media import active_version
 
 CERT_BUTTON_READY = Path("/run/fluxo-zert/ready")
-CONTACT_ID = re.compile(re.escape(host.PLAYER_CONTACT_PATH) + r"([0-9]{4})")
+CONTACT = re.compile(re.escape(host.PLAYER_CONTACT_PATH) +
+                     r"([0-9]{4})(?:\?display=([0-9]{1,5})x([0-9]{1,5})@([0-9]{4,7}))?")
 
 
 def command(*args):
@@ -30,9 +31,13 @@ def listeners():
 
 def config_matches(filename, expected):
     try:
-        return (host.CONFIG / filename).read_text() == expected
+        actual = (host.CONFIG / filename).read_text()
     except OSError:
         return False
+    if filename == "Caddyfile":
+        # Older installations rendered the same Caddyfile with four spaces per indent.
+        return actual.expandtabs(4) == expected.expandtabs(4)
+    return actual == expected
 
 
 def firewall_loaded():
@@ -89,13 +94,21 @@ def player_contacts(now, log_path=None):
             try:
                 entry = json.loads(line)
                 seen = int(entry["ts"])
-                match = CONTACT_ID.fullmatch(entry["request"]["uri"])
+                match = CONTACT.fullmatch(entry["request"]["uri"])
                 if match and entry["status"] == 204 and 0 <= now - seen <= 120:
-                    number = match[1]
-                    latest[number] = max(latest.get(number, 0), seen)
+                    number, width, height, refresh = match.groups()
+                    if width is not None:
+                        width, height, refresh = int(width), int(height), int(refresh)
+                        if not (1 <= width <= 16384 and 1 <= height <= 16384 and 1000 <= refresh <= 1000000):
+                            continue
+                    if seen >= latest.get(number, {}).get("last_seen", 0):
+                        contact = {"id": number, "last_seen": seen}
+                        if width is not None:
+                            contact["display"] = {"width": width, "height": height, "refresh_millihertz": refresh}
+                        latest[number] = contact
             except (ValueError, KeyError, TypeError, OverflowError):
                 continue
-    return [{"id": number, "last_seen": seen} for number, seen in sorted(latest.items())]
+    return [latest[number] for number in sorted(latest)]
 
 
 def collect(site):
