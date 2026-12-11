@@ -53,7 +53,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             <button type="button" data-cms-action class="button" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-on_click="startDev"
                 title="Start the DEV server on this machine, without a console (output: <?= $e(DevServer::logFile($server)) ?>)">Start</button>
         <?php } ?>
-    <?php } else { ?>
+    <?php } elseif (!$server->contentOnly) { ?>
         <?= $commandButton('restart', 'Restart services', 'Restart the web server and Centrifugo on this server? Its players reconnect.') ?>
         <?= $commandButton('reboot', 'Reboot', 'Reboot this server? Its players lose the connection for a minute or two.') ?>
     <?php } ?>
@@ -69,6 +69,9 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
         <?= Field::readonly('Key', $server->key, '', 'Its identity at the hub.') ?>
         <?= Field::readonly('Plays', $state->plays(), '', 'The version it plays, as last reported.') ?>
+        <?php if ($server->contentOnly) { ?>
+            <?= Field::readonly('Mode', 'Content delivery', '', 'Use the site maintenance tools for device actions.') ?>
+        <?php } ?>
         <?= Field::readonly('Holds', $state->holds(), '', 'Fetched and checked, ready to play.') ?>
         <?= Field::readonly('Wanted', $state->wanted(), '', 'What it is still to do: fetch (Deliver) or play (Activate).') ?>
         <?php if ($state->transfer() !== '') { ?><?= Field::readonly('Transfer', $state->transfer()) ?><?php } ?>
@@ -164,7 +167,15 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <section class="widget">
     <header><h2>Setup</h2></header>
     <main>
-        <p class="tagsHint">On the server (Debian, as root), from <code>vendor/systopic/signage/server/</code>:</p>
+        <h3>Fluxo Server connection</h3>
+        <?php if (str_starts_with($hubUrl, 'https://')) { ?>
+            <p class="tagsHint">Run <code>sudo fluxo-server cms-connect</code> on the Fluxo Server and paste this line at the prompt.</p>
+            <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_UNESCAPED_SLASHES)) ?></pre>
+        <?php } else { ?>
+            <p class="tagsHint">Configure an HTTPS hub address to connect a Fluxo Server.</p>
+        <?php } ?>
+        <h3>Separate DEV server</h3>
+        <p class="tagsHint">On a DEV host, from <code>vendor/systopic/signage/server/</code>:</p>
         <pre class="signageCode"><?= $e('bash install.sh --hub ' . $hubUrl . ' --key ' . $server->key) ?></pre>
         <p class="tagsHint">That writes <code>/etc/signage/agent.json</code>:</p>
         <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
@@ -183,7 +194,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <section class="widget is-list">
     <header>
         <h2><?= $players === [] ? 'No players yet' : 'Players' ?></h2>
-        <?php if ($players !== []) { ?>
+        <?php if ($players !== [] && !$server->contentOnly) { ?>
             <?= $commandButton('identify', 'Identify all', 'Show name and key on every screen of this server for 15 seconds?') ?>
             <?= $commandButton('reload', 'Reload all', 'Reload every player of this server?') ?>
         <?php } ?>

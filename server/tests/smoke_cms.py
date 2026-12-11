@@ -1,0 +1,143 @@
+"""Verify HTTPS delivery to the appliance using a disposable CMS hub fixture."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from fluxo import cms, host
+from fluxo.config import Site
+from smoke_https import free_port
+from test_phase7 import agent, assets, manifest
+
+
+def main():
+    first = assets(1, "First CMS page")
+    second = assets(2, "Second CMS page")
+    versions = {1: manifest(1, first), 2: manifest(2, second)}
+    versions[2]["files"]["player/player.js"]["v"] = 1
+    blobs = {versions[i]["files"][name]["sha256"]: content
+             for i, files in ((1, first), (2, second)) for name, content in files.items()}
+    key = "1234567890abcdefabcdef1234567890"
+    instructions = {"protocol": 1, "server": {"id": 73, "name": "Fixture server"},
+                    "deliver": {"version": 1}, "activate": 1, "versions": [1, 2]}
+    reports = []
+    online = True
+
+    class Hub(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.headers.get("X-Signage-Key") != key:
+                self.send_error(403)
+                return
+            if not online:
+                self.send_error(503)
+                return
+            try:
+                call = self.path.removeprefix("/signage/hub/v1/")
+                if call == "status":
+                    body = json.dumps(instructions).encode()
+                elif call.startswith("manifest/"):
+                    body = json.dumps(versions[int(call.split("/")[-1])]).encode()
+                else:
+                    body = blobs[call.split("/")[-1]]
+            except (KeyError, ValueError):
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            if self.headers.get("X-Signage-Key") == key:
+                reports.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.do_GET()
+
+        def log_message(self, *_):
+            pass
+
+    with (tempfile.TemporaryDirectory(prefix="fluxo-cms-smoke-") as work,
+          ThreadingHTTPServer(("127.0.0.1", 0), Hub) as hub):
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        path = Path(work)
+        hub_port, site_port = free_port(), free_port()
+        site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "127.0.0.1/24")
+        site_url = f"https://fluxo-1001.local:{site_port}"
+        hub_url = f"https://localhost:{hub_port}/signage/hub/v1/"
+        cms_site = path / "cms" / "site"
+        settings = path / "Caddyfile"
+        settings.write_text(
+            host.caddy_config(site, path / "manual", path / "device.html", path / "status.json",
+                              path / "contacts.jsonl", cms_site)
+            .replace("https://fluxo-1001,", f"https://fluxo-1001:{site_port},", 1)
+            .replace("https://fluxo-1001.local {", f"{site_url} {{", 1)
+            + f"\nhttps://localhost:{hub_port} {{\n bind 127.0.0.1\n tls internal\n"
+            + f" reverse_proxy 127.0.0.1:{hub.server_port}\n}}\n"
+        )
+        log = path / "caddy.log"
+        with log.open("wb") as stream:
+            caddy = subprocess.Popen(
+                [shutil.which("caddy") or "caddy", "run", "--adapter", "caddyfile", "--config", str(settings)],
+                env=os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")},
+                stdout=stream, stderr=stream,
+            )
+        ca = path / "data/caddy/pki/authorities/local/root.crt"
+
+        def served(route):
+            return subprocess.check_output(
+                ["curl", "--noproxy", "*", "-fsS", "--cacert", str(ca), "--max-time", "3",
+                 "--resolve", f"fluxo-1001.local:{site_port}:127.0.0.1", site_url + route],
+                text=True,
+            )
+
+        try:
+            for _ in range(60):
+                if caddy.poll() is not None:
+                    raise RuntimeError(log.read_text())
+                if ca.is_file():
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("Caddy did not issue the fixture CA.")
+            with patch.dict(os.environ, {"SSL_CERT_FILE": str(ca), "no_proxy": "localhost,127.0.0.1"}):
+                config = cms.settings(json.dumps({"hub": hub_url, "key": key})) | {"data": str(cms_site.parent)}
+                assert cms.verify_hub(config)["id"] == 73
+                try:
+                    cms.verify_hub(config | {"key": "wrong-server-key"})
+                except ValueError as error:
+                    assert "403" in str(error)
+                else:
+                    raise AssertionError("The hub accepted a wrong key.")
+                instance = agent.Agent(config)
+                instance.round()
+                assert json.loads(served("/current.json"))["pollOnly"]
+                assert "First CMS page" in served("/v1/layers/8.json")
+                instructions.update(deliver={"version": 2})
+                instance.round()
+                assert json.loads(served("/current.json"))["version"] == 1
+                assert 2 in reports[-1]["versions"]
+                instructions.update(activate=2)
+                instance.round()
+                assert reports[-1]["active"] == 2
+                assert json.loads(served("/current.json"))["structure"] == "/v2/structure.json"
+                online = False
+                assert instance.run(once=True) == 1
+                assert "Second CMS page" in served("/v2/layers/8.json")
+                online = True
+                instructions.update(activate=1)
+                instance.round()
+                assert json.loads(served("/current.json"))["version"] == 1
+        finally:
+            caddy.terminate()
+            caddy.wait(timeout=10)
+            hub.shutdown()
+    print("PASS CMS HTTPS: key validation, staging, activation, reports, offline playback and rollback.")
+
+
+if __name__ == "__main__":
+    main()

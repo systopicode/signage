@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 import zipfile
 from html import escape
 from pathlib import Path
@@ -23,6 +22,9 @@ from .media import atomic_write
 CONFIG = Path("/etc/fluxo-server")
 DATA = Path("/var/lib/fluxo-server")
 CONTENT = DATA / "content"
+CMS_SITE = Path("/var/lib/fluxo-cms/site")
+CMS_CONFIG = CONFIG / "cms-agent.json"
+CMS_UNIT = "fluxo-cms-agent.service"
 DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
 DHCP_LEASES = DATA / "dhcp" / "leases"
@@ -52,6 +54,13 @@ Environment=WG_ENDPOINT_RESOLUTION_RETRIES=3
 TimeoutStartSec=30s
 Restart=on-failure
 RestartSec=30s
+"""
+JOURNAL_CONFIG = Path("/etc/systemd/journald.conf.d/60-fluxo-retention.conf")
+JOURNAL_RETENTION = """[Journal]
+SystemMaxUse=64M
+SystemKeepFree=128M
+RuntimeMaxUse=16M
+MaxRetentionSec=14day
 """
 REBOOT_REQUIRED = Path("/run/reboot-required")
 UNITS = ("fluxo-firewall", "fluxo-lan", "fluxo-dns", "fluxo-relay", "fluxo-web", "fluxo-mdns", "fluxo-zert")
@@ -242,7 +251,7 @@ def mdns_config(site):
 
 
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
-                 player_contact_log=PLAYER_CONTACT_LOG):
+                 player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE):
     names = ", ".join(f"https://{name}" for name in site.https_names)
     contact_pattern = "^/" + re.escape(PLAYER_CONTACT_PATH.lstrip("/")) + "[0-9]{4}$"
     return f"""{{
@@ -322,6 +331,14 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	}}
 	@content_pointer path / /index.html /player /player/ /player/index.html /current.json
 	header @content_pointer Cache-Control "no-cache"
+	@cms_active file {{
+		root {cms_site}
+		try_files /current.json
+	}}
+	handle @cms_active {{
+		root * {cms_site}
+		file_server
+	}}
 	handle {{
 		root * {content / 'current'}
 		file_server
@@ -433,13 +450,14 @@ PersistentKeepalive = 25
 
 
 def download(url, target):
-    with urllib.request.urlopen(url, timeout=35) as response, target.open("wb") as stream:
-        while chunk := response.read(1024 * 1024):
-            stream.write(chunk)
+    run("curl", "--fail", "--silent", "--show-error", "--location",
+        "--proto", "=https", "--proto-redir", "=https",
+        "--connect-timeout", "8", "--max-time", "60", "--output", str(target), url)
 
 
-def install_relay():
-    if CENTRIFUGO.is_file() and CENTRIFUGO_VERSION in out(str(CENTRIFUGO), "version"):
+def install_relay(target=None):
+    target = CENTRIFUGO if target is None else target
+    if target.is_file() and CENTRIFUGO_VERSION in out(str(target), "version"):
         return
     version = CENTRIFUGO_VERSION
     base = f"https://github.com/centrifugal/centrifugo/releases/download/v{version}"
@@ -458,14 +476,15 @@ def install_relay():
             if len(members) != 1:
                 raise ValueError("Could not identify the binary in the Centrifugo archive.")
             with bundle.extractfile(members[0]) as stream:
-                atomic_write(CENTRIFUGO, stream.read(), 0o755)
-    run(str(CENTRIFUGO), "version")
+                atomic_write(target, stream.read(), 0o755)
+    run(str(target), "version")
 
 
-def install_mdns():
-    if (ZEROCONF_LIBRARY / "zeroconf" / "__init__.py").is_file():
+def install_mdns(target=None):
+    target = ZEROCONF_LIBRARY if target is None else target
+    if (target / "zeroconf" / "__init__.py").is_file():
         return
-    with tempfile.TemporaryDirectory(prefix="fluxo-mdns-", dir=ZEROCONF_LIBRARY.parent) as work:
+    with tempfile.TemporaryDirectory(prefix="fluxo-mdns-", dir=target.parent) as work:
         archive = Path(work) / "zeroconf.whl"
         library = Path(work) / "library"
         download(ZEROCONF_WHEEL, archive)
@@ -480,7 +499,7 @@ def install_mdns():
         run("/usr/bin/python3", "-s", "-c",
             f"import zeroconf; assert zeroconf.__version__ == {ZEROCONF_VERSION!r}",
             env=os.environ | {"PYTHONPATH": str(library)})
-        library.rename(ZEROCONF_LIBRARY)
+        library.rename(target)
 
 
 def configure_debian_mirror(sources=Path("/etc/apt/sources.list")):
@@ -571,6 +590,21 @@ def clear_package_cache():
     run("apt-get", "distclean")
     for filename in ("pkgcache.bin", "srcpkgcache.bin"):
         (Path("/var/cache/apt") / filename).unlink(missing_ok=True)
+
+
+def configure_log_retention():
+    previous = JOURNAL_CONFIG.read_text() if JOURNAL_CONFIG.is_file() else None
+    if previous == JOURNAL_RETENTION:
+        return
+    atomic_write(JOURNAL_CONFIG, JOURNAL_RETENTION, 0o644)
+    try:
+        run("systemctl", "restart", "systemd-journald.service")
+    except (OSError, subprocess.SubprocessError):
+        if previous is None:
+            JOURNAL_CONFIG.unlink(missing_ok=True)
+        else:
+            atomic_write(JOURNAL_CONFIG, previous, 0o644)
+        raise
 
 
 def pending_package_changes():
@@ -730,3 +764,4 @@ def write_runtime(site, previous, static, setup_ssh=""):
             open_wan_setup(setup_ssh)
     run("systemctl", "enable", "--now", STATUS_TIMER)
     run("systemctl", "start", "fluxo-status.service")
+    configure_log_retention()

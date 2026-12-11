@@ -327,7 +327,7 @@
     const channel = name => 'signage:' + (current?.channels || '') + name;
 
     function listen(attempt = 0) {
-        if ((root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
+        if (current?.pollOnly || (root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
         const socket = new WebSocket(socketUrl || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
         let id = 0;
         let connected = false;

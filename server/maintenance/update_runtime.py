@@ -22,6 +22,9 @@ UNITS = ("fluxo-web.service", "fluxo-zert.service")
 
 
 def install_runtime(site):
+    units = UNITS
+    if host.CMS_CONFIG.is_file() and host.service_active(host.CMS_UNIT):
+        units += (host.CMS_UNIT,)
     caddy = host.CONFIG / "Caddyfile"
     page = host.DEVICE_PAGE
     originals = {path: (path.read_bytes(), path.stat()) for path in (caddy, page)}
@@ -43,7 +46,17 @@ def install_runtime(site):
         candidate.mkdir(mode=0o755)
         shutil.copytree(PACKAGE / "fluxo", candidate / "fluxo", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(PACKAGE / "systemd", candidate / "systemd")
+        shutil.copytree(PACKAGE / "agent", candidate / "agent")
         shutil.copyfile(PACKAGE / "status.html", candidate / "status.html")
+        # Prepare reboot-critical dependencies before touching the running installation.
+        for dependency in (host.CENTRIFUGO.parent, host.ZEROCONF_LIBRARY):
+            source = INSTALL / dependency.name
+            if source.is_dir():
+                shutil.copytree(source, candidate / dependency.name,
+                                ignore=shutil.ignore_patterns("__pycache__"))
+        host.install_relay(candidate / "bin" / host.CENTRIFUGO.name)
+        if site.mdns_names:
+            host.install_mdns(candidate / host.ZEROCONF_LIBRARY.name)
         for path, (content, _) in originals.items():
             atomic_write(staging / f"previous-{path.name}", content)
         host.validate_caddy(site, staging)
@@ -53,7 +66,7 @@ def install_runtime(site):
             candidate.rename(INSTALL)
             for path, content in rendered.items():
                 replace_file(path, content)
-            host.run("systemctl", "restart", *UNITS)
+            host.run("systemctl", "restart", *units)
             host.run("systemctl", "start", "fluxo-status.service")
             host.run(str(COMMAND), "check", "--expect-closed-wan")
         except (Exception, KeyboardInterrupt):
@@ -63,7 +76,7 @@ def install_runtime(site):
             previous.rename(INSTALL)
             for path, (content, _) in originals.items():
                 replace_file(path, content)
-            host.run("systemctl", "restart", *UNITS)
+            host.run("systemctl", "restart", *units)
             host.run("systemctl", "start", "fluxo-status.service")
             keep_recovery = False
             raise
@@ -86,6 +99,7 @@ def main():
         if host.wan_setup_open(site) is not False:
             raise ValueError("Close temporary WAN SSH and verify maintenance access before updating.")
         install_runtime(site)
+        host.configure_log_retention()
         print(f"PASS fluxo SERVER {__version__} installed and checked")
 
 

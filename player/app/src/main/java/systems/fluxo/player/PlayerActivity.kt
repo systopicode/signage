@@ -28,6 +28,7 @@ import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.CheckBox
 import android.widget.EditText
@@ -675,12 +676,17 @@ class PlayerActivity : Activity() {
             showSetup()
             return
         }
-        val input = panels.pinEntry()
+        val input = panels.pinEntry().apply { imeOptions = EditorInfo.IME_ACTION_DONE }
         val prompt = AlertDialog.Builder(this).setTitle(R.string.pin_prompt)
             .setView(insetField(input)).setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.unlock, null).create()
+        prompt.setCanceledOnTouchOutside(false)
+        prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        input.requestFocus()
         openDialog(prompt)
-        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+        val unlock = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
+        unlock.setOnClickListener { button ->
+            if (!button.isEnabled) return@setOnClickListener
             button.isEnabled = false
             val value = input.text.toString()
             pinWorker.execute {
@@ -699,6 +705,19 @@ class PlayerActivity : Activity() {
                             else getString(R.string.pin_wrong)
                     }
                 }
+            }
+        }
+        input.setOnEditorActionListener { _, action, event ->
+            when {
+                event != null && (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) unlock.performClick()
+                    true
+                }
+                event == null && action == EditorInfo.IME_ACTION_DONE -> {
+                    unlock.performClick()
+                    true
+                }
+                else -> false
             }
         }
     }

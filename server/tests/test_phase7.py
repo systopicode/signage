@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import tempfile
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -82,6 +83,8 @@ class Phase7Test(unittest.TestCase):
             v2["files"]["player/player.js"]["v"] = 1
             invalid = manifest(3, assets(3, "Unverified"))
             invalid["files"]["index.html"]["sha256"] = "invalid"
+            conflict = manifest(4, assets(4, "Conflicting"))
+            conflict["files"]["layers/8.json"]["v"] = 1
             payloads = {hashlib.sha256(body).hexdigest(): body for body in [*one.values(), *two.values()]}
             requests = []
 
@@ -92,7 +95,7 @@ class Phase7Test(unittest.TestCase):
                 requests.append(call)
                 kind, identifier = call.split("/")
                 if kind == "manifest":
-                    document = {1: v1, 2: v2, 3: invalid}[int(identifier)]
+                    document = {1: v1, 2: v2, 3: invalid, 4: conflict}[int(identifier)]
                     return Response(json.dumps(document).encode())
                 return Response(payloads[identifier])
 
@@ -110,5 +113,28 @@ class Phase7Test(unittest.TestCase):
             with self.assertRaises(agent.HubError):
                 instance.stage({"version": 3})
             self.assertEqual(instance.active(), 2)
+            with self.assertRaisesRegex(agent.HubError, "immutable"):
+                instance.stage({"version": 4})
+            self.assertEqual((Path(instance.site) / "v1/layers/8.json").read_bytes(), one["layers/8.json"])
             instance.activate(1)
             self.assertEqual(instance.active(), 1)
+
+    def test_production_agent_requires_https_and_has_no_privileged_commands(self):
+        with tempfile.TemporaryDirectory() as work:
+            for config in ({"hub": "http://localhost/"}, {"hub": "https://localhost/", "insecure": True}):
+                with self.assertRaisesRegex(ValueError, "verified HTTPS"):
+                    agent.Agent({**config, "key": "fixture", "data": work, "content_only": True})
+            instance = agent.Agent({"hub": "https://localhost/", "key": "fixture", "data": work, "content_only": True})
+            with patch.object(instance, "system") as system:
+                self.assertFalse(instance.execute("reboot", None)[0])
+                self.assertFalse(instance.execute("reload", "lobby")[0])
+                system.assert_not_called()
+            version = assets(1, "Production")
+            record = manifest(1, version)
+            for name, body in version.items():
+                target = Path(instance.site) / "v1" / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(body)
+            (Path(instance.manifests) / "v1.json").write_text(json.dumps(record))
+            instance.activate(1)
+            self.assertTrue(instance.current()["pollOnly"])

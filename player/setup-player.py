@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import webbrowser
 import zipfile
@@ -31,6 +32,24 @@ ADB_DOWNLOADS = {
 
 def run(*command, input_data=None):
     return subprocess.run(command, input=input_data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+
+
+def wait_for_player_report(ssh, address):
+    # The status timer may need another cycle if Android is still starting its HTTPS service.
+    for attempt in range(16):
+        response = subprocess.run(
+            [*ssh, "cat /run/fluxo-status/status.json"], stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, check=True, timeout=12,
+        )
+        report = json.loads(response.stdout)
+        if abs(time.time() - report["updated_at"]) <= 95:
+            for player in report["player_admin"]:
+                if player["address"] == address:
+                    return player
+        if attempt < 15:
+            time.sleep(3)
+    raise ValueError(f"The server did not verify Player HTTPS at {address}:{PORT}. "
+                     "Check the Player LAN address, the saved certificate and the app before handover.")
 
 
 def office_directory():
@@ -277,9 +296,14 @@ def main():
     if new_ca:
         print(f"Trust this public office CA on this computer once, after verifying its fingerprint: {ca_cert}", flush=True)
     print(f"Setup code for a device without a PIN: {code}", flush=True)
-    subprocess.run(["ssh", "-t", server, "sudo", "fluxo-server", "register-player", address, fingerprint], check=True)
+    register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
+    ssh = ["ssh", "-o", "ConnectTimeout=8"]
+    subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
+    player = wait_for_player_report([*ssh, "-o", "BatchMode=yes", server], address)
     preferences.write_text(json.dumps({"server": server, "status_url": status_url}) + "\n")
-    print("On the fluxo SERVER status page, select Player awaiting setup.")
+    name = player["label"] or (f"Player {player['id']}" if player["id"] else "Player awaiting setup")
+    print(f"PASS {name}: the server verified the Player certificate.")
+    print("On the server status page, choose Open Player settings from the Player LAN.")
     print(f"Direct address: https://{address}:{PORT}/", flush=True)
     webbrowser.open(status_url)
 

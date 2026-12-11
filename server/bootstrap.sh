@@ -21,13 +21,14 @@ if [ ! -x /usr/bin/python3 ]; then
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
 fi
-install -d -m 755 "$install_dir/fluxo" "$install_dir/systemd" /usr/local/bin
+install -d -m 755 "$install_dir/fluxo" "$install_dir/systemd" "$install_dir/agent" /usr/local/bin
 for source in "$source_dir"/fluxo/*.py; do
     install -m 644 "$source" "$install_dir/fluxo/"
 done
 for source in "$source_dir"/systemd/fluxo-*.service "$source_dir"/systemd/fluxo-*.timer; do
     install -m 644 "$source" "$install_dir/systemd/"
 done
+install -m 644 "$source_dir/agent/signage-agent.py" "$install_dir/agent/signage-agent.py"
 install -m 644 "$source_dir/status.html" "$install_dir/status.html"
 if ! getent hosts "$(hostname)" >/dev/null; then
     (

@@ -6,10 +6,9 @@ er das passende Administratorkonto an. Danach übernimmt er die
 Debian-Updates und richtet Netz, HTTPS, Centrifugo und WireGuard ein.
 Systemd startet die Dienste bei jedem Neustart.
 
-Für die CMS-Auslieferung auf einem separaten DEV-System gibt es den
-[CMS-Auslieferungsagenten](CMS-AGENT.md). Auf dem NanoPi für den
-Standortbetrieb gilt die Anleitung auf dieser Seite. Die Anbindung
-des fluxo SERVER an das CMS-Auslieferungsprotokoll steht noch aus.
+Der NanoPi kann CMS-Inhalte automatisch per HTTPS abrufen. Den Server
+nach der Einrichtung einmal unter **Signage → Devices → Server → Setup**
+mit dem CMS verbinden. [CMS-Auslieferung und DEV-Installation](CMS-AGENT.md)
 
 Der veröffentlichte Inhalt läuft im Browser des Player-Geräts. Die
 optionale Android-App verwendet dieselbe HTTPS-Adresse und ergänzt
@@ -411,7 +410,14 @@ möchtest. Bereits vorbereitete Sticks mit dem früheren Namen `FLUXO`
 funktionieren weiter. Über den Zertifikatstaster wird der Stick bei jedem Tastendruck
 neu vorbereitet. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
 
-### Publish content on the NanoPi
+### Deliver content on the NanoPi
+
+For an appliance connected to the CMS, run **Build**, **Deliver** and
+**Activate** in **Signage → Devices → server**. Use **Open** to preview
+each Player before activating. The Player checks for a new active version
+every minute. [Connect the server to the CMS](CMS-AGENT.md)
+
+### Publish content manually on a standalone NanoPi
 
 In **Signage → Devices → server**, select the CMS page and navigation scope
 for each Player. Run **Build** and use **Open** to preview the version with

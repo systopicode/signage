@@ -1,4 +1,39 @@
-# CMS delivery agent · DEV
+# CMS content delivery
+
+## Set up a Fluxo appliance before shipping
+
+1. Set up the NanoPi and verify maintenance SSH and the [site status
+   page](FERNWARTUNG.md#open-the-status-page-over-wireguard).
+2. In your HTTPS CMS, open **Signage → Devices → your server → Setup**.
+   Copy the single line under **Fluxo Server connection**.
+3. On the NanoPi, run `sudo fluxo-server cms-connect`. Paste that line
+   and press Enter. The installer checks the CMS certificate, the hub
+   address and the server key. The key stays out of shell history and
+   is stored for the restricted delivery service.
+4. In the CMS, assign a page to the Player. Choose **Build** and preview
+   the result using **Open**. Choose **Deliver**. Once the version appears
+   as held, choose **Activate**. Open the Player’s kiosk URL to see it.
+5. For handover, check the selected version on the server status page
+   and the Player screen. Make a second test version. Confirm that
+   **Deliver** leaves playback alone, **Activate** switches the page and
+   **Roll back** restores it. Check playback with the hub offline.
+
+The appliance fetches content using outgoing verified HTTPS. It keeps
+serving its last active version during a hub outage. Players poll for a
+new active version once a minute. CMS remote commands and authenticated
+Android fleet telemetry remain outside this delivery mode. Use the
+local Player settings or the approved maintenance tools. The separate
+DEV relay below supports browser commands for development.
+
+The appliance keeps enough verified content for its active version, a
+pending delivery and its previous held version. Old partial downloads
+expire after a week. A new delivery must leave free space for the system.
+Before the first CMS activation, a manually published package remains
+available. After activation, use the CMS to deliver or roll back.
+For diagnostics run `systemctl status fluxo-cms-agent` or
+`journalctl -u fluxo-cms-agent -n 50` over the maintenance tunnel.
+
+## Separate DEV server
 
 The development setup runs on Debian 12 (NanoPi R6S or a Debian VM). It
 fetches its per-server content versions from the hub, switches to them in one
@@ -8,7 +43,7 @@ Use a separate DEV host or VM in a restricted network for this
 installation. The DEV Caddy listener serves HTTP on port 80. The
 [fluxo SERVER installer](README.md) sets up the NanoPi R3S-LTS, including
 its own Caddy configuration, HTTPS, WireGuard and the local player network.
-The CMS delivery agent still needs integration with that installation.
+Use the appliance connection described above on that device.
 
 | Part | File | Runs as |
 |---|---|---|
@@ -16,7 +51,7 @@ The CMS delivery agent still needs integration with that installation.
 | Web server for the players: `/var/lib/signage/site`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
 | Centrifugo: commands to the players, their presence and status | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
 
-## Install
+### Install the DEV stack
 
 In the CMS: Signage → Devices → the server → *Setup* shows the line with its
 hub address and key. On the server, as root, with this folder copied over:

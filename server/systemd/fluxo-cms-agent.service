@@ -1,0 +1,22 @@
+[Unit]
+Description=fluxo SERVER CMS content delivery
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/fluxo-server/cms-agent.json
+
+[Service]
+User=fluxo-cms
+Group=fluxo-cms
+UMask=0022
+StateDirectory=fluxo-cms
+StateDirectoryMode=0755
+ExecStart=/usr/bin/python3 -BEs /usr/local/lib/fluxo-server/agent/signage-agent.py --config /etc/fluxo-server/cms-agent.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

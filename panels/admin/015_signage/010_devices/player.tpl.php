@@ -32,13 +32,18 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
 <section class="widget">
     <header>
         <h2>Screen</h2>
-        <?= $commandButton('identify', 'Identify') ?>
-        <?= $commandButton('reload', 'Reload') ?>
-        <?= ($seen['screen'] ?? '') === 'off'
-            ? $commandButton('screenOn', 'Screen on')
-            : $commandButton('screenOff', 'Screen off', 'Turn this screen black until Screen on?') ?>
+        <?php if (!$server?->contentOnly) { ?>
+            <?= $commandButton('identify', 'Identify') ?>
+            <?= $commandButton('reload', 'Reload') ?>
+            <?= ($seen['screen'] ?? '') === 'off'
+                ? $commandButton('screenOn', 'Screen on')
+                : $commandButton('screenOff', 'Screen off', 'Turn this screen black until Screen on?') ?>
+        <?php } ?>
     </header>
     <main class="fieldGrid">
+        <?php if ($server?->contentOnly) { ?>
+            <p class="tagsHint">View the Player status and settings through the site server.</p>
+        <?php } ?>
         <?= Field::readonly('Shows', $seen['url'] ?? '—', '', 'The page the player last reported.') ?>
         <?= Field::readonly('Screen', match ($seen['screen'] ?? '') { 'off' => 'Off (black)', 'on' => 'On', default => '—' }) ?>
         <?= Field::readonly('Last status', \Systopic\Signage\Gui\Activity::reported($seen['time'] ?? null), '', 'Through its server, every minute and on each page.') ?>

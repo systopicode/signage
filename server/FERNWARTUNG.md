@@ -138,11 +138,21 @@ on the isolated Player LAN. For a remote site, the maintenance tunnel
 reaches the NanoPi. The NanoPi then runs ADB over its own LAN, so it
 does not need to publish an ADB or forwarding port.
 
-Install Debian's `adb` package on the NanoPi once, if the site's IT policy
-allows that. The Orbsmart must already have ADB over Ethernet enabled.
-When it asks whether to allow debugging from the NanoPi, have the on-site
-operator confirm the known workstation key. Then run the preflight from
-the maintenance computer with the approved signed APK:
+Prepare remote maintenance before shipping. If the site's IT policy
+allows ADB, install Debian's `adb` package on the assigned NanoPi. Connect
+the Orbsmart to that NanoPi's isolated Player LAN and enable ADB over
+Ethernet. Connect as the same NanoPi user that will perform maintenance.
+At the bench, confirm the known NanoPi key on the Orbsmart and select
+**Always allow from this computer**. Reconnect from a fresh maintenance
+session and verify that `adb devices -l` reports `device`. Check again
+after a planned setup restart before handover. Keep the assigned NanoPi
+and maintenance account with the site. Revoking the authorization,
+resetting Android or changing the maintenance key requires a new
+approval. Sites that disallow ADB need a separately approved update
+method.
+
+Then run the preflight from the maintenance computer with the approved
+signed APK:
 
 ```sh
 python3 player/update-player.py /path/to/fluxo-player.apk \
@@ -184,8 +194,20 @@ installed version in the Player's settings.
    offers a copy of the public certificate for another device.
 
 The name `dekarium.local` remains available on the Player LAN. Player
-configuration links open the Player's own HTTPS interface on port 8765
-and require a connection to that site LAN.
+settings links open the Player's own HTTPS interface on port 8765
+from the isolated Player LAN. Provision the Player's Office settings
+and register its HTTPS certificate fingerprint on the server before
+the link appears. The browser also needs to trust the Player's verified
+Office CA. A DHCP lease or app check-in alone cannot enable a settings
+link. The VPN status page is reachable through the
+hub but the relay does not route Player LAN addresses.
+
+The server journal has a 64 MiB disk budget, a 16 MiB runtime budget
+and a 14-day retention limit for archived journals. Debian's logrotate
+timer rotates text logs. The Player contact log is rotated in `/run`.
+Software updates remove their upload and staging folders. If rollback
+cannot be completed, the updater reports a recovery directory to keep
+until the appliance has been recovered.
 
 ## Add or remove maintenance access
 
@@ -240,6 +262,24 @@ the systemd unit directories, reload systemd and run the updated
 at the prompt. After setup, confirm the new socket, active firewall and
 HTTPS through the hub. Retain the backup for rollback until these
 checks pass.
+
+## Before shipping
+
+1. Set up the Player on the assigned Server's isolated LAN with its
+   intended address, approved signed app and HTTPS profile. Finish the
+   Player setup on the bench. It waits for the Server's status report to
+   confirm the Player certificate and opens the status page.
+2. On the Player LAN, open **Open Player settings** on the status page.
+   Verify the trusted HTTPS sign-in screen and confirm that the assigned
+   content plays after a restart. Record the Player ID and address in
+   the handover.
+3. In **Signage → Devices** in the CMS, assign the Player to its Server,
+   check the content version, and confirm the Server and Player report.
+   Test the Server status page and the approved maintenance access from
+   a separate connection to the maintenance tunnel.
+4. Verify the approved software update path before delivery. The CMS
+   Devices panel handles content versions. The signed Player APK and
+   Server software still use the maintenance tools described above.
 
 ## Acceptance checks
 

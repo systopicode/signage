@@ -111,6 +111,10 @@ final class Model extends TableRow
         }
     }
 
+    public bool $contentOnly {
+        get => ($this->reported['contentOnly'] ?? false) === true;
+    }
+
     /** The last report, decoded; [] before the first. */
     public array $reported {
         get {

@@ -58,11 +58,25 @@ class MaintenanceTest(unittest.TestCase):
             site_json.write_text("old site")
             page.write_text("old page")
             (install / "old-runtime").write_text("old")
+            relay = install / "bin" / "centrifugo"
+            relay.parent.mkdir()
+            relay.write_text("relay fixture")
+            mdns = install / host.ZEROCONF_LIBRARY.name / "zeroconf" / "__init__.py"
+            mdns.parent.mkdir(parents=True)
+            mdns.write_text("mdns fixture")
             site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
             restart = subprocess.CalledProcessError(1, ["systemctl", "restart"])
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
                   patch.object(host, "DEVICE_PAGE", page), patch.object(host, "validate_caddy"),
+                  patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
                   patch.object(host, "run", side_effect=[restart, None, None]) as run):
+                install_relay.side_effect = ValueError("fixture dependency unavailable")
+                with self.assertRaisesRegex(ValueError, "fixture dependency unavailable"):
+                    updater.install_runtime(site)
+                self.assertEqual(relay.read_text(), "relay fixture")
+                self.assertEqual(page.read_text(), "old page")
+                self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
+                install_relay.side_effect = None
                 with self.assertRaises(subprocess.CalledProcessError):
                     updater.install_runtime(site)
                 self.assertEqual((install / "old-runtime").read_text(), "old")
@@ -75,8 +89,26 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertIn("Fixture", page.read_text())
                 self.assertIn("fluxo-1001", live_caddy.read_text())
                 self.assertEqual(site_json.read_text(), "old site")
+                self.assertEqual(relay.read_text(), "relay fixture")
+                self.assertEqual(mdns.read_text(), "mdns fixture")
+                self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
                 systemctl = [call.args for call in run.call_args_list if call.args[0] == "systemctl"]
                 self.assertEqual(systemctl, [
                     ("systemctl", "restart", "fluxo-web.service", "fluxo-zert.service"),
                     ("systemctl", "start", "fluxo-status.service"),
                 ])
+
+    def test_journal_limit_is_installed_once_and_restored_on_restart_failure(self):
+        with tempfile.TemporaryDirectory() as work:
+            config = Path(work) / "journald.conf.d" / "60-fluxo-retention.conf"
+            with patch.object(host, "JOURNAL_CONFIG", config), patch.object(host, "run") as run:
+                host.configure_log_retention()
+                host.configure_log_retention()
+                run.assert_called_once_with("systemctl", "restart", "systemd-journald.service")
+                self.assertIn("SystemMaxUse=64M", config.read_text())
+                self.assertIn("RuntimeMaxUse=16M", config.read_text())
+                config.write_text("[Journal]\nSystemMaxUse=128M\n")
+                run.side_effect = subprocess.CalledProcessError(1, ["systemctl", "restart"])
+                with self.assertRaises(subprocess.CalledProcessError):
+                    host.configure_log_retention()
+                self.assertIn("SystemMaxUse=128M", config.read_text())

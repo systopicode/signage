@@ -2,6 +2,7 @@
 """Check an approved release APK and update one explicitly selected Player."""
 import argparse
 import contextlib
+import filecmp
 import ipaddress
 import json
 import re
@@ -110,17 +111,26 @@ def check_update(args, adb, remote):
         new_name, new_code = package(args.aapt2, update)
         if old_name != PACKAGE or new_name != PACKAGE:
             raise ValueError("The APK must use the Fluxo release package name.")
-        if new_code <= old_code:
-            raise ValueError(f"The update must be newer than the installed version code {old_code}.")
         if signers(args.apksigner, installed) != signers(args.apksigner, update):
             raise ValueError("The update signing certificate differs from the installed release.")
+        if new_code < old_code:
+            raise ValueError(f"Cannot downgrade the installed version code {old_code}.")
+        if new_code == old_code:
+            if not filecmp.cmp(installed, update, shallow=False):
+                raise ValueError("The APK differs from the installed release and has the same version code.")
+            print(f"PASS the approved APK with version code {old_code} is already installed.")
+            return
         print(f"PASS approved APK matches the installed signer. Version {old_code} → {new_code}.", flush=True)
         if args.apply:
             install_update(adb, remote, update)
             installed_version = output(*device_call(adb, remote, "shell", "dumpsys", "package", PACKAGE))
             if not re.search(rf"\bversionCode={new_code}\b", installed_version):
                 raise ValueError("Android did not report the expected version after installation.")
-            print(f"PASS Android reports version code {new_code}.")
+            started = output(*device_call(adb, remote, "shell", "am", "start", "-W", "-n",
+                                          PACKAGE + "/.PlayerActivity"))
+            if not re.search(r"^Status:\s+ok\s*$", started, re.MULTILINE):
+                raise ValueError("The APK was installed, but Android did not confirm the Player activity started.")
+            print(f"PASS Android reports version code {new_code} and started the Player.")
 
 
 def main():

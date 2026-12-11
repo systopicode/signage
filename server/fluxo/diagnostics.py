@@ -111,6 +111,16 @@ def player_contacts(now, log_path=None):
     return [latest[number] for number in sorted(latest)]
 
 
+def content_version():
+    try:
+        version = json.loads((host.CMS_SITE / "current.json").read_text())["version"]
+        if type(version) is int and version > 0:
+            return f"CMS v{version}"
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return active_version(host.CONTENT)
+
+
 def collect(site):
     sockets = listeners()
 
@@ -153,7 +163,7 @@ def collect(site):
                           and config_matches("mdns.env", host.mdns_config(site)))
     return {
         "checks": {name: "ok" if value else "fault" for name, value in checks.items()},
-        "content_version": active_version(host.CONTENT),
+        "content_version": content_version(),
         "lan_mode": site.mode,
         "wan_maintenance": host.wan_setup_open(site),
     }

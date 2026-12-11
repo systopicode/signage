@@ -21,10 +21,10 @@ final class Operator
         return $server;
     }
 
-    /** 16 hex characters: the identity at the hub. */
+    /** 32 hex characters: the identity at the hub. */
     public static function newKey(): string
     {
-        return bin2hex(random_bytes(8));
+        return bin2hex(random_bytes(16));
     }
 
     /** The server is to fetch `$version`; with auto-activate it plays it as soon as it is checked. */

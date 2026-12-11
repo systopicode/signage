@@ -390,7 +390,8 @@ def clean_downloads(cache, supplied_archive):
 
 def make_server_archive(path):
     with tarfile.open(path, "w:gz") as bundle:
-        for source in [ROOT / "bootstrap.sh", ROOT / "status.html", ROOT / "maintenance/update_runtime.py", *sorted((ROOT / "fluxo").glob("*.py")),
+        for source in [ROOT / "bootstrap.sh", ROOT / "status.html", ROOT / "maintenance/update_runtime.py",
+                       ROOT / "agent/signage-agent.py", *sorted((ROOT / "fluxo").glob("*.py")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.service")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.timer"))]:
             bundle.add(source, arcname=source.relative_to(ROOT).as_posix(), recursive=False)

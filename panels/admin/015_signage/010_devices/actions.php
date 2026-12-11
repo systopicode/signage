@@ -219,6 +219,10 @@ switch ($this->action) {
         if ($server === null) {
             break;
         }
+        if ($server->contentOnly) {
+            \message::error('Use the site maintenance tools for this device action.');
+            break;
+        }
         $player = $kind === 'player' ? $object : null;
         $command = CommandOperator::create($server, $player, (string) \http::dataset('command', ''), Signage::userId());
         if (is_string($command)) {

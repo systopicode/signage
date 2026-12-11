@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from . import __version__, access, config, diagnostics, host, player_admin, usb
-from .media import active_version, atomic_write, locked, publish
+from .media import atomic_write, locked, publish
 
 STATIC = Path(__file__).resolve().parents[1]
 SETUP_LOCK = Path("/run/lock/fluxo-install.lock")
@@ -478,7 +478,7 @@ def status(_args):
     print(f"{site.name} · fluxo SERVER {__version__}")
     print(f"LAN: {site.lan_address} ({CHOICE_LABELS[site.mode]}) · WAN: {site.wan}")
     print("URLs: " + ", ".join(f"https://{name}/" for name in site.https_names))
-    print("Content version: " + (active_version(host.CONTENT) or "none"))
+    print("Content version: " + (diagnostics.content_version() or "none"))
     for unit in (*host.UNITS, "wg-quick@fluxo"):
         if (unit in host.ISOLATED_UNITS and site.mode == "kundennetz") or (unit == "wg-quick@fluxo" and not site.vpn_enabled):
             print(f"{unit}: disabled in this mode")
@@ -606,9 +606,17 @@ def ping(_args):
 
 def serve_package(args):
     host.load_site()
+    if (host.CMS_SITE / "current.json").is_file():
+        raise ValueError("This server plays a CMS-delivered version. Use Deliver and Activate in the CMS.")
     publish(host.CONTENT, Path(args.source), args.version, cms_export=args.cms_export)
     print(f"Active content: {args.version}")
     return 0
+
+
+def connect_cms(_args):
+    from . import cms
+    with locked(SETUP_LOCK):
+        return cms.connect(STATIC)
 
 
 def run_export(_args):
@@ -658,6 +666,7 @@ def main():
     serve.add_argument("source", help="folder containing the prepared HTML package")
     serve.add_argument("version", help="unique version identifier")
     serve.add_argument("--cms-export", action="store_true", help="verify the file sizes and SHA-256 values in the CMS manifest")
+    commands.add_parser("cms-connect", help="connect this server to the CMS for content delivery")
     commands.add_parser("close-wan", help="remove temporary WAN SSH access")
     register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
     register_player.add_argument("address")
@@ -677,7 +686,7 @@ def main():
                 "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
-                "publish": serve_package, "close-wan": close_wan,
+                "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,
                 "register-player": lambda args: player_admin.register(host.load_site(), args.address, args.fingerprint),
                 "remove-player": lambda args: player_admin.remove(host.load_site(), args.address)}
     return safe(handlers[args.command], args)

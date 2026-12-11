@@ -47,8 +47,7 @@ Layout below `data` (default /var/lib/signage), plan §12.3:
 
 No store, no links: a file lies once, in its folder. Versions of format 1
 (every file in the folder of its version, before 2026-12-10) are not
-taken: build again on the hub. The layout of older agents (store/,
-versions/, current) is removed on start.
+taken: build again on the hub. Earlier layouts are left on disk.
 
 Config: /etc/signage/agent.json (or --config):
 
@@ -111,10 +110,18 @@ class HubError(Exception):
     pass
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 class Agent:
     def __init__(self, config):
         self.hub = config['hub'].rstrip('/') + '/'
         self.key = config['key']
+        self.content_only = bool(config.get('content_only'))
+        if self.content_only and (urllib.parse.urlsplit(self.hub).scheme != 'https' or config.get('insecure')):
+            raise ValueError('Production content delivery requires verified HTTPS.')
         self.data = config.get('data', '/var/lib/signage')
         self.centrifugo = config.get('centrifugo') or {}
         self.prefix = str(self.centrifugo.get('prefix') or '')
@@ -125,6 +132,8 @@ class Agent:
             # a DEV hub with its own certificate
             self.context.check_hostname = False
             self.context.verify_mode = ssl.CERT_NONE
+        self.opener = (urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=self.context))
+                       if self.content_only else None)
         self.site = os.path.join(self.data, 'site')
         self.manifests = os.path.join(self.data, 'manifests')
         self.incoming = os.path.join(self.data, 'incoming')
@@ -167,6 +176,8 @@ class Agent:
         for name, value in (headers or {}).items():
             request.add_header(name, value)
         try:
+            if self.opener is not None:
+                return self.opener.open(request, timeout=timeout)
             return urllib.request.urlopen(request, timeout=timeout, context=self.context)
         except urllib.error.HTTPError as e:
             raise HubError(f'{call}: {e.code} {e.read()[:200].decode(errors="replace")}') from None
@@ -185,6 +196,7 @@ class Agent:
         body = {
             'protocol': PROTOCOL,
             'agent': AGENT,
+            'contentOnly': self.content_only,
             'active': self.active(),
             'versions': self.held(),
             'transfer': self.transfer,
@@ -282,6 +294,8 @@ class Agent:
 
     def execute(self, name, player, command=None):
         # command: all the hub sent (id, created …) - for a subclass, server/dev/dev-server-daemon.py
+        if self.content_only:
+            return (False, 'Available through the maintenance tools only.')
         if name in ('reload', 'identify', 'screenOff', 'screenOn'):
             channel = self.channel(f'player.{player}' if player else 'all')
             result = self.centrifugo_api('publish', {'channel': channel, 'data': {'type': name}})
@@ -338,6 +352,7 @@ class Agent:
     # ---- deliver ----------------------------------------------------
 
     def stage(self, deliver):
+        self.prune_incoming()
         number = int(deliver['version'])
         with self.request(f'manifest/{number}') as response:
             manifest = json.load(response)
@@ -346,7 +361,11 @@ class Agent:
         files = manifest.get('files')
         if not isinstance(files, dict) or not all(name in files for name in GENERATED):
             raise HubError(f'manifest v{number}: missing file list or player files')
-        # Validate all records before using any part of a manifest as a path.
+        # A newer manifest can reuse a held file, but cannot change its contents.
+        held_files = {}
+        for held in self.held():
+            old_files = (self.manifest(held) or {}).get('files') or {}
+            held_files.update((address_of(old_files, path), record['sha256']) for path, record in old_files.items())
         wanted = {}
         sizes = {}
         for path, file in files.items():
@@ -357,13 +376,20 @@ class Agent:
                     or size < 0 or not isinstance(sha, str) or not re.fullmatch(r'[a-f0-9]{64}', sha)
                     or sizes.get(sha, size) != size):
                 raise HubError(f'manifest v{number}: invalid record for {path}')
-            target = at(self.site, address_of(files, path))
+            address = address_of(files, path)
+            if held_files.get(address, sha) != sha:
+                raise HubError(f'manifest v{number}: changed an immutable held file at {address}')
+            target = at(self.site, address)
             sizes[sha] = size
             if os.path.isfile(target) and os.path.getsize(target) == size:
                 with open(target, 'rb') as current:
                     if hashlib.file_digest(current, 'sha256').hexdigest() == sha:
                         continue
             wanted.setdefault(sha, []).append(target)
+        if self.content_only and wanted:
+            required = sum(sizes[sha] * len(targets) for sha, targets in wanted.items())
+            if shutil.disk_usage(self.data).free - required < 128 * CHUNK:
+                raise HubError(f'v{number}: not enough disk space to stage content and keep the system reserve')
         self.transfer = {
             'version': number,
             'files': len(wanted),
@@ -450,6 +476,8 @@ class Agent:
             'structure': address_of(files, 'structure.json'),
             'player': address_of(files, 'player/player.js'),
         }
+        if self.content_only:
+            current['pollOnly'] = True
         if self.prefix:
             current['channels'] = self.prefix
         write_json(os.path.join(self.site, 'current.json'), current)
@@ -475,6 +503,15 @@ class Agent:
             log('publish:', e)
 
     # ---- keep what is needed ----------------------------------------
+
+    def prune_incoming(self):
+        cutoff = time.time() - 7 * 86400
+        with os.scandir(self.incoming) as entries:
+            for entry in entries:
+                if (re.fullmatch(r"[a-f0-9]{64}(?:\.part)?", entry.name)
+                        and entry.is_file(follow_symlinks=False)
+                        and entry.stat(follow_symlinks=False).st_mtime < cutoff):
+                    os.unlink(entry.path)
 
     def tidy(self, answer):
         """

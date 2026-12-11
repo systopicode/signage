@@ -57,7 +57,8 @@ def main():
         hosts = ", ".join(f"https://{name}" for name in site.https_names)
         test_hosts = ", ".join(f"https://{name}:{port}" for name in site.https_names)
         contact_log = path / "player-contact.jsonl"
-        settings.write_text(caddy_config(site, content, device_page, device_status, contact_log)
+        cms_site = path / "cms" / "site"
+        settings.write_text(caddy_config(site, content, device_page, device_status, contact_log, cms_site)
                             .replace(hosts, test_hosts, 1)
                             .replace("127.0.0.1:8100", f"127.0.0.1:{relay.server_port}"))
         env = os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")}
@@ -130,7 +131,17 @@ def main():
             publish(content, export, "smoke-next")
             assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
             assert request("foyer.local", "/status.html").stdout == device_page.read_text()
-            print("PASS Caddy: HTTPS, Video-Range, Relay, Statusseite beim Inhaltswechsel und Player-Kontakt.")
+            cms_site.mkdir(parents=True)
+            (cms_site.parent / "secret.json").write_text("private CMS credentials")
+            (cms_site / "index.html").write_text("CMS content")
+            assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
+            (cms_site / "current.json").write_text('{"version":7,"pollOnly":true}')
+            assert request("foyer.local", "/").stdout == "CMS content"
+            assert request("foyer.local", "/current.json").stdout == '{"version":7,"pollOnly":true}'
+            assert request("foyer.local", "/status.html").stdout == device_page.read_text()
+            assert request("foyer.local", "/secret.json").returncode != 0
+            assert request("foyer.local", "/video-fixture.mp4").returncode != 0
+            print("PASS Caddy HTTPS: byte ranges, relay, status, contact and separate CMS content root.")
         finally:
             process.terminate()
             process.wait(timeout=10)

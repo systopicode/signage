@@ -1,6 +1,6 @@
 # fluxo PLAYER · Geräteverwaltung und Fernsteuerung
 
-Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-App hat bereits einen internen Befehlssatz für das Lesen und Ändern der Einstellungen, die Wiedergabe und die Screenshot-Aufnahme. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
+The CMS can deliver and activate verified content versions on a connected Fluxo Server. The Android app plays its assigned kiosk URL. Authenticated device pairing, fleet telemetry and remote commands in the sections below are a design proposal. [Set up CMS delivery](../server/CMS-AGENT.md)
 
 ## Verbindung und Identität
 
@@ -21,7 +21,7 @@ Für die Vorbereitung im Büro die signierte APK per USB-Stick oder über einen 
 
 Die APK liefert die Konfigurationsoberfläche über HTTPS direkt auf der Android-Box aus. Beim ersten Start zeigt der Player auf HDMI das Testbild, während das Webinterface im Player-LAN erreichbar ist. Der [Büroassistent](README.md#orbsmart-im-büro-einrichten) installiert die APK per ADB und hinterlegt die reservierte IPv4-Adresse und den Zertifikatsfingerabdruck am fluxo SERVER. Auf der Statusseite erscheint das verifizierte Gerät als neuer Player. Die endgültige vierstellige Player-ID wird im Webinterface vergeben.
 
-Auf `/status.html` zeigt der fluxo SERVER den registrierten Player als einen anklickbaren Eintrag an. Der Link öffnet die geprüfte Adresse der Android-Box im Browser des Technikers. Die Statusseite übernimmt dafür keine frei gemeldeten Links. Für den ersten Start meldet sich der Techniker mit dem Zugangscode des Büroassistenten an. Nach dem Einrichten verwenden das Webinterface und das lokale Menü dieselbe Geräte-PIN. Eine PIN-Änderung beendet die bisherige Websitzung. Techniker ändern die Geräte-ID im Webinterface, und die Box übernimmt die ID in den Android-Namen. Das lokale Menü zeigt die ID an. Nach erfolgreicher Übernahme startet die Ausspielung auf HDMI. Der fluxo SERVER bleibt der Einstieg für Techniker im Player-LAN. Standortübergreifende Geräteaktionen laufen über die authentifizierte CMS-Anbindung.
+Auf `/status.html` zeigt der fluxo SERVER den registrierten Player als einen anklickbaren Eintrag an. Der Link öffnet die geprüfte Adresse der Android-Box im Browser des Technikers. Die Statusseite übernimmt dafür keine frei gemeldeten Links. Für den ersten Start meldet sich der Techniker mit dem Zugangscode des Büroassistenten an. Nach dem Einrichten verwenden das Webinterface und das lokale Menü dieselbe Geräte-PIN. Eine PIN-Änderung beendet die bisherige Websitzung. Techniker ändern die Geräte-ID im Webinterface, und die Box übernimmt die ID in den Android-Namen. Das lokale Menü zeigt die ID an. Nach erfolgreicher Übernahme startet die Ausspielung auf HDMI. Der fluxo SERVER bleibt der Einstieg für Techniker im Player-LAN. Eine standortübergreifende Anbindung für diese Geräteaktionen ist vorgesehen.
 
 Für den ersten Test am S89L die [Hardware-Checkliste](README.md#erster-test-am-orbsmart-s89l) verwenden. Zusätzlich prüfen, dass abgelaufene Websitzungen und falsch zugeordnete Geräteadressen keinen Zugang gewähren.
 
@@ -86,9 +86,9 @@ getrenntem WAN auch die lokalen Medien prüfen. Die App soll mit
 derselben URL dieselbe zugewiesene Seite zeigen. Gerätestatus und
 Kioskfunktionen werden separat in der App geprüft.
 
-Für den durchgängigen CMS-Ablauf bleibt die automatische Zustellung an
-den NanoPi mit bestätigter aktiver Version und authentifiziertem
-Player-Status offen. [Stand der Server-Anbindung](../server/CMS-AGENT.md)
+The appliance agent reports staged and active content versions to the CMS.
+Authenticated Android device telemetry is still separate from the local
+Player status. [CMS delivery and handover checks](../server/CMS-AGENT.md)
 
 Ein Player testweise koppeln und entziehen. Status nach App-Neustart, nach Verbindungsabbruch und bei fehlendem VPN prüfen. Jede unterstützte Aktion aus dem CMS auslösen. Zusätzlich einen falschen Zielplayer, einen abgelaufenen Auftrag, eine wiederholte Nachricht und eine Benutzerrolle ohne Aktionsrecht prüfen. Bei Screenshot und Geräteneustart die tatsächlich eingesetzte Firmware verwenden.
 
