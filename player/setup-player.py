@@ -2,6 +2,7 @@
 """Guided provisioning of a dedicated Android player over authorized ADB."""
 import argparse
 import base64
+import contextlib
 import csv
 import hashlib
 import ipaddress
@@ -145,6 +146,23 @@ def latest_apk():
     return max(files)[1] if files else None
 
 
+@contextlib.contextmanager
+def verified_apk(apk, expected):
+    expected = expected.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("Enter the 64-character APK SHA-256 from the approved release handover.")
+    with tempfile.TemporaryDirectory(prefix="fluxo-player-setup-") as work:
+        snapshot = Path(work) / "fluxo-player.apk"
+        digest = hashlib.sha256()
+        with apk.open("rb") as source, snapshot.open("xb") as target:
+            while chunk := source.read(1024 * 1024):
+                digest.update(chunk)
+                target.write(chunk)
+        if not secrets.compare_digest(digest.hexdigest(), expected):
+            raise ValueError("The APK SHA-256 does not match the approved release. Nothing was installed.")
+        yield snapshot
+
+
 def find_adb():
     if sys.platform == "win32":
         default = Path(os.environ["LOCALAPPDATA"]) / "Android" / "Sdk"
@@ -205,6 +223,7 @@ def main():
     target.add_argument("--serial")
     target.add_argument("--adb-address", type=ipaddress.IPv4Address, help="device IPv4 address for ADB over Ethernet")
     parser.add_argument("--apk", type=Path)
+    parser.add_argument("--apk-sha256", help="expected SHA-256 from the approved signed release handover")
     parser.add_argument("--address")
     parser.add_argument("--server", help="fluxo SERVER SSH target")
     parser.add_argument("--status-url", help="HTTPS URL of the fluxo SERVER status page")
@@ -276,8 +295,12 @@ def main():
         raise ValueError("Enter the full HTTPS URL ending in /status.html.")
 
     adb = (args.adb, "-s", serial)
-    print(f"Installing {apk.name} on {serial}.", flush=True)
-    run(*adb, "install", "-r", str(apk.absolute()))
+    ssh = ["ssh", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes"]
+    expected_sha256 = args.apk_sha256 or choose("Expected APK SHA-256 from the approved release handover")
+    with verified_apk(apk, expected_sha256) as snapshot:
+        run(*ssh, "-o", "BatchMode=yes", server, "true")
+        print(f"Verified and installing {apk.name} on {serial}.", flush=True)
+        run(*adb, "install", "-r", str(snapshot))
     owners = run(*adb, "shell", "dpm", "list-owners").decode()
     if not any(PACKAGE + "/" in line and "DeviceOwner" in line for line in owners.splitlines()):
         run(*adb, "shell", "dpm", "set-device-owner", PACKAGE + "/.FluxoDeviceAdmin")
@@ -297,7 +320,6 @@ def main():
         print(f"Trust this public office CA on this computer once, after verifying its fingerprint: {ca_cert}", flush=True)
     print(f"Setup code for a device without a PIN: {code}", flush=True)
     register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
-    ssh = ["ssh", "-o", "ConnectTimeout=8"]
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
     player = wait_for_player_report([*ssh, "-o", "BatchMode=yes", server], address)
     preferences.write_text(json.dumps({"server": server, "status_url": status_url}) + "\n")

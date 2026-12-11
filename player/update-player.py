@@ -99,6 +99,8 @@ def install_update(adb, remote, apk):
 def check_update(args, adb, remote):
     if output(*device_call(adb, remote, "get-state")).strip() != "device":
         raise ValueError("The selected Android device has not authorized ADB.")
+    if remote and output(*device_call(adb, remote, "shell", "getprop", "ro.adb.secure")).strip() != "1":
+        raise ValueError("Remote updates require authenticated ADB on the Player. Use approved local installation.")
     path = output(*device_call(adb, remote, "shell", "pm", "path", PACKAGE)).splitlines()
     if len(path) != 1 or not path[0].startswith("package:/"):
         raise ValueError("Expected one installed Fluxo release APK. Use normal setup for a new Player.")

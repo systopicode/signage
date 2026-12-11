@@ -580,6 +580,8 @@ def check(args):
         wan = host.wan_setup_open(site)
         results.append(("WAN SSH exception closed and firewall loaded",
                         wan is False and diagnostics.firewall_loaded()))
+        results.append(("IPv4 and IPv6 forwarding disabled", diagnostics.ip_forwarding_disabled()))
+        results.append(("ADB host service confined to loopback", diagnostics.adb_listener_local(diagnostics.listeners())))
         if wan is None:
             print("Could not check the WAN SSH exception. Inspect the active Fluxo firewall rules.")
     if args.from_vpn:

@@ -142,12 +142,23 @@ class ConfigTest(unittest.TestCase):
               mock.patch.object(diagnostics, "https_health", return_value=True),
               mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
               mock.patch.object(cli, "probe", return_value=True), mock.patch("builtins.print")):
-            for wan, filter_loaded, result in ((False, True, 0), (False, False, 1),
-                                              (True, True, 1), (None, True, 1)):
-                with (self.subTest(wan=wan, filter_loaded=filter_loaded),
+            for wan, filter_loaded, forwards, listener, result in (
+                (False, True, False, "127.0.0.1", 0), (False, True, False, "[::1]", 0),
+                (False, True, False, None, 0), (False, False, False, None, 1),
+                (True, True, False, None, 1), (None, True, False, None, 1),
+                (False, True, True, None, 1), (False, True, False, "0.0.0.0", 1),
+                (False, True, False, "[::]", 1),
+            ):
+                sockets = {("tcp", "22", "0.0.0.0")}
+                if listener:
+                    sockets.add(("tcp", "5037", listener))
+                with (self.subTest(wan=wan, filter_loaded=filter_loaded, forwards=forwards, listener=listener),
                       mock.patch.object(host, "wan_setup_open", return_value=wan),
-                      mock.patch.object(diagnostics, "firewall_loaded", return_value=filter_loaded)):
+                      mock.patch.object(diagnostics, "firewall_loaded", return_value=filter_loaded),
+                      mock.patch.object(diagnostics, "command", side_effect=["0", str(int(forwards))]),
+                      mock.patch.object(diagnostics, "listeners", return_value=sockets)):
                     self.assertEqual(cli.check(args), result)
+        self.assertFalse(diagnostics.adb_listener_local(set()))
 
     def test_wan_setup_is_opened_before_a_later_service_can_fail(self):
         events = []

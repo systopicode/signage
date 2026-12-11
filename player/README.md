@@ -206,6 +206,10 @@ direkten Verbindung kann die macOS-Internetfreigabe der Box eine Adresse geben.
 | macOS | `Player einrichten.command` doppelklicken | Python 3.9 oder neuer muss verfügbar sein. OpenSSH und OpenSSL werden auf Verfügbarkeit geprüft. Fehlendes ADB lädt der Starter von Google. |
 
 Der Ordner `player` muss die signierte APK unter `releases` enthalten.
+Der Assistent verlangt vor der Installation den erwarteten SHA-256-Wert
+aus der freigegebenen Release-Übergabe. Bei automatisierter Einrichtung
+den Wert mit `--apk-sha256` übergeben. Die SSH-Verbindung zur Registrierung
+verwendet den bereits verifizierten und hinterlegten Server-Hostschlüssel.
 Ein Android Studio oder bereits eingerichtet gewesener Mac ist für den Ablauf
 über ADB nicht erforderlich. Um die Werkzeuge vor dem Anschließen der Box
 zu prüfen, den jeweiligen Starter im Terminal mit `--check-host` ausführen.

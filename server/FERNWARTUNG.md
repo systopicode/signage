@@ -102,7 +102,7 @@ the approved release, then run the updater from the maintenance computer.
 
 ```sh
 python3 server/setup-host.py update fluxo-1001 \
-  --release fluxo-server-0.1.23.tar.gz --signature fluxo-server-0.1.23.tar.gz.sig
+  --release fluxo-server-0.1.24.tar.gz --signature fluxo-server-0.1.24.tar.gz.sig
 ```
 
 With a dedicated SSH profile, append
@@ -150,9 +150,9 @@ On the signing machine, pack an approved source version and sign the
 archive. Distribute the archive and detached signature together.
 
 ```sh
-python3 server/setup-host.py pack-release fluxo-server-0.1.23.tar.gz
+python3 server/setup-host.py pack-release fluxo-server-0.1.24.tar.gz
 openssl pkeyutl -sign -rawin -inkey server-release.key \
-  -in fluxo-server-0.1.23.tar.gz -out fluxo-server-0.1.23.tar.gz.sig
+  -in fluxo-server-0.1.24.tar.gz -out fluxo-server-0.1.24.tar.gz.sig
 ```
 
 ## Update fluxo PLAYER
@@ -195,7 +195,8 @@ python3 player/update-player.py /path/to/fluxo-player.apk \
 ```
 
 Use the addresses from the actual site. The first run verifies the route,
-package, version and signing certificate. Repeat with `--apply` to install.
+Android's ADB authentication setting, package, version and signing
+certificate. Repeat with `--apply` to install.
 Check that the PIN, device ID and start URL still work and playback
 resumes. If the site uses browser installation instead, give the operator
 an approved HTTPS download for the signed APK and have them confirm the
@@ -329,5 +330,12 @@ checks pass.
   maintenance relay or Fluxo status page. The public WireGuard portal,
   hub SSH and hosting control panel need their own operational review.
 - Confirm the temporary WAN SSH allowance is closed after setup and the
-  checks still pass after a reboot. Test DHCP, DNS and Player HTTPS on
-  the isolated LAN. Keep these results with the site handover.
+  checks still pass after a reboot. Use `sudo fluxo-server check --expect-closed-wan`
+  to verify the WAN SSH allowance, IPv4 and IPv6
+  forwarding, and the local ADB host listener. Test DHCP, DNS and Player
+  HTTPS on the isolated LAN. Keep these results with the site handover.
+- Record the Player model, Android security patch level, build type,
+  bootloader state and the site's ADB policy before handing over the
+  box. Use a vendor-supported production build with a locked bootloader.
+  Keep ADB disabled for normal operation unless the site's IT team has
+  approved authenticated ADB on the isolated Player LAN for updates.

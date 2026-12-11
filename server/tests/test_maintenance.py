@@ -1,4 +1,5 @@
 """Regression tests for the SSH update and its filesystem rollback."""
+import hashlib
 import importlib.util
 import io
 import shutil
@@ -14,6 +15,7 @@ from fluxo import host, release
 from fluxo.config import Site
 
 SERVER = Path(__file__).resolve().parents[1]
+PLAYER = SERVER.parent / "player"
 
 
 def load(name, path):
@@ -24,6 +26,32 @@ def load(name, path):
 
 
 class MaintenanceTest(unittest.TestCase):
+    def test_player_setup_installs_only_the_verified_apk_snapshot(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "fixture.apk"
+            approved = b"Approved APK fixture"
+            source.write_bytes(approved)
+            expected = hashlib.sha256(approved).hexdigest()
+            with setup.verified_apk(source, expected.upper()) as snapshot:
+                self.assertNotEqual(snapshot, source)
+                source.write_bytes(b"Replacement fixture")
+                self.assertEqual(snapshot.read_bytes(), approved)
+            self.assertFalse(snapshot.exists())
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                with setup.verified_apk(source, expected):
+                    self.fail("Unapproved bytes reached the installer")
+            with self.assertRaisesRegex(ValueError, "64-character"):
+                with setup.verified_apk(source, ""):
+                    self.fail("APK approval was optional")
+
+    def test_remote_player_update_rejects_unauthenticated_adb(self):
+        update = load("update_player", PLAYER / "update-player.py")
+        with patch.object(update, "output", side_effect=["device", "0"]) as command:
+            with self.assertRaisesRegex(ValueError, "authenticated ADB"):
+                update.check_update(SimpleNamespace(), ("ssh", "fluxo-1001", "adb", "-s", "fixture"), True)
+            self.assertEqual(command.call_count, 2)
+
     def test_signed_release_checks_provenance_before_starting_the_updater(self):
         openssl = shutil.which("openssl")
         if not openssl or not subprocess.check_output([openssl, "version"]).startswith(b"OpenSSL 3."):

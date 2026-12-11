@@ -49,6 +49,16 @@ def firewall_loaded():
     return chains.get("input") == chains.get("forward") == "drop"
 
 
+def ip_forwarding_disabled():
+    return all(command("/usr/sbin/sysctl", "-n", setting) == "0" for setting in
+               ("net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding"))
+
+
+def adb_listener_local(sockets):
+    return bool(sockets) and all(address in ("127.0.0.1", "[::1]")
+                                 for protocol, port, address in sockets if protocol == "tcp" and port == "5037")
+
+
 def https_health(site, name):
     return command(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "2",
