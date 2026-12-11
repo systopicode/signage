@@ -133,11 +133,31 @@ python3 player/update-player.py /path/to/fluxo-player.apk --serial SERIAL --appl
 The helper compares the release package name, installed version code
 and signing certificate. It installs in place and verifies the version
 Android reports. Set `--adb`, `--aapt2` and `--apksigner` if Android SDK
-tools are not on PATH. Connect the Orbsmart by local USB or via a site-
-approved ADB connection confined to the Player LAN. Check that the PIN,
-device ID and start URL still work and playback resumes. The current
-Player does not install an APK through the maintenance tunnel by itself.
-Keep this path for the first updater installation and recovery.
+tools are not on PATH. Connect the Orbsmart by local USB or use an authorized ADB connection
+on the isolated Player LAN. For a remote site, the maintenance tunnel
+reaches the NanoPi. The NanoPi then runs ADB over its own LAN, so it
+does not need to publish an ADB or forwarding port.
+
+Install Debian's `adb` package on the NanoPi once, if the site's IT policy
+allows that. The Orbsmart must already have ADB over Ethernet enabled.
+When it asks whether to allow debugging from the NanoPi, have the on-site
+operator confirm the known workstation key. Then run the preflight from
+the maintenance computer with the approved signed APK:
+
+```sh
+python3 player/update-player.py /path/to/fluxo-player.apk \
+  --via fluxo-1001 --lan-ip 172.27.73.1 --serial 172.27.73.194:5555
+```
+
+Use the addresses from the actual site. The first run verifies the route,
+package, version and signing certificate. Repeat with `--apply` to install.
+Check that the PIN, device ID and start URL still work and playback
+resumes. If the site uses browser installation instead, give the operator
+an approved HTTPS download for the signed APK and have them confirm the
+update in Android. The download must be reachable from the Player or
+available through a browser on the site's network. An isolated Player LAN
+may have no route to a public download. When playback resumes, check the
+installed version in the Player's settings.
 
 ## Open the status page over WireGuard
 
