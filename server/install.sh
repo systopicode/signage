@@ -5,11 +5,12 @@
 # updates: new agent, new Centrifugo if --centrifugo differs, configs keep
 # their secrets.
 #
-#   bash install.sh --hub <hub url> --key <server key> [--insecure]
+#   bash install.sh --hub <hub url> --key <server key> [--insecure | --verify-tls]
 #                   [--centrifugo 6.9.7] [--prefix DIR]
 #
 #   --hub        from the CMS: Signage → Devices → the server → Setup
 #   --insecure   the hub has a certificate of its own (DEV)
+#   --verify-tls restore certificate verification on a previously configured DEV host
 #   --prefix     test: everything below DIR, no apt, no users, no systemd
 #
 # Not here yet: the network (WAN port to the customer, LAN port with DHCP
@@ -19,7 +20,7 @@ set -euo pipefail
 
 HUB=""
 KEY=""
-INSECURE=false
+INSECURE=""
 CF_VERSION=6.9.7
 PREFIX=""
 
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
 		--key) KEY="${2:-}"; shift 2 ;;
 		--key=*) KEY="${1#*=}"; shift ;;
 		--insecure) INSECURE=true; shift ;;
+		--verify-tls) INSECURE=false; shift ;;
 		--centrifugo) CF_VERSION="${2:-}"; shift 2 ;;
 		--centrifugo=*) CF_VERSION="${1#*=}"; shift ;;
 		--prefix) PREFIX="${2:-}"; shift 2 ;;
@@ -54,6 +56,7 @@ SYSTEM=true
 
 if $SYSTEM; then
 	[ "$(id -u)" -eq 0 ] || die "run as root"
+	[ ! -f /etc/fluxo-server/site.json ] || die "use a separate DEV host for the CMS delivery agent"
 fi
 if [ ! -f "$ETC/agent.json" ]; then
 	[ -n "$HUB" ] || die "--hub is needed on the first run"
@@ -146,7 +149,8 @@ if os.environ['SIGNAGE_HUB']:
 if os.environ['SIGNAGE_KEY']:
     agent['key'] = os.environ['SIGNAGE_KEY']
 agent['data'] = os.environ['SIGNAGE_DATA']
-agent['insecure'] = os.environ['SIGNAGE_INSECURE'] == 'true' or bool(agent.get('insecure'))
+tls_option = os.environ['SIGNAGE_INSECURE']
+agent['insecure'] = tls_option == 'true' if tls_option else bool(agent.get('insecure'))
 internal = centrifugo['http_server']
 agent['centrifugo'] = {
     'api': 'http://{}:{}/api'.format(internal.get('internal_address', '127.0.0.1'), internal.get('internal_port', '8001')),

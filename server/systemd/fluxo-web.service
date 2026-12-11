@@ -1,0 +1,25 @@
+[Unit]
+Description=fluxo SERVER HTTPS und Inhaltsauslieferung
+Requires=fluxo-lan.service
+Wants=fluxo-relay.service
+After=fluxo-lan.service fluxo-relay.service
+
+[Service]
+User=caddy
+Group=caddy
+Environment=XDG_DATA_HOME=/var/lib/fluxo-server/caddy/data
+Environment=XDG_CONFIG_HOME=/var/lib/fluxo-server/caddy/config
+ExecStart=/usr/bin/caddy run --adapter caddyfile --config /etc/fluxo-server/Caddyfile
+Restart=on-failure
+RestartSec=2
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RuntimeDirectory=fluxo-web
+ReadWritePaths=/var/lib/fluxo-server/caddy
+
+[Install]
+WantedBy=multi-user.target

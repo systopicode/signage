@@ -238,8 +238,15 @@ Ohne CMS: `php -S 127.0.0.1:8090 -t var/signage/<package>/<number>`, dann
 
 ## 5. Server
 
-NanoPi (z. B. R6S, 2× LAN): WAN-Port ins Kundennetz (nur ausgehend), LAN-Port
-ins Player-Netz (eigenes Subnetz, DHCP, Gateway). Debian, ein Image für alle.
+Der fluxo SERVER nutzt einen NanoPi R3S-LTS mit Debian 13 auf dem internen
+eMMC. WAN baut den WireGuard-Tunnel nach außen auf. Der separate Player-LAN
+liefert im isolierten Profil DHCP, DNS, mDNS und HTTPS ohne Standardroute
+für die Player. Provisionierung siehe §12 und
+[Betrieb und Wiederherstellung](fluxo-server.plan.md).
+
+Der CMS-Auslieferungsagent läuft aktuell auf einem separaten DEV-System.
+Die Integration seiner Auslieferung, Aktivierung und Befehle mit dem
+fluxo SERVER ist Teil der weiteren Abnahme.
 
 | Dienst | Aufgabe |
 |---|---|
@@ -248,7 +255,8 @@ ins Player-Netz (eigenes Subnetz, DHCP, Gateway). Debian, ein Image für alle.
 | Centrifugo | WebSocket zu den Playern: `reload`, Befehle, Status, Presence |
 | `signage-agent` | holt Versionen, prüft, schaltet um, meldet an den Hub, führt Befehle aus |
 
-Umgesetzt in `server/` (✓ 2026-12-08, Phase 4; Bedienung `server/README.md`):
+Umgesetzt für DEV in `server/` (✓ 2026-12-08, Phase 4;
+[Bedienung des CMS-Agenten](../../server/CMS-AGENT.md)):
 Agent in Python 3 (nur Standardbibliothek, auf Debian vorhanden),
 `install.sh` (Debian 12, arm64/amd64; Centrifugo mit Prüfsumme von GitHub,
 Caddy aus Debian), systemd-Units.
@@ -619,6 +627,76 @@ Vorschlag (User 2026-12-09, gedanklich derselbe Weg):
 - **Voraussetzungen:** ein Export des Layer-Baums für Seiten (Pages-Stack,
   `pages-renderer-progress.md`), eine Transport-Naht in `server.js`
   (Client-Kern, Lead Oliver). E3 wird dafür wieder geöffnet.
+
+---
+
+## 12. fluxo SERVER provisionieren und ans Standortnetz anschließen
+
+1. **Feste Geräte-ID vergeben.** Server und Player teilen die vierstellige
+   Nummernreihe ab `1001`. Die nächste freie Nummer vor der Einrichtung im
+   internen Geräteverzeichnis außerhalb des Repositories eintragen.
+   `fluxo-server install` übernimmt die zugewiesene oder die bereits auf
+   dem Gerät hinterlegte Nummer. Aus `5873` wird der feste Gerätename
+   `fluxo-5873`. Ein erneuter Installationslauf übernimmt diese Identität.
+   Die Gerätekopplung im CMS unter **Screens → fluxo SERVER** verknüpft die ID
+   mit dem zugehörigen WireGuard-Peer. Die ID dient zur Zuordnung. Der
+   tatsächliche Zugriff setzt den registrierten Peer und die Berechtigung
+   für den jeweiligen Dienst voraus.
+2. **Standortlabel optional vergeben.** Der Manager nimmt ein frei
+   formuliertes Label entgegen und zeigt vor dem Speichern die daraus
+   abgeleitete URL. Aus „LED-Wand Foyer“ wird der DNS-Alias
+   `led-wand-foyer`. Leerzeichen werden zu Bindestrichen, Umlaute werden
+   zu `ae`, `oe` und `ue`, `ß` wird zu `ss`. Der vorgeschlagene Alias
+   kann separat bearbeitet werden. Er hat maximal 63 Zeichen, beginnt
+   mit einem Kleinbuchstaben, enthält Kleinbuchstaben, Ziffern und
+   Bindestriche und endet mit einem Buchstaben oder einer Ziffer.
+   Bereits belegte oder reservierte Namen wie `localhost` und
+   `fluxo-####` sind als Alias gesperrt. Änderungen am Anzeigetext
+   lassen einen bereits vergebenen Alias bestehen. Bei einem
+   Gerätetausch kann der Standort den Alias auf eine vorprovisionierte
+   Ersatzbox umziehen. Geräte-ID und VPN-Schlüssel bleiben gerätebezogen.
+3. **Lokale HTTPS-Adressen ausgeben.** Im isolierten Player-LAN sind
+   `https://fluxo-5873.local/` und mit vergebenem Alias
+   `https://led-wand-foyer.local/` die per mDNS verfügbaren Adressen.
+   Die Kurznamen `https://fluxo-5873/` und `https://led-wand-foyer/`
+   bleiben über DNS erreichbar. Jede URL verwendet genau einen lokalen
+   Hostnamen. Alle zeigen auf dieselbe LAN-IP und liefern dieselben
+   Pfade und Dienste aus. Die vorgesehenen Player müssen die Kurznamen
+   über ihren lokalen DNS auflösen können. Caddy bekommt für jeden
+   aktiven Namen ein passendes Zertifikat der internen CA. Deren
+   Stammzertifikat wird beim Player-Onboarding installiert. Der
+   Standortalias kann die feste Start-URL der Player sein. Die
+   CMS-Verbindung verwendet weiterhin die VPN-Adresse des Servers.
+4. **LAN-Modus auswählen.** Am eigenen, isolierten Player-Switch vergibt
+   der Server per dnsmasq IPv4-Adressen und kündigt sich als lokalen
+   DNS-Resolver an. Zusätzlich kündigt er beide `.local`-Namen per mDNS
+   nur auf diesem Port an. Im bestehenden Kundennetz kommen Adressen und
+   Namensauflösung von der Standort-IT. Dort läuft der fluxo SERVER mit
+   reservierter oder fest zugewiesener LAN-IP. DHCP und mDNS sind in diesem Modus aus.
+
+| Vorgabe für einen isolierten Player-Switch | Beispielwert |
+|---|---|
+| LAN-Subnetz | `172.27.73.0/24` |
+| Server und lokaler DNS | `172.27.73.1` |
+| DHCP-Pool für Player | `172.27.73.50–172.27.73.199` |
+| Standardroute für Player | Im isolierten Netz per DHCP keine anbieten |
+
+Das Subnetz ist ein überschreibbarer Vorschlag. Die Installation prüft es
+gegen bekannte WAN-Netze und WireGuard-Routen. Die Standort-IT prüft es
+zusätzlich gegen ihren Adressplan. WAN bezieht seine Verbindung vom
+Standortrouter und baut den WireGuard-Tunnel nach außen auf. DHCP am
+Server ist ausschließlich für den isolierten LAN-Port vorgesehen.
+Zwischen LAN und WAN gibt es keine Weiterleitung. Damit versorgt die
+Box Player mit Inhalten und DNS, ohne ihnen einen Internet-Uplink
+bereitzustellen.
+
+Geräte-ID, Alias, Netzkonfiguration und Identität liegen im persistenten
+Datenbereich. Bei einem System-Rückfall werden DHCP, DNS und mDNS daraus erneut
+konfiguriert. Bei einer Neueinrichtung liefert das CMS die Standortdaten
+und Spielerzuordnungen. Die Inbetriebnahme prüft eine DHCP-Zuweisung am
+Player-Port im isolierten Modus, die aktiven HTTPS-Namen auf den
+vorgesehenen Playern, das Ausbleiben von DHCP-Antworten am WAN-Port und
+die lokale Wiedergabe ohne VPN.
 
 ---
 

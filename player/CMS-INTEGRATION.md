@@ -1,0 +1,77 @@
+# fluxo PLAYER · Geräteverwaltung und Fernsteuerung
+
+Schnittstellenentwurf für die Anbindung an **Screens → Player**. Die Android-App hat bereits einen internen Befehlssatz für das Lesen und Ändern der Einstellungen, die Wiedergabe und die Screenshot-Aufnahme. Die Kopplung, der Transport der Statusmeldungen und die CMS-Oberfläche sind noch umzusetzen.
+
+## Verbindung und Identität
+
+Die HTTPS-Kiosk-URL aus **Signage → Devices → Player → Kiosk** funktioniert im normalen Browser und als Start-URL der optionalen Android-App. Der Key steht in `structure.json` des Exports und ordnet die Ausspielung zu. Die vierstellige Player-ID dient der Geräteverwaltung und der Kontaktmeldung der App. Die authentifizierte Gerätekopplung verwendet später eigene Zugangsdaten.
+
+```text
+Fluxo CMS ── WireGuard ── fluxo SERVER ── lokales HTTPS / WSS ── fluxo PLAYER
+ Auftrag/Status           lokale Vermittlung                    Ausführung/Ergebnis
+```
+
+Die sichtbare Player-ID stammt aus dem gemeinsamen Fluxo-Geräteverzeichnis. Beim Einrichten ordnet das CMS sie einem Standort und einer Rolle zu. Ein kurzlebiger Einmalcode autorisiert die Paarung. Danach verwendet der Player eigene widerrufbare Zugangsdaten am NanoPi. Der fluxo SERVER bleibt der lokale Ansprechpartner für den Player. Das CMS braucht keine direkte Verbindung ins Player-LAN.
+
+Bei der ersten Kopplung liefert die Start-URL die Serveradresse als Vorgabe. Bei `https://fluxo-5873.local/kiosk1/` ist `https://fluxo-5873.local` der Server und `/kiosk1/` der Inhaltspfad. Der Name kann ebenso der konfigurierte Standortalias sein. Die App prüft am Server eine definierte Fluxo-Kennung über HTTPS, bevor sie Kopplungsdaten sendet. Nach erfolgreicher Zuordnung speichert sie den bestätigten Server getrennt von der Start-URL. Ein Wechsel der Seite oder einer Weiterleitung verschiebt Statusmeldungen und Zugangsdaten erst nach einer kontrollierten neuen Kopplung zu einem anderen Server.
+
+## Geräteprofil und Zustand
+
+| Daten im CMS | Bedeutung |
+|---|---|
+| Player-ID, Gerätelabel, Standort, Rolle | Fest vergebene ID und frei änderbarer Anzeigename aus der Einrichtung |
+| Hersteller, Modell, Fernseher-Modus | Erkennbare Hardware und Android-Gerätekategorie |
+| Android-Version, API-Level, Sicherheitsstand | Tatsächlicher Software- und Patchstand |
+| App-Version, WebView-Paket und WebView-Version | Installierte Laufzeit und Browser-Engine |
+| Ausgabeauflösung und Bildrate | Gemeldeter Android-Ausgabemodus. Die reale Renderauflösung wird für die 4K-Abnahme zusätzlich geprüft. |
+| Ausspielzustand, Inhaltsversion, letzter Kontakt, Fehlerkategorie | Letzter beobachteter Zustand mit Zeitstempel des Servers |
+| Freier Platz, Kioskstatus, Standby-Schutz, verfügbare Aktionen | Standortbetrieb und Kompatibilität der Gerätefunktionen. Der Player meldet, ob Android das Wachhalten nur am sichtbaren Fenster oder auch geräteweit am Strom aktiviert. |
+
+Das Gerät sendet Status bei der Kopplung, nach Wiederverbindung, bei relevanten Änderungen und als sparsames Lebenszeichen. Nach länger ausbleibendem Kontakt zeigt das CMS die zuletzt bestätigten Werte und deren Alter. Zugangsdaten, PINs, Geräte-Seriennummern, persönliche Konten und MAC-Adressen werden nicht übertragen.
+
+Das Lebenszeichen ist eine authentifizierte HTTPS-Meldung an die bestätigte Serveradresse. Als lokale Echtzeitverbindung nutzt die App `wss://<server>/connection/websocket`. Der fluxo SERVER führt den letzten gemeldeten Zustand und vermittelt ihn über WireGuard an das CMS. Dazu braucht der Player weder eine öffentliche CMS-Adresse noch einen eigenen WireGuard-Peer.
+
+Seit 0.1.24 meldet der Player für die lokale Server-Statusseite im direkt
+angeschlossenen LAN seine vierstellige Geräte-ID. Im Vordergrund prüft die App
+den Server beim Start und danach alle 30 Sekunden. Sie sendet die ID per HTTPS
+an den Host der gespeicherten Start-URL, wenn dessen Zertifikat gültig ist und
+er die Kontaktfunktion ausdrücklich ankündigt. Auf der Statusseite zeigt der
+Server die zuletzt gemeldeten IDs für zwei Minuten an. Diese lokale Anzeige
+dient der Kontaktprüfung. Die authentifizierte CMS-Anbindung ist davon unabhängig.
+
+## Feste Aktionen
+
+| Aktion | Ergebnis für das CMS |
+|---|---|
+| Einstellungen lesen | Geräte-ID, Label und Start-URL. Die Geräte-PIN und ihr Prüfwert fehlen in der Antwort. |
+| Label ändern | Anzeigename gespeichert. Die vierstellige ID bleibt die Gerätekennung. |
+| Start-URL ändern | Adresse übernommen oder konkreter Ladefehler. Bei einem Fehler bleibt die vorherige Adresse gespeichert. |
+| Geräte-PIN ändern | Neuer Prüfwert gespeichert. Die Übermittlung der PIN erfordert eine gesonderte Berechtigung und darf weder im Auftragsprotokoll noch in der Rückmeldung im Klartext erscheinen. |
+| Seite neu laden | Der Player nimmt den Reload an und meldet das Ergebnis der Ausspielung im Standortstatus. |
+| Ausspielung neu starten | Der Player nimmt den Auftrag zum Neuaufbau der WebView an und meldet anschließend den Ausspielzustand. |
+| Gerät neu starten | Für einen späteren privilegierten Befehl vorgesehen. Die Wiederanmeldung bestätigt das Ergebnis. |
+| Screenshot anfordern | Einzelbild der Ausspielung oder Fehlermeldung. PIN-Abfrage und Konfiguration sind von der Aufnahme ausgeschlossen. |
+
+Die App meldet unterstützte Aktionen. Das CMS zeigt sie entsprechend der Benutzerrolle an. Jeder Auftrag ist an Installation, Player-ID, eine eindeutige Auftrags-ID, eine feste Aktion und eine Gültigkeit gebunden. Der Player quittiert die Annahme und meldet anschließend das Ergebnis. Doppelte und abgelaufene Aufträge führen zu keiner zweiten Ausführung. Ein Neustart wird erst mit der Wiederanmeldung als bestätigt angezeigt. Screenshots erhalten eine eigene CMS-Berechtigung, eine kurze Aufbewahrung und einen Audit-Eintrag.
+
+Die Screenshot-Aufnahme steht in der App als interner Befehl für die spätere Anzeige im CMS bereit. Das Zertifikatsvertrauen und die CMS-Zuordnung werden beim Koppeln festgelegt. Eine lokal geänderte Player-ID muss bei einer späteren Kopplung mit dem Geräteverzeichnis übereinstimmen.
+
+Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim fluxo SERVER ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
+
+## Abnahme vor dem Einsatz
+
+Im isolierten Test mit signierter Android-App 0.1.25, Server-Agent, Caddy und Centrifugo blieb die bisherige Seite während der Auslieferung weiter sichtbar. Erst die Aktivierung wechselte die Seite im Kiosk. Der Agent meldete die neue Zuordnung zurück. Ein Ausfall des Test-Hubs ließ die Ausspielung weiterlaufen. Beim Rollback erschien die vorige Seite erneut. Der Test-Hub hat die CMS-Freigaben mit Testdaten nachgebildet.
+
+Für die Abnahme am Standort zuerst die Kiosk-URL im Browser am
+Player-LAN prüfen. Nach dem Aktivieren die URL erneut laden und bei
+getrenntem WAN auch die lokalen Medien prüfen. Die App soll mit
+derselben URL dieselbe zugewiesene Seite zeigen. Gerätestatus und
+Kioskfunktionen werden separat in der App geprüft.
+
+Für den durchgängigen CMS-Ablauf bleibt die automatische Zustellung an
+den NanoPi mit bestätigter aktiver Version und authentifiziertem
+Player-Status offen. [Stand der Server-Anbindung](../server/CMS-AGENT.md)
+
+Ein Player testweise koppeln und entziehen. Status nach App-Neustart, nach Verbindungsabbruch und bei fehlendem VPN prüfen. Jede unterstützte Aktion aus dem CMS auslösen. Zusätzlich einen falschen Zielplayer, einen abgelaufenen Auftrag, eine wiederholte Nachricht und eine Benutzerrolle ohne Aktionsrecht prüfen. Bei Screenshot und Geräteneustart die tatsächlich eingesetzte Firmware verwenden.
+
+[Android-Plan](../.cursor/plans/fluxo-player.plan.md#5-steuerung-über-das-cms)

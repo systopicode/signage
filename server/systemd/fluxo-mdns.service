@@ -1,0 +1,17 @@
+[Unit]
+Description=fluxo SERVER .local-Namen im isolierten Player-LAN
+Requires=fluxo-lan.service
+After=fluxo-lan.service fluxo-web.service
+ConditionFileNotEmpty=/etc/fluxo-server/mdns.env
+
+[Service]
+EnvironmentFile=/etc/fluxo-server/mdns.env
+ExecStart=/usr/bin/python3 -s /usr/local/lib/fluxo-server/fluxo/mdns.py ${FLUXO_MDNS_ADDRESS} $FLUXO_MDNS_NAMES
+DynamicUser=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

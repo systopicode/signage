@@ -1,7 +1,8 @@
 # systopic/signage — Stand und Bedienung
 
-Stand 2026-12-10. Konzept, Phasen und offene Entscheidungen:
-[../plans/signage.plan.md](../plans/signage.plan.md).
+Stand 2026-12-10. Aktuell sind fluxo SERVER 0.1.19 und die optionale
+Android-App fluxo PLAYER 0.1.25 (Lars, 2026-12-09). Konzept, Phasen und
+offene Entscheidungen: [../plans/signage.plan.md](../plans/signage.plan.md).
 
 ## Was es gibt
 
@@ -29,7 +30,7 @@ Stand 2026-12-10. Konzept, Phasen und offene Entscheidungen:
     Seiten seiner Player), *Activate*, *Roll back*, dazu die Liste der
     Versionen mit *Changes* (`+neu ~geändert −entfernt`), *To fetch*
     (Bytes ab der Vorversion), *Open* (Vorschau im neuen Tab, als
-    Start-Seite oder als Player) und **Deliver**; *Setup* (Befehl für
+    Start-Seite oder als Player) und **Deliver** (im DEV-Aufbau); *Setup* (Befehl für
     `server/install.sh`), Player mit der gemeldeten Seite, *Identify all*,
     *Reload all*, *New players* (Schlüssel, die sich beim Server gemeldet
     haben, mit *Add as player*), *Commands* und *Events*.
@@ -60,15 +61,20 @@ Stand 2026-12-10. Konzept, Phasen und offene Entscheidungen:
   `Frontend::early()` → `preview.php`; Plan §4).
 - Hub-Protokoll v1 für Hubs vom Typ `local`: `signage/hub/v1/`
   (`src/Hub/Endpoint.php`, Einstieg `hub.php`; Plan §7). Das CMS ist der Hub.
-- Server (`server/`, eigene README): Agent (Python), `install.sh` (Debian 12),
+- [CMS-Server auf DEV](../../server/CMS-AGENT.md): Agent (Python),
+  `server/install.sh` (Debian 12),
   Caddyfile, systemd-Units. Über Centrifugo: der Agent sieht, welche Player
   verbunden sind und was sie zeigen, und gibt Befehle an sie weiter
   (`reload`, `identify`, `screenOff`, `screenOn`); `reboot` und `restart`
   führt er selbst aus (sudo-Regel aus `install.sh`).
+- [fluxo SERVER auf dem NanoPi](../../server/README.md): geführte Einrichtung
+  für Debian 13 mit getrenntem WAN und LAN, DHCP und mDNS im isolierten
+  Player-LAN, WireGuard für Fernwartung und lokalem HTTPS. CMS-Exporte
+  werden als Version geprüft und vor Ort aktiviert.
 - Importer für Hotfolder des Altstands (`src/Import/`, `bin/import-hotfolder.php`).
-- Noch nicht: Netz des Servers (WAN/LAN, DHCP), WireGuard und Hub `server`
-  (Plan §10 ab Phase 6); Bildschirm wirklich aus (HDMI/CEC) — *Screen off*
-  legt heute Schwarz über die Seite.
+- Offen für den NanoPi sind automatische CMS-Auslieferung, A/B-Recovery
+  und die Abnahme auf frisch installiertem Gerät. Im CMS-DEV-Aufbau
+  blendet *Screen off* die Ausspielung schwarz aus. HDMI/CEC ist offen.
 
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
@@ -96,6 +102,38 @@ var/signage/
 `<server>` ist der Name des Servers als Slug (`dekarium-01`), ohne Namen
 `server-<id>`. Umbenennen im CMS verschiebt den Hub-Ordner mit; zwei Server
 gleichen Slugs lässt das CMS nicht zu.
+
+### CMS-Export am NanoPi und im Browser prüfen
+
+1. Im CMS unter **Signage → Packages** eine Version bauen und einer
+   Player-Zuordnung eine Seite geben.
+2. Den vollständigen Versionsordner auf den NanoPi übertragen. Mit
+   `sudo fluxo-server publish --cms-export /pfad/zur/version paket-24-v3`
+   prüft der fluxo SERVER Manifest und Player-Struktur und aktiviert die
+   Version atomar.
+3. Am Player-Gerät die Standort-CA einrichten und die Kiosk-URL im
+   Browser öffnen, etwa `https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`.
+   Den Key aus **Signage → Devices → Player → Kiosk** übernehmen. Der
+   veröffentlichte Export bestimmt die zugewiesene Seite.
+4. Unter `/status.html` die aktive Version prüfen. Mit abgezogenem WAN
+   die Kiosk-URL und ihre lokalen Medien erneut laden. Nach der
+   Aktivierung einer neuen Version die Kiosk-URL vollständig neu laden.
+5. Wer die Android-App nutzt, übernimmt dieselbe Kiosk-URL in die App.
+   Die vierstellige Geräte-ID steht im Geräteverzeichnis. Die App meldet
+   diese ID zusätzlich an die lokale Statusseite.
+
+Der vollständige Weg für automatische Lieferungen aus **Deliver** auf den
+NanoPi und die authentifizierte Steuerung der Android-App bleiben Teil
+der [Integration](../../server/CMS-AGENT.md). Dort ist der bestehende
+DEV-Agent beschrieben. Vor automatischen Produktionslieferungen muss der
+CMS-Export beim Abruf der gerenderten CMS-Seiten TLS und das Weiterleitungsziel
+prüfen.
+
+Die lokale Abnahme gehört auf einen Player mit abgezogenem WAN und einem
+repräsentativen Export. Externe Dienste und erst zur Laufzeit geladene
+Dateien sind nur offline verfügbar, wenn die Ausspielung sie lokal
+bereitstellt. Die signierte App 0.1.25 benötigt die Standort-CA im
+Android-Systemvertrauensspeicher.
 
 ### Version bauen und ansehen
 
@@ -153,7 +191,7 @@ ist die Wurzel, die beim Export nach `/` wandert.
 1. Devices: Hub vom Typ `local` (das CMS selbst), darunter den Server und
    seine Player, jedem Player eine Seite.
 2. Am Server unter *Setup* die Zeile kopieren, auf dem Gerät als root im
-   Ordner `server/` ausführen (`server/README.md`). Auf DEV mit
+   Ordner `server/` ausführen ([Anleitung für den CMS-Agenten](../../server/CMS-AGENT.md)). Auf DEV mit
    `--insecure` (eigenes Zertifikat).
 3. Am Server: *Build*, dann *Deliver* an der Version. Mit *Activate: On
    command* holt der Server die Version nur; *Activate* spielt sie.

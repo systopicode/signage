@@ -7,9 +7,13 @@
  * and starts this script. It loads the structure, finds the player by its
  * key and shows the page it hangs on: the layer file of that address goes
  * into the body; the stylesheets and scripts of the project are loaded
- * once. Links to other pages of the version load
- * their layer instead of a request to the CMS. The address stays
- * `/player/?key=…&url=<page>` so a reload shows the same page.
+ * once. Links to other pages of the version load their layer instead of a
+ * request to the CMS. The `url` parameter tracks in-page navigation and
+ * explicit previews. A deployed player with a key follows its current CMS
+ * assignment on a full load.
+ *
+ * Content that is not there yet (no network, 404, 408, 429, 5xx) is waited
+ * for on the server: the player tries again, slower each time (max. 30 s).
  *
  * Without a key the version's first page is shown (preview); with an
  * unknown key the player shows its key, to be assigned in the CMS.
@@ -33,6 +37,8 @@
     const key = params.get('key') || '';
     // DEV (server/dev/dev-server-daemon.py): Centrifugo is not on this host, the kiosk URL names it
     const socketUrl = /^wss?:\/\//.test(params.get('ws') || '') ? params.get('ws') : null;
+    // on a server (DEV too: the root of its host) a player with a key shows its page from the CMS, not `url`
+    const assignedPlayer = root === '/' && key !== '';
     const state = {structure: null, player: null, url: null, assets: null};
 
     // DEV: the debug tool (header comment); without it every say() is nothing
@@ -51,10 +57,21 @@
         if (debug && window.sysdebug && typeof window.p === 'function') window.p(...values);
     };
 
+    // content the server does not have yet, or cannot give now: start() tries again
+    class ContentPending extends Error {}
+
     // an address of the version (`/v9/layers/2.json`) as it is, a bare name below the root
     const fetchJson = async path => {
-        // a file in a version folder never changes; anything else may
-        const response = await fetch(/^(\/|https?:)/.test(path) ? path : root + path, {cache: /\/v\d+\//.test(path) ? 'default' : 'no-store'});
+        let response;
+        try {
+            // a file in a version folder never changes; anything else may
+            response = await fetch(/^(\/|https?:)/.test(path) ? path : root + path, {cache: /\/v\d+\//.test(path) ? 'default' : 'no-store'});
+        } catch (error) {
+            throw new ContentPending(`${path}: ${error.message}`);
+        }
+        if ([404, 408, 429].includes(response.status) || response.status >= 500) {
+            throw new ContentPending(`${path}: ${response.status}`);
+        }
         if (!response.ok) throw new Error(`${path}: ${response.status}`);
         return response.json();
     };
@@ -259,30 +276,43 @@
         if (state.structure && url && url !== state.url) show(url, location.hash);
     });
 
-    async function start() {
-        await debugging;
-        try {
-            state.structure = await fetchJson(current?.structure || 'structure.json');
-        } catch (error) {
-            say('signage: no structure', String(error), current);
-            notice('No content', 'This server has no active version yet.');
-            return;
-        }
-        say('signage: version ' + (current?.version ?? '?'), {key, current, player: state.structure.players[key] ?? null, start: state.structure.start});
+    async function initialPage() {
+        state.structure = await fetchJson(current?.structure || 'structure.json');
+        say('signage: version ' + (current?.version ?? '?'), {key, current, player: state.structure.players?.[key] ?? null, start: state.structure.start});
         if (key) {
-            state.player = state.structure.players[key] || null;
+            const players = state.structure.players || {};
+            state.player = Object.prototype.hasOwnProperty.call(players, key) ? players[key] : null;
             if (!state.player) {
                 notice(key, 'Unknown player: assign this key in the CMS.');
                 return;
             }
         }
         const wanted = params.get('url');
-        const url = (wanted && state.structure.urls[wanted] !== undefined && allowed(state.structure.urls[wanted])) ? wanted : (state.player?.url || state.structure.start);
+        let url = state.player?.url;
+        if (!assignedPlayer) {
+            const node = wanted ? state.structure.urls[wanted] : undefined;
+            url = node !== undefined && allowed(node) ? wanted : url || state.structure.start;
+        }
         if (!url) {
             notice(state.player?.name || 'Player', 'No page assigned.');
             return;
         }
-        await show(url, location.hash);
+        await show(url, assignedPlayer && wanted && wanted !== url ? '' : location.hash);
+    }
+
+    async function start(attempt = 0) {
+        if (attempt === 0) await debugging;
+        try {
+            await initialPage();
+        } catch (error) {
+            say('signage: no content' + (attempt ? ' (attempt ' + (attempt + 1) + ')' : ''), String(error), current);
+            if (root !== '/' || !(error instanceof ContentPending)) {
+                notice('Content unavailable', 'This server did not return a usable content version.');
+                return;
+            }
+            notice('Waiting for content', 'The player will try again automatically.');
+            setTimeout(() => start(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+        }
     }
 
     /*
@@ -447,6 +477,6 @@
     window.signagePlayer = {state, show};
     listen();
     document.documentElement.classList.add('signage-loading');
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(), {once: true});
     else start();
 })();

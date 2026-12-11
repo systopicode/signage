@@ -1,0 +1,172 @@
+package systems.fluxo.player
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import java.net.URI
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+@ConsistentCopyVisibility
+internal data class StartAddress private constructor(
+    val url: String,
+    private val host: String,
+    private val port: Int,
+) {
+    fun allows(url: String): Boolean {
+        val candidate = parse(url) ?: return false
+        return host.equals(candidate.host, ignoreCase = true) && port == candidate.port
+    }
+
+    fun originUrl(): String = URI(url).resolve("/").toASCIIString()
+
+    fun cmsPlayerKey(): String? = Uri.parse(url)
+        .takeIf { it.path == "/player/" || it.path == "/player" }
+        ?.getQueryParameter("key")?.takeIf(cmsKeyPattern::matches)
+
+    fun cmsPlayerAddress(input: String): StartAddress? = input.trim().takeIf(cmsKeyPattern::matches)?.let { key ->
+        parse(URI(url).resolve("/player/?key=$key").toASCIIString())
+    }
+
+    fun startRedirect(url: String): StartAddress? {
+        val candidate = parse(url) ?: return null
+        if (candidate.port != port) return null
+
+        // Google Search has moved its country domains to google.com.
+        if (port == 443 && (host.equals("google.de", true) || host.equals("www.google.de", true)) &&
+            candidate.host.equals("www.google.com", true)) return candidate
+
+        return candidate.takeIf {
+            host.contains('.') && !host.startsWith("www.", ignoreCase = true) &&
+                it.host.equals("www.$host", ignoreCase = true)
+        }
+    }
+
+    companion object {
+        private val explicitScheme = Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE)
+        private val cmsKeyPattern = Regex("[A-Za-z0-9_-]{4,64}")
+
+        fun fromInput(input: String): StartAddress? {
+            val address = input.trim()
+            return parse(if (explicitScheme.containsMatchIn(address)) address else "https://$address")
+        }
+
+        fun parse(input: String): StartAddress? {
+            val uri = runCatching { URI(input.trim()) }.getOrNull() ?: return null
+            val host = uri.host ?: return null
+            if (!"https".equals(uri.scheme, ignoreCase = true) || uri.rawUserInfo != null) return null
+            if (uri.port != -1 && uri.port !in 1..65535) return null
+            return StartAddress(uri.toASCIIString(), host, if (uri.port == -1) 443 else uri.port)
+        }
+    }
+}
+
+internal class PlayerSettings(context: Context) {
+    private val preferences = context.getSharedPreferences("player", Context.MODE_PRIVATE)
+
+    init {
+        if (preferences.contains("service_pin_hash")) {
+            preferences.edit().remove("service_pin_hash").remove("service_pin_salt").apply()
+        }
+    }
+
+    val deviceId: String? get() = preferences.getString("device_id", null)
+    val label: String get() = preferences.getString("label", "").orEmpty()
+    val startAddress: StartAddress?
+        get() = preferences.getString("start_url", null)?.let(StartAddress::parse)
+
+    fun completeSetup(deviceId: String, label: String, address: StartAddress, credential: PinCredential) {
+        editConfiguration(deviceId, label, address)
+            .putString("pin_salt", credential.salt)
+            .putString("pin_hash", credential.hash)
+            .apply()
+    }
+
+    fun setConfiguration(deviceId: String, label: String, address: StartAddress) {
+        editConfiguration(deviceId, label, address).apply()
+    }
+
+    private fun editConfiguration(deviceId: String, label: String, address: StartAddress) = preferences.edit()
+        .putString("device_id", deviceId)
+        .putString("label", label.trim())
+        .putString("start_url", address.url)
+
+    fun setLabel(label: String) {
+        preferences.edit().putString("label", label.trim()).apply()
+    }
+
+    fun setStartAddress(address: StartAddress) {
+        preferences.edit().putString("start_url", address.url).apply()
+    }
+
+    fun setPin(credential: PinCredential) {
+        preferences.edit()
+            .putString("pin_salt", credential.salt)
+            .putString("pin_hash", credential.hash)
+            .remove("pin_failures")
+            .remove("pin_blocked_until")
+            .apply()
+    }
+
+    fun checkPin(pin: String): PinCheck {
+        val now = System.currentTimeMillis()
+        val blockedUntil = preferences.getLong("pin_blocked_until", 0)
+        if (blockedUntil > now) return PinCheck(waitSeconds = (blockedUntil - now + 999) / 1000)
+
+        val salt = preferences.getString("pin_salt", null)
+        val hash = preferences.getString("pin_hash", null)
+        if (PinCredential.accepts(pin) && salt != null && hash != null && PinCredential(salt, hash).matches(pin)) {
+            preferences.edit().remove("pin_failures").remove("pin_blocked_until").apply()
+            return PinCheck(accepted = true)
+        }
+
+        val failures = preferences.getInt("pin_failures", 0) + 1
+        if (failures < 5) {
+            preferences.edit().putInt("pin_failures", failures).apply()
+            return PinCheck()
+        }
+        preferences.edit().remove("pin_failures").putLong("pin_blocked_until", now + 30_000).apply()
+        return PinCheck(waitSeconds = 30)
+    }
+
+}
+
+internal data class PinCheck(val accepted: Boolean = false, val waitSeconds: Long = 0)
+
+internal data class PinCredential(val salt: String, val hash: String) {
+    fun matches(pin: String): Boolean {
+        val expected = Base64.decode(hash, Base64.NO_WRAP)
+        val actual = derive(pin, Base64.decode(salt, Base64.NO_WRAP))
+        return MessageDigest.isEqual(expected, actual)
+    }
+
+    companion object {
+        fun accepts(pin: String): Boolean = pin.length in 6..10 && pin.all { it in '0'..'9' }
+
+        fun canSet(pin: String): Boolean {
+            if (!accepts(pin)) return false
+            val repeated = (1..3).any { period -> pin.indices.all { pin[it] == pin[it % period] } }
+            val steps = pin.zipWithNext { a, b -> (b - a + 10) % 10 }
+            return !repeated && !steps.all { it == 1 } && !steps.all { it == 9 }
+        }
+
+        fun create(pin: String): PinCredential {
+            val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+            return PinCredential(
+                Base64.encodeToString(salt, Base64.NO_WRAP),
+                Base64.encodeToString(derive(pin, salt), Base64.NO_WRAP),
+            )
+        }
+
+        private fun derive(pin: String, salt: ByteArray): ByteArray {
+            val spec = PBEKeySpec(pin.toCharArray(), salt, 210_000, 256)
+            return try {
+                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            } finally {
+                spec.clearPassword()
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=fluxo SERVER interne Ethernet-Adresse
+Requires=fluxo-firewall.service
+After=fluxo-firewall.service network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/fluxo-server _lan
+
+[Install]
+WantedBy=multi-user.target

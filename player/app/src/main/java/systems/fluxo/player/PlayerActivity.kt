@@ -1,0 +1,1025 @@
+package systems.fluxo.player
+
+import android.app.Activity
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PointF
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.PixelCopy
+import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
+import java.util.concurrent.Executors
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+class PlayerActivity : Activity() {
+    private lateinit var root: FrameLayout
+    private lateinit var videoLayer: FrameLayout
+    private lateinit var panelLayer: FrameLayout
+    private lateinit var demoExit: View
+    private lateinit var panels: PlayerPanels
+    private lateinit var settings: PlayerSettings
+    private lateinit var kiosk: KioskMode
+    private val handler = Handler(Looper.getMainLooper())
+    private val gatewayDiscovery by lazy { GatewayDiscovery(this, handler) }
+    private val playerContact by lazy { PlayerContact(this, handler) }
+    private var offerSetupAddress: ((StartAddress?) -> Unit)? = null
+    private val pinWorker = Executors.newSingleThreadExecutor()
+    private val certificateWorker = Executors.newSingleThreadExecutor()
+    private var playback: PlaybackView? = null
+    private var screen = Screen.Setup
+    private var dialog: AlertDialog? = null
+    private var lastServiceTapAt = 0L
+    private var serviceTaps = 0
+    private val firstServiceTap = PointF()
+    private val serviceTapDetector by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                val distance = hypot(e.x - firstServiceTap.x, e.y - firstServiceTap.y)
+                if (serviceTaps == 0 || e.eventTime - lastServiceTapAt >= SERVICE_TAP_INTERVAL_MS ||
+                    distance > panels.dp(48)) {
+                    firstServiceTap.set(e.x, e.y)
+                    serviceTaps = 0
+                }
+                lastServiceTapAt = e.eventTime
+                return ++serviceTaps == 7
+            }
+
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                serviceTaps = 0
+                return false
+            }
+
+            override fun onLongPress(e: MotionEvent) {
+                serviceTaps = 0
+            }
+        }).apply { setOnDoubleTapListener(null) }
+    }
+    private var serviceBackPressedAt: Long? = null
+    private var foreground = false
+    private var retrySeconds = 2L
+    private var retryAddress: StartAddress? = null
+    private var playbackStatus = R.string.state_ready
+    private var playbackMessage: String? = null
+    private var preparingPin = false
+    private var settingsUnlocked = false
+    private var pending: PendingStart? = null
+    private var playbackTimeout: Runnable? = null
+    private val retry = Runnable {
+        val address = retryAddress
+        if (foreground && screen == Screen.Error && dialog == null && address != null) {
+            play(address, reconnecting = true)
+        }
+    }
+
+    private enum class Screen { Setup, Playback, Demo, Settings, Checking, Error }
+    private val playbackControlsLocked: Boolean
+        get() = dialog == null && when (screen) {
+            Screen.Playback -> true
+            Screen.Checking, Screen.Error -> settings.deviceId != null && !settingsUnlocked &&
+                playback?.address != demoAddress
+            else -> false
+        }
+
+    private data class SetupCredentials(val id: String, val label: String, val pin: PinCredential)
+    private data class LocalConfiguration(val id: String, val label: String, val address: StartAddress)
+    private data class PendingStart(
+        val setup: SetupCredentials? = null,
+        val local: LocalConfiguration? = null,
+        val result: ((PlayerCommandResult) -> Unit)? = null,
+    )
+
+    @Suppress("DEPRECATION") // API 30–34 needs an explicit edge-to-edge window for the player.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        panels = PlayerPanels(this, ::showWebsite)
+        settings = PlayerSettings(this)
+        kiosk = KioskMode(this)
+        if (kiosk.ownsDevice && settings.deviceId != null) setTurnScreenOn(true)
+        root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.fluxo_petrol)) }
+        videoLayer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        panelLayer = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.fluxo_petrol)) }
+        root.addView(panelLayer)
+        demoExit = panels.actionButton(R.string.exit_demo, primary = true, action = ::endDemo)
+            .apply { visibility = View.GONE }
+        root.addView(demoExit, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val position = demoExit.layoutParams as FrameLayout.LayoutParams
+            val margin = maxOf(panels.dp(24), (bottom - top) / 12)
+            if (position.topMargin != margin) {
+                position.topMargin = margin
+                demoExit.layoutParams = position
+            }
+        }
+        setContentView(root)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) window.setDecorFitsSystemWindows(false)
+            root.setOnApplyWindowInsetsListener { _, insets ->
+                if (kiosk.locked) keepKioskBarsHidden(window, insets)
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
+                panelLayer.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, keyboard))
+                insets
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                handleBack()
+            }
+        }
+        settings.startAddress?.let { play(it) } ?: showSetup()
+    }
+
+    private fun showSetup(idValue: String = "", urlValue: String = "", labelValue: String = "") {
+        gatewayDiscovery.stop()
+        show(Screen.Setup, panels.page(R.string.setup, footerVersion = DeviceProfile.appVersion(this)) {
+            panels.body(this, getString(kioskStatus()))
+            val demo = panels.button(this, R.string.open_demo, action = ::startDemo)
+            val id = panels.field(this, R.string.device_id, R.string.device_id_hint, InputType.TYPE_CLASS_NUMBER, 4)
+            panels.body(this, getString(R.string.device_id_help))
+            val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
+            val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
+            val suggested = panels.body(this, getString(R.string.start_url_suggested)).apply { visibility = View.GONE }
+            panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
+            panels.body(this, getString(R.string.setup_record))
+            val pin = panels.field(this, R.string.pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+            val repeat = panels.field(this, R.string.confirm_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+            id.setText(idValue)
+            label.setText(labelValue)
+            url.setText(urlValue)
+            offerSetupAddress = if (urlValue.isEmpty()) setupUrlSuggestion(label, url, suggested) else null
+            panels.button(this, R.string.save_start, primary = true) save@{
+                val deviceId = validatedId(id) ?: return@save
+                val address = addressFrom(url) ?: return@save
+                val value = validatedPin(pin, repeat) ?: return@save
+                val location = label.text.toString()
+                createPin(value) {
+                    hideKeyboard(repeat)
+                    play(address, PendingStart(SetupCredentials(deviceId, location, it)))
+                }
+            }
+            panels.body(this, getString(R.string.menu_hint))
+            panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
+            panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
+            demo.requestFocus()
+        })
+        if (foreground) offerSetupAddress?.let(gatewayDiscovery::start)
+    }
+
+    private fun setupUrlSuggestion(label: EditText, url: EditText, note: TextView): (StartAddress?) -> Unit {
+        var server: StartAddress? = null
+        var handEdited = false
+        var applyingSuggestion = false
+
+        fun update() {
+            if (handEdited) return
+            val suggestion = server?.let { discoveredStartUrl(it, label.text.toString()) }.orEmpty()
+            if (url.text.toString() != suggestion) {
+                applyingSuggestion = true
+                url.setText(suggestion)
+                applyingSuggestion = false
+            }
+            note.visibility = if (suggestion.isEmpty()) View.GONE else View.VISIBLE
+        }
+
+        label.onTextChange(::update)
+        url.onTextChange {
+            if (!applyingSuggestion) {
+                handEdited = true
+                note.visibility = View.GONE
+            }
+        }
+        return { detected ->
+            server = detected
+            update()
+        }
+    }
+
+    private fun EditText.onTextChange(action: () -> Unit) {
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(text: Editable?) = action()
+        })
+    }
+
+    private fun showSettings(edits: LocalConfiguration? = null, message: String? = playbackMessage) {
+        if (!settingsUnlocked) {
+            requestMenu()
+            return
+        }
+        val interrupted = pending
+        pending = null
+        handler.removeCallbacks(retry)
+        detachPlayback()
+        interrupted?.result?.invoke(PlayerCommandResult.Rejected(R.string.command_cancelled))
+
+        val profile = DeviceProfile.read(this)
+        show(Screen.Settings, panels.page(R.string.settings, message, profile.playerVersion) {
+            panels.body(this, getString(kioskStatus()))
+            val id = panels.field(this, R.string.device_id, R.string.device_id_hint, InputType.TYPE_CLASS_NUMBER, 4)
+            val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
+            val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
+            panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
+            id.setText(edits?.id ?: settings.deviceId.orEmpty())
+            label.setText(edits?.label ?: settings.label)
+            url.setText((edits?.address ?: settings.startAddress)?.url.orEmpty())
+            panels.button(this, R.string.save_settings, primary = true) save@{
+                val deviceId = validatedId(id) ?: return@save
+                val address = addressFrom(url) ?: return@save
+                val deviceLabel = label.text.toString().trim()
+                hideKeyboard(url)
+                if (address == settings.startAddress) {
+                    settings.setConfiguration(deviceId, deviceLabel, address)
+                    refreshPlayerContact()
+                    returnToPlayback()
+                } else {
+                    play(address, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, address)))
+                }
+            }
+            panels.button(this, R.string.save_pin) { changePin() }
+            panels.button(this, R.string.exit_playback) { confirmExit() }
+
+            val maintenance = LinearLayout(this@PlayerActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+                panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
+                panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
+                panels.button(this, R.string.open_demo, action = ::startDemo)
+                panels.section(this, R.string.device_details)
+                val browser = listOfNotNull(profile.webViewPackage, profile.webViewVersion).joinToString(" · ")
+                panels.body(this, getString(
+                    R.string.device_profile, "${profile.manufacturer} ${profile.model}", profile.androidVersion,
+                    profile.androidApi, browser.ifEmpty { getString(R.string.unknown) },
+                    profile.displayWidth, profile.displayHeight, "%.1f".format(profile.displayRefreshHz),
+                ))
+                panels.body(this, getString(R.string.patch_level, profile.securityPatch.ifEmpty { getString(R.string.unknown) }))
+                if (profile.television) panels.body(this, getString(R.string.tv_mode))
+                if (kiosk.locked) panels.body(this, getString(
+                    if (kiosk.staysAwakeOnPower) R.string.kiosk_power_active else R.string.kiosk_power_foreground,
+                ))
+            }
+            panels.button(this, R.string.maintenance) {
+                maintenance.visibility = if (maintenance.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+            addView(maintenance, LinearLayout.LayoutParams(-1, -2))
+        })
+    }
+
+    private fun showCmsStartUrl(url: EditText) {
+        if (dialog != null) return
+        val current = StartAddress.fromInput(url.text.toString())
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(panels.dp(24), 0, panels.dp(24), panels.dp(16))
+            isFocusableInTouchMode = true
+        }
+        panels.body(fields, getString(R.string.cms_start_url_help))
+        val server = panels.field(fields, R.string.cms_server, R.string.cms_server_hint, URL_INPUT)
+        val key = panels.field(fields, R.string.cms_player_key, R.string.cms_player_key_hint, URL_INPUT)
+        server.setText(current?.originUrl().orEmpty())
+        key.setText(current?.cmsPlayerKey().orEmpty())
+        val contents = ScrollView(this).apply { addView(fields) }
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.cms_start_url).setView(contents)
+            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.use_start_url, null).create()
+        openDialog(prompt)
+        fields.requestFocus()
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val address = addressFrom(server) ?: return@setOnClickListener
+            val target = address.cmsPlayerAddress(key.text.toString()) ?: run {
+                key.requestFocus()
+                key.error = getString(R.string.cms_player_key_invalid)
+                return@setOnClickListener
+            }
+            hideKeyboard(key)
+            url.setText(target.url)
+            prompt.dismiss()
+        }
+    }
+
+    private fun showWebsite() {
+        if (dialog != null) return
+        val address = checkNotNull(StartAddress.parse("https://fluxo.systems/player-app"))
+        val contents = FrameLayout(this).apply {
+            minimumHeight = (resources.displayMetrics.heightPixels * 0.70f).roundToInt()
+        }
+        val status = panels.text(getString(R.string.state_loading), 16f).apply {
+            gravity = Gravity.CENTER
+            setBackgroundColor(getColor(R.color.fluxo_background))
+            setPadding(panels.dp(16), panels.dp(16), panels.dp(16), panels.dp(16))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val callbacks = object : PlaybackView.Callbacks {
+            override fun loaded(view: PlaybackView) {
+                status.visibility = View.INVISIBLE
+            }
+
+            override fun failed(view: PlaybackView, reason: Int, vararg arguments: Any) {
+                view.visibility = View.GONE
+                status.setText(R.string.website_unavailable)
+                status.visibility = View.VISIBLE
+            }
+
+            override fun enterVideo(view: View) = Unit
+            override fun exitVideo() = Unit
+        }
+        val view = createPlaybackView(address, callbacks, lockViewport = false) ?: run {
+            Toast.makeText(this, R.string.loss_of_browser, Toast.LENGTH_LONG).show()
+            return
+        }
+        contents.addView(view, FrameLayout.LayoutParams(-1, -1))
+        contents.addView(status, FrameLayout.LayoutParams(-1, -1))
+        val prompt = AlertDialog.Builder(this)
+            .setTitle(R.string.website_name)
+            .setView(contents)
+            .setNegativeButton(R.string.close_dialog, null)
+            .create()
+        openDialog(prompt) {
+            contents.removeView(view)
+            view.destroy()
+        }
+        view.start()
+    }
+
+    private fun kioskStatus(): Int = when {
+        kiosk.locked -> R.string.kiosk_active
+        kiosk.available -> R.string.kiosk_available
+        else -> R.string.kiosk_unmanaged
+    }
+
+    private fun showKioskCheck() {
+        val status = kioskStatus()
+        val help = when (status) {
+            R.string.kiosk_active -> getString(R.string.kiosk_help_active)
+            R.string.kiosk_available -> getString(R.string.kiosk_help_available)
+            else -> {
+                val admin = "$packageName/${FluxoDeviceAdmin::class.java.name}"
+                getString(R.string.kiosk_help_unmanaged, admin)
+            }
+        }
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.kiosk_title)
+            .setMessage("${getString(status)}\n\n$help")
+            .setPositiveButton(R.string.close_dialog, null)
+            .create()
+        openDialog(prompt)
+    }
+
+    private fun showCertificateCheck(input: String) {
+        val address = StartAddress.fromInput(input)?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
+        val contents = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(panels.dp(24), panels.dp(4), panels.dp(24), panels.dp(16))
+        }
+        panels.body(contents, getString(R.string.cert_help))
+        val status = panels.body(contents, if (address == null) getString(R.string.cert_enter_url) else "")
+        status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        val scroll = android.widget.ScrollView(this).apply { addView(contents) }
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.cert_title).setView(scroll)
+            .setNegativeButton(R.string.close_dialog, null)
+            .apply { if (address != null) setPositiveButton(R.string.cert_check, null) }.create()
+        openDialog(prompt)
+        if (address == null) return
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+            button.isEnabled = false
+            status.setText(R.string.cert_checking)
+            certificateWorker.execute {
+                val result = ServerCertificateCheck.check(address)
+                handler.post {
+                    if (dialog === prompt) {
+                        status.setText(result)
+                        button.isEnabled = true
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun executeCommand(command: PlayerCommand, reply: (PlayerCommandResult) -> Unit) {
+        when (command) {
+            PlayerCommand.ReadSettings -> reply(PlayerCommandResult.Settings(
+                settings.deviceId, settings.label, settings.startAddress?.url,
+            ))
+            is PlayerCommand.SetLabel -> {
+                if (command.label.length > 80) reply(PlayerCommandResult.Rejected(R.string.label_too_long))
+                else {
+                    settings.setLabel(command.label)
+                    reply(PlayerCommandResult.Accepted)
+                }
+            }
+            is PlayerCommand.SetStartUrl -> {
+                val address = StartAddress.parse(command.url)?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
+                when {
+                    address == null -> reply(PlayerCommandResult.Rejected(R.string.start_url_invalid))
+                    pending != null -> reply(PlayerCommandResult.Rejected(R.string.command_busy))
+                    settings.deviceId == null -> reply(PlayerCommandResult.Rejected(R.string.command_no_playback))
+                    else -> play(address, PendingStart(result = reply))
+                }
+            }
+            is PlayerCommand.SetPin -> {
+                if (settings.deviceId == null || !PinCredential.accepts(command.pin)) {
+                    reply(PlayerCommandResult.Rejected(R.string.pin_invalid))
+                } else if (!PinCredential.canSet(command.pin)) {
+                    reply(PlayerCommandResult.Rejected(R.string.pin_weak))
+                } else if (preparingPin) {
+                    reply(PlayerCommandResult.Rejected(R.string.state_checking))
+                } else createPin(command.pin, requireSameScreen = false) {
+                    settings.setPin(it)
+                    reply(PlayerCommandResult.Accepted)
+                }
+            }
+            PlayerCommand.Reload, PlayerCommand.RestartPlayback -> {
+                val address = settings.startAddress
+                if (pending != null) reply(PlayerCommandResult.Rejected(R.string.command_busy))
+                else if (address == null) reply(PlayerCommandResult.Rejected(R.string.command_no_playback))
+                else {
+                    val current = playback
+                    if (command == PlayerCommand.Reload && current != null) {
+                        showPlaying()
+                        current.reload()
+                    } else play(address)
+                    reply(PlayerCommandResult.Accepted)
+                }
+            }
+            PlayerCommand.Screenshot -> captureScreenshot(reply)
+        }
+    }
+
+    private fun showCommandError(result: PlayerCommandResult) {
+        if (result is PlayerCommandResult.Rejected) {
+            Toast.makeText(this, getString(result.message, *result.arguments.toTypedArray()), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun captureScreenshot(reply: (PlayerCommandResult) -> Unit) {
+        val source = playback
+        val rejected = PlayerCommandResult.Rejected(R.string.screenshot_failed)
+        if (!foreground || screen != Screen.Playback || dialog != null || source == null ||
+            root.width <= 0 || root.height <= 0) {
+            reply(rejected)
+            return
+        }
+        val scale = minOf(1f, 1600f / maxOf(root.width, root.height))
+        val bitmap = Bitmap.createBitmap((root.width * scale).roundToInt().coerceAtLeast(1),
+            (root.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(window, bitmap, { status ->
+                if (status == PixelCopy.SUCCESS && foreground && screen == Screen.Playback &&
+                    dialog == null && source === playback) reply(PlayerCommandResult.Captured(bitmap))
+                else {
+                    bitmap.recycle()
+                    reply(rejected)
+                }
+            }, handler)
+        } catch (_: IllegalArgumentException) {
+            bitmap.recycle()
+            reply(rejected)
+        }
+    }
+
+    private fun requestMenu() {
+        if (dialog != null) return
+        if (settings.deviceId == null) {
+            detachPlayback()
+            showSetup()
+            return
+        }
+        val input = panels.pinEntry()
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.pin_prompt)
+            .setView(insetField(input)).setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.unlock, null).create()
+        openDialog(prompt)
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+            button.isEnabled = false
+            val value = input.text.toString()
+            pinWorker.execute {
+                val result = settings.checkPin(value)
+                handler.post {
+                    if (dialog !== prompt) return@post
+                    button.isEnabled = true
+                    if (result.accepted) {
+                        settingsUnlocked = true
+                        hideKeyboard(input)
+                        prompt.dismiss()
+                        showSettings()
+                    } else {
+                        input.text.clear()
+                        input.error = if (result.waitSeconds > 0) getString(R.string.pin_wait, result.waitSeconds)
+                            else getString(R.string.pin_wrong)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun changePin() {
+        if (!settingsUnlocked) return
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(panels.dp(24), 0, panels.dp(24), 0)
+        }
+        panels.body(fields, getString(R.string.pin_record))
+        val pin = panels.field(fields, R.string.new_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+        val repeat = panels.field(fields, R.string.confirm_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.save_pin).setView(fields)
+            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save_pin, null).create()
+        openDialog(prompt)
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
+            val value = validatedPin(pin, repeat) ?: return@setOnClickListener
+            button.isEnabled = false
+            executeCommand(PlayerCommand.SetPin(value)) { result ->
+                if (dialog === prompt) {
+                    if (result == PlayerCommandResult.Accepted) prompt.dismiss()
+                    else {
+                        button.isEnabled = true
+                        showCommandError(result)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun confirmExit() {
+        if (!settingsUnlocked) return
+        val prompt = AlertDialog.Builder(this).setTitle(R.string.exit_playback)
+            .setMessage(R.string.exit_playback_confirm).setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.exit_playback) { _, _ ->
+                if (kiosk.leave()) {
+                    settingsUnlocked = false
+                    finishAndRemoveTask()
+                } else Toast.makeText(this, R.string.kiosk_exit_error, Toast.LENGTH_LONG).show()
+            }.create()
+        openDialog(prompt)
+    }
+
+    private fun play(address: StartAddress, draft: PendingStart? = null, reconnecting: Boolean = false) {
+        detachPlayback()
+        handler.removeCallbacks(retry)
+        pending = draft
+        retryAddress = null
+        if (!reconnecting) retrySeconds = 2
+        playbackStatus = R.string.state_loading
+        playbackMessage = null
+        show(Screen.Checking, panels.page(R.string.app_name,
+            getString(if (draft == null) R.string.state_loading else R.string.state_checking)) {
+            if (address == demoAddress) {
+                panels.button(this, R.string.exit_demo, action = ::endDemo)
+            } else if (draft != null || settings.deviceId == null) {
+                panels.button(this, R.string.cancel) { cancelLoading(address) }
+            }
+        })
+        val view = createPlaybackView(address, playbackCallbacks) ?: run {
+            pending = null
+            draft?.result?.invoke(PlayerCommandResult.Rejected(R.string.loss_of_browser))
+            if (address == demoAddress) {
+                Toast.makeText(this, R.string.loss_of_browser, Toast.LENGTH_LONG).show()
+                endDemo()
+            } else if (draft?.local != null) {
+                showSettings(draft.local, getString(R.string.loss_of_browser))
+            } else showError(R.string.loss_of_browser, null)
+            return
+        }
+        playback = view
+        root.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        playbackTimeout = Runnable { playbackCallbacks.failed(view, R.string.state_timeout) }.also {
+            handler.postDelayed(it, 20_000)
+        }
+        view.start()
+    }
+
+    private fun createPlaybackView(
+        address: StartAddress,
+        callbacks: PlaybackView.Callbacks,
+        lockViewport: Boolean = true,
+    ): PlaybackView? = try {
+        PlaybackView(this, address, callbacks, lockViewport)
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private val playbackCallbacks = object : PlaybackView.Callbacks {
+        override fun loaded(view: PlaybackView) {
+            if (view !== playback) return
+            view.updateDemoResolution(DeviceProfile.displayMode(this@PlayerActivity))
+            clearPlaybackTimeout()
+            retrySeconds = 2
+            val draft = pending
+            pending = null
+            draft?.let {
+                val setup = it.setup
+                val local = it.local
+                when {
+                    setup != null -> settings.completeSetup(setup.id, setup.label, view.address, setup.pin)
+                    local != null -> settings.setConfiguration(local.id, local.label, view.address)
+                    else -> settings.setStartAddress(view.address)
+                }
+                refreshPlayerContact()
+                if (local == null) Toast.makeText(this@PlayerActivity, R.string.setup_saved, Toast.LENGTH_SHORT).show()
+            }
+            showPlaying()
+            draft?.result?.invoke(PlayerCommandResult.Accepted)
+        }
+
+        override fun failed(view: PlaybackView, reason: Int, vararg arguments: Any) {
+            if (view !== playback) return
+            val draft = pending
+            val address = view.address
+            pending = null
+            detachPlayback()
+            if (address == demoAddress) {
+                Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
+                endDemo()
+                return
+            }
+            if (draft != null) {
+                draft.result?.invoke(PlayerCommandResult.Rejected(reason, arguments.toList()))
+                if (draft.result == null && draft.local == null) {
+                    Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
+                }
+                if (draft.setup != null) showSetup(draft.setup.id, address.url, draft.setup.label)
+                else if (settingsUnlocked) showSettings(draft.local, getString(R.string.state_invalid_start))
+                else settings.startAddress?.let { play(it) }
+                return
+            }
+            showError(reason, address, *arguments)
+        }
+
+        override fun enterVideo(view: View) {
+            if (screen != Screen.Playback) return
+            videoLayer.addView(view, FrameLayout.LayoutParams(-1, -1))
+            root.addView(videoLayer, 1, FrameLayout.LayoutParams(-1, -1))
+        }
+
+        override fun exitVideo() {
+            videoLayer.removeAllViews()
+            root.removeView(videoLayer)
+        }
+    }
+
+    private fun cancelLoading(address: StartAddress) {
+        if (settings.deviceId != null && !settingsUnlocked) return
+        val draft = pending
+        pending = null
+        detachPlayback()
+        draft?.result?.invoke(PlayerCommandResult.Rejected(R.string.command_cancelled))
+        if (settings.deviceId == null) showSetup(draft?.setup?.id.orEmpty(),
+            if (draft != null) address.url else "", draft?.setup?.label.orEmpty())
+        else showSettings(draft?.local)
+    }
+
+    private fun showError(reason: Int, address: StartAddress?, vararg arguments: Any) {
+        playbackStatus = reason
+        playbackMessage = getString(reason, *arguments)
+        retryAddress = address
+        show(Screen.Error, panels.page(R.string.app_name, playbackMessage) {
+            if (address != null) panels.button(this, R.string.retry, primary = true) { play(address) }
+            if (settings.deviceId == null) panels.button(this, R.string.open_settings) { requestMenu() }
+        })
+        if (reason != R.string.state_tls && reason != R.string.state_origin) scheduleRetry()
+    }
+
+    private fun scheduleRetry() {
+        handler.removeCallbacks(retry)
+        if (!foreground || retryAddress == null || playbackStatus == R.string.state_tls ||
+            playbackStatus == R.string.state_origin) return
+        handler.postDelayed(retry, retrySeconds * 1000)
+        retrySeconds = (retrySeconds * 2).coerceAtMost(60)
+    }
+
+    private fun showPlaying() {
+        settingsUnlocked = false
+        playbackStatus = R.string.state_playing
+        playbackMessage = null
+        val demo = playback?.address == demoAddress
+        if (foreground && settings.deviceId != null) kiosk.enter()
+        show(if (demo) Screen.Demo else Screen.Playback)
+        if (demo) demoExit.requestFocus() else playback?.requestFocus()
+    }
+
+    private fun startDemo() {
+        settingsUnlocked = false
+        play(demoAddress)
+    }
+
+    private fun endDemo() {
+        settings.startAddress?.let { play(it) } ?: run {
+            detachPlayback()
+            showSetup()
+        }
+    }
+
+    private fun returnToPlayback() {
+        if (playback != null) showPlaying() else settings.startAddress?.let { play(it) }
+    }
+
+    private fun show(next: Screen, panel: View? = null) {
+        if (screen == Screen.Setup && next != Screen.Setup) {
+            offerSetupAddress = null
+            gatewayDiscovery.stop()
+        }
+        screen = next
+        demoExit.visibility = if (next == Screen.Demo) View.VISIBLE else View.GONE
+        panelLayer.removeAllViews()
+        panelLayer.visibility = if (panel == null) View.GONE else View.VISIBLE
+        if (panel != null) panelLayer.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        updateWindow()
+        root.requestApplyInsets()
+    }
+
+    private fun updateWindow() {
+        val locked = kiosk.locked
+        val immersive = (screen == Screen.Playback || screen == Screen.Demo) && dialog == null
+        updateSystemBars(window, immersive || locked, locked)
+        val keepScreenOn = locked || screen == Screen.Playback || screen == Screen.Demo ||
+            screen == Screen.Checking || screen == Screen.Error
+        if (keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        dialog?.window?.let { dialogWindow ->
+            if (locked) updateSystemBars(dialogWindow, hidden = true, locked = true)
+            if (keepScreenOn) dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateSystemBars(target: Window, hidden: Boolean, locked: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            target.insetsController?.let { controller ->
+                controller.systemBarsBehavior = if (locked) WindowInsetsController.BEHAVIOR_DEFAULT
+                    else WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (hidden) controller.hide(WindowInsets.Type.systemBars())
+                else controller.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            target.decorView.systemUiVisibility = if (hidden) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0
+        }
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.R)
+    private fun keepKioskBarsHidden(target: Window, insets: WindowInsets) {
+        if (insets.isVisible(WindowInsets.Type.statusBars())) target.insetsController?.hide(WindowInsets.Type.statusBars())
+        if (!insets.isVisible(WindowInsets.Type.ime()) && insets.isVisible(WindowInsets.Type.navigationBars())) {
+            target.insetsController?.hide(WindowInsets.Type.navigationBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) updateWindow()
+        else {
+            serviceBackPressedAt = null
+            serviceTaps = 0
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        root.post { playback?.updateDemoResolution(DeviceProfile.displayMode(this)) }
+    }
+
+    @SuppressLint("GestureBackNavigation") // This handles physical remote keys. System Back uses the registered callback.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (consumesKioskVolumeKey(event.keyCode)) return true
+        if (!playbackControlsLocked) return super.dispatchKeyEvent(event)
+
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_MENU -> {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) requestMenu()
+                true
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    serviceBackPressedAt = SystemClock.uptimeMillis()
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    val pressedAt = serviceBackPressedAt
+                    serviceBackPressedAt = null
+                    if (pressedAt != null && !event.isCanceled &&
+                        SystemClock.uptimeMillis() - pressedAt >= SERVICE_BACK_HOLD_MS) requestMenu()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_FORWARD, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_REFRESH,
+            KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_NAVIGATE_PREVIOUS, KeyEvent.KEYCODE_NAVIGATE_NEXT,
+            KeyEvent.KEYCODE_NAVIGATE_IN, KeyEvent.KEYCODE_NAVIGATE_OUT,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD,
+            KeyEvent.KEYCODE_MEDIA_STEP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD,
+            KeyEvent.KEYCODE_HEADSETHOOK -> true
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
+                event.isAltPressed || super.dispatchKeyEvent(event)
+            KeyEvent.KEYCODE_R -> event.isCtrlPressed || super.dispatchKeyEvent(event)
+            else -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    private fun consumesKioskVolumeKey(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
+            kiosk.locked && !settingsUnlocked
+        else -> false
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        (playbackControlsLocked && (event.actionButton == MotionEvent.BUTTON_BACK ||
+            event.actionButton == MotionEvent.BUTTON_FORWARD)) || super.dispatchGenericMotionEvent(event)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (playbackControlsLocked && settings.deviceId != null) {
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                serviceTaps = 0
+            }
+            val detected = serviceTapDetector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP && detected) {
+                serviceTaps = 0
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                requestMenu()
+                return true
+            }
+        } else serviceTaps = 0
+        return super.dispatchTouchEvent(event)
+    }
+
+    @Deprecated("Handles Android 12 and earlier")
+    @SuppressLint("GestureBackNavigation") // API 33 and later use the platform dispatcher registered in onCreate.
+    override fun onBackPressed() = handleBack()
+
+    private fun handleBack() {
+        when (screen) {
+            Screen.Playback -> Unit
+            Screen.Demo -> endDemo()
+            Screen.Settings -> returnToPlayback()
+            Screen.Checking -> playback?.address?.let { if (it == demoAddress) endDemo() else cancelLoading(it) }
+            Screen.Error -> if (settings.deviceId == null) requestMenu()
+            Screen.Setup -> finish()
+        }
+    }
+
+    private fun openDialog(prompt: AlertDialog, onDismiss: () -> Unit = {}) {
+        dialog = prompt
+        prompt.setOnKeyListener { _, key, _ -> consumesKioskVolumeKey(key) }
+        prompt.setOnDismissListener {
+            onDismiss()
+            dialog = null
+            updateWindow()
+            if (screen == Screen.Error) scheduleRetry()
+        }
+        prompt.show()
+        updateWindow()
+    }
+
+    private fun insetField(field: EditText) = FrameLayout(this).apply {
+        setPadding(panels.dp(24), panels.dp(8), panels.dp(24), 0)
+        addView(field, FrameLayout.LayoutParams(-1, -2))
+    }
+
+    private fun validatedId(field: EditText): String? {
+        val id = field.text.toString()
+        if (id.length == 4 && id.all { it in '0'..'9' } && id >= "1001") return id
+        field.error = getString(R.string.device_id_invalid)
+        return null
+    }
+
+    private fun addressFrom(field: EditText): StartAddress? {
+        val address = StartAddress.fromInput(field.text.toString())
+        if (address == null || address.allows(PlaybackView.DEMO_URL)) {
+            field.error = getString(R.string.start_url_invalid)
+            return null
+        }
+        return address
+    }
+
+    private fun validatedPin(pin: EditText, repeat: EditText): String? {
+        val value = pin.text.toString()
+        if (!PinCredential.accepts(value)) {
+            pin.requestFocus()
+            pin.error = getString(R.string.pin_invalid)
+            return null
+        }
+        if (!PinCredential.canSet(value)) {
+            pin.requestFocus()
+            pin.error = getString(R.string.pin_weak)
+            return null
+        }
+        if (value != repeat.text.toString()) {
+            repeat.requestFocus()
+            repeat.error = getString(R.string.pin_mismatch)
+            return null
+        }
+        return value
+    }
+
+    private fun createPin(pin: String, requireSameScreen: Boolean = true, onCreated: (PinCredential) -> Unit) {
+        if (preparingPin) return
+        preparingPin = true
+        val originalScreen = screen
+        pinWorker.execute {
+            val credential = PinCredential.create(pin)
+            handler.post {
+                preparingPin = false
+                if (!isDestroyed && !isFinishing && (!requireSameScreen || screen == originalScreen)) onCreated(credential)
+            }
+        }
+    }
+
+    private fun hideKeyboard(view: View) {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    private fun clearPlaybackTimeout() {
+        playbackTimeout?.let(handler::removeCallbacks)
+        playbackTimeout = null
+    }
+
+    private fun detachPlayback() {
+        clearPlaybackTimeout()
+        val view = playback ?: return
+        playback = null
+        view.closeVideo()
+        root.removeView(view)
+        view.destroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+        refreshPlayerContact()
+        if (settings.deviceId != null) kiosk.enter()
+        offerSetupAddress?.let(gatewayDiscovery::start)
+        updateWindow()
+        playback?.onResume()
+        if (screen == Screen.Error) scheduleRetry()
+    }
+
+    override fun onPause() {
+        foreground = false
+        playerContact.update(null, null)
+        gatewayDiscovery.stop()
+        handler.removeCallbacks(retry)
+        playback?.onPause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (settingsUnlocked && !isFinishing) {
+            settingsUnlocked = false
+            dialog?.dismiss()
+            if (screen == Screen.Settings) returnToPlayback()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        dialog?.dismiss()
+        detachPlayback()
+        handler.removeCallbacksAndMessages(null)
+        pinWorker.shutdownNow()
+        certificateWorker.shutdownNow()
+        gatewayDiscovery.close()
+        playerContact.close()
+        super.onDestroy()
+    }
+
+    private fun refreshPlayerContact() {
+        if (foreground) playerContact.update(settings.deviceId, settings.startAddress)
+    }
+
+    companion object {
+        private val demoAddress = checkNotNull(StartAddress.parse(PlaybackView.DEMO_URL))
+        private const val SERVICE_BACK_HOLD_MS = 850L
+        private const val SERVICE_TAP_INTERVAL_MS = 650L
+        private const val URL_INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+    }
+}

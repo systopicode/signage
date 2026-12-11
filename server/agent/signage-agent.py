@@ -171,7 +171,7 @@ class Agent:
     def request(self, call, body=None, headers=None, timeout=60):
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(self.hub + call, data=data, method='GET' if body is None else 'POST')
-        request.add_header('X-Signage-Key', self.key)
+        request.add_unredirected_header('X-Signage-Key', self.key)
         request.add_header('User-Agent', 'signage-agent/' + AGENT)
         if body is not None:
             request.add_header('Content-Type', 'application/json')

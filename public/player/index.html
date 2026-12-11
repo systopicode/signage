@@ -12,19 +12,38 @@
 <script>
   // The loader (plan §12.3): current.json says which version plays and where
   // its player script lies (/v<n>/player/player.js). Same page at / and /player/.
-  (async () => {
+  // On a server (root /) content not there yet is waited for, as in player.js:
+  // no network, 404, 408, 429, 5xx → again, slower each time (max. 30 s).
+  const onServer = new URL('../', location.href).pathname === '/';
+  const notice = (title, text) => {
+    const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>' + title + '</strong><span>' + text + '</span></div>'; };
+    document.body ? say() : document.addEventListener('DOMContentLoaded', say, {once: true});
+  };
+  const load = async (attempt = 0) => {
+    let pending = true;
     try {
       const response = await fetch(new URL('../current.json', location.href), {cache: 'no-store'});
+      pending = [404, 408, 429].includes(response.status) || response.status >= 500;
       if (!response.ok) throw new Error(String(response.status));
-      window.signageCurrent = await response.json();
+      pending = false;
+      const current = await response.json();
+      // before the first version the agent may write current.json without one: wait for it too
+      pending = !current || typeof current.player !== 'string';
+      if (pending) throw new Error('no version in current.json');
+      window.signageCurrent = current;
       const script = document.createElement('script');
-      script.src = window.signageCurrent.player;
+      script.src = current.player;
       document.head.append(script);
     } catch (error) {
-      const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>No content</strong><span>This server has no active version yet.</span></div>'; };
-      document.body ? say() : document.addEventListener('DOMContentLoaded', say);
+      if (!onServer || !pending) {
+        notice('No content', 'This server has no active version yet.');
+        return;
+      }
+      notice('Waiting for content', 'The player will try again automatically.');
+      setTimeout(() => load(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
     }
-  })();
+  };
+  load();
 </script>
 </head>
 <body></body>
