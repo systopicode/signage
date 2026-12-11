@@ -474,7 +474,7 @@ def update(args):
             print("Enter the NanoPi device password when sudo asks for it.", flush=True)
             subprocess.run(["ssh", *ssh, "-t", target,
                             f"cd {remote} && tar -xzf server.tar.gz && "
-                            "sudo /usr/bin/python3 -Es maintenance/update_runtime.py"], check=True)
+                            "sudo /usr/bin/python3 -BEs maintenance/update_runtime.py"], check=True)
         finally:
             subprocess.run(["ssh", *ssh, "-o", "BatchMode=yes", target, f"rm -rf -- {remote}"], check=False)
 
