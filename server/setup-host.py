@@ -388,8 +388,9 @@ def clean_downloads(cache, supplied_archive):
         print("Setup complete. Temporary downloads removed.")
 
 
-def make_server_archive(path):
-    with tarfile.open(path, "w:gz") as bundle:
+def make_server_archive(destination):
+    options = {"name": destination} if isinstance(destination, Path) else {"fileobj": destination}
+    with tarfile.open(mode="w:gz", **options) as bundle:
         for source in [ROOT / "bootstrap.sh", ROOT / "status.html", ROOT / "maintenance/update_runtime.py",
                        ROOT / "agent/signage-agent.py", *sorted((ROOT / "fluxo").glob("*.py")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.service")),
@@ -460,6 +461,10 @@ def install(args):
 def update(args):
     if re.fullmatch(r"fluxo-[0-9]{4}", args.target) is None:
         raise ValueError("Use a configured Fluxo SSH alias, for example fluxo-1001.")
+    if args.from_checkout and args.signature:
+        raise ValueError("Use a signature with --release.")
+    if args.release and not args.signature:
+        raise ValueError("Provide the release signature with --signature.")
     ssh = ["-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes"]
     if args.ssh_config:
         ssh += ["-F", str(args.ssh_config.expanduser().resolve(strict=True))]
@@ -467,17 +472,30 @@ def update(args):
     target = args.target
     with tempfile.TemporaryDirectory(prefix="fluxo-update-") as work:
         archive = Path(work) / "server.tar.gz"
-        make_server_archive(archive)
+        uploads = [archive.name]
+        if args.from_checkout:
+            make_server_archive(archive)
+            action = "tar -xzf server.tar.gz && sudo /usr/bin/python3 -BEs maintenance/update_runtime.py"
+        else:
+            signature = Path(work) / "server.tar.gz.sig"
+            shutil.copyfile(args.release.expanduser(), archive)
+            shutil.copyfile(args.signature.expanduser(), signature)
+            uploads.append(signature.name)
+            action = "sudo /usr/local/bin/fluxo-server apply-release server.tar.gz server.tar.gz.sig"
         subprocess.run(["ssh", *ssh, target, f"umask 077; mkdir {remote}"], check=True)
         try:
-            subprocess.run(["scp", *ssh, archive.name, f"{target}:{remote}/server.tar.gz"],
-                           cwd=archive.parent, check=True)
+            subprocess.run(["scp", *ssh, *uploads, f"{target}:{remote}/"], cwd=archive.parent, check=True)
             print("Enter the NanoPi device password when sudo asks for it.", flush=True)
-            subprocess.run(["ssh", *ssh, "-t", target,
-                            f"cd {remote} && tar -xzf server.tar.gz && "
-                            "sudo /usr/bin/python3 -BEs maintenance/update_runtime.py"], check=True)
+            subprocess.run(["ssh", *ssh, "-t", target, f"cd {remote} && {action}"], check=True)
         finally:
             subprocess.run(["ssh", *ssh, "-o", "BatchMode=yes", target, f"rm -rf -- {remote}"], check=False)
+
+
+def pack_release(args):
+    archive = args.archive.expanduser()
+    with archive.open("xb") as stream:
+        make_server_archive(stream)
+    print(f"Built {archive}. Sign it before distribution.")
 
 
 def main():
@@ -496,11 +514,17 @@ def main():
     upgrade = commands.add_parser("update", help="update an installed server through its maintenance SSH alias")
     upgrade.add_argument("target", metavar="SSH_ALIAS")
     upgrade.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
+    source = upgrade.add_mutually_exclusive_group(required=True)
+    source.add_argument("--release", type=Path, help="signed Server release archive")
+    source.add_argument("--from-checkout", action="store_true", help="use an approved checkout for recovery or development")
+    upgrade.add_argument("--signature", type=Path, help="detached Ed25519 signature for --release")
+    packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")
+    packaging.add_argument("archive", type=Path)
     args = parser.parse_args()
     if hasattr(args, "cache"):
         args.cache = args.cache.expanduser().resolve()
     try:
-        {"setup": setup, "prepare": prepare, "probe": probe, "install": install, "update": update}[args.command](args)
+        {"setup": setup, "prepare": prepare, "probe": probe, "install": install, "update": update, "pack-release": pack_release}[args.command](args)
     except (EOFError, ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"fluxo Setup: {exc}\n")
 

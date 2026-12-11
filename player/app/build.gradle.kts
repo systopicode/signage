@@ -1,3 +1,6 @@
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+
 plugins {
     id("com.android.application") version "8.13.2"
     id("org.jetbrains.kotlin.android") version "2.2.21"
@@ -33,3 +36,53 @@ dependencies {
 }
 
 kotlin.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+
+// A managed site's private CA is trusted only for its configured HTTPS host.
+val siteHost = providers.gradleProperty("fluxoSiteHost")
+val siteCa = providers.gradleProperty("fluxoSiteCa")
+if (siteHost.isPresent != siteCa.isPresent) {
+    throw GradleException("Set both fluxoSiteHost and fluxoSiteCa for a site-specific release.")
+}
+if (siteCa.isPresent) {
+    val hostname = siteHost.get().lowercase()
+    val dnsName = Regex("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+    if (hostname.length > 253 || !dnsName.matches(hostname)) {
+        throw GradleException("fluxoSiteHost must be the exact DNS name used in the Player URL.")
+    }
+    val certificateFile = file(siteCa.get())
+    val generated = layout.buildDirectory.dir("generated/fluxo-site-ca/release-res")
+    val prepareSiteTrust = tasks.register("prepareSiteTrust") {
+        inputs.property("hostname", hostname)
+        inputs.file(certificateFile)
+        outputs.dir(generated)
+        doLast {
+            val certificate = certificateFile.inputStream().use {
+                CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
+            }
+            certificate.checkValidity()
+            if (certificate.basicConstraints < 0 || certificate.keyUsage?.getOrNull(5) == false) {
+                throw GradleException("fluxoSiteCa must be a CA certificate.")
+            }
+
+            val resources = generated.get().asFile
+            resources.resolve("raw").mkdirs()
+            resources.resolve("xml").mkdirs()
+            resources.resolve("raw/fluxo_site_ca.der").writeBytes(certificate.encoded)
+            resources.resolve("xml/network_security.xml").writeText("""
+                <?xml version="1.0" encoding="utf-8"?>
+                <network-security-config>
+                    <base-config cleartextTrafficPermitted="false" />
+                    <domain-config>
+                        <domain includeSubdomains="false">$hostname</domain>
+                        <trust-anchors>
+                            <certificates src="system" />
+                            <certificates src="@raw/fluxo_site_ca" />
+                        </trust-anchors>
+                    </domain-config>
+                </network-security-config>
+            """.trimIndent() + "\n")
+        }
+    }
+    android.sourceSets.named("release") { res.srcDir(generated) }
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(prepareSiteTrust) }
+}

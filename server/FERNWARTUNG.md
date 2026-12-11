@@ -97,16 +97,19 @@ changes remain administrator actions.
 
 With the maintenance profile active, the same SSH relay carries file
 transfers and administrative commands. A technician needs an authorized
-SSH key and sudo access to install a server update. Copy the approved
-source checkout to the maintenance computer, then run:
+SSH key and sudo access. Get the signed archive and its signature from
+the approved release, then run the updater from the maintenance computer.
 
 ```sh
-python3 server/setup-host.py update fluxo-1001
+python3 server/setup-host.py update fluxo-1001 \
+  --release fluxo-server-0.1.23.tar.gz --signature fluxo-server-0.1.23.tar.gz.sig
 ```
 
 With a dedicated SSH profile, append
 `--ssh-config ~/.ssh/fluxo-maintenance/fluxo-1001.conf`. Enter the NanoPi
-device password when sudo prompts. The updater validates the new Caddy
+device password when sudo prompts. The NanoPi verifies the signature
+using its installed Ed25519 public key before unpacking or running the
+release. It rejects older releases. The updater validates the new Caddy
 configuration and refreshes the appliance code, web configuration and
 status page. It preserves the site configuration, content, certificate
 store and active maintenance access. It restarts the web service and
@@ -119,6 +122,38 @@ VPN HTTPS policy during this routine update.
 Debian package updates use the existing SSH session. Review them with
 `sudo apt-get update` and `apt-get -s upgrade` before applying them in the
 maintenance window. The updater above installs the Fluxo appliance code.
+
+### Prepare signed releases and provision the appliance
+
+Generate a team Ed25519 release key once using OpenSSL 3. Keep the
+private key in the team's restricted signing environment. Export the
+public key to the maintenance computer through an approved channel.
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out server-release.key
+openssl pkey -in server-release.key -pubout -out server-release.pub.pem
+```
+
+Install the verified public key during initial setup with
+`sudo fluxo-server install --release-key /path/to/server-release.pub.pem`.
+For an older appliance, first install the verifier over maintenance SSH from an
+approved checkout using `python3 server/setup-host.py update fluxo-1001 --from-checkout`.
+That mode is for migration, recovery or development by a trusted administrator.
+
+```sh
+scp server-release.pub.pem fluxo-1001:
+ssh -t fluxo-1001 'sudo fluxo-server trust-release-key server-release.pub.pem'
+```
+
+On the signing machine, pack an approved source version and sign the
+archive. Distribute the archive and detached signature together.
+
+```sh
+python3 server/setup-host.py pack-release fluxo-server-0.1.23.tar.gz
+openssl pkeyutl -sign -rawin -inkey server-release.key \
+  -in fluxo-server-0.1.23.tar.gz -out fluxo-server-0.1.23.tar.gz.sig
+```
 
 ## Update fluxo PLAYER
 

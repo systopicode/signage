@@ -30,13 +30,30 @@ Für die USB-Installation das Gerät entsperren, **USB debugging** aktivieren un
 3. Die APK an einen GitHub-Release-Entwurf anhängen. Das Release mit dem passenden Quell-Commit verbinden, veröffentlichen und als aktuell markieren. Der [feste Download-Link](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk) zeigt auf das aktuelle Release.
 4. Die Versionsnummer im Download-Button auf [fluxo.systems](https://fluxo.systems/player-app/) und im Sites-Quellstand aktualisieren. Die Beschriftung übernimmt die `versionName` der Release-APK. Anschließend die Datei über den Button abrufen und ihren SHA-256-Dateihash mit dem geprüften Build vergleichen.
 
-Die Release-Paketkennung ist `systems.fluxo.player`. Die Debug-App hat eigene App-Daten. Vor der Abnahme mit einer privaten Standort-CA prüfen, ob der Produktions-Player die CA im Android-Systemvertrauensspeicher hat. Die Debug-App akzeptiert auch CA-Zertifikate aus dem Nutzervertrauensspeicher.
+Die Release-Paketkennung ist `systems.fluxo.player`. Die Debug-App hat eigene App-Daten und akzeptiert auch CA-Zertifikate aus dem Nutzervertrauensspeicher.
 
 Die APK wird für den Direktdownload lokal signiert. Google führt für zertifizierte Geräte zusätzlich eine Entwicklerverifizierung mit Registrierung von Paketname und Signaturzertifikat ein. Für den Vertrieb ausschließlich per Download ist die Android Developer Console vorgesehen. Ein vorhandenes Play-Console-Konto kann bei der Identitätsverifizierung helfen. Die Verifizierung und eine Veröffentlichung im Play Store sind getrennte Vorgänge. [Android-Entwicklerverifizierung](https://developer.android.com/developer-verification)
 
 Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und im Android-Paketinstaller bestätigen. Android kann vorher die Freigabe zur Installation aus dieser Quelle verlangen. In einem bereits isolierten Player-LAN muss die APK lokal erreichbar sein oder vorher auf das Gerät übertragen werden. Die Installation und die Freigabe für den verwalteten Kiosk sind zwei Einrichtungsschritte.
 
 [App-Verteilung über eine Website](https://developer.android.com/distribute/marketing-tools/alternative-distribution) · [Android-App-Signierung](https://developer.android.com/studio/publish/app-signing)
+
+### Build a release for a site with a private CA
+
+Use the site's verified **public CA certificate** and the exact HTTPS
+hostname from the Player URL. Run from `player/`.
+
+```sh
+./gradlew :app:assembleRelease \
+  -PfluxoSiteHost=fluxo-1001.local -PfluxoSiteCa=/path/to/site-root.crt
+```
+
+The APK accepts the site CA for this hostname only. Android still
+verifies the certificate chain and hostname. The standard release build
+uses the Android system trust store. Sign the site APK with the existing
+Player release key, then verify HTTPS discovery, playback and contact
+with the appliance before shipping. Build and sign a fresh site APK when
+the site's CA or Player hostname changes.
 
 ## Update a deployed Player
 
@@ -51,7 +68,7 @@ verify the saved settings and playback before continuing.
 1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Der breite weiße Rahmen markiert den Bildrand. Die gelb gestrichelte Linie markiert fünf Prozent Randabstand zur Orientierung bei beschnittenen HDMI-Bildern. Das Quadrat soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am Player die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
 2. Die vierstellige Player-ID, optional ein Gerätelabel, die Start-URL und eine Geräte-PIN hinterlegen. Bei der Ersteinrichtung sucht der Player im angeschlossenen LAN oder WLAN nach dem lokalen fluxo SERVER. Im isolierten Player-LAN schlägt die App den festen Namen `fluxo-<ID>.local` vor, sofern Android ihn auflösen kann und HTTPS verifiziert ist. Aus `Foyer links` wird zum Beispiel `https://fluxo-5873.local/foyer-links/`. Ohne Label schlägt sie `https://fluxo-5873.local/` vor. Den optionalen Standortalias kannst du manuell eintragen. Es muss einen entsprechenden veröffentlichten Inhaltspfad geben. Ohne erkannten Server bleibt das Feld leer. Eine manuelle Eingabe bleibt beim Ändern des Labels oder beim Netzwechsel erhalten. Kurzformen wie `google.de` oder `fluxo-5873.local/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
 3. Während der Wiedergabe **siebenmal rasch auf dieselbe freie Stelle** tippen. Die Geste funktioniert auf der ganzen Ausspielfläche. Mit einer Fernbedienung **Zurück etwa eine Sekunde gedrückt halten** oder die **Menütaste** verwenden, sofern das Gerät eine hat. Nach Eingabe der Geräte-PIN stoppt die Wiedergabe und die Einstellungen öffnen sich. **Speichern und schließen** übernimmt die Änderungen und lädt die Start-URL. **Zurück** lädt die bisherige Start-URL. **Player beenden** schließt die App nach einer Bestätigung.
-4. **Server-Zertifikat** öffnet die Anleitung zur Installation der Standort-CA vom USB-Stick und prüft nach Eingabe der Start-URL TLS und den Fluxo-Statusdienst am selben Host. Die signierte Release-App verwendet den Android-Systemvertrauensspeicher. Ein gewöhnlicher USB-Import installiert sie im Benutzervertrauensspeicher. Diese CAs berücksichtigt der Debug-Build. Für die Grundausspielung genügt ein Browser, der der installierten CA vertraut. Der Name in der URL muss im Zertifikat stehen. Den geräteabhängigen USB-Import und die Verwaltung des Vertrauensspeichers beschreibt der [Player-Plan](../.cursor/plans/fluxo-player.plan.md#3-kopplung-und-zertifikate).
+4. **Server-Zertifikat** öffnet die Anleitung zur Installation der Standort-CA vom USB-Stick und prüft nach Eingabe der Start-URL TLS und den Fluxo-Statusdienst am selben Host. Für den Produktions-Player mit privater CA den [Standort-Build](#build-a-release-for-a-site-with-a-private-ca) verwenden oder die CA per verwaltetem Systemvertrauensspeicher bereitstellen. Ein gewöhnlicher USB-Import installiert die CA im Benutzervertrauensspeicher für kompatible Browser und den Debug-Build. Der Name in der URL muss im Zertifikat stehen. Den geräteabhängigen USB-Import beschreibt der [Player-Plan](../.cursor/plans/fluxo-player.plan.md#3-kopplung-und-zertifikate).
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar. Wenn fluxo PLAYER selbst Androids Device Owner ist, steht dort ab 0.1.28 auch **Gerät neu starten**. Nach der Bestätigung startet Android neu und öffnet die gespeicherte Ausspielung im verwalteten Kiosk. [Android-API für den Geräteneustart](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName))
 
 Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/player-app` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.

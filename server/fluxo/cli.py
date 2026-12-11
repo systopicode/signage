@@ -12,7 +12,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, access, config, diagnostics, host, player_admin, usb
+from . import __version__, access, config, diagnostics, host, player_admin, release, usb
 from .media import atomic_write, locked, publish
 
 STATIC = Path(__file__).resolve().parents[1]
@@ -200,7 +200,7 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
     return 0
 
 
-def configure(args):
+def configure(args, *, release_key=None):
     with locked(SETUP_LOCK):
         host.verify_host()
         print(f"\n{access.LOGO}\n")
@@ -281,6 +281,8 @@ def configure(args):
         access.install_banner()
         print("\nInstalling Debian services and checking required packages.", flush=True)
         host.install_dependencies(site, args.package_cache, apt_env=apt_env)
+        if release_key is not None:
+            release.trust_key(release_key)
         pending = host.pending_package_changes()
         if not verify_before_handover:
             key = host.ensure_private_key()
@@ -646,6 +648,7 @@ def main():
                          help="allow WAN SSH from this IPv4 address for up to 30 minutes during setup")
     install.add_argument("--package-cache", type=Path, metavar="ORDNER",
                          help="reuse matching Debian packages from an unpacked cache")
+    install.add_argument("--release-key", type=Path, help="install the approved Server release public key")
     check_parser = commands.add_parser("check", help="check local services, HTTPS and optionally VPN")
     check_parser.add_argument("--expect-vpn", action="store_true", help="fail if the VPN is not paired")
     check_parser.add_argument("--expect-closed-wan", action="store_true",
@@ -666,6 +669,11 @@ def main():
     serve.add_argument("source", help="folder containing the prepared HTML package")
     serve.add_argument("version", help="unique version identifier")
     serve.add_argument("--cms-export", action="store_true", help="verify the file sizes and SHA-256 values in the CMS manifest")
+    trust_release = commands.add_parser("trust-release-key", help="install the approved Server release public key")
+    trust_release.add_argument("public_key", type=Path)
+    apply_release = commands.add_parser("apply-release", help="verify and install a signed Server release")
+    apply_release.add_argument("archive", type=Path)
+    apply_release.add_argument("signature", type=Path)
     commands.add_parser("cms-connect", help="connect this server to the CMS for content delivery")
     commands.add_parser("close-wan", help="remove temporary WAN SSH access")
     register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
@@ -682,11 +690,13 @@ def main():
         return safe(suggest_password, args)
     if os.geteuid() != 0:
         parser.error("Run this command with sudo on the NanoPi.")
-    handlers = {"install": configure, "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
+    handlers = {"install": lambda args: configure(args, release_key=args.release_key),
+                "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
                 "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,
+                "trust-release-key": lambda args: release.trust_key(args.public_key), "apply-release": release.apply_release,
                 "register-player": lambda args: player_admin.register(host.load_site(), args.address, args.fingerprint),
                 "remove-player": lambda args: player_admin.remove(host.load_site(), args.address)}
     return safe(handlers[args.command], args)

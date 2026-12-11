@@ -1,12 +1,16 @@
 """Regression tests for the SSH update and its filesystem rollback."""
 import importlib.util
+import io
+import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from fluxo import host
+from fluxo import host, release
 from fluxo.config import Site
 
 SERVER = Path(__file__).resolve().parents[1]
@@ -20,6 +24,68 @@ def load(name, path):
 
 
 class MaintenanceTest(unittest.TestCase):
+    def test_signed_release_checks_provenance_before_starting_the_updater(self):
+        openssl = shutil.which("openssl")
+        if not openssl or not subprocess.check_output([openssl, "version"]).startswith(b"OpenSSL 3."):
+            self.skipTest("OpenSSL 3 is required for raw Ed25519 signatures")
+        setup_host = load("setup_host", SERVER / "setup-host.py")
+        run = subprocess.run
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            public_keys = []
+            archive = folder / "release.tar.gz"
+            signature = folder / "release.sig"
+            setup_host.pack_release(SimpleNamespace(archive=archive))
+            for name in ("approved", "different"):
+                private = folder / f"{name}.key"
+                public = folder / f"{name}.pem"
+                run([openssl, "genpkey", "-algorithm", "ED25519", "-out", str(private)], check=True)
+                run([openssl, "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True)
+                public_keys.append(public)
+            private = folder / "approved.key"
+            sign = [openssl, "pkeyutl", "-sign", "-rawin", "-inkey", str(private),
+                    "-in", str(archive), "-out", str(signature)]
+            run(sign, check=True)
+            activations = []
+
+            def execute(command, **kwargs):
+                if command[0] == openssl:
+                    return run(command, **kwargs)
+                entry_point = Path(command[-1])
+                self.assertEqual(entry_point.name, "update_runtime.py")
+                self.assertEqual(entry_point.read_bytes(), (SERVER / "maintenance/update_runtime.py").read_bytes())
+                activations.append(entry_point)
+
+            args = SimpleNamespace(archive=archive, signature=signature)
+            config = folder / "config"
+            with (patch.object(host, "CONFIG", config), patch.object(release, "LOCK", folder / "release.lock"),
+                  patch.object(release, "OPENSSL", openssl), patch.object(release.signal, "signal"),
+                  patch.object(subprocess, "run", side_effect=execute)):
+                with self.assertRaisesRegex(ValueError, "Install the approved public release key"):
+                    release.apply_release(args)
+                release.trust_key(public_keys[0])
+                with self.assertRaisesRegex(ValueError, "different release key"):
+                    release.trust_key(public_keys[1])
+                release.apply_release(args)
+                self.assertFalse(activations[0].exists())
+                release.release_key().write_bytes(public_keys[1].read_bytes())
+                with self.assertRaisesRegex(ValueError, "signature does not match"):
+                    release.apply_release(args)
+                release.release_key().write_bytes(public_keys[0].read_bytes())
+                archive.write_bytes(archive.read_bytes() + b"modified")
+                with self.assertRaisesRegex(ValueError, "signature does not match"):
+                    release.apply_release(args)
+                with tarfile.open(archive, "w:gz") as bundle:
+                    for name, content in (("fluxo/__init__.py", b'__version__ = "0.0.1"\n'),
+                                          ("maintenance/update_runtime.py", b"pass\n")):
+                        entry = tarfile.TarInfo(name)
+                        entry.size = len(content)
+                        bundle.addfile(entry, io.BytesIO(content))
+                run(sign, check=True)
+                with self.assertRaisesRegex(ValueError, "older Server release"):
+                    release.apply_release(args)
+                self.assertEqual(len(activations), 1)
+
     def test_client_pins_the_provided_host_key_and_preserves_existing_files(self):
         client = load("setup_client", SERVER / "maintenance/setup-client.py")
         with tempfile.TemporaryDirectory() as work:

@@ -67,7 +67,7 @@ UNITS = ("fluxo-firewall", "fluxo-lan", "fluxo-dns", "fluxo-relay", "fluxo-web",
 ISOLATED_UNITS = ("fluxo-dns", "fluxo-mdns")
 PACKAGES = (
     "ca-certificates", "caddy", "curl", "dnsmasq-base", "dosfstools", "fdisk", "iproute2",
-    "iputils-ping", "kmod", "nftables", "python3-evdev", "python3-ifaddr", "util-linux", "wireguard-tools",
+    "iputils-ping", "kmod", "nftables", "openssl", "python3-evdev", "python3-ifaddr", "util-linux", "wireguard-tools",
 )
 FACTORY_DEBIAN_MIRROR = re.compile(
     r"^([ \t]*deb(?:-src)?(?:[ \t]+\[[^\]\n]*\])?[ \t]+)"
