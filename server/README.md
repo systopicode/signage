@@ -436,8 +436,11 @@ name restores that content. Keep the approved source folder to repeat the
 operation.
 
 Each Player opens its own kiosk URL, for example
-`https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. The same URL works in
-the Android app and the regular browser. The four-digit device ID identifies
+`https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. The Android app and browser accept the same URL once each trusts the site
+certificate. The Android release app uses system trust. Importing the root
+certificate in Android security settings may only add it to user trust.
+For the first test, verify browser playback first, then use **Check HTTPS**
+inside the Android app before switching to kiosk mode. The four-digit device ID identifies
 the Android device. The CMS key selects its content.
 
 For a plain static package, supply a folder containing `index.html`,
@@ -446,6 +449,15 @@ For a plain static package, supply a folder containing `index.html`,
 ```sh
 sudo fluxo-server publish /path/to/static-content 2026-12-11.1
 ```
+
+## Update an installed server
+
+Use the maintenance SSH update command for an installed NanoPi. The
+first-install flow flashes or prepares a new appliance, while the
+[maintenance update](FERNWARTUNG.md#software-updates-over-the-maintenance-tunnel)
+preserves its role, data and network configuration. Update the Player
+through [its signed APK workflow](FERNWARTUNG.md#update-fluxo-player)
+before pairing it with a real project for the first acceptance test.
 
 ## First site acceptance test
 

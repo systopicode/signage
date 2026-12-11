@@ -11,8 +11,8 @@ android {
         applicationId = "systems.fluxo.player"
         minSdk = 28
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.1.40"
+        versionCode = 42
+        versionName = "0.1.41"
     }
 
     buildTypes {

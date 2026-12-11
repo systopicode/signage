@@ -59,56 +59,85 @@ maintenance computer's Internet traffic into it.
    sudo prompt. To finish maintenance, run `exit` and deactivate the
    WireGuard profile.
 
+## Set up the SSH and HTTPS client
+
+After a colleague's WireGuard peer is on the hub and their SSH key is
+authorized on the box, generate a dedicated SSH profile:
+
+```sh
+python3 server/maintenance/setup-client.py fluxo-1001 \
+  --hub-ip 10.213.67.1 --ssh-port 21001 \
+  --host-key fluxo-1001-host.pub --fingerprint SHA256:EXPECTED
+```
+
+The device handover shows the public SSH host key and fingerprint.
+Save the public key in `fluxo-1001-host.pub` and confirm the fingerprint
+through an independent trusted channel. The helper works with OpenSSH on
+macOS and Windows. It verifies and pins the supplied key, prints the
+connection command and keeps the existing SSH profiles intact. Repeating
+the same input is safe. For a known existing alias such as `fluxo-1001`,
+continue using that alias.
+
+On macOS, set up name resolution and hostname-scoped SSL trust with the
+public root certificate and its independently verified SHA-256 from the
+handover:
+
+```sh
+sudo sh server/maintenance/setup-status-macos.sh \
+  fluxo-1001.local 10.213.67.1 fluxo-1001-ca.crt 'EXPECTED_FINGERPRINT'
+```
+
+The script verifies the fingerprint before importing the certificate and
+refuses to overwrite a conflicting hosts entry. Windows still uses the
+site's approved trust policy and hosts configuration. The WireGuard app
+imports and activates the assigned profile. Hub peer and allowlist
+changes remain administrator actions.
+
 ## Software updates over the maintenance tunnel
 
 With the maintenance profile active, the same SSH relay carries file
-transfers and administrative commands. A colleague needs an authorized
-SSH key on the server and sudo access to install an update. HTTPS access
-to the status page alone does not grant installation rights.
-
-### fluxo SERVER
-
-Use `ssh fluxo-1001` for Debian package maintenance. Review the
-available changes before applying them in the maintenance window:
+transfers and administrative commands. A technician needs an authorized
+SSH key and sudo access to install a server update. Copy the approved
+source checkout to the maintenance computer, then run:
 
 ```sh
-sudo apt-get update
-apt-get -s upgrade
+python3 server/setup-host.py update fluxo-1001
 ```
 
-Package installation uses the server's configured Debian repositories.
-The technician's connection goes through the tunnel. If a release
-bundle needs to be copied from the maintenance computer, use the same
-alias with `scp PACKAGE fluxo-1001:`. Verify the bundle against the
-approved release checksum before running it.
+With a dedicated SSH profile, append
+`--ssh-config ~/.ssh/fluxo-maintenance/fluxo-1001.conf`. Enter the NanoPi
+device password when sudo prompts. The updater validates the new Caddy
+configuration and refreshes the appliance code, web configuration and
+status page. It preserves the site configuration, content, certificate
+store and active maintenance access. It restarts the web service and
+certificate button service only. An ordinary failure during activation
+or the final health check restores the previous code and web files.
+Verify a second maintenance SSH connection and the browser status page
+after the update. The pilot may keep its existing manually installed
+VPN HTTPS policy during this routine update.
 
-The computer-side `setup-host.py install` command is for first setup. It
-expects the Debian factory account and uses the NanoPi's setup address.
-The pilot's first migration of its manual VPN HTTPS rule follows the
-local-console procedure below. Normal Debian updates use the existing
-maintenance SSH connection. A dedicated remote upgrade procedure for
-Fluxo appliance software still needs to be verified on a managed box.
-For an upgrade that restarts WireGuard, SSH or the server, verify a
-fresh maintenance connection after the restart.
+Debian package updates use the existing SSH session. Review them with
+`sudo apt-get update` and `apt-get -s upgrade` before applying them in the
+maintenance window. The updater above installs the Fluxo appliance code.
 
-### fluxo PLAYER
+## Update fluxo PLAYER
 
-Remote APK installation is not available in the current Player release.
-The intended path is to send the approved, signed APK to the site server
-over maintenance SSH. The selected managed Player then obtains it over
-HTTPS on the isolated Player LAN and installs it using Android's
-Package Installer. The Player must accept only a newer version of its
-own package signed with the approved release key. Keep ADB on the
-existing local provisioning path.
+Use the approved, signed release APK and one authorized ADB device.
+Run the command without `--apply` first:
 
-Before using remote updates on site, prove the complete flow with one
-managed test Player. Confirm that settings, device ID and PIN survive
-the update, playback resumes, and the reported version changes. Test
-that a corrupt or wrongly signed APK and an update for a different
-Player are rejected. Retain the local provisioning method for the first
-updater installation and for recovery.
+```sh
+python3 player/update-player.py /path/to/fluxo-player.apk --serial SERIAL
+python3 player/update-player.py /path/to/fluxo-player.apk --serial SERIAL --apply
+```
 
-[Android managed-device package installation](https://developer.android.com/work/dpc/dedicated-devices/cookbook#install_app_packages)
+The helper compares the release package name, installed version code
+and signing certificate. It installs in place and verifies the version
+Android reports. Set `--adb`, `--aapt2` and `--apksigner` if Android SDK
+tools are not on PATH. Connect the Orbsmart by local USB or via a site-
+approved ADB connection confined to the Player LAN. Check that the PIN,
+device ID and start URL still work and playback resumes. The current
+Player does not install an APK through the maintenance tunnel by itself.
+Keep this path for the first updater installation and recovery.
 
 ## Open the status page over WireGuard
 

@@ -54,7 +54,9 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
         <?= Field::select('Navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, 'is-wide', ($player->reach ?? Player::REACH_LINKS) === Player::REACH_PAGE
             ? 'Links to other pages are blocked on the screen.'
             : 'Pages its pages link to go into the versions as well.') ?>
-        <?= Field::readonly('Start URL', $link ?? '—', 'is-wide', $node !== null && $link === null ? 'The page has no address in the default language.' : '') ?>
+        <?= Field::readonly('Assigned CMS page', $link ?? '—', 'is-wide', $node !== null && $link === null
+            ? 'The page has no address in the default language.'
+            : 'This is the page in the CMS. Use the kiosk URL below on the Player.') ?>
         <h3>Display</h3>
         <?= Field::text('Width', 'width', $player->width, '', 'Pixels', 'number') ?>
         <?= Field::text('Height', 'height', $player->height, '', 'Pixels', 'number') ?>
@@ -62,7 +64,7 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
         <?= Field::select('Input', 'input', $player->input, Player::INPUTS) ?>
         <h3>Kiosk</h3>
         <?= Field::readonly('Key', $player->key) ?>
-        <?= Field::readonly('Kiosk URL', 'http://<server>/player/?key=' . $player->key, 'is-wide', 'The fixed URL of the kiosk browser on the server of this player.') ?>
+        <?= Field::readonly('Kiosk URL', 'https://<server>/player/?key=' . rawurlencode((string) $player->key), 'is-wide', 'Replace <server> with the site server name from its HTTPS certificate. Use this URL in the Player app or kiosk browser.') ?>
         <?php if ($server !== null && \Systopic\Signage\Gui\DevServer::applies($server)) { ?>
             <?= Field::readonly('DEV URL', \Systopic\Signage\Gui\DevServer::playerUrl($server, $player), 'is-wide', 'On this machine, while the DEV server runs (Devices → the server → Setup).') ?>
         <?php } ?>

@@ -411,6 +411,12 @@ def handover(_args):
     print("\nDevice handover · copy this record")
     for label, value in values:
         print(f"{label}: {value or '–'}")
+    host_key = Path("/etc/ssh/ssh_host_ed25519_key.pub")
+    if host_key.is_file():
+        public_key = " ".join(host_key.read_text().split()[:2])
+        fingerprint = host.out("ssh-keygen", "-lf", str(host_key)).split()[1]
+        print(f"SSH host public key: {public_key}")
+        print(f"SSH host key fingerprint: {fingerprint}")
     print("Update the vault reference if you stored the password under a different name.")
     return 0
 

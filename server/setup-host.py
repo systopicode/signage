@@ -390,7 +390,7 @@ def clean_downloads(cache, supplied_archive):
 
 def make_server_archive(path):
     with tarfile.open(path, "w:gz") as bundle:
-        for source in [ROOT / "bootstrap.sh", ROOT / "status.html", *sorted((ROOT / "fluxo").glob("*.py")),
+        for source in [ROOT / "bootstrap.sh", ROOT / "status.html", ROOT / "maintenance/update_runtime.py", *sorted((ROOT / "fluxo").glob("*.py")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.service")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.timer"))]:
             bundle.add(source, arcname=source.relative_to(ROOT).as_posix(), recursive=False)
@@ -456,6 +456,29 @@ def install(args):
                              "Read the last message above. Debian is already installed.")
 
 
+def update(args):
+    if re.fullmatch(r"fluxo-[0-9]{4}", args.target) is None:
+        raise ValueError("Use a configured Fluxo SSH alias, for example fluxo-1001.")
+    ssh = ["-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes"]
+    if args.ssh_config:
+        ssh += ["-F", str(args.ssh_config.expanduser().resolve(strict=True))]
+    remote = ".fluxo-update-" + uuid.uuid4().hex
+    target = args.target
+    with tempfile.TemporaryDirectory(prefix="fluxo-update-") as work:
+        archive = Path(work) / "server.tar.gz"
+        make_server_archive(archive)
+        subprocess.run(["ssh", *ssh, target, f"umask 077; mkdir {remote}"], check=True)
+        try:
+            subprocess.run(["scp", *ssh, archive.name, f"{target}:{remote}/server.tar.gz"],
+                           cwd=archive.parent, check=True)
+            print("Enter the NanoPi device password when sudo asks for it.", flush=True)
+            subprocess.run(["ssh", *ssh, "-t", target,
+                            f"cd {remote} && tar -xzf server.tar.gz && "
+                            "sudo /usr/bin/python3 -Es maintenance/update_runtime.py"], check=True)
+        finally:
+            subprocess.run(["ssh", *ssh, "-o", "BatchMode=yes", target, f"rm -rf -- {remote}"], check=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description="fluxo SERVER · Setup from macOS, Windows or Ubuntu")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -469,11 +492,14 @@ def main():
     commands.add_parser("probe", help="find the Rockchip device over USB with rkdeveloptool")
     server = commands.add_parser("install", help="install Fluxo on a NanoPi running Debian")
     server.add_argument("address", metavar="NANOPI_IP")
+    upgrade = commands.add_parser("update", help="update an installed server through its maintenance SSH alias")
+    upgrade.add_argument("target", metavar="SSH_ALIAS")
+    upgrade.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     args = parser.parse_args()
     if hasattr(args, "cache"):
         args.cache = args.cache.expanduser().resolve()
     try:
-        {"setup": setup, "prepare": prepare, "probe": probe, "install": install}[args.command](args)
+        {"setup": setup, "prepare": prepare, "probe": probe, "install": install, "update": update}[args.command](args)
     except (EOFError, ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"fluxo Setup: {exc}\n")
 

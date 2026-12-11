@@ -119,10 +119,14 @@ def collect(site):
 
     lan = command("ip", "-o", "-4", "address", "show", "dev", site.lan)
     https_addresses = {site.lan_ip}
-    if site.vpn_https:
+    vpn_https = site.vpn_https or (
+        site.vpn_enabled and host.LEGACY_VPN_HTTPS_FIREWALL.is_file()
+        and binds("tcp", "443") == {site.lan_ip, site.vpn_address}
+    )
+    if vpn_https:
         https_addresses.add(site.vpn_address)
     https = (service_active("fluxo-web") and binds("tcp", "443") == https_addresses
-             and (not site.vpn_https or service_active(host.VPN_HTTPS_SOCKET.name))
+             and (not vpn_https or service_active(host.VPN_HTTPS_SOCKET.name))
              and config_matches("Caddyfile", host.caddy_config(site))
              and host.CA.is_file() and all(https_health(site, name) for name in site.https_names))
     relay = (service_active("fluxo-relay") and binds("tcp", "8100") == {"127.0.0.1"}

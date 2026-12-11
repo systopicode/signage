@@ -31,7 +31,7 @@
     <string name="cms_player_key_invalid">Use 4 to 64 letters, digits, hyphens or underscores.</string>
     <string name="use_start_url">Use this start URL</string>
     <string name="cert_title">Server certificate</string>
-    <string name="cert_help">Download the public root certificate from the server status page or export it to a USB drive using the server button. Verify its SHA-256 fingerprint against the setup handover. Install it as a CA certificate in Android security settings, then reopen the Player and check HTTPS. The menu path varies by device.</string>
+    <string name="cert_help">Get the public root certificate from the server status page or its USB export. Verify the SHA-256 fingerprint against the setup handover. The release app uses Android system trust. If you imported the certificate into the user store, try the kiosk URL in a browser that trusts it. For app playback, contact your device administrator and run Check HTTPS again after trust is configured.</string>
     <string name="cert_enter_url">Enter the HTTPS start URL first.</string>
     <string name="cert_check">Check HTTPS</string>
     <string name="cert_checking">Checking HTTPS …</string>
