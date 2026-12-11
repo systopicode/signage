@@ -59,5 +59,5 @@ for name in "$host_name" "$settings_host"; do
         printf '\n%s %s # Fluxo maintenance VPN\n' "$hub_ip" "$name" >> /etc/hosts
     fi
 done
-printf 'Open with WireGuard active: https://%s/status.html\n' "$host_name"
-printf 'Open on the isolated Player LAN: https://%s/status.html\n' "$lan_status_host"
+printf 'Open in Safari with WireGuard active: https://%s/status.html\n' "$host_name"
+printf 'Open in Safari on the isolated Player LAN: https://%s/status.html\n' "$lan_status_host"

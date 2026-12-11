@@ -235,7 +235,10 @@ Open **Open Player settings** from the status page. Through WireGuard
 it uses `settings-fluxo-1001.local`, and on the isolated Player LAN it
 uses the local name `settings-lan-fluxo-1001.local`. The names share
 the server's site CA, and the settings page is on its own HTTPS origin.
-The macOS helper configures both trust scopes and the WireGuard names.
+The macOS helper configures the WireGuard names and hostname-scoped SSL
+trust. On a Mac configured with this helper, open the status page and
+Player settings in Safari. Chrome does not use these hostname-scoped trust
+entries. See the [Chromium trust store implementation](https://chromium.googlesource.com/chromium/src/+/main/net/cert/internal/trust_store_mac.cc#113).
 On the isolated LAN, open `https://fluxo-1001/status.html` or the site's
 local status alias. The Player's playback URLs stay on the existing
 content hosts. Provision and register each Player before using its link.
