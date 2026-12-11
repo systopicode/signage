@@ -79,7 +79,8 @@ class MaintenanceTest(unittest.TestCase):
             def execute(command, **kwargs):
                 if command[0] == openssl:
                     return run(command, **kwargs)
-                entry_point = Path(command[-1])
+                self.assertEqual(command[-1], "--signed-release")
+                entry_point = Path(command[-2])
                 self.assertEqual(entry_point.name, "update_runtime.py")
                 self.assertEqual(entry_point.read_bytes(), (SERVER / "maintenance/update_runtime.py").read_bytes())
                 activations.append(entry_point)
@@ -113,6 +114,26 @@ class MaintenanceTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "older Server release"):
                     release.apply_release(args)
                 self.assertEqual(len(activations), 1)
+
+    def test_signed_runtime_rechecks_version_at_activation(self):
+        updater = load("update_runtime", SERVER / "maintenance/update_runtime.py")
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            installed, staged = folder / "installed", folder / "staged"
+            for package, version in ((installed, "9.0.0"), (staged, "8.0.0")):
+                (package / "fluxo").mkdir(parents=True)
+                (package / "fluxo/__init__.py").write_text(f'__version__ = "{version}"\n')
+            command = folder / "fluxo-server"
+            command.touch()
+            with (patch.object(updater, "INSTALL", installed), patch.object(updater, "PACKAGE", staged),
+                  patch.object(updater, "COMMAND", command), patch.object(updater, "SETUP_LOCK", folder / "setup.lock"),
+                  patch.object(updater.os, "geteuid", return_value=0), patch.object(updater.signal, "signal"),
+                  patch("sys.argv", ["update_runtime.py", "--signed-release"]),
+                  patch.object(host, "verify_host"), patch.object(host, "load_site"),
+                  patch.object(updater, "install_runtime") as install):
+                with self.assertRaisesRegex(ValueError, "older Server release"):
+                    updater.main()
+                install.assert_not_called()
 
     def test_client_pins_the_provided_host_key_and_preserves_existing_files(self):
         client = load("setup_client", SERVER / "maintenance/setup-client.py")

@@ -26,8 +26,11 @@ local Player settings or the approved maintenance tools. The separate
 DEV relay below supports browser commands for development.
 
 The appliance keeps enough verified content for its active version, a
-pending delivery and its previous held version. Old partial downloads
-expire after a week. A new delivery must leave free space for the system.
+pending delivery and its previous held version. Downloads are bounded by
+the manifest size. If an asset is missing or incomplete before activation,
+the agent fetches it again while the current version keeps playing. Old
+partial downloads expire after a week. A delivery must leave the system
+reserve free.
 Before the first CMS activation, a manually published package remains
 available. After activation, use the CMS to deliver or roll back.
 For diagnostics run `systemctl status fluxo-cms-agent` or

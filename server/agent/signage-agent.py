@@ -85,7 +85,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.5.0'
+AGENT = '0.5.1'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -107,6 +107,10 @@ def number_of(name):
 
 
 class HubError(Exception):
+    pass
+
+
+class IncompleteVersion(HubError):
     pass
 
 
@@ -352,7 +356,7 @@ class Agent:
     # ---- deliver ----------------------------------------------------
 
     def stage(self, deliver):
-        self.prune_incoming()
+        self.prune_incoming(older_than=time.time() - 7 * 86400)
         number = int(deliver['version'])
         with self.request(f'manifest/{number}') as response:
             manifest = json.load(response)
@@ -428,20 +432,31 @@ class Agent:
             with open(part, 'rb') as done:
                 for block in iter(lambda: done.read(CHUNK), b''):
                     digest.update(block)
-            self.transfer['bytesDone'] += have
+        remaining = size - have
         if have < size:
             headers = {'Range': f'bytes={have}-'} if have else {}
             with self.request(f'file/{sha}', headers=headers, timeout=120) as response:
                 if have and response.status != 206:
                     # the hub sent the whole file: start over
                     have = 0
+                    remaining = size
                     digest = hashlib.sha256()
+                self.transfer['bytesDone'] += have
                 with open(part, 'ab' if have else 'wb') as out:
-                    for block in iter(lambda: response.read(CHUNK), b''):
+                    while remaining:
+                        block = response.read(min(CHUNK, remaining))
+                        if not block:
+                            break
                         out.write(block)
                         digest.update(block)
+                        remaining -= len(block)
                         self.transfer['bytesDone'] += len(block)
                         self.maybe_report()
+                if remaining == 0 and response.read(1):
+                    os.remove(part)
+                    raise HubError(f'file {sha[:12]}…: download exceeds its manifest size')
+        else:
+            self.transfer['bytesDone'] += have
         if not os.path.isfile(part) and size == 0:
             open(part, 'xb').close()
         if os.path.getsize(part) != size or digest.hexdigest() != sha:
@@ -504,13 +519,12 @@ class Agent:
 
     # ---- keep what is needed ----------------------------------------
 
-    def prune_incoming(self):
-        cutoff = time.time() - 7 * 86400
+    def prune_incoming(self, *, older_than=None):
         with os.scandir(self.incoming) as entries:
             for entry in entries:
                 if (re.fullmatch(r"[a-f0-9]{64}(?:\.part)?", entry.name)
                         and entry.is_file(follow_symlinks=False)
-                        and entry.stat(follow_symlinks=False).st_mtime < cutoff):
+                        and (older_than is None or entry.stat(follow_symlinks=False).st_mtime < older_than)):
                     os.unlink(entry.path)
 
     def tidy(self, answer):
@@ -541,8 +555,7 @@ class Agent:
         if deliver and int(deliver['version']) not in self.held():
             # its files are on their way: nothing goes until it is held
             return
-        for name in os.listdir(self.incoming):
-            os.remove(os.path.join(self.incoming, name))
+        self.prune_incoming()
         if removed or not self.collected:
             self.collect_garbage()
             self.collected = True
@@ -556,7 +569,7 @@ class Agent:
         count = 0
         for name in os.listdir(self.site):
             folder = os.path.join(self.site, name)
-            if number_of(name) is None or not os.path.isdir(folder):
+            if not re.fullmatch(r'v[1-9][0-9]*', name) or os.path.islink(folder) or not os.path.isdir(folder):
                 continue
             for here, _, names in os.walk(folder, topdown=False):
                 for file in names:
@@ -583,7 +596,12 @@ class Agent:
             answer = self.report()
         wanted = answer.get('activate')
         if wanted and int(wanted) != self.active():
-            self.activate(int(wanted))
+            try:
+                self.activate(int(wanted))
+            except IncompleteVersion:
+                # The hub also serves assets of the version requested for activation.
+                self.stage({'version': int(wanted)})
+                self.activate(int(wanted))
             changed = True
         self.tidy(answer)
         self.error = None
@@ -722,17 +740,24 @@ def at(site, address):
 
 
 def check_version(site, manifest):
-    """A version plays only when it is all there: every page has its layer, every player its page."""
+    """Require every declared asset and page layer before changing playback."""
     files = manifest.get('files') or {}
     for name in GENERATED:
-        if name not in files or not os.path.isfile(at(site, address_of(files, name))):
+        if name not in files:
             raise HubError(f'version check: {name} missing')
+    addresses = set()
+    for name in files:
+        address = address_of(files, name)
+        target = at(site, address)
+        if not os.path.isfile(target) or os.path.getsize(target) != files[name]['size']:
+            raise IncompleteVersion(f'version check: {name} missing or incomplete')
+        addresses.add(address)
     with open(at(site, address_of(files, 'structure.json')), encoding='utf-8') as source:
         structure = json.load(source)
     for node, page in (structure.get('pages') or {}).items():
         layer = str(page.get('layer') or '')
         safe_address(layer)
-        if not os.path.isfile(at(site, layer)):
+        if layer not in addresses:
             raise HubError(f'version check: page {node} has no layer')
     urls = structure.get('urls') or {}
     for key, player in (structure.get('players') or {}).items():

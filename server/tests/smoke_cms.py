@@ -129,14 +129,16 @@ def main():
                 assert instance.run(once=True) == 1
                 assert "Second CMS page" in served("/v2/layers/8.json")
                 online = True
+                (cms_site / "v1" / "site style.css").unlink()
                 instructions.update(activate=1)
                 instance.round()
                 assert json.loads(served("/current.json"))["version"] == 1
+                assert served("/v1/site%20style.css") == first["site style.css"].decode()
         finally:
             caddy.terminate()
             caddy.wait(timeout=10)
             hub.shutdown()
-    print("PASS CMS HTTPS: key validation, staging, activation, reports, offline playback and rollback.")
+    print("PASS CMS HTTPS: key validation, staging, activation, reports, offline playback and asset repair before rollback.")
 
 
 if __name__ == "__main__":

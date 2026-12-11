@@ -116,8 +116,54 @@ class Phase7Test(unittest.TestCase):
             with self.assertRaisesRegex(agent.HubError, "immutable"):
                 instance.stage({"version": 4})
             self.assertEqual((Path(instance.site) / "v1/layers/8.json").read_bytes(), one["layers/8.json"])
+            stylesheet = Path(instance.site) / "v1/site style.css"
+            stylesheet.write_bytes(b"incomplete")
+            with self.assertRaisesRegex(agent.HubError, "site style.css missing or incomplete"):
+                instance.activate(1)
+            self.assertEqual(instance.active(), 2)
+            instance.stage({"version": 1})
             instance.activate(1)
             self.assertEqual(instance.active(), 1)
+
+    def test_agent_bounds_downloads_and_counts_restarted_transfers_once(self):
+        class Response(io.BytesIO):
+            status = 200
+
+        content = b"fixture media"
+        checksum = hashlib.sha256(content).hexdigest()
+        with tempfile.TemporaryDirectory() as work:
+            instance = agent.Agent({"hub": "https://localhost/", "key": "fixture", "data": work, "content_only": True})
+            partial = Path(instance.incoming) / (checksum + ".part")
+            instance.maybe_report = lambda: None
+            instance.transfer = {"bytesDone": 0}
+            with patch.object(instance, "request", return_value=Response(content + b"extra")):
+                with self.assertRaisesRegex(agent.HubError, "exceeds its manifest size"):
+                    instance.fetch(checksum, len(content))
+            self.assertEqual(instance.transfer["bytesDone"], len(content))
+            self.assertFalse(partial.exists())
+            partial.write_bytes(content[:4])
+            instance.transfer = {"bytesDone": 0}
+            with patch.object(instance, "request", return_value=Response(content)) as request:
+                result = instance.fetch(checksum, len(content))
+            request.assert_called_once_with(f"file/{checksum}", headers={"Range": "bytes=4-"}, timeout=120)
+            self.assertEqual(Path(result).read_bytes(), content)
+            self.assertEqual(instance.transfer["bytesDone"], len(content))
+
+    def test_agent_cleanup_preserves_unmanaged_files(self):
+        with tempfile.TemporaryDirectory() as work:
+            instance = agent.Agent({"hub": "https://localhost/", "key": "fixture", "data": work, "content_only": True})
+            external = Path(work) / "unmanaged"
+            external.mkdir()
+            retained = external / "retained.txt"
+            retained.write_text("keep this file")
+            (Path(instance.site) / "v9").symlink_to(external, target_is_directory=True)
+            scratch = Path(instance.incoming) / ("a" * 64 + ".part")
+            scratch.touch()
+            (Path(instance.incoming) / "unmanaged").mkdir()
+            instance.tidy({})
+            self.assertFalse(scratch.exists())
+            self.assertTrue((Path(instance.incoming) / "unmanaged").is_dir())
+            self.assertEqual(retained.read_text(), "keep this file")
 
     def test_production_agent_requires_https_and_has_no_privileged_commands(self):
         with tempfile.TemporaryDirectory() as work:

@@ -102,7 +102,7 @@ the approved release, then run the updater from the maintenance computer.
 
 ```sh
 python3 server/setup-host.py update fluxo-1001 \
-  --release fluxo-server-0.1.24.tar.gz --signature fluxo-server-0.1.24.tar.gz.sig
+  --release fluxo-server-0.1.25.tar.gz --signature fluxo-server-0.1.25.tar.gz.sig
 ```
 
 With a dedicated SSH profile, append
@@ -150,9 +150,9 @@ On the signing machine, pack an approved source version and sign the
 archive. Distribute the archive and detached signature together.
 
 ```sh
-python3 server/setup-host.py pack-release fluxo-server-0.1.24.tar.gz
+python3 server/setup-host.py pack-release fluxo-server-0.1.25.tar.gz
 openssl pkeyutl -sign -rawin -inkey server-release.key \
-  -in fluxo-server-0.1.24.tar.gz -out fluxo-server-0.1.24.tar.gz.sig
+  -in fluxo-server-0.1.25.tar.gz -out fluxo-server-0.1.25.tar.gz.sig
 ```
 
 ## Update fluxo PLAYER

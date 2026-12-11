@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Refresh the appliance software without changing its network or access policy."""
+import argparse
 import os
 import shutil
 import signal
@@ -12,7 +13,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE))
 
-from fluxo import __version__, host
+from fluxo import __version__, host, release
 from fluxo.cli import SETUP_LOCK
 from fluxo.media import atomic_write, locked
 
@@ -88,6 +89,9 @@ def install_runtime(site):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--signed-release", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError("Run the appliance update with sudo on the NanoPi.")
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -96,6 +100,9 @@ def main():
         site = host.load_site()
         if not (INSTALL / "fluxo").is_dir() or not COMMAND.is_file():
             raise ValueError("Run initial appliance setup before updating.")
+        if args.signed_release:
+            # A checkout migration may have completed while this release was being staged.
+            release.reject_downgrade(PACKAGE, INSTALL)
         if host.wan_setup_open(site) is not False:
             raise ValueError("Close temporary WAN SSH and verify maintenance access before updating.")
         install_runtime(site)

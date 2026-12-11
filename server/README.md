@@ -380,10 +380,10 @@ zeigt die Schritte an. Der USB-Modus wird am NanoPi mit MASK gestartet.
   `https://fluxo-5873.local/` oder `https://led-wand-foyer.local/` öffnen.
   Vor der ersten Veröffentlichung die Adresse mit `/status.html` prüfen.
 - Für die erste Abnahme den Browser verwenden, der die importierte CA
-  als vertrauenswürdig anzeigt. Die signierte Android-App 0.1.25 benötigt
-  die Standort-CA im Android-Systemvertrauensspeicher. Der gewöhnliche
-  USB-Import legt sie im Benutzervertrauensspeicher ab. Die App-Abnahme
-  hängt deshalb vom Verwaltungsverfahren der konkreten Box ab.
+  als vertrauenswürdig anzeigt. Für die signierte Android-App mit privater
+  CA den [Standort-Build](../player/README.md#build-a-release-for-a-site-with-a-private-ca)
+  oder den verwalteten Android-Systemvertrauensspeicher verwenden.
+  Ein gewöhnlicher USB-Import legt die CA im Benutzervertrauensspeicher ab.
 - `sudo fluxo-server check` prüft zusätzlich von der Box aus Caddy mit
   dem öffentlichen CA-Zertifikat für alle Namen, Centrifugo und die aktiven
   Dienste. Am echten Player mit abgezogenem WAN prüfen, dass sein System
@@ -443,8 +443,10 @@ operation.
 
 Each Player opens its own kiosk URL, for example
 `https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. The Android app and browser accept the same URL once each trusts the site
-certificate. The Android release app uses system trust. Importing the root
-certificate in Android security settings may only add it to user trust.
+certificate. The Android release app uses system trust or a CA included in
+the [site build](../player/README.md#build-a-release-for-a-site-with-a-private-ca)
+for the exact hostname. Importing the root certificate in Android security
+settings may only add it to user trust.
 For the first test, verify browser playback first, then use **Check HTTPS**
 inside the Android app before switching to kiosk mode. The four-digit device ID identifies
 the Android device. The CMS key selects its content.
@@ -477,9 +479,8 @@ Reconnect WAN and verify both HTTPS and SSH over the maintenance tunnel.
 Use the previous approved content to test rollback after a successful
 second content publish.
 
-The appliance rollout uses verified manual publishing for this test.
-Test **Deliver**, **Activate**, **Roll back** and remote browser commands
-on DEV. The DEV agent uses a separate configuration and is not part of
-the R3S-LTS installation. Follow the [operating guide](BETRIEB.md) and
-[remote maintenance guide](FERNWARTUNG.md) for the network acceptance
-checks.
+For CMS-managed sites, test **Deliver**, **Activate** and **Roll back** on
+the NanoPi using the [CMS delivery guide](CMS-AGENT.md). The optional DEV
+relay provides browser commands in its separate environment. Follow the
+[operating guide](BETRIEB.md) and [remote maintenance guide](FERNWARTUNG.md)
+for the network acceptance checks.

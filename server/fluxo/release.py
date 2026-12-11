@@ -92,6 +92,11 @@ def version(package):
     return tuple(map(int, match.groups()))
 
 
+def reject_downgrade(package, installed):
+    if version(package) < version(installed):
+        raise ValueError("Cannot install an older Server release.")
+
+
 def apply_release(args):
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     with locked(LOCK), tempfile.TemporaryDirectory(prefix="fluxo-signed-update-") as work:
@@ -110,10 +115,9 @@ def apply_release(args):
         package = staging / "package"
         package.mkdir()
         unpack_release(archive, package)
-        if version(package) < version(Path(__file__).resolve().parents[1]):
-            raise ValueError("Cannot install an older Server release.")
+        reject_downgrade(package, Path(__file__).resolve().parents[1])
         subprocess.run(
-            [sys.executable, "-BEs", str(package / "maintenance" / "update_runtime.py")],
+            [sys.executable, "-BEs", str(package / "maintenance" / "update_runtime.py"), "--signed-release"],
             check=True,
         )
     return 0
