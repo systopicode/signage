@@ -31,6 +31,7 @@ $latestManifest = $latest === null ? null : $manifests[(int) $latest->id];
 $consolidatable = $latestManifest !== null && $latestManifest->isVersioned() && $latestManifest->own() < array_sum(array_column($latestManifest->files, 'size'));
 $when = static fn(?DateTimeImmutable $d): string => $d === null ? '—' : \Systopic\System\Sys\LocalTime::format($d, \Systopic\System\Sys\LocalTime::DATETIME);
 $link = $this->link(...);
+$previewAvailable = Preview::available();
 // keys that said hello to the server but are no player here yet
 $known = array_map(static fn($p): string => (string) $p->key, $this->devices->players());
 $unknown = array_values(array_diff(array_filter((array) ($server->reported['unknown'] ?? []), static fn($k): bool => is_string($k) && preg_match('~^[A-Za-z0-9_-]{4,64}$~', $k) === 1), $known));
@@ -120,12 +121,14 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                         <td title="added ~changed −removed files, list in changes.txt"><?= $change === null ? '—' : $e("+{$change['added']} ~{$change['changed']} −{$change['removed']}") ?></td>
                         <td title="What the server fetches when it holds the version before"><?= $change === null ? '—' : $e(\str::formatbytes($change['bytes'])) ?></td>
                         <td class="signageOpen">
-                            <?php if ($change !== null) {
+                            <?php if ($change !== null && $previewAvailable) {
                                 $start = Preview::baseOf((int) $server->id, $n) . 'player/'; ?>
-                                <a href="<?= $e($start) ?>" target="_blank" rel="noopener" title="The start page of the version">Start</a>
+                                <a href="<?= $e($start) ?>" target="_blank" rel="noopener noreferrer" title="The start page of the version">Start</a>
                                 <?php foreach ($this->playersIn($server, $version) as $key => $name) { ?>
-                                    · <a href="<?= $e($start . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
+                                    · <a href="<?= $e($start . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener noreferrer" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
                                 <?php } ?>
+                            <?php } elseif (!$previewAvailable) { ?>
+                                <span class="tagsHint">Preview origin required</span>
                             <?php } else { echo '—'; } ?>
                         </td>
                         <td>

@@ -1,0 +1,22 @@
+# Use a dedicated registered domain. The backend must keep the original
+# Host header and load the same project and environment as the CMS.
+preview.example.net {
+	log {
+		output discard
+	}
+
+	@preview path /signage/preview/*
+	handle @preview {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up -Cookie
+			header_up -Authorization
+			header_down -Set-Cookie
+			header_down -Access-Control-Allow-Origin
+			header_down -Access-Control-Allow-Credentials
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

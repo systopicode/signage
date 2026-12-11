@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage;
 
 use Systopic\Signage\Hub\Endpoint as HubEndpoint;
+use Systopic\Signage\Preview\Access as PreviewAccess;
 use Systopic\Signage\Preview\Server as PreviewServer;
 
 /**
@@ -25,7 +26,7 @@ final class Frontend implements \Systopic\System\Sys\Frontend
     {
         $path = (string) \app::request()->rawpath;
         return match (true) {
-            PreviewServer::claims($path) => dirname(__DIR__) . '/preview.php',
+            PreviewAccess::isPreviewHost(), PreviewServer::claims($path) => dirname(__DIR__) . '/preview.php',
             HubEndpoint::claims($path) => dirname(__DIR__) . '/hub.php',
             default => null,
         };

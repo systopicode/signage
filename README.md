@@ -35,7 +35,7 @@ The package includes the following components.
   files and pages a page uses is recorded while it renders
   (`systopic/system` `Http\Sources`, `src/Export/Recording.php`).
   `bin/build.php` does the same from the command line. *Open* plays a
-  version in the browser of the CMS (`signage/preview/<server id>/<number>/`,
+  version in the browser on the isolated preview host (`signage/preview/<server id>/<number>/`,
   `src/Preview/`).
 - On DEV, *Deliver*, *Activate* and *Roll back* use the CMS hub protocol
   (`signage/hub/v1/`, `src/Hub/Endpoint.php`). On the R3S-LTS appliance,
@@ -89,3 +89,36 @@ Requires PHP 8.4, `ext-imagick`, [systopic/system](https://github.com/systopicod
 [systopic/db](https://github.com/systopicode/db) and [systopic/cms](https://github.com/systopicode/cms).
 
 © 2026 systopic GmbH, see [LICENSE](LICENSE).
+
+## Isolated CMS preview
+
+Configure a dedicated HTTPS host on a different registered domain from the
+CMS, such as `preview.example.net` for `cms.example.org`. Use a host whose
+last two DNS labels differ from the CMS host. This conservative check
+avoids sharing a cookie domain without relying on a public suffix list.
+
+1. In the PHP environment for this project, set `SIGNAGE_PREVIEW_ORIGIN`
+   to the preview origin, without a path. Set `SIGNAGE_PREVIEW_SIGNING_KEY`
+   to a unique 32-byte key encoded as 64 hex characters. Generate it with
+   `openssl rand -hex 32`. Keep the key in the deployment secrets.
+2. Configure the preview virtual host with the
+   [Caddy example](server/caddy/preview.Caddyfile). Point it to the same
+   CMS project behind a private backend listener that accepts the preview
+   hostname. Preserve the request's Host header. Allow only the preview
+   path and strip request cookies and Authorization plus response cookies
+   and CORS headers. Include the project path in the proxy rule if the CMS
+   uses a subdirectory. Configure HTTPS on the preview host and keep the
+   private backend listener off the Internet.
+3. Open a built version under **Signage → Devices → Server → Open**. The
+   CMS checks your role and redirects to a signed link for that version.
+   Links expire after 30 minutes. Open the version again from the CMS to
+   renew access. Treat preview URLs as credentials and keep them out of
+   public tickets, analytics and access logs, including proxy logs.
+4. Verify that the preview host cannot reach CMS login or administration,
+   that requests without a signed link fail, and that the CMS host
+   redirects previews without serving their content. Packaged scripts,
+   styles, media and page navigation work in the preview. The preview
+   blocks requests to external origins, frames, workers and forms.
+
+With no isolated origin and signing key, the CMS leaves the **Open**
+links unavailable. A live Player uses the site's regular kiosk URL.

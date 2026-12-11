@@ -11,19 +11,8 @@ use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Http\Send;
 use Systopic\System\Auth\Session;
 
-/**
- * Plays a version from `var/signage/hub/` in the browser of the CMS ("Open"
- * at a server in admin/signage/devices, plan §4):
- *
- *   <root>signage/preview/<server id>/<number>/player/?key=<player key>
- *
- * Below that path it answers like the server does at its root (plan
- * §12.3): `current.json` names version `<number>`, `player/` and
- * `index.html` are the loader of that version, `v<k>/<path>` is the file in
- * the folder of version k. Text files get their addresses moved below the
- * path (Readdress) — the version itself stays as the server plays it.
- * Editors and admins only. Videos are sent in parts (Range), so they can
- * seek. Versions of the old layout (before 2026-12-10) are one folder.
+/** The CMS opens a version on the dedicated preview origin. The preview
+ * origin serves only that version's manifest assets through a signed link.
  */
 final class Server
 {
@@ -43,28 +32,47 @@ final class Server
         return rtrim((string) \http::$root, '/') . '/' . self::PREFIX . "$serverId/$number/";
     }
 
+    public static function available(): bool
+    {
+        return Access::load()?->isSeparateFrom((string) \http::$siteUrl) ?? false;
+    }
+
     public static function handle(string $path): never
     {
-        if (!preg_match('~^' . preg_quote(self::PREFIX, '~') . '(\d+)/(\d+)(/.*)?$~', ltrim($path, '/'), $m)) {
+        $previewHost = Access::isPreviewHost();
+        if ($previewHost) {
+            self::isolateResponse();
+        }
+        $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
+        if ($method !== 'GET' && $method !== 'HEAD') {
+            header('Allow: GET, HEAD');
+            Send::fail(405, 'Method not allowed');
+        }
+        if (!preg_match('~^' . preg_quote(self::PREFIX, '~')
+            . '([1-9][0-9]{0,17})/([1-9][0-9]{0,17})(/.*)?$~D', ltrim($path, '/'), $parts)) {
             Send::fail(404, 'Not found');
         }
-        $serverId = (int) $m[1];
-        $number = (int) $m[2];
-        $rest = (string) ($m[3] ?? '');
-        if (!Session::known() || !Session::hasOneRole('cmsAdmin', 'cmsEditor')) {
-            Send::fail(403, 'Editors only');
+        $serverId = (int) $parts[1];
+        $number = (int) $parts[2];
+        $rest = $parts[3] ?? '';
+        $base = self::baseOf($serverId, $number);
+        $access = Access::load();
+        if (!$previewHost) {
+            self::openFromCms($access, $base, $rest, $serverId, $number);
         }
+        if ($access === null || !preg_match('~^/([^/]+)(/.*)?$~D', $rest, $preview)
+            || !$access->accepts($base, $preview[1], time())) {
+            Send::fail(403, 'Preview link is invalid or expired. Open it again from the CMS.');
+        }
+        $base .= $preview[1] . '/';
+        $rest = $preview[2] ?? '';
         $server = Devices::of(Scope::default())->server($serverId);
         $manifest = $server === null ? null : Builder::manifestOf($server, $number);
         if ($manifest === null) {
-            Send::fail(404, "No version $number of server $serverId");
+            Send::fail(404, 'No such preview version');
         }
-        $base = self::baseOf($serverId, $number);
         if ($rest === '' || $rest === '/') {
-            Send::clearOutput();
-            $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
-            header('Location: ' . $base . 'player/' . ($query !== '' ? "?$query" : ''), true, 302);
-            exit;
+            self::redirect($base . 'player/');
         }
         $relative = ltrim($rest, '/');
         if (str_ends_with($relative, '/')) {
@@ -99,6 +107,55 @@ final class Server
             Send::text($extension === 'json' ? $readdress->json($content) : $readdress->text($content), Send::typeOf($file));
         }
         Send::file($file, Send::typeOf($file), 'private, no-store');
+    }
+
+    private static function openFromCms(?Access $access, string $base, string $rest, int $serverId, int $number): never
+    {
+        if (!in_array($rest, ['', '/', '/player', '/player/', '/player/index.html'], true)) {
+            Send::fail(404, 'Preview assets are served on the preview host.');
+        }
+        if (!Session::known() || !Session::hasOneRole('cmsAdmin', 'cmsEditor')) {
+            Send::fail(403, 'Editors only');
+        }
+        if ($access === null || !$access->isSeparateFrom((string) \http::$siteUrl)) {
+            Send::fail(503, 'Configure a separate HTTPS origin for previews.');
+        }
+        $server = Devices::of(Scope::default())->server($serverId);
+        if ($server === null || Builder::manifestOf($server, $number) === null) {
+            Send::fail(404, 'No such preview version');
+        }
+        self::redirect($access->link($base, time()));
+    }
+
+    private static function redirect(string $target): never
+    {
+        $player = $_GET['key'] ?? null;
+        if (is_string($player) && preg_match('~^[A-Za-z0-9_-]{4,64}$~D', $player)) {
+            $target .= '?key=' . rawurlencode($player);
+        }
+        Send::clearOutput();
+        header('Cache-Control: no-store');
+        header('Referrer-Policy: no-referrer');
+        header('Location: ' . $target, true, 302);
+        exit;
+    }
+
+    private static function isolateResponse(): void
+    {
+        header_remove('Set-Cookie');
+        header_remove('Access-Control-Allow-Origin');
+        header_remove('Access-Control-Allow-Credentials');
+        header('Referrer-Policy: no-referrer');
+        header('X-Robots-Tag: noindex, nofollow');
+        header('Cross-Origin-Opener-Policy: same-origin');
+        header('Cross-Origin-Resource-Policy: same-origin');
+        header('Origin-Agent-Cluster: ?1');
+        // Published pages can use their bundled scripts. External requests,
+        // embedding, workers and form submissions are unavailable in preview.
+        header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            . "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; "
+            . "font-src 'self' data:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; "
+            . "object-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'");
     }
 
     /**

@@ -16,7 +16,7 @@ Packages::addLib('systopic/signage', __DIR__);
 // panels/admin/015_signage — hubs, servers, players, packages
 Packages::addPanels('systopic/signage', 'Systopic\Signage\Panels');
 
-// signage/preview/<package>/<number>/ — a version played in the browser of the CMS
+// signage/preview/<server>/<number>/ — CMS entry point for the isolated preview
 Packages::addFrontend(new \Systopic\Signage\Frontend());
 
 // signage_hubs, signage_servers, signage_players, signage_packages, signage_versions
