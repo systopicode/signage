@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Systopic\Signage\Panels\Root\Admin\Signage\Devices;
 
+use Systopic\Signage\Export\Builder;
+use Systopic\Signage\Export\Manifest;
 use Systopic\Signage\Queries\Devices\Devices;
-use Systopic\Signage\Queries\Packages\Packages;
 use Systopic\Signage\Queries\PageChoice\PageChoice;
+use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
+use Systopic\Signage\Tables\Versions\Model as Version;
 use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 
 /**
@@ -18,6 +21,9 @@ use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
  *
  * Fields save on change: `saveField` with `data-kind`, `data-object_id` of
  * the section and `data-field` of the input, the value as `value`.
+ *
+ * A server is its own package: Build exports the pages of its players as
+ * its next version, Deliver hands a version to the server.
  */
 class Panel extends CmsPanel
 {
@@ -31,8 +37,8 @@ class Panel extends CmsPanel
         get => Devices::of($this->scope);
     }
 
-    public Packages $packages {
-        get => Packages::of($this->scope);
+    public Versions $versions {
+        get => Versions::of($this->scope);
     }
 
     public PageChoice $pages {
@@ -86,13 +92,6 @@ class Panel extends CmsPanel
         return $this->href . ($kind === '' ? '?all=1' : "?$kind=$id");
     }
 
-    /** The node of the package a server plays; NULL when it plays all pages or none. */
-    public function sourceOf(?Server $server): ?int
-    {
-        $package = $server?->package;
-        return $package?->relationId('node');
-    }
-
     /** @return array<int, Hub> */
     public function hubsById(): array
     {
@@ -113,13 +112,61 @@ class Panel extends CmsPanel
         return $out;
     }
 
-    /** @return array<int, \Systopic\Signage\Tables\Packages\Model> */
-    public function packagesById(): array
+    /**
+     * What each version changes against the one before it, by version id:
+     * `+3 ~1 −0`, and the bytes a server holding the older one fetches.
+     *
+     * @param list<Version> $versions newest first
+     * @return array<int, array{added: int, changed: int, removed: int, bytes: int}|null> null: no manifest
+     */
+    public function changes(Server $server, array $versions): array
+    {
+        $manifests = $this->manifests($server, $versions);
+        $out = [];
+        $ids = array_keys($manifests);
+        foreach ($ids as $i => $id) {
+            $before = isset($ids[$i + 1]) ? $manifests[$ids[$i + 1]] : null;
+            $out[$id] = $manifests[$id]?->diff($before);
+        }
+        return $out;
+    }
+
+    /**
+     * The manifests of the versions, by version id (read once per request).
+     *
+     * @param list<Version> $versions
+     * @return array<int, ?Manifest> null: no manifest
+     */
+    public function manifests(Server $server, array $versions): array
     {
         $out = [];
-        foreach ($this->packages->packages as $package) {
-            $out[(int) $package->id] = $package;
+        foreach ($versions as $version) {
+            $id = (int) $version->id;
+            $this->manifestCache[$id] ??= Builder::manifestOf($server, (int) $version->number) ?? false;
+            $out[$id] = $this->manifestCache[$id] ?: null;
         }
+        return $out;
+    }
+
+    /** @var array<int, Manifest|false> */
+    private array $manifestCache = [];
+
+    /**
+     * The players a version knows (its structure.json, in whichever folder
+     * it lies), key => name — to open it as one of them.
+     *
+     * @return array<string, string>
+     */
+    public function playersIn(Server $server, Version $version): array
+    {
+        $manifest = $this->manifests($server, [$version])[(int) $version->id];
+        $file = $manifest === null ? null : Builder::fileOf($server, $manifest, 'structure.json');
+        $structure = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        $out = [];
+        foreach ((array) ($structure['players'] ?? []) as $key => $player) {
+            $out[(string) $key] = (string) ($player['name'] ?? $key);
+        }
+        asort($out, SORT_NATURAL | SORT_FLAG_CASE);
         return $out;
     }
 

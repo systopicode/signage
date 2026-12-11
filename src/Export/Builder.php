@@ -9,27 +9,44 @@ use RuntimeException;
 use Systopic\Db\Scope;
 use Systopic\Db\Type\BigInt;
 use Systopic\Signage\Queries\Devices\Devices;
-use Systopic\Signage\Queries\Packages\Packages;
 use Systopic\Signage\Queries\PageChoice\PageChoice;
-use Systopic\Signage\Tables\Packages\Model as Package;
+use Systopic\Signage\Queries\Versions\Versions;
+use Systopic\Signage\Tables\Players\Model as Player;
+use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Versions\Model as Version;
 use Systopic\System\Tables\Users\Model as User;
 
 /**
- * Builds a version of a package (plan §3):
+ * Builds a version for a server (plan §3, §12):
  *
- *     var/signage/<package id>/<number>/
- *       manifest.json        every file with sha256 and size
- *       structure.json       pages, addresses, players, assets
- *       layers/<node>.json   per page: title, body class, body
- *       index.html, player/  the player (loader)
- *       css/ js/ var/ …      the files the pages use, at their paths below public/
+ *     var/signage/hub/
+ *       hashes.json                         sha256 of the files of public/, by size and time
+ *       servers/<server>/v<n>/              what came new with version n, at its path:
+ *         manifest.json        every file of the version with sha256, size and `v`,
+ *                              the folder it lies in (format 2)
+ *         structure.json       pages, addresses, players, assets
+ *         layers/<node>.json   per page: title, body class, body
+ *         index.html, player/  the player (loader and script)
+ *         css/ js/ var/ …      the files the pages use, at their paths below public/
+ *         changes.txt          what changed against the version before (hub only)
+ *         source.json          the pages as the site rendered them (hub only):
+ *                              what Consolidate builds from
  *
- * Each page is rendered by the site itself, over HTTP and without a
- * session: what a visitor sees is what the version holds — unpublished
- * pages answer 404 and stay out. Addresses are moved to the version root
- * `/` (Rebase). A build with the same content as the latest version is
- * dropped.
+ * A version addresses a file in the folder it lies in: `/v7/css/a.css`. A
+ * file that did not change since the version before stays in its folder,
+ * so a version folder holds only what is new — no store, no links
+ * (plan §12.3, E11). Consolidate copies every file of the latest version
+ * into a new one; after that the older versions can be removed (Cleanup).
+ *
+ * What goes in comes from the players of the server: the page of each, the
+ * pages below it and - unless the player stays below its page - every page
+ * they link to, again and again. Each page is rendered by the site itself,
+ * over HTTP and without a session: what a visitor sees is what the version
+ * holds — unpublished pages answer 404 and stay out. While it renders, the
+ * page records which files and pages the system made addresses for
+ * (Recording); what its HTML holds besides is taken too and reported as
+ * hand-written when it is a medium. A build with the same content as the
+ * latest version is dropped.
  */
 final class Builder
 {
@@ -37,7 +54,24 @@ final class Builder
     public array $notes = [];
 
     private Rebase $rebase;
-    private Store $store;
+    private Files $hashes;
+
+    /** @var array<int, array{layer: Layer, links: list<int>}|null> node => rendered page, null: left out */
+    private array $rendered = [];
+
+    /** @var array<string, true> files recorded by the pages */
+    private array $recorded = [];
+
+    /** @var array<string, string> family prefix => one of its files */
+    private array $families = [];
+
+    /** @var array<string, string> hand-written medium => label of the page */
+    private array $handWritten = [];
+
+    /** @var list<string> files fetched from the site that are not in public/ */
+    private array $temporary = [];
+
+    private int $unrecorded = 0;
 
     public function __construct(
         private readonly Scope $scope,
@@ -51,13 +85,19 @@ final class Builder
         private readonly string $siteUrl,
     ) {
         $this->rebase = new Rebase($root, $siteUrl);
-        $this->store = new Store(rtrim($workDir, '/\\') . '/store');
+        $this->hashes = new Files(self::hubDir($workDir) . '/hashes.json');
     }
 
     /** `var/signage/` of the project, as a native path with forward slashes. */
     public static function workDir(): string
     {
         return self::native((string) \fs::$projectRoot) . '/var/signage';
+    }
+
+    /** `var/signage/hub/`: what this CMS holds as a hub. */
+    public static function hubDir(?string $workDir = null): string
+    {
+        return rtrim($workDir ?? self::workDir(), '/\\') . '/hub';
     }
 
     /** A builder for this project; the pages are fetched from `$siteUrl`, its path is the application root. */
@@ -74,44 +114,174 @@ final class Builder
         return rtrim(str_replace('\\', '/', \fs::toNative($path)), '/');
     }
 
-    /** The folder of a version. */
-    public static function dirOf(string $workDir, int $packageId, int $number): string
+    /** The folder of the versions of a server. */
+    public static function serverDir(string $folder, ?string $workDir = null): string
     {
-        return rtrim($workDir, '/\\') . "/$packageId/$number";
+        return self::hubDir($workDir) . "/servers/$folder";
+    }
+
+    /** The folder of a version: what came new with it, its manifest. */
+    public static function dirOf(Server $server, int $number, ?string $workDir = null): string
+    {
+        return self::serverDir($server->folder, $workDir) . "/v$number";
+    }
+
+    /** The manifest of a version, null when its folder is gone. */
+    public static function manifestOf(Server $server, int $number, ?string $workDir = null): ?Manifest
+    {
+        return Manifest::load(self::dirOf($server, $number, $workDir) . '/manifest.json');
+    }
+
+    /** Where a file of a version lies on the hub. */
+    public static function fileOf(Server $server, Manifest $manifest, string $path, ?string $workDir = null): ?string
+    {
+        $v = $manifest->folderOf($path);
+        return $v === null ? null : self::dirOf($server, $v, $workDir) . "/$path";
+    }
+
+    /** The server was renamed: its versions move along. */
+    public static function renameServer(string $from, string $to): void
+    {
+        $old = self::serverDir($from);
+        $new = self::serverDir($to);
+        if ($from !== $to && is_dir($old) && !file_exists($new)) {
+            @rename($old, $new);
+        }
     }
 
     /** @return Version|null null: nothing changed since the latest version */
-    public function build(Package $package, ?int $userId): ?Version
+    public function build(Server $server, ?int $userId): ?Version
     {
         @set_time_limit(0);
         $pages = PageChoice::of($this->scope);
-        $source = $package->relationId('node');
-        $nodes = array_values(array_filter(array_keys($pages->pages), static fn(int $node): bool => $pages->isWithin($node, $source)));
-        if ($nodes === []) {
-            throw new RuntimeException('The package has no pages.');
+        $players = array_values(array_filter(Devices::of($this->scope)->playersOf($server), static fn(Player $p): bool => isset($pages->pages[(int) $p->relationId('node')])));
+        if ($players === []) {
+            throw new RuntimeException('No player of this server has a page.');
+        }
+        $latest = Versions::of($this->scope)->latest($server);
+        $number = (int) ($latest?->number ?? 0) + 1;
+        $before = $latest === null ? null : self::manifestOf($server, (int) $latest->number, $this->workDir);
+        if ($latest !== null && !$before?->isVersioned()) {
+            $this->notes[] = 'v' . (int) $latest->number . ' has the old layout: every file goes into v' . $number . ' (a consolidated version).';
         }
 
-        $packageDir = rtrim($this->workDir, '/\\') . '/' . (int) $package->id;
-        $temp = "$packageDir/.build-" . bin2hex(random_bytes(4));
-        Store::ensureDir($temp);
         try {
-            $manifest = new Manifest();
-            $structure = $this->writePages($package, $nodes, $pages, $temp, $manifest);
-            $this->writePlayer($temp, $manifest);
-            $this->writeJson($temp, 'structure.json', $structure, $manifest);
-            $this->store->save();
+            [$source, $groups] = $this->renderPages($server, $players, $pages);
+            $files = $this->collectFiles(array_keys($source['files']), $groups);
+            unset($source['files']);
+            $this->hashes->save();
+            $source['families'] = $this->families;
+            $folders = Folders::plan($number, array_map(static fn(array $f): string => $f['sha256'], $files), $groups, $this->families, $before);
+            return $this->write($server, $number, $source, $files, $folders, $before?->isVersioned() ? $before : null, $latest, $userId, true, $before);
+        } finally {
+            foreach ($this->temporary as $file) {
+                @unlink($file);
+            }
+        }
+    }
 
-            $latest = Packages::of($this->scope)->latest($package);
+    /**
+     * A new version with the content of the latest, every file in its own
+     * folder — no rendering. Afterwards the older versions hold nothing the
+     * newest needs and can be removed.
+     */
+    public function consolidate(Server $server, ?int $userId): Version
+    {
+        @set_time_limit(0);
+        $latest = Versions::of($this->scope)->latest($server);
+        $manifest = $latest === null ? null : self::manifestOf($server, (int) $latest->number, $this->workDir);
+        $source = $latest === null ? null : json_decode((string) @file_get_contents(self::dirOf($server, (int) $latest->number, $this->workDir) . '/source.json'), true);
+        if ($manifest === null || !$manifest->isVersioned() || !is_array($source)) {
+            throw new RuntimeException('Only a version built since 2026-12-10 can be consolidated: build first.');
+        }
+        $number = (int) $latest->number + 1;
+        $files = [];
+        foreach ($manifest->files as $path => $file) {
+            if ($path === 'structure.json' || str_starts_with($path, 'layers/')) {
+                continue;   // written again: they carry the addresses
+            }
+            $at = self::fileOf($server, $manifest, $path, $this->workDir);
+            if ($at === null || !is_file($at)) {
+                throw new RuntimeException("v{$latest->number} misses $path on the hub.");
+            }
+            $files[$path] = ['file' => $at, 'sha256' => $file['sha256'], 'size' => (int) $file['size']];
+        }
+        $folders = Folders::all($number, array_keys($files));
+        foreach ((array) ($source['families'] ?? []) as $prefix => $member) {
+            $folders->addFamily((string) $prefix, $number);
+        }
+        $version = $this->write($server, $number, $source, $files, $folders, null, $latest, $userId, false, $manifest);
+        if ($version === null) {
+            throw new RuntimeException('Nothing to consolidate.');
+        }
+        return $version;
+    }
+
+    /**
+     * Writes version `$number`: the files whose folder it is, the layers and
+     * the structure with every address in its folder, the manifest.
+     *
+     * @param array<string, mixed> $source structure, layers (as the site rendered them), families
+     * @param array<string, array{file: string, sha256: string, size: int}> $files path => where it is now
+     * @param ?Manifest $reuse the version before: unchanged layers, structure and player stay where they are
+     * @param ?Manifest $previous the version before, for changes.txt (defaults to `$reuse`)
+     * @return Version|null null: the same as the latest version
+     */
+    private function write(Server $server, int $number, array $source, array $files, Folders $folders, ?Manifest $reuse, ?Version $latest, ?int $userId, bool $generatePlayer, ?Manifest $previous = null): ?Version
+    {
+        $serverDir = self::serverDir($server->folder, $this->workDir);
+        $temp = "$serverDir/.build-" . bin2hex(random_bytes(4));
+        Files::ensureDir($temp);
+        try {
+            $manifest = new Manifest(meta: ['version' => $number]);
+            foreach ($files as $path => $file) {
+                $v = $folders->files[$path] ?? $number;
+                $manifest->add($path, $file['sha256'], $file['size'], $v);
+                if ($v === $number) {
+                    Files::copy($file['file'], "$temp/$path");
+                }
+            }
+            // generated files: where the version before has the same, they stay there
+            $generated = function (string $path, string $content) use ($manifest, $reuse, $number, $temp, $folders): void {
+                $sha = hash('sha256', $content);
+                $old = $reuse?->files[$path] ?? null;
+                $v = $old !== null && $old['sha256'] === $sha && isset($old['v']) ? (int) $old['v'] : $number;
+                $manifest->add($path, $sha, strlen($content), $v);
+                $folders->add($path, $v);
+                if ($v === $number) {
+                    Files::write("$temp/$path", $content);
+                }
+            };
+            if ($generatePlayer) {
+                $player = dirname(__DIR__, 2) . '/public/player';
+                $loader = (string) file_get_contents("$player/index.html");
+                $generated('index.html', $loader);
+                $generated('player/index.html', $loader);
+                $generated('player/player.js', (string) file_get_contents("$player/player.js"));
+            }
+
+            $rebase = $this->rebase->withFolders($folders);
+            $structure = (array) $source['structure'];
+            foreach ((array) $source['layers'] as $node => $raw) {
+                $layer = Layer::fromSource((array) $raw);
+                $generated("layers/$node.json", self::json($layer->toArray($rebase)));
+                $structure['pages'][$node]['layer'] = $manifest->addressOf("layers/$node.json");
+            }
+            foreach (['css', 'js'] as $kind) {
+                $structure['assets'][$kind] = array_values(array_unique(array_map($rebase->address(...), (array) ($structure['assets'][$kind] ?? []))));
+            }
+            $structure['assets']['meta'] = array_values(array_map($rebase->text(...), (array) ($structure['assets']['meta'] ?? [])));
+            $generated('structure.json', self::json($structure));
+
             $hash = $manifest->contentHash();
             if ($latest !== null && $latest->manifestHash === $hash) {
-                self::remove($temp);
                 $this->notes[] = 'Nothing changed since v' . (int) $latest->number . '.';
                 return null;
             }
 
             $version = new Version();
-            $version->package = $package;
-            $version->number = (int) ($latest?->number ?? 0) + 1;
+            $version->server = $server;
+            $version->number = $number;
             $version->manifestHash = $hash;
             $version->files = count($manifest->files);
             $version->size = new BigInt($manifest->size());
@@ -119,118 +289,282 @@ final class Builder
             $version->createdBy = $userId !== null && $userId > 0 ? User::withId($userId) : null;
 
             $manifest->meta = [
-                'package' => ['id' => (int) $package->id, 'name' => (string) $package->name],
-                'version' => $version->number,
+                'format' => Manifest::FORMAT,
+                'server' => ['id' => (int) $server->id, 'name' => (string) $server->name],
+                'version' => $number,
                 'created' => $version->created->format(DATE_ATOM),
                 'contentHash' => $hash,
+                'consolidated' => !$generatePlayer,
             ];
-            file_put_contents("$temp/manifest.json", $manifest->toJson());
+            Files::write("$temp/manifest.json", $manifest->toJson());
+            Files::write("$temp/source.json", self::json($source));
+            $previous ??= $reuse;
+            $text = $manifest->changesText($previous, "v$number", $latest === null ? null : 'v' . (int) $latest->number);
+            if (!$generatePlayer) {
+                $text = "v$number consolidates v" . (int) $latest?->number . ": every file in v$number, " . self::megabytes($manifest->own()) . ".\n" . $text;
+            }
+            Files::write("$temp/changes.txt", $text);
 
-            $dir = self::dirOf($this->workDir, (int) $package->id, $version->number);
+            $dir = self::dirOf($server, $number, $this->workDir);
             if (is_dir($dir)) {
-                self::remove($dir);   // left over from a build that was not recorded
+                Files::remove($dir);   // left over from a build that was not recorded
             }
             if (!rename($temp, $dir)) {
                 throw new RuntimeException("Cannot move the build to $dir");
             }
             $this->scope->save($version);
             return $version;
-        } catch (\Throwable $e) {
-            self::remove($temp);
-            throw $e;
+        } finally {
+            Files::remove($temp);
         }
     }
 
-    /**
-     * Renders every page, writes its layer, places the files it uses.
-     *
-     * @param list<int> $nodes
-     * @return array<string, mixed> structure.json
-     */
-    private function writePages(Package $package, array $nodes, PageChoice $pages, string $dir, Manifest $manifest): array
+    private static function json(array $data): string
     {
-        $structure = ['package' => ['id' => (int) $package->id, 'name' => (string) $package->name], 'start' => null, 'pages' => [], 'urls' => [], 'players' => [], 'assets' => ['css' => [], 'js' => [], 'meta' => []]];
-        $files = [];
-        foreach ($nodes as $node) {
-            $url = PageChoice::link($this->scope, $node);
-            if ($url === null) {
-                $this->notes[] = 'No address: ' . $pages->label($node);
-                continue;
-            }
-            [$status, $html] = $this->fetch($url);
-            if ($status !== 200) {
-                $this->notes[] = "Left out ($status): " . $pages->label($node) . " $url";
-                continue;
-            }
-            $layer = Layer::fromHtml($node, $url, $html, $this->rebase);
-            $this->writeJson($dir, "layers/$node.json", $layer->toArray(), $manifest);
-            $structure['pages'][$node] = ['url' => $url, 'title' => $layer->title, 'parent' => $pages->pages[$node]['parent'] ?: null, 'layer' => "layers/$node.json"];
-            $structure['urls'][$url] = $node;
-            $structure['start'] ??= $url;
-            foreach (['css', 'js', 'meta'] as $kind) {
-                foreach ($layer->$kind as $item) {
-                    if (!in_array($item, $structure['assets'][$kind], true)) {
-                        $structure['assets'][$kind][] = $item;
+        return (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private static function megabytes(int $bytes): string
+    {
+        return $bytes < 1048576 ? ceil($bytes / 1024) . ' KB' : round($bytes / 1048576, 1) . ' MB';
+    }
+
+    /**
+     * Renders the pages of every player.
+     *
+     * @param list<Player> $players with a page
+     * @return array{0: array<string, mixed>, 1: list<list<string>>} the source (structure, layers, files used), groups of files that share a folder
+     */
+    private function renderPages(Server $server, array $players, PageChoice $pages): array
+    {
+        $source = [
+            'structure' => ['server' => ['id' => (int) $server->id, 'name' => (string) $server->name], 'start' => null, 'pages' => [], 'urls' => [], 'players' => [], 'assets' => ['css' => [], 'js' => [], 'meta' => []]],
+            'layers' => [],
+            'files' => [],
+        ];
+        $groups = [];
+        $reachOf = [];
+        $linked = [];
+        [$recording, $token] = Recording::open();
+        try {
+            foreach ($players as $player) {
+                $start = (int) $player->relationId('node');
+                $reach = [$start => true];
+                foreach (array_keys($pages->pages) as $node) {
+                    if ($node !== $start && $pages->isWithin($node, $start)) {
+                        $reach[$node] = true;
                     }
+                }
+                $queue = array_keys($reach);
+                while ($queue !== []) {
+                    $node = (int) array_shift($queue);
+                    $page = $this->render($node, $pages, $recording, $token, $source, $groups);
+                    if ($page === null || $player->reach === Player::REACH_PAGE) {
+                        continue;
+                    }
+                    foreach ($page['links'] as $target) {
+                        if (!isset($reach[$target])) {
+                            $reach[$target] = true;
+                            $linked[$target] = true;
+                            $queue[] = $target;
+                        }
+                    }
+                }
+                $reachOf[(string) $player->key] = array_values(array_filter(array_keys($reach), fn(int $n): bool => ($this->rendered[$n] ?? null) !== null));
+            }
+        } finally {
+            Recording::close($recording);
+        }
+        if ($linked !== []) {
+            $this->notes[] = 'Pages added through links: ' . count($linked) . '.';
+        }
+        if ($this->unrecorded > 0) {
+            $this->notes[] = "Pages that recorded nothing (addresses only from their HTML): {$this->unrecorded}.";
+        }
+        if ($this->handWritten !== []) {
+            $first = array_key_first($this->handWritten);
+            $this->notes[] = 'Hand-written addresses (not made by the system): ' . count($this->handWritten) . ", e.g. $first on " . $this->handWritten[$first] . '.';
+        }
+        $structure = &$source['structure'];
+        if ($structure['pages'] === []) {
+            throw new RuntimeException('No page of the players could be rendered.');
+        }
+        // the start page of the version: the page of its first player
+        $structure['start'] = $structure['pages'][(int) $players[0]->relationId('node')]['url'] ?? $structure['start'];
+        $structure['players'] = $this->players($server, $structure['urls'], $pages, $reachOf);
+        unset($structure);
+        return [$source, $groups];
+    }
+
+    /**
+     * Renders a page once and takes it into the source: its layer, the
+     * files it uses, the pages it links to.
+     *
+     * @param array<string, mixed> $source
+     * @param list<list<string>> $groups
+     * @return array{layer: Layer, links: list<int>}|null null: left out
+     */
+    private function render(int $node, PageChoice $pages, string $recording, string $token, array &$source, array &$groups): ?array
+    {
+        if (array_key_exists($node, $this->rendered)) {
+            return $this->rendered[$node];
+        }
+        $this->rendered[$node] = null;
+        $url = PageChoice::link($this->scope, $node);
+        if ($url === null) {
+            $this->notes[] = 'No address: ' . $pages->label($node);
+            return null;
+        }
+        [$status, $html] = $this->fetch($url, Recording::header($recording, $token, $node));
+        if ($status !== 200) {
+            $this->notes[] = "Left out ($status): " . $pages->label($node) . " $url";
+            return null;
+        }
+        $layer = Layer::fromHtml($node, $url, $html, $this->rebase);
+        $links = [];
+        $used = Recording::read($recording, $node);
+        if ($used === null) {
+            $this->unrecorded++;
+        } else {
+            foreach ($used['files'] as $path) {
+                $source['files'][$path] = $this->recorded[$path] = true;
+            }
+            foreach ($used['prefixes'] as $prefix) {
+                $family = $this->family($prefix);
+                foreach ($family as $path) {
+                    $source['files'][$path] = $this->recorded[$path] = true;
+                }
+                if ($family !== []) {
+                    $this->families[$prefix] = $family[0];
+                    $groups[] = $family;
+                }
+            }
+            // a page it links to - if the link reached what the player shows (not the
+            // head: canonical, hreflang, breadcrumb data name pages nobody navigates to)
+            foreach ($used['pages'] as $target => $addresses) {
+                if ($target !== $node && isset($pages->pages[$target]) && self::shows($layer->body, $addresses)) {
+                    $links[] = $target;
                 }
             }
             foreach ($this->rebase->paths($html) as $path) {
-                $files[$path] = true;
+                if (str_starts_with($path, 'var/') && !isset($this->recorded[$path]) && !$this->inFamily($path, $used['prefixes'])
+                    && is_file($this->publicDir . '/' . $path)) {
+                    $this->handWritten[$path] ??= $pages->label($node);
+                }
             }
         }
-        if ($structure['pages'] === []) {
-            throw new RuntimeException('No page of the package could be rendered.');
+        $structure = &$source['structure'];
+        $structure['pages'][$node] = ['url' => $url, 'title' => $layer->title, 'parent' => $pages->pages[$node]['parent'] ?: null];
+        $structure['urls'][$url] = $node;
+        $structure['start'] ??= $url;
+        foreach (['css', 'js', 'meta'] as $kind) {
+            foreach ($layer->$kind as $item) {
+                if (!in_array($item, $structure['assets'][$kind], true)) {
+                    $structure['assets'][$kind][] = $item;
+                }
+            }
         }
-        $this->placeFiles(array_keys($files), $dir, $manifest);
-        $structure['players'] = $this->players($package, $structure['urls'], $pages);
-        return $structure;
+        unset($structure);
+        $source['layers'][$node] = $layer->toSource();
+        // what the HTML addresses besides the recording: project CSS/JS, hand-written addresses
+        foreach ($this->rebase->paths($html) as $path) {
+            $source['files'][$path] = true;
+        }
+        return $this->rendered[$node] = ['layer' => $layer, 'links' => $links];
+    }
+
+    /** Does the HTML carry one of the addresses (as is, in an attribute, in JSON)? */
+    private static function shows(string $html, array $addresses): bool
+    {
+        foreach ($addresses as $address) {
+            if ($address !== '' && (str_contains($html, $address) || str_contains($html, htmlspecialchars($address, ENT_QUOTES))
+                    || str_contains($html, str_replace('/', '\/', $address)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
-     * The players of the servers that play this package.
+     * The files of a family the client completes itself (`<stem>--` +
+     * size): all that are there.
+     *
+     * @return list<string>
+     */
+    private function family(string $prefix): array
+    {
+        $folder = dirname($prefix);
+        $start = basename($prefix);
+        $dir = $this->publicDir . '/' . $folder;
+        $out = [];
+        foreach (is_dir($dir) ? (scandir($dir) ?: []) : [] as $name) {
+            if ($name !== '.' && $name !== '..' && str_starts_with($name, $start) && is_file("$dir/$name")) {
+                $out[] = "$folder/$name";
+            }
+        }
+        return $out;
+    }
+
+    /** @param list<string> $prefixes */
+    private function inFamily(string $path, array $prefixes): bool
+    {
+        foreach ($prefixes as $prefix) {
+            if (str_starts_with($path, $prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The players of the server, each with the pages it may show.
      *
      * @param array<string, int> $urls
+     * @param array<string, list<int>> $reachOf player key => nodes
      * @return array<string, array<string, mixed>> key => player
      */
-    private function players(Package $package, array $urls, PageChoice $pages): array
+    private function players(Server $server, array $urls, PageChoice $pages, array $reachOf): array
     {
         $out = [];
-        $devices = Devices::of($this->scope);
         $byNode = array_flip($urls);
-        foreach ($devices->serversWithPackage((int) $package->id) as $server) {
-            foreach ($devices->playersOf($server) as $player) {
-                $node = $player->relationId('node');
-                $url = $node !== null ? ($byNode[$node] ?? null) : null;
-                if ($node !== null && $url === null) {
-                    $this->notes[] = "Player {$player->name}: its page " . $pages->label($node) . ' is not in the version.';
-                }
-                $out[(string) $player->key] = [
-                    'name' => (string) $player->name,
-                    'server' => (string) $server->name,
-                    'node' => $url !== null ? $node : null,
-                    'url' => $url,
-                    'width' => (int) $player->width,
-                    'height' => (int) $player->height,
-                    'orientation' => (string) $player->orientation,
-                    'input' => (string) $player->input,
-                ];
+        foreach (Devices::of($this->scope)->playersOf($server) as $player) {
+            $node = $player->relationId('node');
+            $url = $node !== null ? ($byNode[$node] ?? null) : null;
+            if ($node !== null && $url === null) {
+                $this->notes[] = "Player {$player->name}: its page " . $pages->label($node) . ' is not in the version.';
             }
+            $out[(string) $player->key] = [
+                'name' => (string) $player->name,
+                'server' => (string) $server->name,
+                'node' => $url !== null ? $node : null,
+                'url' => $url,
+                'reach' => (string) $player->reach,
+                'pages' => $reachOf[(string) $player->key] ?? [],
+                'width' => (int) $player->width,
+                'height' => (int) $player->height,
+                'orientation' => (string) $player->orientation,
+                'input' => (string) $player->input,
+            ];
         }
         ksort($out, SORT_STRING);
         return $out;
     }
 
     /**
-     * Places the files of public/ the pages use, and what their stylesheets
-     * use (fonts, images), at the same paths.
+     * The files of public/ the pages use, and what their stylesheets use
+     * (fonts, images), with sha256 and size. A stylesheet and what it refers
+     * to relatively become a group: they must lie in one folder.
      *
      * @param list<string> $paths below public/
+     * @param list<list<string>> $groups
+     * @return array<string, array{file: string, sha256: string, size: int}>
      */
-    private function placeFiles(array $paths, string $dir, Manifest $manifest): void
+    private function collectFiles(array $paths, array &$groups): array
     {
         $public = rtrim($this->publicDir, '/\\');
         $queue = $paths;
         $done = [];
+        $out = [];
         while ($queue !== []) {
             $path = ltrim(str_replace('\\', '/', (string) array_shift($queue)), '/');
             if (isset($done[$path]) || str_contains($path, '..') || str_ends_with($path, '.php')) {
@@ -238,7 +572,6 @@ final class Builder
             }
             $done[$path] = true;
             $file = "$public/$path";
-            $temp = null;
             if (!is_file($file) && str_starts_with($path, 'var/formats/') && !preg_match('~\s~', $path)) {
                 // image formats are made on the first request: ask the site for them
                 [$status, $body] = $this->fetch(implode('/', array_map('rawurlencode', explode('/', $path))));
@@ -248,24 +581,26 @@ final class Builder
                     continue;
                 }
                 if (!is_file($file)) {
-                    $temp = $file = (string) tempnam(sys_get_temp_dir(), 'sig');
-                    file_put_contents($temp, $body);
+                    $file = (string) tempnam(sys_get_temp_dir(), 'sig');
+                    file_put_contents($file, $body);
+                    $this->temporary[] = $file;
                 }
             }
             if (!is_file($file)) {
                 continue;
             }
-            $hash = $this->store->place($file, "$dir/$path");
-            $manifest->add($path, $hash, (int) filesize($file));
+            $out[$path] = ['file' => $file, 'sha256' => $this->hashes->hash($file), 'size' => (int) filesize($file)];
             if (str_ends_with(strtolower($path), '.css')) {
-                foreach (self::cssReferences((string) file_get_contents($file), dirname($path)) as $ref) {
+                $refs = self::cssReferences((string) file_get_contents($file), dirname($path));
+                if ($refs !== []) {
+                    $groups[] = [$path, ...$refs];
+                }
+                foreach ($refs as $ref) {
                     $queue[] = $ref;
                 }
             }
-            if ($temp !== null) {
-                @unlink($temp);
-            }
         }
+        return $out;
     }
 
     /**
@@ -296,31 +631,6 @@ final class Builder
         return $out;
     }
 
-    /** The player: index.html at the root and under player/, its script. */
-    private function writePlayer(string $dir, Manifest $manifest): void
-    {
-        $player = dirname(__DIR__, 2) . '/public/player';
-        foreach (['index.html' => 'index.html', 'player/index.html' => 'index.html', 'player/player.js' => 'player.js'] as $target => $source) {
-            $content = (string) file_get_contents("$player/$source");
-            if ($target === 'index.html') {
-                // the same page one folder up: the script stays in player/
-                $content = str_replace('src="player.js"', 'src="player/player.js"', $content);
-            }
-            $this->writeFile($dir, $target, $content, $manifest);
-        }
-    }
-
-    private function writeJson(string $dir, string $path, array $data, Manifest $manifest): void
-    {
-        $this->writeFile($dir, $path, (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $manifest);
-    }
-
-    /** Like every file of a version, in the store too: the hub hands files out by their sha256. */
-    private function writeFile(string $dir, string $path, string $content, Manifest $manifest): void
-    {
-        $manifest->add($path, $this->store->placeContent($content, "$dir/$path"), strlen($content));
-    }
-
     /**
      * A redirect to the same path is followed (http → https: the site URL
      * of a CLI request or behind a proxy); one to another path is not — a
@@ -328,7 +638,7 @@ final class Builder
      *
      * @return array{0: int, 1: string} status, body
      */
-    private function fetch(string $url): array
+    private function fetch(string $url, ?string $header = null): array
     {
         $address = rtrim($this->siteUrl, '/') . '/' . ltrim($url, '/');
         $curl = curl_init($address);
@@ -342,6 +652,7 @@ final class Builder
             // the CMS asks itself, often on a local certificate
             CURLOPT_SSL_VERIFYPEER => false,
             CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_HTTPHEADER => $header !== null ? [$header] : [],
         ]);
         $body = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
@@ -354,17 +665,5 @@ final class Builder
             return [302, ''];
         }
         return [$status, (string) $body];
-    }
-
-    public static function remove(string $dir): void
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-        $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
-        foreach ($items as $item) {
-            $item->isDir() && !$item->isLink() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
-        }
-        @rmdir($dir);
     }
 }

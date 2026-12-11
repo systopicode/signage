@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="signage-loading">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,44 @@
   .signage-notice { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; text-align: center; }
   .signage-notice strong { font-size: 3rem; color: #fff; letter-spacing: .05em; }
 </style>
-<script src="player.js" defer></script>
+<script>
+  // The loader (plan §12.3): current.json says which version plays and where
+  // its player script lies (/v<n>/player/player.js). Same page at / and /player/.
+  async function boot(attempt = 0) {
+    try {
+      const base = new URL('../', location.href);
+      const response = await fetch(new URL('current.json', base), {cache: 'no-store'});
+      if (!response.ok) throw new Error(String(response.status));
+      const current = await response.json();
+      const scriptUrl = new URL(current.player, base);
+      const structureUrl = new URL(current.structure, base);
+      const versionedPath = (url, suffix) => url.origin === base.origin &&
+        url.pathname.startsWith(base.pathname) &&
+        /^v[0-9]+\//.test(url.pathname.slice(base.pathname.length)) &&
+        url.pathname.endsWith(suffix);
+      if (!versionedPath(scriptUrl, '/player/player.js') || !versionedPath(structureUrl, '/structure.json')) {
+        throw new Error('Invalid content addresses');
+      }
+      window.signageCurrent = current;
+      const script = document.createElement('script');
+      script.src = scriptUrl.href;
+      script.onerror = () => {
+        script.remove();
+        wait(attempt);
+      };
+      document.head.append(script);
+    } catch (error) {
+      wait(attempt);
+    }
+  }
+  function wait(attempt) {
+    const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>Waiting for content</strong><span>The player will try again automatically.</span></div>'; };
+    document.body ? say() : document.addEventListener('DOMContentLoaded', say, {once: true});
+    setTimeout(() => boot(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+  }
+  boot();
+
+</script>
 </head>
 <body></body>
 </html>

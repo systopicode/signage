@@ -4,7 +4,7 @@ set "PATH=%SystemRoot%\System32\OpenSSH;%ProgramFiles%\OpenSSL-Win64\bin;%Progra
 
 where ssh.exe >nul 2>nul
 if errorlevel 1 (
-    echo Windows braucht den OpenSSH-Client. Bitte bestaetige die Windows-Abfrage.
+    echo Windows requires OpenSSH Client. Accept the Windows prompt.
     powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile -Command Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0'; exit $p.ExitCode"
     if errorlevel 1 goto failed
 )
@@ -13,13 +13,13 @@ if errorlevel 1 goto failed
 
 where openssl.exe >nul 2>nul
 if errorlevel 1 (
-    echo Installiere OpenSSL Light mit dem Windows Package Manager.
+    echo Installing OpenSSL Light with Windows Package Manager.
     call :winget ShiningLight.OpenSSL.Light
     if errorlevel 1 goto failed
 )
 where openssl.exe >nul 2>nul
 if errorlevel 1 (
-    echo OpenSSL fehlt im Suchpfad. Neuer Start der Einrichtung nach der Installation.
+    echo OpenSSL is missing from PATH. Run setup again after installation.
     goto failed
 )
 
@@ -27,13 +27,13 @@ py -3 -c "import sys; sys.exit(sys.version_info < (3, 9))" >nul 2>nul
 if not errorlevel 1 goto run_launcher
 set "FLUXO_PYTHON=%LocalAppData%\Programs\Python\Python313\python.exe"
 if exist "%FLUXO_PYTHON%" goto run_python
-echo Installiere Python mit dem Windows Package Manager.
+echo Installing Python with Windows Package Manager.
 call :winget Python.Python.3.13 --scope user
 if errorlevel 1 goto failed
 if exist "%FLUXO_PYTHON%" goto run_python
 py -3 -c "import sys; sys.exit(sys.version_info < (3, 9))" >nul 2>nul
 if not errorlevel 1 goto run_launcher
-echo Python wurde installiert. Bitte die Einrichtung in einem neuen Fenster starten.
+echo Python installed. Run setup in a new terminal window.
 goto failed
 
 :run_launcher
@@ -47,7 +47,7 @@ goto done
 :winget
 where winget.exe >nul 2>nul
 if errorlevel 1 (
-    echo WinGet fehlt. Bitte Microsoft App Installer installieren und erneut starten.
+    echo Install Microsoft App Installer to get WinGet, then run setup again.
     exit /b 1
 )
 winget install --id "%~1" --exact --source winget %2 %3
@@ -59,6 +59,6 @@ exit /b 0
 
 :failed
 echo.
-echo Die Einrichtung konnte nicht abgeschlossen werden.
+echo Could not complete setup.
 pause
 exit /b 1

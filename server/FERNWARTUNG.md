@@ -1,0 +1,209 @@
+# Fluxo remote maintenance on macOS and Windows
+
+Each Fluxo server connects to the WireGuard hub. Each maintenance computer
+uses its own WireGuard profile for all assigned servers. The hub relays
+only the ports that the maintenance role needs.
+
+| Maintenance endpoint | Hub relay target |
+| --- | --- |
+| `10.213.67.1:21001` | `fluxo-1001` at `10.213.67.2:22` |
+| `https://fluxo-1001.local/status.html` | `fluxo-1001` at `10.213.67.2:443` |
+
+The SSH client authenticates to the box itself. The hub forwards encrypted
+SSH and HTTPS. It keeps IPv4 and IPv6 forwarding disabled in the WireGuard
+network namespace. Joining the VPN does not route the rest of the
+maintenance computer's Internet traffic into it.
+
+## Set up a maintenance computer once
+
+1. In the WireGuard app on macOS or Windows, create an empty tunnel.
+   Give the administrator its public key and keep the private key in the
+   app. The administrator assigns a unique tunnel IP and provides the
+   hub public key, its endpoint and any additional options. For the
+   Fluxo hub, use `vpn.fluxo.systems:51820` and
+   `AllowedIPs = 10.213.67.1/32`. If you receive a complete profile instead,
+   use **Import tunnel(s) from file** and protect the file like a password.
+2. Use `ssh -V` in macOS Terminal or `ssh.exe -V` in PowerShell to check
+   the SSH client. On Windows, install **OpenSSH Client** under **Optional
+   features** if it is missing. Give the administrator your public SSH
+   key as well if you need shell access. Use `ssh-keygen -t ed25519` if you
+   need a key. Cancel if prompted to overwrite a key you already use.
+3. Add the SSH alias to `~/.ssh/config` on macOS or
+   `%USERPROFILE%\.ssh\config` on Windows. Set `IdentityFile` to your own
+   key and secure the file on macOS with `chmod 600 ~/.ssh/config`.
+
+   ```sshconfig
+   Host fluxo-1001
+       HostName 10.213.67.1
+       Port 21001
+       User fluxo-1001
+       HostKeyAlias fluxo-1001
+       IdentityFile ~/.ssh/id_ed25519
+       IdentitiesOnly yes
+       ForwardAgent no
+       StrictHostKeyChecking ask
+   ```
+
+4. Activate the WireGuard profile and run `ssh fluxo-1001`. Compare the
+   SSH fingerprint with the one confirmed by the administrator for the
+   box before accepting it. The original Mac setup uses a pinned key in
+   `~/.ssh/known_hosts_fluxo`, with strict key checking enabled.
+5. On the box, verify the path through the tunnel:
+
+   ```sh
+   hostname
+   sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn --expect-closed-wan
+   ```
+
+   The hostname should be `fluxo-1001`. Use the device password at the
+   sudo prompt. To finish maintenance, run `exit` and deactivate the
+   WireGuard profile.
+
+## Software updates over the maintenance tunnel
+
+With the maintenance profile active, the same SSH relay carries file
+transfers and administrative commands. A colleague needs an authorized
+SSH key on the server and sudo access to install an update. HTTPS access
+to the status page alone does not grant installation rights.
+
+### fluxo SERVER
+
+Use `ssh fluxo-1001` for Debian package maintenance. Review the
+available changes before applying them in the maintenance window:
+
+```sh
+sudo apt-get update
+apt-get -s upgrade
+```
+
+Package installation uses the server's configured Debian repositories.
+The technician's connection goes through the tunnel. If a release
+bundle needs to be copied from the maintenance computer, use the same
+alias with `scp PACKAGE fluxo-1001:`. Verify the bundle against the
+approved release checksum before running it.
+
+The computer-side `setup-host.py install` command is for first setup. It
+expects the Debian factory account and uses the NanoPi's setup address.
+The pilot's first migration of its manual VPN HTTPS rule follows the
+local-console procedure below. Normal Debian updates use the existing
+maintenance SSH connection. A dedicated remote upgrade procedure for
+Fluxo appliance software still needs to be verified on a managed box.
+For an upgrade that restarts WireGuard, SSH or the server, verify a
+fresh maintenance connection after the restart.
+
+### fluxo PLAYER
+
+Remote APK installation is not available in the current Player release.
+The intended path is to send the approved, signed APK to the site server
+over maintenance SSH. The selected managed Player then obtains it over
+HTTPS on the isolated Player LAN and installs it using Android's
+Package Installer. The Player must accept only a newer version of its
+own package signed with the approved release key. Keep ADB on the
+existing local provisioning path.
+
+Before using remote updates on site, prove the complete flow with one
+managed test Player. Confirm that settings, device ID and PIN survive
+the update, playback resumes, and the reported version changes. Test
+that a corrupt or wrongly signed APK and an update for a different
+Player are rejected. Retain the local provisioning method for the first
+updater installation and for recovery.
+
+[Android managed-device package installation](https://developer.android.com/work/dpc/dedicated-devices/cookbook#install_app_packages)
+
+## Open the status page over WireGuard
+
+1. Map `fluxo-1001.local` to `10.213.67.1` on the maintenance computer.
+   The pilot uses an administrator-edited hosts file, `/etc/hosts` on
+   macOS or `%SystemRoot%\System32\drivers\etc\hosts` on Windows.
+   On networks that also resolve `.local` via mDNS, verify that the
+   name reaches the Hub while the maintenance tunnel is active.
+2. Obtain the public root certificate through verified SSH, from the
+   USB export or from an administrator via a trusted channel. Run
+   `sudo fluxo-server handover` on the new firmware to get its expected
+   fingerprint. Compare it to the downloaded file with
+   `openssl x509 -in fluxo-1001-ca.crt -noout -fingerprint -sha256`.
+   Confirm the fingerprint independently before importing the root.
+3. On macOS, use Keychain Access to import the certificate. Apply the
+   hostname-scoped SSL trust policy if your administrator provides one.
+   On Windows, have your administrator import the certificate into the
+   approved trust store. If Firefox uses a separate trust store, ask
+   your administrator to apply the browser's trust policy. Keep TLS
+   validation enabled.
+4. Open [the maintenance status page](https://fluxo-1001.local/status.html).
+   It should return HTTP 200. The root path `/` can return 404 until a
+   content package is installed. Once HTTPS works, the status page
+   offers a copy of the public certificate for another device.
+
+The name `dekarium.local` remains available on the Player LAN. Player
+configuration links open the Player's own HTTPS interface on port 8765
+and require a connection to that site LAN.
+
+## Add or remove maintenance access
+
+1. Create a separate peer on `wg0` with the colleague's public key and a
+   free tunnel IP with a `/32` prefix. Restrict its client route to
+   `10.213.67.1/32`. The current Mac is named **Wartungszugang Lars** and
+   uses `10.213.67.3/32`.
+2. Add the assigned maintenance IP to `/etc/fluxo-wartung/peers` on the
+   hub, one IP per line. Reload the allowlist with
+   `/usr/local/sbin/fluxo-wartung-relay --reload-allowlist`. This replaces
+   the nftables set atomically without restarting the relay.
+3. For shell access, add the colleague's SSH public key on the server
+   and verify their sign-in. Test HTTPS on their computer with the
+   approved trust settings.
+4. To revoke access, disable the WireGuard peer, remove its allowlist
+   entry, reload the allowlist and remove its SSH key from each box.
+
+Use the same profile when adding supported devices. Each added server
+needs its own WireGuard peer, fixed relay target and SSH alias. The
+current HTTPS relay has one fixed target. Add an explicit hostname-to-box
+mapping or a separate VPN HTTPS port for additional boxes. The two
+ports in the [pilot relay script](maintenance/hub-relay.sh) currently
+target `fluxo-1001` only.
+
+## Hub and server operation
+
+On the Linux hub, `fluxo-wartung-relay.service` starts
+`/usr/local/sbin/fluxo-wartung-relay`. The script enters the network
+namespace of `fluxo-wireguard-wireguard-1` and binds its TCP ports to
+`10.213.67.1`. It waits for the container to exit so systemd can restart
+it in the replacement namespace. The `inet fluxo_wartung` filter only
+accepts those connections on `wg0` from the maintenance allowlist.
+Keep device peers out of the allowlist and leave both forwarding settings
+at zero. Physical Ethernet isolation depends on the site's network
+segmentation.
+
+Server setup offers **Allow HTTPS from the WireGuard hub** after pairing.
+The default is **no** for a new server. Enabling it listens on the box's
+WireGuard interface and allows only the configured hub IP to reach
+TCP 443. The hub administrator still has to configure the relay and
+allowlist independently. Limit traffic on the site's WAN and keep the
+Player LAN on its dedicated switch.
+
+The pilot used a manual override before setup gained this option.
+Plan the migration from a working local Debian console, since replacing
+the setup configuration can interrupt the current connection. Back up
+`/etc/fluxo-server` securely. Stop and disable the manual
+`fluxo-vpn-https.socket` and stop its service. Move
+`/etc/systemd/system/fluxo-firewall.service.d/80-vpn-https.conf` outside
+the systemd unit directories, reload systemd and run the updated
+`sudo fluxo-server install` from the console. Enable maintenance HTTPS
+at the prompt. After setup, confirm the new socket, active firewall and
+HTTPS through the hub. Retain the backup for rollback until these
+checks pass.
+
+## Acceptance checks
+
+- Confirm SSH and trusted HTTPS from an authorized maintenance computer.
+  Verify that a new connection fails with WireGuard off.
+- Check the live nftables rules, counters and IPv4 and IPv6 forwarding in
+  the hub container namespace. Test between two independent test peers
+  to confirm isolation. Verify that a device peer cannot reach the relay
+  ports and that an authorized peer cannot reach the other hub ports.
+- Check the server firewall and test TCP 22 and 443 from the site WAN.
+  From outside the VPN, confirm that the hub does not publish the
+  maintenance relay or Fluxo status page. The public WireGuard portal,
+  hub SSH and hosting control panel need their own operational review.
+- Confirm the temporary WAN SSH allowance is closed after setup and the
+  checks still pass after a reboot. Test DHCP, DNS and Player HTTPS on
+  the isolated LAN. Keep these results with the site handover.

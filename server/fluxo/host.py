@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -24,6 +25,7 @@ DATA = Path("/var/lib/fluxo-server")
 CONTENT = DATA / "content"
 DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
+DHCP_LEASES = DATA / "dhcp" / "leases"
 PLAYER_CONTACT_LOG = Path("/run/fluxo-web/player-contact.jsonl")
 PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
 STATUS_TIMER = "fluxo-status.timer"
@@ -42,6 +44,9 @@ ZEROCONF_WHEEL = ("https://files.pythonhosted.org/packages/b5/6c/"
 ZEROCONF_SHA256 = "658d922f117d5574d5e62613df1f7b34e1c607d5a734e16c0e3fa106e1faa40b"
 WG_CONFIG = Path("/etc/wireguard/fluxo.conf")
 WG_SERVICE_OVERRIDE = Path("/etc/systemd/system/wg-quick@fluxo.service.d/90-fluxo.conf")
+LEGACY_VPN_HTTPS_FIREWALL = Path("/etc/systemd/system/fluxo-firewall.service.d/80-vpn-https.conf")
+VPN_HTTPS_SOCKET = Path("/etc/systemd/system/fluxo-vpn-https.socket")
+VPN_HTTPS_SERVICE = VPN_HTTPS_SOCKET.with_suffix(".service")
 WG_START_POLICY = """[Service]
 Environment=WG_ENDPOINT_RESOLUTION_RETRIES=3
 TimeoutStartSec=30s
@@ -81,12 +86,44 @@ def service_active(unit):
 def load_site():
     path = CONFIG / "site.json"
     if not path.is_file():
-        raise ValueError("Der Server ist noch nicht eingerichtet. Starte: sudo fluxo-server install")
+        raise ValueError("The server is not configured. Run sudo fluxo-server install.")
     return Site(**json.loads(path.read_text())).verify()
 
 
 def initial_site():
     return load_site() if (CONFIG / "site.json").is_file() else None
+
+
+def public_ca():
+    def open_certificate(path, flags):
+        return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    with open(CA, "rb", opener=open_certificate) as certificate:
+        pem = certificate.read(8193)
+    if len(pem) > 8192 or not re.fullmatch(
+        rb"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n?", pem
+    ):
+        raise ValueError("Expected one public Caddy root certificate.")
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=pem.decode("ascii"))
+    return pem
+
+
+def ca_fingerprint():
+    try:
+        der = ssl.PEM_cert_to_DER_cert(public_ca().decode("ascii"))
+    except (OSError, ValueError):
+        return "unavailable"
+    return hashlib.sha256(der).digest().hex(":").upper()
+
+
+def publish_ca():
+    destination = DEVICE_STATUS.with_name("public-root.crt")
+    try:
+        public_certificate = public_ca()
+    except (OSError, ValueError):
+        destination.unlink(missing_ok=True)
+    else:
+        atomic_write(destination, public_certificate, 0o644)
 
 
 def hosts_for_hostname(contents, previous_name, name):
@@ -134,45 +171,45 @@ def default_wan():
 
 def verify_host():
     if os.uname().sysname != "Linux":
-        raise ValueError("Install und Betrieb gehören auf den NanoPi mit Debian und systemd.")
+        raise ValueError("Run setup on the NanoPi with Debian and systemd.")
     release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
     if release.get("ID", "").strip('"') != "debian" or release.get("VERSION_ID", "").strip('"') != "13":
-        raise ValueError("Erwartet wird FriendlyELEC Debian 13 Core (ARM64).")
+        raise ValueError("Install FriendlyELEC Debian 13 Core (ARM64) first.")
     compatible = Path("/proc/device-tree/compatible")
     if os.uname().machine != "aarch64" or not compatible.exists() or b"nanopi-r3s" not in compatible.read_bytes():
-        raise ValueError("Dieser Installer ist für den NanoPi R3S-LTS mit ARM64 vorgesehen.")
+        raise ValueError("This installer requires the ARM64 NanoPi R3S-LTS.")
     if not Path("/run/systemd/system").is_dir():
-        raise ValueError("Das System muss mit systemd gestartet sein.")
+        raise ValueError("The system must boot with systemd.")
     if Path("/etc/signage/agent.json").is_file() or service_active("signage-agent"):
-        raise ValueError("Der CMS-Auslieferungsagent ist eingerichtet. "
-                         "Für den fluxo SERVER ein eigenes Debian verwenden.")
+        raise ValueError("The CMS delivery agent is configured here. "
+                         "Use a dedicated Debian installation for fluxo SERVER.")
 
 
 def verify_network(site, previous):
     ports = ethernet_names()
     if site.wan not in ports or site.lan not in ports:
-        raise ValueError(f"WAN und LAN müssen vorhandene Ethernet-Ports sein: {', '.join(ports)}.")
+        raise ValueError(f"WAN and LAN must use existing Ethernet interfaces: {', '.join(ports)}.")
     if previous and (previous.lan, previous.wan, previous.lan_address) != (site.lan, site.wan, site.lan_address):
-        raise ValueError("Port- und LAN-IP-Wechsel sind beim erneuten Installationslauf nicht vorgesehen.")
+        raise ValueError("Setup cannot change the WAN or LAN interface or LAN IP on a configured server.")
     for route in routes():
         dest = route.get("dst", "default")
         if route.get("dev") != site.lan and dest != "default":
             if ipaddress.IPv4Network(dest, strict=False).overlaps(site.subnet):
-                raise ValueError(f"LAN-Subnetz überschneidet sich mit der vorhandenen Route {dest}.")
+                raise ValueError(f"The LAN subnet overlaps the existing route {dest}.")
     addresses = json.loads(out("ip", "-j", "-4", "addr", "show", "dev", site.lan))
     existing = {info["local"] for item in addresses for info in item.get("addr_info", [])}
     if existing - {site.lan_ip}:
-        raise ValueError(f"{site.lan} hat bereits IPv4-Adressen: {', '.join(sorted(existing))}. "
-                         "Bitte die Portzuordnung und das bisherige LAN-Profil prüfen.")
+        raise ValueError(f"{site.lan} already has IPv4 addresses: {', '.join(sorted(existing))}. "
+                         "Check the interface assignment and existing LAN profile.")
     if default_wan() != site.wan:
-        raise ValueError("Der angegebene WAN-Port braucht vor der Installation die Standardroute.")
+        raise ValueError("Set the default route through the selected WAN interface before setup.")
     if service_active("networking.service"):
         configs = [Path("/etc/network/interfaces"), *Path("/etc/network/interfaces.d").glob("*")]
         for path in configs:
             if path.is_file():
                 for line in path.read_text().splitlines():
                     if line.split()[:3] == ["iface", site.lan, "inet"]:
-                        raise ValueError(f"{site.lan} wird in {path} bereits durch ifupdown konfiguriert.")
+                        raise ValueError(f"ifupdown already configures {site.lan} in {path}.")
 
 
 def prepare_lan(site):
@@ -195,7 +232,7 @@ def dns_config(site):
         f"host-record={','.join(site.names)},{site.lan_ip}",
         f"dhcp-range={site.pool_first},{site.pool_last},{site.subnet.netmask},12h",
         "dhcp-option=option:router", f"dhcp-option=option:dns-server,{site.lan_ip}",
-        f"dhcp-leasefile={DATA / 'dhcp' / 'leases'}", "",
+        f"dhcp-leasefile={DHCP_LEASES}", "",
     ))
 
 
@@ -270,11 +307,21 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		header Cache-Control "no-store"
 		file_server
 	}}
+	handle /{site.ca_filename} {{
+		root * {device_status.parent}
+		rewrite * /public-root.crt
+		header Content-Type "application/x-x509-ca-cert"
+		header Content-Disposition "attachment; filename={site.ca_filename}"
+		header Cache-Control "no-store"
+		file_server
+	}}
 	@relay path /connection/websocket /connection/websocket/
 	handle @relay {{
 		rewrite * /connection/websocket
 		reverse_proxy 127.0.0.1:8100
 	}}
+	@content_pointer path / /index.html /player /player/ /player/index.html /current.json
+	header @content_pointer Cache-Control "no-cache"
 	handle {{
 		root * {content / 'current'}
 		file_server
@@ -291,6 +338,7 @@ def device_page_html(site, template):
         alias=escape(site.alias or "–"),
         mdns_names=escape(", ".join(site.mdns_names) or "–"),
         software_version=escape(__version__),
+        ca_filename=site.ca_filename,
     )
 
 
@@ -309,6 +357,10 @@ def relay_config(site, keys):
 def firewall(site):
     dns = ""
     mdns_output = ""
+    vpn_https = (
+        f'        iifname "fluxo" ip saddr {site.vpn_gateway} ip daddr {site.vpn_address} tcp dport 443 accept\n'
+        if site.vpn_https else ""
+    )
     if site.mode == "isoliert":
         dns = f'''        iifname "{site.lan}" ip protocol udp udp sport 68 udp dport 67 accept
         iifname "{site.lan}" ip saddr {site.subnet} udp dport 53 accept
@@ -338,7 +390,7 @@ table inet fluxo_server {{
 {dns}        iifname "{site.lan}" ip saddr {site.subnet} tcp dport 443 accept
         iifname "{site.lan}" ip saddr {site.subnet} icmp type echo-request accept
         iifname "fluxo" tcp dport 22 accept
-        iifname "fluxo" icmp type echo-request accept
+{vpn_https}        iifname "fluxo" icmp type echo-request accept
     }}
     chain forward {{
         type filter hook forward priority filter; policy drop;
@@ -399,12 +451,12 @@ def install_relay():
         with archive.open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         if actual != CENTRIFUGO_SHA256:
-            raise ValueError("SHA-256 von Centrifugo stimmt nicht mit der geprüften Version überein.")
+            raise ValueError("Centrifugo SHA-256 does not match the expected value.")
         with tarfile.open(archive, "r:gz") as bundle:
             members = [item for item in bundle.getmembers()
                        if item.name.removeprefix("./") == "centrifugo" and item.isfile()]
             if len(members) != 1:
-                raise ValueError("Das Centrifugo-Archiv enthält kein eindeutiges Programm.")
+                raise ValueError("Could not identify the binary in the Centrifugo archive.")
             with bundle.extractfile(members[0]) as stream:
                 atomic_write(CENTRIFUGO, stream.read(), 0o755)
     run(str(CENTRIFUGO), "version")
@@ -419,7 +471,7 @@ def install_mdns():
         download(ZEROCONF_WHEEL, archive)
         with archive.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != ZEROCONF_SHA256:
-                raise ValueError("Die SHA-256-Prüfsumme der Zeroconf-Bibliothek stimmt nicht.")
+                raise ValueError("SHA-256 checksum mismatch for the Zeroconf library.")
         with zipfile.ZipFile(archive) as wheel:
             wheel.extractall(library)
         library.chmod(0o755)
@@ -443,18 +495,18 @@ def configure_debian_mirror(sources=Path("/etc/apt/sources.list")):
     if not backup.exists():
         atomic_write(backup, original, mode)
     atomic_write(sources, updated, mode)
-    print(f"Debian-Paketquellen auf deb.debian.org umgestellt. Sicherung: {backup}", flush=True)
+    print(f"Switched Debian package sources to deb.debian.org. Backup: {backup}", flush=True)
 
 
 def seed_package_cache(source):
     source = source.resolve(strict=True)
     if not source.is_dir():
-        raise ValueError("Der Debian-Paketcache muss ein entpackter Ordner sein.")
+        raise ValueError("Extract the Debian package cache to a folder first.")
     packages = [item for item in sorted(source.glob("*.deb"))
                 if item.is_file() and not item.is_symlink()
                 and re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", item.name.split("_", 1)[0])]
     if not packages:
-        raise ValueError("Im Paketcache fehlen Debian-Paketdateien.")
+        raise ValueError("The package cache is missing Debian packages.")
     names = sorted({item.name.split("_", 1)[0] for item in packages})
     available = run("apt-cache", "--no-all-versions", "show", *names, capture=True, check=False).stdout
     expected = {}
@@ -474,7 +526,7 @@ def seed_package_cache(source):
                 continue
             atomic_write(Path("/var/cache/apt/archives") / package.name, data, 0o644)
             count += 1
-    print(f"{count} passende Debian-Pakete aus dem lokalen Cache übernommen.", flush=True)
+    print(f"Reused {count} matching Debian packages from the local cache.", flush=True)
 
 
 APT_INSTALL_OPTIONS = ("-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold")
@@ -498,7 +550,7 @@ def install_wireguard_tools(package_cache):
 
 def install_dependencies(site, package_cache=None, *, apt_env=None):
     if service_active("caddy") or service_active("dnsmasq"):
-        raise ValueError("Ein bestehender Caddy- oder dnsmasq-Dienst ist aktiv. Erwartet wird ein frischer NanoPi.")
+        raise ValueError("A Caddy or dnsmasq service is already running. Use a fresh NanoPi installation.")
     # Das Debian-Paket soll vor dem Schreiben der Fluxo-Konfiguration
     # keinen eigenen Webdienst mit Default-Konfiguration öffnen.
     run("systemctl", "mask", "caddy.service")
@@ -548,7 +600,7 @@ def validate_caddy(site, stage):
             ):
                 continue
             print(line, file=sys.stderr)
-    print("HTTPS-Konfiguration geprüft. Der Player-Zugang verwendet HTTPS.", flush=True)
+    print("HTTPS configuration validated for Player access.", flush=True)
 
 
 def ensure_private_key():
@@ -578,6 +630,52 @@ def persist_vpn(site, private_key):
     elif WG_CONFIG.is_file():
         run("systemctl", "disable", "--now", "wg-quick@fluxo.service")
         WG_CONFIG.unlink()
+
+
+def vpn_https_units(site):
+    return {
+        VPN_HTTPS_SOCKET: f"""[Unit]
+Description=Fluxo HTTPS over WireGuard
+Requires=wg-quick@fluxo.service fluxo-firewall.service
+After=wg-quick@fluxo.service fluxo-firewall.service
+PartOf=wg-quick@fluxo.service
+
+[Socket]
+ListenStream={site.vpn_address}:443
+BindToDevice=fluxo
+
+[Install]
+WantedBy=multi-user.target
+""",
+        VPN_HTTPS_SERVICE: f"""[Unit]
+Description=Proxy Fluxo HTTPS to the local web service
+Requires=fluxo-web.service
+After=fluxo-web.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd {site.lan_ip}:443
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+""",
+    }
+
+
+def configure_vpn_https(site, previous):
+    if site.vpn_https:
+        for path, contents in vpn_https_units(site).items():
+            atomic_write(path, contents, 0o644)
+        run("systemctl", "daemon-reload")
+        run("systemctl", "stop", VPN_HTTPS_SERVICE.name)
+        run("systemctl", "enable", VPN_HTTPS_SOCKET.name)
+        run("systemctl", "restart", VPN_HTTPS_SOCKET.name)
+    elif previous and previous.vpn_https:
+        run("systemctl", "disable", "--now", VPN_HTTPS_SOCKET.name)
+        run("systemctl", "stop", VPN_HTTPS_SERVICE.name)
+        for path in (VPN_HTTPS_SOCKET, VPN_HTTPS_SERVICE):
+            path.unlink(missing_ok=True)
+        run("systemctl", "daemon-reload")
 
 
 def write_runtime(site, previous, static, setup_ssh=""):

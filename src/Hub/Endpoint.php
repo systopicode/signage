@@ -7,11 +7,10 @@ namespace Systopic\Signage\Hub;
 use DateTimeImmutable;
 use Systopic\Db\Scope;
 use Systopic\Signage\Export\Builder;
-use Systopic\Signage\Export\Manifest;
 use Systopic\Signage\Http\Send;
 use Systopic\Signage\Queries\Activity\Activity;
 use Systopic\Signage\Queries\Devices\Devices;
-use Systopic\Signage\Queries\Packages\Packages;
+use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Commands\Model as Command;
 use Systopic\Signage\Tables\Commands\Operator as CommandOperator;
 use Systopic\Signage\Tables\Servers\Model as Server;
@@ -26,7 +25,8 @@ use Systopic\Signage\Tables\Versions\Model as Version;
  *
  *   POST status            body: the report of the agent (below)
  *                          answer: what the server is to do (below)
- *   GET  manifest/<n>      manifest.json of version n of its package
+ *   GET  manifest/<n>      manifest.json of its version n: every file with sha256,
+ *                          size and `v` (format 2) — the server plays it at /v<v>/<path>
  *   GET  file/<sha256>     a file of the version it is to hold or play; Range
  *
  * Report:  {"protocol":1, "agent":"0.2.0", "active":2, "versions":[1,2],
@@ -35,10 +35,12 @@ use Systopic\Signage\Tables\Versions\Model as Version;
  *           "players":{"<key>":{"online":true,"url":"/insel_01/","error":null,"time":"…"}},
  *           "unknown":["<key of a player not in the active version>"],
  *           "done":[{"id":12,"ok":true,"message":"…"}]}
- * Answer:  {"protocol":1, "server":{"id":1,"name":"…"}, "package":{"id":1,"name":"…"}|null,
+ * Answer:  {"protocol":1, "server":{"id":1,"name":"…"},
  *           "deliver":{"version":3,"contentHash":"…","files":336,"size":…}|null,
  *           "activate":3|null, "poll":10,
- *           "commands":[{"id":12,"command":"reboot|restart|reload|identify|screenOff|screenOn","player":"<key>"|null}]}
+ *           "versions":[2,3] (what the hub still has; a held version not in it is dropped),
+ *           "commands":[{"id":12,"command":"reboot|restart|reload|identify|screenOff|screenOn|stop","player":"<key>"|null,
+ *                        "created":<unix time>}]}   (stop: only the DEV daemon, Gui\DevServer)
  *
  * A command goes out with every answer until a report names it in `done`:
  * the agent remembers what it did and does not repeat it.
@@ -73,9 +75,8 @@ final class Endpoint
             Send::json(['error' => 'unknown server'], 403);
         }
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        $packages = Packages::of($scope);
-        $package = $server->package;
-        $versionOf = static fn(int $n): ?Version => $package === null ? null : $packages->version($package, $n);
+        $versions = Versions::of($scope);
+        $versionOf = static fn(int $n): ?Version => $versions->version($server, $n);
 
         if ($call === 'status' && $method === 'POST') {
             $report = json_decode((string) file_get_contents('php://input'), true);
@@ -98,14 +99,14 @@ final class Endpoint
                 }
             }
             $scope->save(...$save);
-            Send::json(self::instructions($server) + ['commands' => array_map(CommandOperator::forAgent(...), $open)]);
+            Send::json(self::instructions($server, $versions) + ['commands' => array_map(CommandOperator::forAgent(...), $open)]);
         }
         if ($call === 'status' && $method === 'GET') {
-            Send::json(self::instructions($server));
+            Send::json(self::instructions($server, $versions));
         }
         if (preg_match('~^manifest/(\d+)$~', $call, $m)) {
             $version = $versionOf((int) $m[1]);
-            $file = $version === null ? null : self::dirOf($version) . '/manifest.json';
+            $file = $version === null ? null : Builder::dirOf($server, (int) $version->number) . '/manifest.json';
             if ($file === null || !is_file($file)) {
                 Send::json(['error' => 'no such version'], 404);
             }
@@ -122,13 +123,14 @@ final class Endpoint
     }
 
     /** @return array<string, mixed> */
-    public static function instructions(Server $server): array
+    public static function instructions(Server $server, ?Versions $versions = null): array
     {
         $deliver = $server->deliverVersion;
         return [
+            // the versions the hub still has: the agent drops the others it holds
+            'versions' => $versions === null ? null : array_map(static fn(Version $v): int => (int) $v->number, $versions->forServer($server)),
             'protocol' => self::PROTOCOL,
             'server' => ['id' => (int) $server->id, 'name' => (string) $server->name],
-            'package' => $server->package === null ? null : ['id' => (int) $server->package->id, 'name' => (string) $server->package->name],
             'deliver' => $deliver === null ? null : [
                 'version' => (int) $deliver->number,
                 'contentHash' => (string) $deliver->manifestHash,
@@ -142,32 +144,19 @@ final class Endpoint
 
     /**
      * The file with this sha256, if it belongs to a version the server is to
-     * hold or play: from the store, else from the version folder (versions
-     * built before 2026-12-08 have their generated files only there).
+     * hold or play: from the version folder it lies in (manifest `v`).
      */
     private static function fileOf(Server $server, string $sha256): ?string
     {
         foreach ([$server->deliverVersion, $server->activateVersion] as $version) {
-            if ($version === null) {
-                continue;
-            }
-            $dir = self::dirOf($version);
-            foreach (Manifest::load("$dir/manifest.json")?->files ?? [] as $path => $file) {
-                if ($file['sha256'] !== $sha256) {
-                    continue;
+            $manifest = $version === null ? null : Builder::manifestOf($server, (int) $version->number);
+            foreach ($manifest?->files ?? [] as $path => $file) {
+                if ($file['sha256'] === $sha256) {
+                    $at = Builder::fileOf($server, $manifest, (string) $path);
+                    return $at !== null && is_file($at) ? $at : null;
                 }
-                $stored = Builder::workDir() . "/store/$sha256";
-                if (is_file($stored)) {
-                    return $stored;
-                }
-                return is_file("$dir/$path") ? "$dir/$path" : null;
             }
         }
         return null;
-    }
-
-    private static function dirOf(Version $version): string
-    {
-        return Builder::dirOf(Builder::workDir(), (int) $version->relationId('package'), (int) $version->number);
     }
 }

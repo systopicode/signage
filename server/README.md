@@ -275,66 +275,54 @@ Das Fluxo-Logo erscheint beim Start des Installers und bei der
 interaktiven SSH-Anmeldung. Die SSH-Anmeldung zeigt zusätzlich den Hostnamen.
 Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 
-### Was der Assistent fragt
+### What setup asks for
 
-| Eingabe | Beispiel und Bedeutung |
+| Prompt | What to enter |
 |---|---|
-| Geräte-ID | `5873` → `fluxo-5873`. Bei erneuter Einrichtung bleibt die ID erhalten. |
-| Anzeigename | „LED-Wand Foyer“ ergibt den Alias `led-wand-foyer`. Beide lokalen HTTPS-Adressen führen zum selben Gerät. |
-| Zugang | Ein Gerätepasswort vergeben und den öffentlichen SSH-Schlüssel einfügen. Zweite Anmeldung und `sudo` prüfen. |
-| Netzwerkdetails manuell einstellen | Normalerweise Enter für **nein**. Der Assistent erkennt WAN und LAN und verwendet **isoliert**, `172.27.73.1/24` und DHCP `172.27.73.50–172.27.73.199`. Im Kundennetz **ja** wählen und die freigegebenen Netzwerte eingeben. |
-| WireGuard-Endpunkt | Vorgabe `vpn.fluxo.systems:51820`, bei Bedarf überschreiben. |
-| Einrichtung anwenden | Erst die ausdrückliche Bestätigung installiert Pakete und aktiviert die Dienste. |
-| WireGuard | Nach der Grundinstallation zeigt der Assistent den öffentlichen Geräteschlüssel und wartet auf die Registrierung am Hub. |
+| Four-digit device ID from the label | `5873` becomes `fluxo-5873`. Re-running setup keeps the current ID. |
+| Display name | A name such as “Lobby display” suggests `lobby-display` as a local alias. Both server names lead to the same device. |
+| Account | Choose a device password and add your public SSH key. Test a new SSH session with `sudo`. |
+| Configure network settings manually | Press Enter for **no** to use the detected ports, the **isolated** LAN, `172.27.73.1/24` and DHCP `172.27.73.50–172.27.73.199`. For a managed customer network, choose **yes** and enter the values issued by site IT. |
+| WireGuard endpoint | Accept `vpn.fluxo.systems:51820` or enter the correct endpoint. |
+| Start setup | Confirm the cable assignments and settings before applying them. |
+| WireGuard peer | Register the device public key on the hub and test the tunnel. |
+| Allow HTTPS from the WireGuard hub | Choose **yes** if the hub is configured for maintenance HTTPS. The default on a new server is **no**. |
 
-Bei der Paketinstallation stellt der Assistent den im FriendlyELEC-Image
-vorkonfigurierten Debian-Spiegel in `/etc/apt/sources.list` auf
-`deb.debian.org` um. Er legt die ursprüngliche Datei als
-`/etc/apt/sources.list.friendlyelec` ab. Andere Paketquellen werden übernommen.
+Setup changes the FriendlyELEC package mirror in `/etc/apt/sources.list`
+to `deb.debian.org` and keeps the original as
+`/etc/apt/sources.list.friendlyelec`. It preserves other package sources.
 
-Im isolierten Player-LAN empfiehlt der Installer
-`https://fluxo-5873.local/` und bei vergebenem Alias
-`https://led-wand-foyer.local/`. Beide Namen werden automatisch per mDNS
-am LAN-Port angekündigt. Player mit mDNS erreichen sie im selben Netz
-auch ohne WAN, Standardgateway oder externen DNS. dnsmasq liefert
-zusätzlich die bisherigen Kurznamen `fluxo-5873` und `led-wand-foyer`.
-Die Player erhalten keine Standardroute per DHCP. Der NanoPi leitet
-zwischen LAN und WAN keinen Verkehr weiter.
+An isolated Player LAN advertises `https://fluxo-5873.local/` and any
+site alias such as `https://lobby-display.local/` through mDNS. The
+short names are also available through dnsmasq. The Player LAN can
+continue playing local content with WAN disconnected. DHCP does not
+advertise a default route and the server does not forward between
+LAN and WAN. In customer-network mode, site IT supplies DNS and the
+box disables its DHCP and mDNS services.
 
-Im Kundennetz legt die IT die DNS-Einträge für die gewählten Servernamen an.
-DHCP und die `.local`-Ankündigungen der Box sind in diesem Modus aus.
+## 3. Pair WireGuard with the hub
 
-## 3. WireGuard mit dem Hub koppeln
-
-1. **Assistent geöffnet lassen.** Nach der Grundinstallation zeigt
-   `sudo fluxo-server install` den öffentlichen Schlüssel der Box an.
-   Wenn der Assistent schon beendet wurde, mit `sudo fluxo-server wireguard`
-   an derselben Stelle fortfahren. `sudo fluxo-server peer-info` zeigt den
-   öffentlichen Schlüssel bei Bedarf erneut an.
-2. **WireGuard Portal öffnen.** Als zuständiger Betreiber unter
-   [Fluxo WireGuard](https://vpn.fluxo.systems/) zu **Schnittstellen → wg0 →
-   Peer hinzufügen** gehen. Unter **Anzeigename** den Gerätenamen eintragen,
-   etwa `fluxo-5873`. Das Feld **Verknüpfter Benutzer** ordnet den Peer einem
-   Betreiberkonto zu. Für die Box selbst genügt der eigene Peer.
-3. **Gerät und Route setzen.** Unter **Öffentlicher Schlüssel** den vom
-   NanoPi angezeigten Schlüssel einsetzen. Ein automatisch vorausgefülltes
-   **Pre-Shared Key**-Feld leeren. Unter **IP-Adressen** eine freie Tunnel-IP
-   aus dem Hub-Subnetz als `/32` vergeben und notieren. Unter **Erlaubte
-   IP-Adressen** die Hub-Adresse als `/32` setzen, am Fluxo-Hub
-   `10.213.67.1/32`. **Zusätzliche erlaubte IP-Adressen** bleiben leer.
-   Der Hub ordnet dem Peer dadurch nur dessen eigene Tunnel-IP zu.
-4. **Peer speichern und zum Terminal zurückkehren.** Im Assistenten `ja`
-   wählen. Den **öffentlichen Schlüssel des Hubs** aus der
-   Schnittstellenübersicht von `wg0`, die vergebene Tunnel-IP der Box und
-   die Hub-Adresse `10.213.67.1` eingeben. Die beiden IPs im Assistenten
-   ohne Netzmaske eingeben. Der private Geräteschlüssel bleibt auf der Box.
-5. **Tunnel prüfen.** Der Assistent zeigt getrennte Ergebnisse für Handshake
-   und Ping. Bei einer frischen SSH-Einrichtung pausiert er bei einem Fehler,
-   sodass der Einrichtungszugang verfügbar bleibt. Den aktuellen öffentlichen
-   Geräteschlüssel und das leere Pre-Shared-Key-Feld am gespeicherten Peer
-   prüfen. Schlägt der Handshake nach dem Leeren weiter fehl, nur diesen Peer
-   deaktivieren und speichern, dann wieder aktivieren und speichern. Im
-   offenen Terminal bei `[testen]` Enter drücken.
+1. Keep the setup window open. The device shows its public WireGuard key.
+   On an already installed device, use `sudo fluxo-server wireguard` to
+   continue pairing or `sudo fluxo-server peer-info` to show the key again.
+2. Open the [WireGuard portal](https://vpn.fluxo.systems/) and select
+   **Interfaces → wg0**. Add the peer or edit the existing peer with the
+   device name, for example `fluxo-5873`. The portal can associate the
+   peer with an operator account.
+3. Enter the device public key. Clear the pre-shared key if the form
+   fills it in. Give the peer a free tunnel IP with a `/32` prefix.
+   Configure its client Allowed IPs as the hub address only
+   (`10.213.67.1/32` on the Fluxo hub). Leave additional allowed IPs blank.
+4. Save the peer, reopen it to confirm the pre-shared key is empty and
+   return to setup. Choose **yes**. Enter the hub public key, the box
+   tunnel IP and the hub tunnel IP. Enter both IPs without a prefix here.
+   The box keeps its private WireGuard key.
+5. Check the handshake and tunnel ping. If the handshake fails, verify
+   the device public key and saved pre-shared key field. If it still
+   fails after clearing the field, disable and save only this peer,
+   then enable and save it again. Press Enter at **retry** to test again.
+   A working handshake with a failed ping can indicate a tunnel address
+   or ICMP filtering problem at the hub.
 
 ```sh
 sudo fluxo-server status
@@ -342,17 +330,27 @@ sudo fluxo-server ping
 sudo fluxo-server check --expect-vpn
 ```
 
-`ping` sendet Prüfpakete zum WAN-Gateway und bei gekoppeltem VPN zum
-Hub. `status` zeigt auch den letzten WireGuard-Handshake. Gibt es einen
-Handshake ohne Ping-Antwort, ist die Gegenstelle auf ICMP-Freigabe zu prüfen.
-Die Freigabe braucht eine neue Schlüsselanmeldung über den VPN-Wartungsweg.
-In dieser SSH-Sitzung prüft `sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn`
-das Gerätekonto, die Adressen und die bestehende TCP-Verbindung im Tunnel.
-Anschließend `sudo fluxo-server close-wan` ausführen und
-`--expect-closed-wan` zum Prüfbefehl ergänzen. Die Ausnahme
-läuft auch ohne den manuellen Befehl automatisch ab.
+The box-to-hub tunnel test is one part of handover. Open a separate SSH
+session from the maintenance computer through the approved relay and run
+`sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn`
+on the box. After verifying access, close the WAN exception with
+`sudo fluxo-server close-wan` or confirm it in setup. Test again with
+`--expect-closed-wan`. The temporary WAN SSH allowance expires automatically.
 
-## 4. HTTPS, Player und USB-Zertifikat
+## 4. HTTPS, Players and remote maintenance
+
+The installer offers **Allow HTTPS from the WireGuard hub** once the
+box is paired. Accept it only where the hub relay and maintenance peer
+allowlist are configured. Follow [Remote maintenance on macOS and Windows](FERNWARTUNG.md)
+to test the actual SSH and HTTPS paths before closing temporary WAN SSH.
+Run `sudo fluxo-server handover` to record the device, tunnel addresses,
+status URL, public certificate filename and SHA-256 fingerprint.
+
+On the Player LAN, open the status page and choose **Download the server
+root certificate**. For first-time trust, use the USB export or obtain the
+public certificate over verified SSH. See [Device status page](BETRIEB.md#device-status-page)
+for Player detection, adding another Player and certificate verification.
+
 
 - Die Geräteseite mit ID, Namen, aktiver Inhaltsversion und Betriebsprüfungen
   ist im isolierten LAN unter `https://fluxo-5873.local/status.html` erreichbar. Der Assistent
@@ -413,39 +411,57 @@ möchtest. Bereits vorbereitete Sticks mit dem früheren Namen `FLUXO`
 funktionieren weiter. Über den Zertifikatstaster wird der Stick bei jedem Tastendruck
 neu vorbereitet. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
 
-### Ein fertiges Inhaltspaket ausliefern
+### Publish content on the NanoPi
 
-Einen Ordner mit `index.html`, `wall/index.html` oder `touch/index.html`
-samt aller benötigten Dateien auf dem NanoPi bereitstellen. Dann lokal
-als Administrator ausführen:
+In **Signage → Devices → server**, select the CMS page and navigation scope
+for each Player. Run **Build** and use **Open** to preview the version with
+the intended Player key. A Phase 7 version can reference files in earlier
+versions. If it does, use **Consolidate** before taking it to a site that
+uses manual publishing.
 
-```sh
-sudo fluxo-server publish /pfad/zum/fertigen-export 2026-12-09.1
-```
-
-Der Server kopiert die Dateien vollständig und wechselt erst danach auf
-die neue Version. Der Versionsname ist eindeutig. Identische Pakete
-lassen sich mit derselben Version erneut anwenden. Für den lokalen
-`publish`-Befehl ist der Administrator die Freigabestelle. Die
-automatische Annahme signierter CMS-Pakete ist ein eigener
-Anschlussbaustein.
-
-Für eine aus **Signage → Packages** gebaute CMS-Version den vollständigen
-Versionsordner einschließlich `manifest.json` übertragen und die
-CMS-Prüfung explizit anfordern. Eindeutige CMS-Exporte prüft der
-Server auch beim Aufruf ohne `--cms-export`.
+Copy the complete version folder from
+`var/signage/hub/servers/<server>/v<number>/` to the NanoPi via the
+maintenance SSH alias. Include the manifest. Then publish it on the NanoPi.
 
 ```sh
-sudo fluxo-server publish --cms-export /pfad/zur/cms-version paket-24-v3
+sudo fluxo-server publish --cms-export /path/to/cms-version dekarium-v7
 ```
 
-Der Server prüft Dateiliste, Dateigrößen, SHA-256, Startseite, Layer und
-Player-Zuordnungen vor dem Umschalten. Eine fehlerhafte Lieferung lässt die
-bisherige Version aktiv. Anschließend die Kiosk-URL im Browser des
-Player-Geräts öffnen, zum Beispiel
-`https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. Die optionale
-Android-App nimmt dieselbe URL als Start-Adresse. Der CMS-Player-Key
-wählt die zugewiesene Ausspielung. Die vierstellige ID gehört zur
-Geräteverwaltung und App-Kontaktmeldung.
+The NanoPi checks the manifest, sizes, hashes, page layers and Player
+assignments. It serves the verified files under their versioned paths and
+switches to the new version only after validation. The active release stays
+available if import fails. The appliance retains previously published
+releases. Re-publishing the same unchanged input with its previous release
+name restores that content. Keep the approved source folder to repeat the
+operation.
 
-[Betrieb, Dienste und Abnahme](BETRIEB.md)
+Each Player opens its own kiosk URL, for example
+`https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`. The same URL works in
+the Android app and the regular browser. The four-digit device ID identifies
+the Android device. The CMS key selects its content.
+
+For a plain static package, supply a folder containing `index.html`,
+`wall/index.html` or `touch/index.html` with its local assets:
+
+```sh
+sudo fluxo-server publish /path/to/static-content 2026-12-11.1
+```
+
+## First site acceptance test
+
+Use one approved test version, one Server and one Player before adding
+more devices. Check that the prepared kiosk URL works in the browser on
+the Player LAN after verifying the site root certificate. Start the
+same URL in the Android app and verify its assigned page, navigation,
+display settings and contact on `/status.html`. With playback running,
+disconnect the NanoPi WAN, then verify navigation and a fresh page load.
+Reconnect WAN and verify both HTTPS and SSH over the maintenance tunnel.
+Use the previous approved content to test rollback after a successful
+second content publish.
+
+The appliance rollout uses verified manual publishing for this test.
+Test **Deliver**, **Activate**, **Roll back** and remote browser commands
+on DEV. The DEV agent uses a separate configuration and is not part of
+the R3S-LTS installation. Follow the [operating guide](BETRIEB.md) and
+[remote maintenance guide](FERNWARTUNG.md) for the network acceptance
+checks.

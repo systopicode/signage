@@ -51,16 +51,16 @@ def format_target(tree, device):
         ):
             continue
         return disk
-    raise ValueError("Ein ganzes ausgehängtes, beschreibbares USB-Laufwerk wählen, zum Beispiel /dev/sda.")
+    raise ValueError("Choose an unmounted, writable USB drive, for example /dev/sda.")
 
 
 def block_device(item):
     device = Path(item["path"])
     if device.parent != Path("/dev"):
-        raise ValueError("Kein gültiger Gerätepfad unter /dev.")
+        raise ValueError("Enter a valid device path under /dev.")
     info = device.lstat()
     if not stat.S_ISBLK(info.st_mode) or f"{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}" != item["maj:min"]:
-        raise ValueError("Das ausgewählte USB-Gerät ist nicht mehr verfügbar.")
+        raise ValueError("The selected USB drive is no longer available.")
     return device
 
 
@@ -74,21 +74,21 @@ def format_identity(device):
 def verify_fat32(partition):
     # lsblk mit direkter blkid-Abfrage liefert für FAT oft kein FSVER.
     if host.out("blkid", "-p", "-s", "VERSION", "-o", "value", str(partition)) != "FAT32":
-        raise ValueError("Für den Zertifikatsexport ist FAT32 erforderlich.")
+        raise ValueError("The certificate export requires FAT32.")
 
 
 def prepare_usb(device, identity):
     disk, disk_seq = identity
     if format_identity(device) != identity:
-        raise ValueError("Das USB-Gerät hat sich seit der Auswahl geändert. Bitte erneut prüfen.")
-    print(f"Bereite {device} ({disk['size']}) als Zertifikatsstick vor.", flush=True)
+        raise ValueError("The selected USB drive has changed. Check the drive and try again.")
+    print(f"Preparing {device} ({disk['size']}) for certificate export.", flush=True)
     host.run("sfdisk", "--lock=yes", "--wipe=always", "--wipe-partitions=always", str(device),
              input_text="label: dos\n\ntype=c\n")
     host.run("udevadm", "settle", "--timeout=10")
     current, current_seq = format_identity(device)
     partitions = current.get("children") or []
     if current_seq != disk_seq or current["maj:min"] != disk["maj:min"] or len(partitions) != 1:
-        raise ValueError("Neue USB-Partition auf dem ausgewählten Stick konnte nicht bestätigt werden.")
+        raise ValueError("Could not confirm the new partition on the selected USB drive.")
     partition = block_device(partitions[0])
     host.run("mkfs.fat", "-F", "32", "-n", CERT_LABEL, str(partition))
     host.run("sync", str(partition))
@@ -99,19 +99,19 @@ def prepare_usb(device, identity):
 def format_fat32(path):
     device = Path(path)
     if device.parent != Path("/dev"):
-        raise ValueError("Ein USB-Laufwerk aus lsblk angeben, zum Beispiel /dev/sda.")
+        raise ValueError("Enter a USB drive shown by lsblk, for example /dev/sda.")
     with locked(USB_LOCK):
         identity = format_identity(device)
         disk = identity[0]
         model = "".join(char for char in (disk.get("model") or "USB") if char.isprintable())
-        print(f"FAT32-Vorbereitung von {device}, {disk['size']}, {model}. "
-              "Alle Partitionen und Daten auf dem Stick werden gelöscht.")
+        print(f"Preparing to format {device}, {disk['size']}, {model}, as FAT32. "
+              "This erases all partitions and data on the drive.")
         confirmation = f"FORMAT {device}"
-        if input(f"Zur Bestätigung exakt {confirmation} eingeben: ").strip() != confirmation:
-            print("Formatierung abgebrochen.")
+        if input(f"Type exactly {confirmation} to confirm: ").strip() != confirmation:
+            print("Formatting canceled.")
             return 0
         partition = prepare_usb(device, identity)
-    print(f"{partition} ist als FAT32 ({CERT_LABEL}) formatiert und für den Zertifikatsexport bereit.")
+    print(f"{partition} is formatted as FAT32 ({CERT_LABEL}) and ready for certificate export.")
     return 0
 
 
@@ -124,7 +124,7 @@ def led_pulses(brightness, trigger, maximum, count, duration):
             brightness.write_text("0")
             time.sleep(0.20)
     except OSError as exc:
-        logging.warning("LED-Signal nicht verfügbar: %s", exc)
+        logging.warning("LED signal unavailable: %s", exc)
 
 
 @contextlib.contextmanager
@@ -132,7 +132,7 @@ def export_led():
     entries = [path for path in LED_ROOT.glob("*")
                if path.name.startswith("red:") or "sys" in path.name.lower()]
     if len(entries) != 1:
-        logging.warning("System-LED nicht eindeutig gefunden.")
+        logging.warning("Could not identify the system LED.")
         yield
         return
     led = entries[0]
@@ -142,7 +142,7 @@ def export_led():
         maximum = (led / "max_brightness").read_text().strip()
         previous = next((name[1:-1] for name in trigger.read_text().split() if name.startswith("[")), "none")
     except OSError as exc:
-        logging.warning("System-LED nicht verfügbar: %s", exc)
+        logging.warning("System LED unavailable: %s", exc)
         yield
         return
     try:
@@ -153,7 +153,7 @@ def export_led():
             (led / "delay_off").write_text("80")
             started = time.monotonic()
         except OSError as exc:
-            logging.warning("Schnelles LED-Blinken nicht verfügbar: %s", exc)
+            logging.warning("Could not flash the LED quickly: %s", exc)
         try:
             yield
         except Exception:
@@ -169,34 +169,32 @@ def export_led():
             if previous == "none":
                 brightness.write_text(original)
         except OSError as exc:
-            logging.warning("Normaler LED-Zustand konnte nicht wiederhergestellt werden: %s", exc)
+            logging.warning("Could not restore the normal LED state: %s", exc)
 
 
 def export(prepare=False):
     with locked(USB_LOCK), export_led():
         site = host.load_site()
-        cert = host.CA.read_bytes()
-        if not cert.startswith(b"-----BEGIN CERTIFICATE-----") or b"PRIVATE KEY" in cert:
-            raise ValueError("Für den Export fehlt ein gültiges öffentliches Caddy-Stammzertifikat.")
-        filename = f"{site.name}-ca.crt"
+        cert = host.public_ca()
+        filename = site.ca_filename
         if prepare:
             drives = [disk for disk in block_devices() if disk["type"] == "disk" and disk.get("tran") == "usb"]
             if len(drives) != 1:
-                raise ValueError("Für die Vorbereitung am Zert-Knopf genau einen USB-Stick einstecken.")
+                raise ValueError("Insert exactly one USB drive before pressing the certificate button.")
             stick = Path(drives[0]["path"])
             identity = format_identity(stick)
             partition = prepare_usb(stick, identity)
             current, current_seq = format_identity(stick)
             if current_seq != identity[1] or current["maj:min"] != identity[0]["maj:min"]:
-                raise ValueError("USB-Stick hat sich nach der Formatierung geändert.")
+                raise ValueError("The USB drive changed after formatting.")
         targets = usb_partitions(block_devices())
         if len(targets) != 1:
-            raise ValueError(f"Genau einen vorbereiteten USB-Stick mit FAT32 und Label {CERT_LABEL} einstecken. "
-                             "Vorbereitung: sudo fluxo-server format-usb /dev/sdX")
+            raise ValueError(f"Insert exactly one FAT32 USB drive labeled {CERT_LABEL}. "
+                             "Prepare it with sudo fluxo-server format-usb /dev/sdX.")
         selected = targets[0]
         device = block_device(selected)
         if prepare and device != partition:
-            raise ValueError("USB-Ziel hat sich nach der Formatierung geändert.")
+            raise ValueError("The USB target changed after formatting.")
         verify_fat32(device)
         mountpoint = Path(tempfile.mkdtemp(prefix="fluxo-cert-", dir="/run"))
         mounted = False
@@ -218,7 +216,7 @@ def export(prepare=False):
                     stage.unlink()
                 host.run("umount", str(mountpoint))
             mountpoint.rmdir()
-    print(f"{filename} wurde geschrieben. Der USB-Stick ist ausgehängt.", flush=True)
+    print(f"Wrote {filename}. The USB drive is unmounted.", flush=True)
 
 
 def watch():
@@ -241,7 +239,7 @@ def watch():
         if len(candidates) != 1:
             for device in candidates:
                 device.close()
-            logging.warning("Der USER-Taster wird vom laufenden Kernel nicht eindeutig gemeldet.")
+            logging.warning("The kernel did not report a unique USER button.")
             time.sleep(10)
             continue
         device = candidates[0]
@@ -250,15 +248,15 @@ def watch():
             # denselben Tastendruck erhält. Der PMIC-Power-Taster ist separat.
             with device.grab_context():
                 ready.touch()
-                logging.info("Zert-Knopf aktiv: %s", device.path)
+                logging.info("Certificate button active: %s", device.path)
                 for event in device.read_loop():
                     if event.type == evdev.ecodes.EV_KEY and event.code in wanted and event.value == 1:
                         try:
                             export(prepare=True)
                         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                            logging.error("Zertifikat nicht exportiert: %s", exc)
+                            logging.error("Certificate export failed: %s", exc)
         except OSError as exc:
-            logging.warning("USER-Taster nicht verfügbar: %s", exc)
+            logging.warning("USER button unavailable: %s", exc)
             time.sleep(2)
         finally:
             ready.unlink(missing_ok=True)

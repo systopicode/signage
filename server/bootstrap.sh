@@ -3,7 +3,7 @@
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
-    printf '%s\n' 'Auf dem NanoPi ausführen: sudo sh bootstrap.sh' >&2
+    printf '%s\n' 'Run on the NanoPi: sudo sh bootstrap.sh' >&2
     exit 1
 fi
 
@@ -11,7 +11,7 @@ if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != aarch64 ] ||
     ! grep -q '^ID=debian$' /etc/os-release ||
     ! grep -Eq '^VERSION_ID=("13"|13)$' /etc/os-release ||
     ! grep -aq 'nanopi-r3s' /proc/device-tree/compatible; then
-    printf '%s\n' 'Dieses Paket gehört auf den NanoPi R3S-LTS mit Debian 13 ARM64.' >&2
+    printf '%s\n' 'This package requires a NanoPi R3S-LTS running Debian 13 ARM64.' >&2
     exit 1
 fi
 
@@ -44,4 +44,4 @@ exec /usr/bin/python3 -Es -m fluxo.cli "$@"
 EOF
 chmod 755 "$stage"
 mv -f -- "$stage" /usr/local/bin/fluxo-server
-printf '%s\n' 'Installationsassistent bereit: sudo fluxo-server install'
+printf '%s\n' 'Setup is ready: sudo fluxo-server install'

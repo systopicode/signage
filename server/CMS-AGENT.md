@@ -1,7 +1,7 @@
 # CMS delivery agent · DEV
 
 The development setup runs on Debian 12 (NanoPi R6S or a Debian VM). It
-fetches the versions of its package from the hub, switches to them in one
+fetches its per-server content versions from the hub, switches to them in one
 step and serves its players. No PHP, no database.
 
 Use a separate DEV host or VM in a restricted network for this
@@ -13,7 +13,7 @@ The CMS delivery agent still needs integration with that installation.
 | Part | File | Runs as |
 |---|---|---|
 | Agent: report to the hub, fetch, check, switch, tell the players, carry out commands | `agent/signage-agent.py` (Python 3, standard library) | `signage-agent.service`, user `signage` |
-| Web server for the players: `/var/lib/signage/current`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
+| Web server for the players: `/var/lib/signage/site`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
 | Centrifugo: commands to the players, their presence and status | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
 
 ## Install
@@ -42,29 +42,35 @@ features documented below.
 
 ## How a version arrives
 
-1. The agent reports every 10 s (`POST status`, hub protocol v1, see
-   `src/Hub/Endpoint.php`) and gets back what it is to do.
-2. *Deliver vN* (CMS, Packages): it fetches the manifest and every file it
-   does not hold yet, by sha256, into `store/` — an interrupted file
-   continues where it stopped. Each file is checked; then `versions/N` is
-   built from hard links and its structure checked (every page has its
-   layer, every player its page). Only then it counts as held.
-3. *Activate vN* (CMS, Devices, or at once with auto-activate): `current`
-   is replaced by a symlink to `versions/N` in one rename, and the players
-   get `reload` on `signage:all`.
-4. *Roll back*: the same to the newest held version below the active one.
-   The agent keeps the active version, the wanted ones and one to go back
-   to; the store keeps only their files.
+1. In **Signage → Devices**, choose the server and build a version from its
+   Players. **Open** previews a specific version in the CMS. The hub stores
+   immutable files under `var/signage/hub/servers/<server>/v<number>/`.
+2. **Deliver** tells the agent to fetch the manifest and missing file
+   hashes. The manifest assigns each file to the version that owns it.
+   The agent verifies the file size and SHA-256 before marking the version
+   as held. It retains older dependencies and keeps playing the active
+   version while downloading.
+3. **Activate** publishes `current.json` and sends a reload over Centrifugo.
+   **Roll back** selects an older available version. A Player that misses
+   the reload checks the active pointer when the socket reconnects and
+   periodically while it plays. If the hub disconnects, local playback
+   continues from the active files.
+4. **Consolidate** makes a new complete version without relying on earlier
+   folders. Use it for a self-contained NanoPi import or before retiring
+   the old version chain.
 
-Without the hub the players play on; the agent reports the error once it
-is back.
+The Phase 7 agent requires manifest format 2. Keep any existing legacy
+agent data and the previous working configuration until the new DEV
+deployment has delivered and activated a verified format 2 version. The
+agent leaves earlier layouts on disk. A format 1 version needs a fresh
+CMS build for Phase 7 delivery.
 
 ```
-/etc/signage/agent.json         hub, key, data, insecure, centrifugo api + key
-/etc/signage/centrifugo.json    127.0.0.1:8000 (players via Caddy), API 127.0.0.1:8001
-/var/lib/signage/store/         every file once, by sha256
-/var/lib/signage/versions/<n>/  complete, checked versions
-/var/lib/signage/current        -> versions/<n>
+/etc/signage/agent.json         hub and agent credentials
+/etc/signage/centrifugo.json    loopback client and API configuration
+/var/lib/signage/site/          active pointer, loaders and immutable version files
+/var/lib/signage/manifests/     manifests for held versions
+/var/lib/signage/incoming/      downloads in progress
 ```
 
 Operation: `journalctl -u signage-agent -n 50`, `systemctl status signage-centrifugo caddy`.

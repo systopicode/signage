@@ -9,7 +9,7 @@ use Systopic\Signage\Preview\Server as PreviewServer;
 
 /**
  * What systopic/signage serves besides its panels: the preview of a version
- * (`signage/preview/<package>/<number>/…`, Preview\Server) and the hub
+ * (`signage/preview/<server id>/<number>/…`, Preview\Server) and the hub
  * protocol for servers of a `local` hub (`signage/hub/v1/…`, Hub\Endpoint).
  * Answered before the panel tree and the page route, like sitemap.xml of
  * systopic/cms.
@@ -31,8 +31,10 @@ final class Frontend implements \Systopic\System\Sys\Frontend
         };
     }
 
+    /** A page rendered for a build records what it uses (Export\Recording). */
     public function boot(): ?string
     {
+        \Systopic\Signage\Export\Recording::startFromRequest();
         return null;
     }
 

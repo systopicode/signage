@@ -7,7 +7,6 @@ namespace Systopic\Signage\Tables\Servers;
 use DateTimeImmutable;
 use Systopic\Db\Type\Text;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
-use Systopic\Signage\Tables\Packages\Model as Package;
 use Systopic\Signage\Tables\Versions\Model as Version;
 
 /** What a server can do. Stateless: returns what is to be saved, or a problem. */
@@ -31,11 +30,11 @@ final class Operator
     /** The server is to fetch `$version`; with auto-activate it plays it as soon as it is checked. */
     public static function deliver(Model $server, Version $version): ?string
     {
-        if ($server->relationId('package') !== $version->relationId('package')) {
-            return 'This version is not of the package the server plays.';
+        if ($version->relationId('server') !== (int) $server->id) {
+            return 'This version is not one of this server.';
         }
         $server->deliverVersion = $version;
-        if ($server->package?->autoActivate) {
+        if ($server->autoActivate) {
             $server->activateVersion = $version;
         }
         return null;
@@ -44,8 +43,8 @@ final class Operator
     /** The server is to play `$version` — one it holds, or it fetches it first. */
     public static function activate(Model $server, Version $version): ?string
     {
-        if ($server->relationId('package') !== $version->relationId('package')) {
-            return 'This version is not of the package the server plays.';
+        if ($version->relationId('server') !== (int) $server->id) {
+            return 'This version is not one of this server.';
         }
         if (!in_array((int) $version->number, self::held($server), true)) {
             $server->deliverVersion = $version;
@@ -57,12 +56,13 @@ final class Operator
     /**
      * Back to the newest version it holds below the one it plays.
      *
-     * @param callable(int): ?Version $versionOf number => version of its package
+     * @param callable(int): ?Version $versionOf number => version of the server
      */
     public static function rollBack(Model $server, callable $versionOf): ?string
     {
         $active = (int) ($server->reported['active'] ?? 0);
-        $older = array_filter(self::held($server), static fn(int $n): bool => $n < $active);
+        // only versions the hub still has: one removed there is dropped by the server
+        $older = array_filter(self::held($server), static fn(int $n): bool => $n < $active && $versionOf($n) !== null);
         $target = $older === [] ? null : $versionOf(max($older));
         if ($target === null) {
             return 'The server holds no older version.';
@@ -82,7 +82,7 @@ final class Operator
      * version it plays, the newest it holds besides.
      *
      * @param array<string, mixed> $report
-     * @param callable(int): ?Version $versionOf number => version of its package
+     * @param callable(int): ?Version $versionOf number => version of the server
      */
     public static function report(Model $server, array $report, callable $versionOf, DateTimeImmutable $now): void
     {
@@ -97,10 +97,9 @@ final class Operator
     /**
      * Sets a field from the editor; a string is the problem, nothing was changed then.
      *
-     * @param array<int, Hub> $hubs     the hubs it may move to
-     * @param array<int, Package> $packages the packages it may play
+     * @param array<int, Hub> $hubs the hubs it may move to
      */
-    public static function assign(Model $server, string $field, string $value, array $hubs, array $packages): ?string
+    public static function assign(Model $server, string $field, string $value, array $hubs): ?string
     {
         $value = trim($value);
         switch ($field) {
@@ -116,17 +115,8 @@ final class Operator
                 }
                 $server->hub = $hubs[(int) $value];
                 return null;
-            case 'package':
-                if ($value !== '' && !isset($packages[(int) $value])) {
-                    return 'This package does not exist.';
-                }
-                $package = $value === '' ? null : $packages[(int) $value];
-                if ($server->relationId('package') !== ($package === null ? null : (int) $package->id)) {
-                    // the versions wanted so far are of the other package
-                    $server->deliverVersion = null;
-                    $server->activateVersion = null;
-                }
-                $server->package = $package;
+            case 'autoActivate':
+                $server->autoActivate = $value === '1';
                 return null;
             case 'vpnAddress':
                 if ($value !== '' && filter_var($value, FILTER_VALIDATE_IP) === false) {

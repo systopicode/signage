@@ -41,10 +41,14 @@ final class Readdress
         $this->pattern = '~' . $start . '(' . ($alternatives === '' ? '' : '(?:' . $alternatives . ')' . $end . '|') . $quote . ')~';
     }
 
-    /** The names at the root of a version folder plus the first segments of its page URLs. */
-    public static function namesOf(string $dir, array $urls): array
+    /**
+     * The names at the root of a folder (a version of the old layout; the
+     * folder of a server with its `v<n>`), the first segments of the page
+     * URLs, and `$extra`.
+     */
+    public static function namesOf(string $dir, array $urls, array $extra = []): array
     {
-        $names = [];
+        $names = $extra;
         foreach (scandir($dir) ?: [] as $entry) {
             if ($entry !== '.' && $entry !== '..' && $entry !== 'manifest.json') {
                 $names[] = $entry;

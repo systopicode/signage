@@ -1,5 +1,5 @@
 [Unit]
-Description=fluxo SERVER HTTPS und Inhaltsauslieferung
+Description=fluxo SERVER HTTPS and content delivery
 Requires=fluxo-lan.service
 Wants=fluxo-relay.service
 After=fluxo-lan.service fluxo-relay.service

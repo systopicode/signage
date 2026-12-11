@@ -8,7 +8,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
+from fluxo import host
 from fluxo.config import Site
 from fluxo.diagnostics import player_contacts
 from fluxo.host import PLAYER_CONTACT_PATH, caddy_config, device_page_html
@@ -76,7 +78,28 @@ def main():
                 if ca.is_file() and request("fluxo-5873", "/.well-known/fluxo-health").returncode == 0:
                     break
                 time.sleep(0.1)
+            public = device_status.with_name("public-root.crt")
+            mixed = path / "mixed.crt"
+            mixed.write_bytes(ca.read_bytes() + b"-----BEGIN PRIVATE KEY-----\nfixture\n")
+            link = path / "linked.crt"
+            link.symlink_to(ca)
+            with patch.object(host, "DEVICE_STATUS", device_status):
+                for invalid in (mixed, link):
+                    public.write_text("stale certificate")
+                    with patch.object(host, "CA", invalid):
+                        host.publish_ca()
+                        assert not public.exists()
+                with patch.object(host, "CA", ca):
+                    host.publish_ca()
+                assert public.read_bytes() == ca.read_bytes()
+            (device_status.parent / "private-fixture.key").write_text("private fixture")
             for name in site.https_names:
+                certificate = request(name, f"/{site.ca_filename}", "-i")
+                assert certificate.returncode == 0, certificate.stderr
+                assert "content-disposition: attachment" in certificate.stdout.lower()
+                assert certificate.stdout.endswith(ca.read_text())
+                for private_path in ("/private-fixture.key", "/public-root.crt", "/status.json"):
+                    assert request(name, private_path).returncode != 0, private_path
                 for url, expected in (("/", "Fluxo static content"),
                                       ("/.well-known/fluxo-health", "ok"),
                                       ("/status.html", device_page.read_text()),

@@ -22,18 +22,18 @@ def lan_address(site, value):
             or address.is_multicast or address.is_unspecified
             or address in {site.subnet.network_address, site.subnet.broadcast_address}
             or str(address) == site.lan_ip):
-        raise ValueError("Die Player-Adresse muss im Player-LAN liegen.")
+        raise ValueError("The Player address must be on the Player LAN.")
     return str(address)
 
 
 def register(site, address, fingerprint):
     address = lan_address(site, address)
     if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
-        raise ValueError("SHA-256-Fingerabdruck des Player-Zertifikats erwartet.")
+        raise ValueError("Enter the Player certificate SHA-256 fingerprint.")
     with locked(REGISTRY / ".lock"):
         path = REGISTRY / address
         if not path.exists() and len(list(REGISTRY.glob("[0-9]*"))) >= MAX_PLAYERS:
-            raise ValueError("Die Liste der verwalteten Player ist voll.")
+            raise ValueError("The managed Player list is full.")
         atomic_write(path, fingerprint + "\n")
 
 
@@ -91,3 +91,39 @@ def players(site):
         return []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         return [player for player in pool.map(lambda entry: probe(*entry), entries) if player is not None]
+
+
+def lan_devices(site, now, neighbors, leases_path=None):
+    """Report observed LAN addresses without probing or publishing MAC addresses."""
+    if site.mode != "isoliert":
+        return []
+    devices = {}
+    try:
+        with (leases_path or host.DHCP_LEASES).open("rb") as leases:
+            lines = leases.read(64 * 1024).decode("utf-8", "replace").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 4:
+            continue
+        expiry, _, address, name = fields[:4]
+        try:
+            address = lan_address(site, address)
+            expiry = int(expiry)
+        except ValueError:
+            continue
+        if expiry == 0 or expiry > now:
+            label = name if re.fullmatch(r"[a-zA-Z0-9._-]{1,63}", name) else ""
+            devices[address] = {"address": address, "label": label, "dhcp": True}
+    for neighbor in neighbors if isinstance(neighbors, list) else []:
+        if not isinstance(neighbor, dict) or not neighbor.get("lladdr"):
+            continue
+        if not set(neighbor.get("state", [])) & {"REACHABLE", "STALE", "DELAY", "PROBE"}:
+            continue
+        try:
+            address = lan_address(site, neighbor.get("dst", ""))
+        except ValueError:
+            continue
+        devices.setdefault(address, {"address": address, "label": "", "dhcp": False})
+    return [devices[address] for address in sorted(devices, key=ipaddress.IPv4Address)[:256]]

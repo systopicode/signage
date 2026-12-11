@@ -1,11 +1,11 @@
 # systopic/signage
 
 Fluxo Signage: public screens, touch terminals and presentation walls fed
-from Fluxo CMS. Editors maintain the content as pages and export it as a
-versioned package. The on-site NanoPi verifies and activates the transferred
-package, then serves it to local players without PHP or a database. WireGuard
-provides a separate path for remote maintenance. Automated CMS delivery is
-currently available on the development setup.
+from Fluxo CMS. The CMS builds an immutable content version for each server
+from its assigned Players. A separate DEV server can fetch and activate those
+versions through the CMS hub. For the Debian 13 NanoPi appliance, see the
+installation and content delivery notes below. WireGuard provides remote
+maintenance.
 
 Playback runs in a regular browser. Open the published HTTPS kiosk URL on
 the player device to show the page assigned in the CMS. The optional
@@ -18,23 +18,29 @@ The package includes the following components.
 
 - Admin panel **Signage** (`panels/admin/015_signage/`): an overview of
   what needs a look and the latest events (`overview/`, also a dashboard
-  widget), hubs, servers and players as a tree (`devices/`), packages and
-  their versions (`packages/`); tables `signage_*` in `src/Tables/`.
-- Status and commands on DEV: servers report their players (online, page shown,
+  widget), hubs, servers and players as a tree with the versions of each
+  server (`devices/`); tables `signage_*` in `src/Tables/`.
+- Status and commands: servers report their players (online, page shown,
   errors); *Reboot*, *Restart services*, and for players *Identify*,
   *Reload*, *Screen off/on* go out with the hub's answer and over
   Centrifugo; everything lands in the events.
-- Export (`src/Export/`): *Build* renders the pages of a package and writes
-  a version to `var/signage/<package>/<number>/` (layers, structure, files,
-  manifest; unchanged files shared through `var/signage/store/`), with the
-  player from `public/player/`. `bin/build.php` does the same from the
-  command line. *Open* plays a version in the browser of the CMS
-  (`signage/preview/<package>/<number>/`, `src/Preview/`).
-- Delivery on DEV: *Deliver*, *Activate*, *Roll back* in the panel;
-  the CMS answers the hub protocol v1 for hubs of type `local`
-  (`signage/hub/v1/`, `src/Hub/Endpoint.php`). The NanoPi appliance
-  verifies and activates a locally transferred CMS export with
-  `fluxo-server publish --cms-export`.
+- Export (`src/Export/`): *Build* renders the page of each player of a
+  server, the pages below it and (per player) the pages they link to, and
+  writes a version to `var/signage/hub/servers/<server>/v<number>/` (layers,
+  structure, manifest, `changes.txt`, and only the files that are new: a
+  version addresses every file in the folder of the version that brought
+  it, `/v<k>/<path>`), with the player from `public/player/`.
+  *Consolidate* puts the content of the latest version into a new one with
+  every file in its own folder; older versions can then be removed. Which
+  files and pages a page uses is recorded while it renders
+  (`systopic/system` `Http\Sources`, `src/Export/Recording.php`).
+  `bin/build.php` does the same from the command line. *Open* plays a
+  version in the browser of the CMS (`signage/preview/<server id>/<number>/`,
+  `src/Preview/`).
+- On DEV, *Deliver*, *Activate* and *Roll back* use the CMS hub protocol
+  (`signage/hub/v1/`, `src/Hub/Endpoint.php`). On the R3S-LTS appliance,
+  transfer a complete Phase 7 export and run `fluxo-server publish --cms-export`.
+  CMS push and remote commands on the appliance still need their own integration.
 - [CMS delivery agent](server/CMS-AGENT.md) — Debian development setup
   for CMS deliveries, the browser player and the hub protocol.
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,
@@ -49,12 +55,14 @@ The package includes the following components.
 ```bash
 cd <project>
 php vendor/systopic/signage/bin/import-hotfolder.php <hotfolder> <site> [--dry]
-php vendor/systopic/signage/bin/build.php <package id> <site url>
+php vendor/systopic/signage/bin/build.php <server id or name> <site url>
 
-# play a version locally
-php -S 127.0.0.1:8090 -t var/signage/<package>/<number>
-# → http://127.0.0.1:8090/player/?key=<player key>
 ```
+
+Use **Open** on the version in the CMS to preview it. For the versioned
+rollout through an agent, use a separate DEV environment as described in
+[CMS delivery agent](server/CMS-AGENT.md). The CMS and System checkouts
+must include `Sources::page()` and `Http\Sources` respectively.
 
 ## Local publishing on Plesk
 

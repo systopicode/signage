@@ -20,14 +20,20 @@ SETUP_LOCK = Path("/run/lock/fluxo-install.lock")
 INSTALL_DECLINED = 3
 
 
+CHOICE_LABELS = {
+    "ja": "yes", "nein": "no", "testen": "retry", "ändern": "edit",
+    "abbrechen": "cancel", "isoliert": "isolated", "kundennetz": "customer-network",
+}
+
+
 def ask(label, default=None, validate=str, optional=False, *, prefix=""):
     while True:
-        prompt = label + (f" [{default}]" if default else "") + ": " + prefix
+        prompt = label + (f" [{CHOICE_LABELS.get(default, default)}]" if default else "") + ": " + prefix
         value = input(prompt).strip() or default or ""
         if optional and not value:
             return ""
         if not value:
-            print("Bitte einen Wert eingeben.")
+            print("Enter a value.")
             continue
         try:
             return validate(value)
@@ -36,26 +42,30 @@ def ask(label, default=None, validate=str, optional=False, *, prefix=""):
 
 
 def choice(*values):
+    labels = {CHOICE_LABELS.get(value, value): value for value in values}
+
     def validate(value):
-        if value not in values:
-            raise ValueError(f"Bitte eine dieser Optionen verwenden: {', '.join(values)}.")
-        return value
+        if value in labels:
+            return labels[value]
+        if value in values:
+            return value
+        raise ValueError(f"Choose one of {', '.join(labels)}.")
     return validate
 
 
 def device_id(text):
     if re.fullmatch(r"[0-9]{4}", text) is None:
-        raise ValueError("Bitte genau vier Ziffern eingeben, z. B. 5873.")
+        raise ValueError("Enter exactly four digits, for example 5873.")
     return text
 
 
 def vpn_questions(site, choose_endpoint):
-    url = (ask("WireGuard-Endpunkt", site.vpn_endpoint, config.endpoint)
+    url = (ask("WireGuard endpoint", site.vpn_endpoint, config.endpoint)
            if choose_endpoint else site.vpn_endpoint)
-    key = ask("Öffentlicher Schlüssel des WireGuard-Hubs", site.vpn_public_key, config.public_key)
-    address = ask("Dem NanoPi zugewiesene Tunnel-IP (ohne /32)", site.vpn_address,
+    key = ask("WireGuard hub public key", site.vpn_public_key, config.public_key)
+    address = ask("NanoPi tunnel IP (without /32)", site.vpn_address,
                   lambda value: str(ipaddress.IPv4Address(value)))
-    gateway = ask("Tunnel-IP des WireGuard-Hubs (ohne /24)", site.vpn_gateway,
+    gateway = ask("WireGuard hub tunnel IP (without /24)", site.vpn_gateway,
                   lambda value: str(ipaddress.IPv4Address(value)))
     return replace(site, vpn_endpoint=url, vpn_address=address,
                    vpn_gateway=gateway, vpn_public_key=key)
@@ -63,11 +73,11 @@ def vpn_questions(site, choose_endpoint):
 
 def collect_identity(previous):
     number = previous.device_id if previous else ask(
-        "Vorgegebene vierstellige Geräte-ID", validate=device_id, prefix="fluxo-"
+        "Four-digit device ID from the label", validate=device_id, prefix="fluxo-"
     )
     if previous:
-        print(f"Vorhandene Geräte-ID bleibt erhalten: {number}")
-    label = ask("Anzeigename (Enter für keinen Namen)", previous.label if previous else "", optional=True)
+        print(f"Keeping the current device ID: {number}")
+    label = ask("Display name (press Enter to skip)", previous.label if previous else "", optional=True)
     return number, label
 
 
@@ -80,68 +90,69 @@ def collect(previous, number, label):
         suggested = ""
     ports = host.ethernet_names()
     if len(ports) < 2:
-        raise ValueError("Es wurden nicht zwei physische Ethernet-Schnittstellen erkannt.")
-    print("Erkannte Ethernet-Schnittstellen: " + ", ".join(ports))
+        raise ValueError("Setup needs two physical Ethernet interfaces.")
+    print("Detected Ethernet interfaces: " + ", ".join(ports))
     default = previous.wan if previous else host.default_wan()
     manual = (default not in ports or len(ports) != 2 or
-              ask("Netzwerkdetails manuell einstellen (ja/nein)", "nein", choice("ja", "nein")) == "ja")
-    wan = ask("WAN-Port zum Mac oder Router", default, choice(*ports)) if manual else default
+              ask("Configure network settings manually (yes/no)", "nein", choice("ja", "nein")) == "ja")
+    wan = ask("WAN interface connected to the setup computer or router", default, choice(*ports)) if manual else default
     remaining = [name for name in ports if name != wan]
     lan_default = previous.lan if previous and previous.lan in remaining else remaining[0]
-    lan = ask("LAN-Port zum Player-Switch", lan_default, choice(*remaining)) if manual else lan_default
+    lan = ask("LAN interface connected to the Player switch", lan_default, choice(*remaining)) if manual else lan_default
     mode = previous.mode if previous else "isoliert"
     address = previous.lan_address if previous else config.LAN_DEFAULT
     alias = suggested
     if manual:
-        alias = ask("DNS-Alias ohne Punkt oder Domain", suggested, config.hostname, optional=True)
-        mode = ask("LAN-Modus (isoliert/kundennetz)", mode, choice("isoliert", "kundennetz"))
-        address = ask("Feste LAN-IP des Servers mit Netzmaske", address, lambda value: str(config.ipv4(value)))
+        alias = ask("DNS alias without dots or a domain", suggested, config.hostname, optional=True)
+        mode = ask("LAN mode (isolated/customer-network)", mode, choice("isoliert", "kundennetz"))
+        address = ask("Static server LAN IP with prefix length", address, lambda value: str(config.ipv4(value)))
     if mode == "isoliert":
-        print("Das LAN-Kabel gehört an einen eigenen Player-Switch. Nur dort antwortet unser DHCP.")
+        print("Connect the LAN cable to a dedicated Player switch. The server offers DHCP only on this port.")
     first = last = ""
     if mode == "isoliert":
         first, last = config.default_pool(address)
         if previous and previous.lan_address == address:
             first, last = previous.pool_first or first, previous.pool_last or last
         if manual:
-            first = ask("DHCP erste Adresse", first, lambda value: str(ipaddress.IPv4Address(value)))
-            last = ask("DHCP letzte Adresse", last, lambda value: str(ipaddress.IPv4Address(value)))
-    endpoint = ask("WireGuard-Endpunkt", previous.vpn_endpoint if previous else config.ENDPOINT, config.endpoint)
+            first = ask("First DHCP address", first, lambda value: str(ipaddress.IPv4Address(value)))
+            last = ask("Last DHCP address", last, lambda value: str(ipaddress.IPv4Address(value)))
+    endpoint = ask("WireGuard endpoint", previous.vpn_endpoint if previous else config.ENDPOINT, config.endpoint)
     site = config.Site(number, label, alias, wan, lan, mode, address, first, last, vpn_endpoint=endpoint)
     if previous:
         site = replace(site, vpn_address=previous.vpn_address,
-                       vpn_gateway=previous.vpn_gateway, vpn_public_key=previous.vpn_public_key)
+                       vpn_gateway=previous.vpn_gateway, vpn_public_key=previous.vpn_public_key,
+                       vpn_https=previous.vpn_https)
     return site.verify()
 
 
 def peer_info(site):
     private = host.ensure_private_key()
     key = host.out("wg", "pubkey", input_text=private + "\n")
-    print(f"Gerät: {site.name}\nWireGuard-Endpunkt: {site.vpn_endpoint}\nÖffentlicher Geräteschlüssel: {key}")
+    print(f"Device: {site.name}\nWireGuard endpoint: {site.vpn_endpoint}\nDevice public key: {key}")
     if site.vpn_enabled:
-        print(f"Der Hub braucht für diesen Peer: AllowedIPs = {site.vpn_address}/32")
+        print(f"On the hub, use this address for the peer: AllowedIPs = {site.vpn_address}/32")
     else:
-        print("Tunnel noch nicht eingerichtet.")
+        print("Tunnel is not configured.")
 
 
 def wireguard_candidate(old, default, *, choose_endpoint):
-    print("\n>>> JETZT AM HUB: WireGuard-Peer einrichten")
+    print("\n>>> CONFIGURE THE WIREGUARD PEER ON THE HUB")
     peer_info(old)
-    print("Lass dieses Terminal offen und öffne die Hub-Verwaltung im Browser.")
+    print("Keep this terminal open and open the hub admin page in your browser.")
     if old.vpn_endpoint == config.ENDPOINT:
-        print("Fluxo-Hub öffnen: https://vpn.fluxo.systems/ · Schnittstellen → wg0")
-    print(f"1. Öffne beim bestehenden Peer {old.name} das Zahnrad. Gibt es den Peer noch nicht, "
-          "wähle Peer hinzufügen und verwende diesen Gerätenamen.")
-    print("2. Setze unter Öffentlicher Schlüssel den oben angezeigten Geräteschlüssel ein. "
-          "Nach einem erneuten Flashen den alten Schlüssel dort ersetzen.")
-    print("3. Verwende unter IP-Adressen die bisherige Zuweisung dieses Peers oder eine freie "
-          "Tunnel-IP mit /32. Unter Erlaubte IP-Adressen die Tunnel-IP des Hubs mit /32 eintragen. "
-          "Zusätzliche erlaubte IP-Adressen leer lassen.")
-    print("4. WICHTIG · Pre-Shared Key am Peer muss leer sein. Lösche einen vorausgefüllten oder "
-          "vorhandenen Wert, speichere den Peer und öffne ihn erneut zur Kontrolle.")
-    print("5. Halte den öffentlichen Schlüssel und die IP-Adresse der Hub-Schnittstelle aus der "
-          "Schnittstellenübersicht sowie die IP-Adresse des Peers bereit. Beide IPs hier ohne Netzmaske eingeben.")
-    if ask("Ist der Peer am Hub gespeichert und das Feld Pre-Shared Key leer (ja/nein)", default,
+        print("Open the Fluxo hub: https://vpn.fluxo.systems/ · Interfaces → wg0")
+    print(f"1. Open settings for {old.name}. If the peer does not exist, "
+          "add it using this device name.")
+    print("2. Paste the device public key shown above into Public key. "
+          "If you reflashed the device, replace its old public key.")
+    print("3. Under IP addresses, keep the current assignment or choose a free "
+          "tunnel IP with /32. Under Allowed IPs, enter the hub tunnel IP with /32. "
+          "Leave additional allowed IPs blank.")
+    print("4. Leave the peer's pre-shared key blank. Clear any existing value, "
+          "save the peer and reopen it to check the field.")
+    print("5. Have the hub interface public key and tunnel IP ready, along with "
+          "the peer tunnel IP. Enter both IPs without a prefix here.")
+    if ask("Did you save the peer on the hub with the pre-shared key blank (yes/no)", default,
            choice("ja", "nein")) == "nein":
         return None
     return vpn_questions(old, choose_endpoint).verify()
@@ -156,7 +167,7 @@ def start_wireguard(site, old):
         try:
             host.persist_vpn(old, key)
         except subprocess.CalledProcessError:
-            print("Auch der bisherige VPN-Stand ließ sich nicht starten.", file=sys.stderr)
+            print("Could not restore the previous VPN configuration.", file=sys.stderr)
         raise
     return key
 
@@ -164,10 +175,10 @@ def start_wireguard(site, old):
 def verify_wireguard(site):
     reachable = vpn_ping(site)
     handshake = bool(latest_handshake())
-    print(f"{'PASS' if handshake else 'FAIL'} WireGuard-Handshake")
-    print(f"{'PASS' if reachable else 'FAIL'} Ping zum Hub {site.vpn_gateway} durch WireGuard")
+    print(f"{'PASS' if handshake else 'FAIL'} WireGuard handshake")
+    print(f"{'PASS' if reachable else 'FAIL'} Ping to hub {site.vpn_gateway} over WireGuard")
     if handshake and not reachable:
-        print("Der Tunnel steht. Prüfe am Hub die Tunnel-IP des Peers und ob der Hub auf Ping antworten darf.")
+        print("The tunnel is up. Check the peer tunnel IP and whether the hub allows ping.")
     return handshake and reachable
 
 
@@ -175,13 +186,15 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
     site = wireguard_candidate(old, default, choose_endpoint=choose_endpoint)
     if site is None:
         if not old.vpn_enabled:
-            print("Später fortsetzen: sudo fluxo-server wireguard")
+            print("Resume later with: sudo fluxo-server wireguard")
             return 1
         return 0
+    if old.vpn_https and (site.vpn_address, site.vpn_gateway) != (old.vpn_address, old.vpn_gateway):
+        raise ValueError("Turn off maintenance HTTPS in setup before changing either tunnel address.")
     start_wireguard(site, old)
     atomic_write(host.CONFIG / "site.json", site.json())
     if not verify_wireguard(site):
-        print("VPN-Konfiguration gespeichert. Nach der Prüfung am Hub erneut testen: "
+        print("VPN settings saved. After checking the hub, test again with "
               "sudo fluxo-server check --expect-vpn")
         return 1
     return 0
@@ -194,7 +207,7 @@ def configure(args):
         connection = os.environ.get("SSH_CONNECTION", "").split()
         setup_ssh = str(ipaddress.IPv4Address(args.provision_ssh)) if args.provision_ssh else ""
         if setup_ssh and len(connection) == 4 and connection[0] != setup_ssh:
-            raise ValueError("Die angegebene Mac-IP stimmt nicht mit der aktuellen SSH-Verbindung überein.")
+            raise ValueError("The setup computer IP does not match the current SSH connection.")
         previous = host.initial_site()
         verify_before_handover = len(connection) == 4 and previous is None
         if verify_before_handover and not setup_ssh:
@@ -203,195 +216,202 @@ def configure(args):
                 setup_ssh = str(source)
         number, label = collect_identity(previous)
         user = f"fluxo-{number}"
-        print(f"SSH- und sudo-Konto: {user}")
+        print(f"SSH and sudo account: {user}")
         prepare_access(user, connection)
         access.verify(user)
         site = collect(previous, number, label)
         if connection and not setup_ssh and connection[0] != site.vpn_gateway:
-            print("Die aktuelle SSH-Verbindung bleibt während der Einrichtung erhalten. "
-                  "Neue Verbindungen am WAN sind nach Aktivierung der Firewall gesperrt.")
+            print("Setup keeps this SSH session open. "
+                  "The firewall blocks new WAN connections once it starts.")
         host.verify_network(site, previous)
         print(f"\n{site.name} · LAN {site.lan_address}")
-        print(f"Buchsen prüfen: WAN {site.wan} zum Router oder Mac, LAN {site.lan} zum Player-Switch.")
-        print(f"WireGuard-Endpunkt: {site.vpn_endpoint}")
+        print(f"Check the cables. Connect WAN {site.wan} to the router or Mac and LAN {site.lan} to the Player switch.")
+        print(f"WireGuard endpoint: {site.vpn_endpoint}")
         if setup_ssh:
-            print(f"WAN-SSH während der Einrichtung für {setup_ssh}, höchstens {host.WAN_SETUP_MINUTES} Minuten.")
-        print("Enter startet die Einrichtung mit diesen Einstellungen. Tippe nein, wenn du abbrechen willst.")
-        if ask("Stimmen Buchsen und Einstellungen, und soll die Einrichtung starten (ja/nein)", "ja",
+            print(f"Setup allows WAN SSH from {setup_ssh} for up to {host.WAN_SETUP_MINUTES} minutes.")
+        print("Press Enter to use these settings or type no to cancel.")
+        if ask("Are the cables and settings correct, and should setup start (yes/no)", "ja",
                choice("ja", "nein")) != "ja":
-            print("Fluxo-Einrichtung abgebrochen. Der bisherige Einrichtungszugang bleibt verfügbar.")
+            print("Fluxo setup canceled. You can still use the current setup connection.")
             return INSTALL_DECLINED
         apt_env = None
         if verify_before_handover:
-            print("\nBereite die Werkzeuge für den VPN-Test vor.", flush=True)
+            print("\nInstalling tools for the VPN test.", flush=True)
             apt_env = host.install_wireguard_tools(args.package_cache)
             site_with_vpn = wireguard_candidate(site, None, choose_endpoint=False)
             if site_with_vpn is None:
-                print("Einrichtung pausiert. Starte den Installationsassistenten erneut, sobald der Peer am Hub gespeichert ist.")
+                print("Setup paused. Run it again once you have saved the peer on the hub.")
                 return 1
             while True:
-                print("\nPrüfe die VPN-Verbindung über das angeschlossene WAN-Kabel.", flush=True)
+                print("\nChecking the VPN connection over WAN.", flush=True)
                 try:
                     key = start_wireguard(site_with_vpn, site)
                 except subprocess.CalledProcessError as exc:
-                    print(f"WireGuard-Start fehlgeschlagen: {exc}", file=sys.stderr)
+                    print(f"Could not start WireGuard: {exc}", file=sys.stderr)
                 else:
                     if verify_wireguard(site_with_vpn):
                         break
                     host.persist_vpn(site, key)
-                print("Prüfe am Hub den aktuellen öffentlichen Geräteschlüssel und ob das Feld "
-                      "Pre-Shared Key nach erneutem Öffnen des gespeicherten Peers leer ist.")
-                print("Falls der Handshake nach dem Löschen des Pre-Shared Keys weiter fehlschlägt, "
-                      "setze beim Peer den Haken „Peer deaktiviert“ und speichere. Öffne denselben Peer, "
-                      "entferne den Haken und speichere wieder.")
-                print("Lass WAN angeschlossen und dieses Fenster offen. Enter wiederholt den Test. "
-                      "Mit ändern kannst du Endpunkt, Hub-Schlüssel und Tunnel-IPs korrigieren.")
-                action = ask("VPN erneut testen, Angaben ändern oder abbrechen (testen/ändern/abbrechen)",
+                print("On the hub, verify the device public key. Open the saved peer and confirm its "
+                      "pre-shared key is blank.")
+                print("If the handshake still fails after clearing the pre-shared key, "
+                      "disable the peer and save it. Reopen it, enable the peer "
+                      "and save again.")
+                print("Keep WAN connected and leave this window open. Press Enter to retry. "
+                      "Choose edit to correct the endpoint, hub key or tunnel IPs.")
+                action = ask("Retry the VPN test, edit settings or cancel (retry/edit/cancel)",
                              "testen", choice("testen", "ändern", "abbrechen"))
                 if action == "abbrechen":
-                    print("Einrichtung pausiert. Der bisherige Einrichtungszugang bleibt verfügbar.")
+                    print("Setup paused. You can still use the current setup connection.")
                     return 1
                 if action == "ändern":
                     site_with_vpn = vpn_questions(site_with_vpn, True).verify()
             site = site_with_vpn
+        if site.vpn_enabled:
+            print("Maintenance HTTPS lets the WireGuard hub reach this server's web pages. "
+                  "The hub must separately authorize each maintenance peer.")
+            vpn_https = ask("Allow HTTPS from the WireGuard hub (yes/no)",
+                            "ja" if site.vpn_https else "nein", choice("ja", "nein")) == "ja"
+            site = replace(site, vpn_https=vpn_https).verify()
+            if host.LEGACY_VPN_HTTPS_FIREWALL.is_file():
+                raise ValueError("This device uses a manually installed VPN HTTPS firewall rule. "
+                                 "Follow the maintenance guide to migrate it before running setup.")
         access.harden_ssh(user)
         access.lock_factory_accounts()
         access.install_banner()
-        print("\nInstalliere Debian-Dienste und prüfe die zusätzlichen Pakete.", flush=True)
+        print("\nInstalling Debian services and checking required packages.", flush=True)
         host.install_dependencies(site, args.package_cache, apt_env=apt_env)
         pending = host.pending_package_changes()
         if not verify_before_handover:
             key = host.ensure_private_key()
-        print("\nSchreibe und prüfe die Dienstkonfigurationen.", flush=True)
+        print("\nWriting and checking service configuration.", flush=True)
         host.write_runtime(site, previous, STATIC, setup_ssh)
         if site.vpn_enabled:
             host.persist_vpn(site, key)
-        print("\nLokale Adressen: " + ", ".join(f"https://{name}/" for name in site.names))
+        if site.vpn_https or (previous and previous.vpn_https):
+            host.configure_vpn_https(site, previous)
+            host.run("systemctl", "start", "fluxo-status.service")
+        print("\nLocal addresses: " + ", ".join(f"https://{name}/" for name in site.names))
         if site.mdns_names:
-            print("Offline-Namen am Player-LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
-        print("Systemprüfung: sudo fluxo-server check")
+            print("Offline names on the Player LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
+        print("System check: sudo fluxo-server check")
         if verify_before_handover:
             result = 0 if verify_wireguard(site) else 1
         else:
             result = pair_wireguard(site, "nein" if site.vpn_enabled else None, choose_endpoint=False)
         if setup_ssh and result == 0:
-            print("\n>>> JETZT IM ZWEITEN TERMINAL: SSH über WireGuard prüfen")
-            print("Der Tunnel zum Hub funktioniert. Für die Fernwartung braucht es zusätzlich eine "
-                  "SSH-Verbindung vom Wartungsrechner zur Tunnel-IP dieses Geräts.")
-            print("Ein SSH-Sprungserver leitet diese Verbindung über den Hub weiter. Der WireGuard-Server "
-                  "kann diese Rolle übernehmen, wenn dort ein SSH-Zugang dafür eingerichtet ist. "
-                  "Das WireGuard-Webportal ist nur die Verwaltung. Dieses Setup richtet keinen Sprungserver ein.")
-            print("Wenn du einen eingerichteten Sprungserver hast, lass dieses Fenster offen und "
-                  "öffne ein zweites Terminal. Ersetze TECHNIKER und SPRUNGSERVER durch deinen "
-                  "SSH-Benutzernamen und den Hostnamen des Sprungservers.")
-            print(f"   ssh -J TECHNIKER@SPRUNGSERVER {site.name}@{site.vpn_address}")
-            print("Führe in dieser neuen Verbindung den folgenden Befehl aus. Gib bei sudo "
-                  "das Gerätepasswort ein.")
+            print("\n>>> TEST MAINTENANCE SSH IN A SECOND TERMINAL")
+            print("Keep this window open. On the maintenance computer, activate its WireGuard profile "
+                  "and use the SSH host name or relay address provided by the hub administrator.")
+            print(f"Sign in as {site.name}, then run this command on the device:")
             print('   sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn')
-            print("JA · Der Befehl im zweiten Terminal zeigt durchgehend PASS, einschließlich „Diese "
-                  "SSH-Sitzung erreicht das Gerät über den WireGuard-Hub“. WAN-SSH wird jetzt geschlossen.")
-            print("NEIN oder Enter · Kein Sprungserver, keine SSH-Sitzung über den Hub oder ein FAIL. "
-                  "Die Abschlussprüfung läuft weiter und markiert die Fernwartung als offen. "
-                  "Die vorübergehende WAN-SSH-Freigabe läuft automatisch ab.")
-            if ask("Ist die SSH-Fernwartung über den Hub geprüft und darf WAN-SSH jetzt schließen (ja/nein)", "nein",
+            if site.vpn_https:
+                print("Also open the maintenance HTTPS address provided by the hub administrator.")
+            print("Choose yes if the maintenance checks pass. This closes the temporary WAN SSH access. "
+                  "Choose no if you cannot complete the test. The temporary access will still expire.")
+            if ask("Did maintenance access work and can setup close WAN SSH now (yes/no)", "nein",
                    choice("ja", "nein")) == "ja":
                 close_wan_access(host.load_site())
             else:
-                print("Abnahme offen. WAN-SSH schließt nach Ablauf oder Neustart automatisch. "
-                      "Am Gerät ist die lokale Debian-Konsole weiterhin verfügbar.")
+                print("Maintenance access still needs verification. WAN SSH closes automatically when it expires or the device restarts. "
+                      "The Debian console on the device is still available.")
                 result = result or 1
         elif setup_ssh:
-            print("WAN-SSH schließt nach Ablauf oder Neustart automatisch. "
-                  "Die Kopplung bis dahin im offenen Terminal oder später an der Konsole fortsetzen.")
+            print("WAN SSH closes automatically when it expires or the device restarts. "
+                  "Continue pairing in this terminal before then, or use the local console later.")
         result = max(result, check(argparse.Namespace(expect_vpn=True,
                                                        expect_closed_wan=True, from_vpn=False)))
         if pending:
-            print("OFFEN Debian-Paketänderungen. Vor der Abnahme mit apt-get --simulate dist-upgrade prüfen.")
+            print("PENDING Debian package changes. Review them with apt-get --simulate dist-upgrade before handover.")
             for change in pending:
                 print(change)
             result = 1
         if host.REBOOT_REQUIRED.is_file():
-            print("OFFEN Debian meldet einen notwendigen Neustart. Danach erneut prüfen.")
+            print("PENDING Debian needs a restart. Run the checks again after restarting.")
             result = 1
         if result:
-            print("Inbetriebnahme offen. Die oben genannten Prüfungen abschließen.")
+            print("Setup requires follow-up. Complete the checks above.")
         if not pending:
             host.clear_package_cache()
         handover(None)
-        print(f"\nHTTPS am Player: Einen entbehrlichen USB-Stick einstecken und den USER-/CRT-Taster drücken. "
-              f"Der Stick wird formatiert. Nach drei LED-Pulsen {site.name}-ca.crt als Stamm-CA "
-              "am Player oder Testrechner importieren.")
-        if ask("Recovery-Anleitung jetzt anzeigen (ja/nein)", "nein", choice("ja", "nein")) == "ja":
+        print(f"\nFor Player HTTPS, download the root certificate from the status page or press USER/CRT with a disposable USB drive inserted. "
+              f"The button erases the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
+              "on the Player or test computer.")
+        if ask("Show recovery instructions now (yes/no)", "nein", choice("ja", "nein")) == "ja":
             recovery(None)
         else:
-            print("Später: sudo fluxo-server recovery zeigt den Start der USB-Wiederherstellung.")
+            print("To see USB recovery instructions later, run sudo fluxo-server recovery.")
         return result
 
 
 def prepare_access(user, connection):
     access.ensure_account(user)
     if access.needs_password(user):
-        print("\n>>> JETZT: Neues Gerätepasswort festlegen")
-        print("Hinterlege ein eigenes Gerätepasswort im Team-Tresor. Gib es bei New password und "
-              "Retype new password ein. Beim Tippen sind keine Zeichen sichtbar.")
-        if sys.stdout.isatty() and ask("Passwortvorschlag anzeigen (ja/nein)", "nein", choice("ja", "nein")) == "ja":
+        print("\n>>> CHOOSE A NEW DEVICE PASSWORD")
+        print("Save a unique device password in the team vault. Enter it at New password and "
+              "Retype new password. The terminal hides what you type.")
+        if sys.stdout.isatty() and ask("Show a suggested password (yes/no)", "nein", choice("ja", "nein")) == "ja":
             suggest_password(None)
         host.run("passwd", user)
         if access.needs_password(user):
-            raise ValueError("Das Gerätepasswort muss sich vom Herstellerpasswort unterscheiden.")
+            raise ValueError("Choose a password different from the factory password.")
     if not access.has_key(user):
-        print("\n>>> JETZT: Öffentlichen SSH-Schlüssel hinterlegen")
-        print("1. Lass dieses Fenster offen. Öffne am Einrichtungsrechner einen zweiten Terminal-Tab "
-              "(unter Windows PowerShell).")
-        print("2. Kopiere den öffentlichen Schlüssel mit dem passenden Befehl:\n"
+        print("\n>>> ADD YOUR PUBLIC SSH KEY")
+        print("1. Leave this window open and open another terminal tab on the setup computer "
+              "(PowerShell on Windows).")
+        print("2. Copy the public key for your operating system:\n"
               "   macOS:   pbcopy < ~/.ssh/id_ed25519.pub\n"
               "   Windows: Get-Content $env:USERPROFILE\\.ssh\\id_ed25519.pub | Set-Clipboard\n"
-              "   Ubuntu:  cat ~/.ssh/id_ed25519.pub   (die ausgegebene Zeile kopieren)")
-        print("   Hat dein Schlüssel einen anderen Namen, verwende seine Datei mit der Endung .pub.\n"
-              "   Hast du noch keinen Schlüssel, führe ssh-keygen -t ed25519 aus. Bestätige den "
-              "vorgeschlagenen Speicherort mit Enter. Brich ab, falls nach Überschreiben gefragt wird. "
-              "Wiederhole danach den Kopierbefehl.")
-        print("3. Wechsle zurück zu diesem Fenster, füge die kopierte Zeile ein und drücke Enter.")
-        access.add_key(user, ask("Öffentlicher SSH-Schlüssel"))
+              "   Ubuntu:  cat ~/.ssh/id_ed25519.pub   (copy the displayed line)")
+        print("   If your key uses another name, use its .pub file.\n"
+              "   If you need to create a key, run ssh-keygen -t ed25519. Press Enter to accept the "
+              "suggested path. Cancel if asked to overwrite an existing key. "
+              "Then run the copy command again.")
+        print("3. Return to this window, paste the line and press Enter.")
+        access.add_key(user, ask("Public SSH key"))
     target = connection[2] if len(connection) == 4 else "NANOPI_IP"
-    print("\n>>> JETZT IM ZWEITEN TERMINAL: SSH-Schlüssel und Gerätepasswort testen")
-    print("1. Lass dieses Setup-Fenster offen. Kopiere die ganze nächste Zeile ins zweite Terminal.")
+    print("\n>>> TEST THE SSH KEY AND DEVICE PASSWORD IN THE SECOND TERMINAL")
+    print("1. Leave setup open. Run the full line below in the second terminal.")
     print(f'   ssh -t -o PreferredAuthentications=publickey {user}@{target} '
-          '"sudo -k -v && echo PASS SSH und sudo"')
-    print("2. Bei der sudo-Abfrage für das Fluxo-Konto gib das neu festgelegte Gerätepasswort ein.")
-    print("3. Erst wenn PASS SSH und sudo erscheint, kehre hierher zurück und tippe ja. "
-          "Bei einem Fehler bleibt das Setup hier stehen, während du den Befehl erneut versuchst.")
-    if ask("Ist PASS SSH und sudo erschienen (ja/nein)", validate=choice("ja", "nein")) != "ja":
-        raise ValueError("Den Zugang des neuen Kontos vor dem Abschalten des Herstellerzugangs prüfen.")
+          '"sudo -k -v && echo PASS SSH and sudo"')
+    print("2. Enter the new device password when sudo asks for it.")
+    print("3. Once you see PASS SSH and sudo, come back here and type yes. "
+          "If it fails, leave setup here and retry the command.")
+    if ask("Did you see PASS SSH and sudo (yes/no)", validate=choice("ja", "nein")) != "ja":
+        raise ValueError("Verify the new account before turning off factory access.")
 
 
 def handover(_args):
     site = host.load_site()
     wan = host.wan_setup_open(site)
+    web_host = (site.mdns_names or site.names)[-1]
     values = [
-        ("Gerät", "fluxo SERVER"),
+        ("Device", "fluxo SERVER"),
         ("ID", site.device_id),
         ("Name", " ".join(site.label.split())),
         ("DNS-Alias", site.alias),
         ("Hostname", site.name),
-        ("Statusseite", f"https://{(site.mdns_names or site.names)[-1]}/status.html"),
-        ("LAN", f"{site.lan_address} ({site.mode})"),
-        ("DHCP-Bereich", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Kundennetz"),
-        ("VPN-Peer", site.name if site.vpn_enabled else "noch nicht gekoppelt"),
-        ("VPN-IP der Box", site.vpn_address or "–"),
-        ("VPN-IP des Hubs", site.vpn_gateway or "–"),
-        ("VPN-Endpunkt", site.vpn_endpoint),
-        ("Softwareversion", __version__),
-        ("SSH-Konto", site.name),
-        ("SSH-Port", "22 über WireGuard"),
-        ("WAN-SSH-Wartung", {True: "offen", False: "geschlossen", None: "nicht prüfbar"}[wan]),
-        ("Tresorverweis für Gerätepasswort", site.name),
-        ("Dateiname der HTTPS-Stamm-CA", f"{site.name}-ca.crt"),
+        ("Status page", f"https://{web_host}/status.html"),
+        ("LAN", f"{site.lan_address} ({CHOICE_LABELS[site.mode]})"),
+        ("DHCP range", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Customer network"),
+        ("VPN-Peer", site.name if site.vpn_enabled else "not paired"),
+        ("Device VPN IP", site.vpn_address or "–"),
+        ("Hub VPN IP", site.vpn_gateway or "–"),
+        ("VPN endpoint", site.vpn_endpoint),
+        ("Software version", __version__),
+        ("SSH account", site.name),
+        ("SSH-Port", "22 over WireGuard"),
+        ("Temporary WAN SSH", {True: "open", False: "closed", None: "unknown"}[wan]),
+        ("Device password vault reference", site.name),
+        ("HTTPS root certificate file", site.ca_filename),
+        ("HTTPS root certificate URL", f"https://{web_host}/{site.ca_filename}"),
+        ("Root certificate SHA-256", host.ca_fingerprint() or "unavailable"),
+        ("HTTPS from the VPN hub", "enabled" if site.vpn_https else "disabled"),
     ]
-    print("\nGeräteübergabe · zum Kopieren")
+    print("\nDevice handover · copy this record")
     for label, value in values:
         print(f"{label}: {value or '–'}")
-    print("Den Tresorverweis bei Bedarf an den tatsächlich gespeicherten Eintrag anpassen.")
+    print("Update the vault reference if you stored the password under a different name.")
     return 0
 
 
@@ -401,15 +421,15 @@ def wireguard(_args):
 
 
 def recovery(_args):
-    print("\nUSB-Wiederherstellung des NanoPi R3S-LTS")
-    print("1. Bei laufendem Debian die Box mit sudo poweroff herunterfahren und das Netzteil trennen.")
-    print("2. MASK-Taste gedrückt halten und den NanoPi per USB-Datenkabel am Rechner anschließen. "
-          "Die Taste laut Hersteller mindestens drei Sekunden halten.")
-    print("3. Das passende Debian-13-Core-USB-Upgrade mit dem Herstellerverfahren einspielen. "
-          "Das Flashen löscht Gerätekonfiguration und Inhalte auf dem eMMC.")
-    print("4. Debian starten, fluxo-server install ausführen, WireGuard-Peer und HTTPS-Stamm-CA erneuern.")
-    print("Herstelleranleitung: https://wiki.friendlyelec.com/wiki/index.php/NanoPi_R3S#Option_3:_Install_OS_via_USB")
-    print("Automatische Slot-Wiederherstellung per A/B ist auf diesem Image noch offen.")
+    print("\nNanoPi R3S-LTS USB recovery")
+    print("1. From Debian, run sudo poweroff and unplug the power supply.")
+    print("2. Hold MASK and connect the NanoPi to the computer with a USB data cable. "
+          "Hold the button for at least three seconds.")
+    print("3. Flash the matching Debian 13 Core USB image using the vendor instructions. "
+          "This erases the device configuration and content on the eMMC.")
+    print("4. Start Debian, run fluxo-server install, then update the WireGuard peer and trusted HTTPS root certificate.")
+    print("Vendor instructions: https://wiki.friendlyelec.com/wiki/index.php/NanoPi_R3S#Option_3:_Install_OS_via_USB")
+    print("This image does not support automatic A/B recovery.")
     return 0
 
 
@@ -423,7 +443,7 @@ def close_wan(_args):
 def close_wan_access(current):
     if not current.setup_ssh:
         host.run("nft", "flush", "set", *host.WAN_SETUP_TABLE)
-        print("Neue SSH-Verbindungen am WAN sind gesperrt.")
+        print("New WAN SSH connections are blocked.")
         return
     site = replace(current, setup_ssh="")
     rules = host.CONFIG / "firewall.nft"
@@ -437,7 +457,7 @@ def close_wan_access(current):
         atomic_write(rules, previous)
         raise
     atomic_write(host.CONFIG / "site.json", site.json())
-    print("Neue SSH-Verbindungen am WAN sind gesperrt.")
+    print("New WAN SSH connections are blocked.")
 
 
 def lan(_args):
@@ -450,23 +470,23 @@ def lan(_args):
 def status(_args):
     site = host.load_site()
     print(f"{site.name} · fluxo SERVER {__version__}")
-    print(f"LAN: {site.lan_address} ({site.mode}) · WAN: {site.wan}")
+    print(f"LAN: {site.lan_address} ({CHOICE_LABELS[site.mode]}) · WAN: {site.wan}")
     print("URLs: " + ", ".join(f"https://{name}/" for name in site.https_names))
-    print("Inhaltsversion: " + (active_version(host.CONTENT) or "keine"))
+    print("Content version: " + (active_version(host.CONTENT) or "none"))
     for unit in (*host.UNITS, "wg-quick@fluxo"):
         if (unit in host.ISOLATED_UNITS and site.mode == "kundennetz") or (unit == "wg-quick@fluxo" and not site.vpn_enabled):
-            print(f"{unit}: in diesem Modus nicht aktiviert")
+            print(f"{unit}: disabled in this mode")
         else:
-            print(f"{unit}: {'aktiv' if host.service_active(unit) else 'inaktiv'}")
+            print(f"{unit}: {'active' if host.service_active(unit) else 'inactive'}")
     wan = host.wan_setup_open(site)
     if wan is None:
-        print("WAN-SSH-Wartungsfreigabe nicht prüfbar.")
+        print("Could not check temporary WAN SSH access.")
     elif wan:
-        print("WAN-SSH-Wartungsfreigabe offen. Schließen: sudo fluxo-server close-wan")
+        print("Temporary WAN SSH access is open. Close it with: sudo fluxo-server close-wan")
     if site.vpn_enabled and host.service_active("wg-quick@fluxo"):
         seconds = latest_handshake()
-        print(f"WireGuard: letzter Handshake vor {max(0, int(time.time()) - seconds)} s"
-              if seconds else "WireGuard: noch kein Handshake vom Hub bestätigt")
+        print(f"WireGuard: last handshake {max(0, int(time.time()) - seconds)} seconds ago"
+              if seconds else "WireGuard: waiting for the first handshake from the hub")
     return 0
 
 
@@ -484,7 +504,15 @@ def write_device_status(_args):
     site = host.load_site()
     report = diagnostics.collect(site)
     now = int(time.time())
+    host.publish_ca()
+    neighbors = []
+    if site.mode == "isoliert":
+        try:
+            neighbors = json.loads(diagnostics.command("ip", "-j", "-4", "neigh", "show", "dev", site.lan))
+        except ValueError:
+            pass
     report.update(wireguard=diagnostics.wireguard_state(site, now),
+                  lan_devices=player_admin.lan_devices(site, now, neighbors),
                   player_contacts=diagnostics.player_contacts(now),
                   player_admin=player_admin.players(site), updated_at=now)
     atomic_write(host.DEVICE_STATUS, json.dumps(report) + "\n", 0o644)
@@ -515,39 +543,43 @@ def check(args):
     site = host.load_site()
     active = [unit for unit in host.UNITS if unit not in host.ISOLATED_UNITS or site.mode == "isoliert"]
     results = [(unit, host.service_active(unit)) for unit in active]
-    results.append(("Timer für den Gerätestatus", host.service_active(host.STATUS_TIMER)))
+    results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
     for name in site.https_names:
-        results.append((f"HTTPS {name} mit Stammzertifikat", host.CA.is_file() and diagnostics.https_health(site, name)))
-    results.append(("Statusdaten erreichbar", host.CA.is_file() and probe(
+        results.append((f"HTTPS {name} with the root certificate", host.CA.is_file() and diagnostics.https_health(site, name)))
+    results.append(("Status data reachable", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
         f"https://{site.name}/.well-known/fluxo-device-status")))
-    results.append(("Geräteseite /status.html erreichbar", host.CA.is_file() and probe(
+    results.append(("Status page /status.html reachable", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
         f"https://{site.name}/status.html")))
+    results.append(("Public HTTPS root certificate download", host.CA.is_file() and probe(
+        "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
+        "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
+        f"https://{site.name}/{site.ca_filename}")))
     results.append(("Centrifugo Health", probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5", "http://127.0.0.1:8101/health")))
-    results.append(("USER-Taster vom Zert-Dienst übernommen", diagnostics.CERT_BUTTON_READY.is_file()))
+    results.append(("Certificate service has claimed the USER button", diagnostics.CERT_BUTTON_READY.is_file()))
     if site.vpn_enabled or args.expect_vpn or args.from_vpn:
         active_vpn = site.vpn_enabled and host.service_active("wg-quick@fluxo")
         reachable = active_vpn and vpn_ping(site)
-        results.append(("WireGuard-Handshake", active_vpn and bool(latest_handshake())))
-        results.append(("Ping durch WireGuard", reachable))
+        results.append(("WireGuard handshake", active_vpn and bool(latest_handshake())))
+        results.append(("Ping over WireGuard", reachable))
     else:
-        print("OFFEN WireGuard-Peer und tatsächlicher Tunneltest am Hub")
+        print("PENDING Configure the WireGuard peer and test the tunnel from the hub.")
     if args.expect_closed_wan:
         wan = host.wan_setup_open(site)
-        results.append(("WAN-SSH-Ausnahme geschlossen und Paketfilter geladen",
+        results.append(("WAN SSH exception closed and firewall loaded",
                         wan is False and diagnostics.firewall_loaded()))
         if wan is None:
-            print("WAN-SSH-Ausnahme nicht prüfbar. Den geladenen Fluxo-Paketfilter kontrollieren.")
+            print("Could not check the WAN SSH exception. Inspect the active Fluxo firewall rules.")
     if args.from_vpn:
-        results.append((f"Diese SSH-Sitzung erreicht {site.name} über den WireGuard-Hub",
+        results.append((f"This SSH session reaches {site.name} through the WireGuard hub",
                         maintenance_connection(site)))
     for item, ok in results:
         print(f"{'PASS' if ok else 'FAIL'} {item}")
-    print("Am LAN-Client separat prüfen: DHCP-Lease, DNS und im isolierten LAN .local. Am Gerät: USB-Export und LED-Signal.")
+    print("Check DHCP, DNS and .local names from a Player on the isolated LAN. Check USB export and LED flashes on the server.")
     return 0 if all(ok for _, ok in results) else 1
 
 
@@ -560,7 +592,7 @@ def ping(_args):
         tests.append(("fluxo", site.vpn_gateway))
     outcomes = []
     for interface, address in tests:
-        print(f"{interface}: {address or 'Kein Gateway'}", flush=True)
+        print(f"{interface}: {address or 'No gateway'}", flush=True)
         outcomes.append(bool(address) and host.run(
             "ping", "-I", interface, "-c", "2", "-W", "2", address, check=False).returncode == 0)
     return 0 if all(outcomes) else 1
@@ -569,7 +601,7 @@ def ping(_args):
 def serve_package(args):
     host.load_site()
     publish(host.CONTENT, Path(args.source), args.version, cms_export=args.cms_export)
-    print(f"Aktiver Inhalt: {args.version}")
+    print(f"Active content: {args.version}")
     return 0
 
 
@@ -584,7 +616,7 @@ def watch_button(_args):
 
 def suggest_password(_args):
     if not sys.stdout.isatty():
-        raise ValueError("Den Passwortvorschlag im eigenen interaktiven Terminal aufrufen.")
+        raise ValueError("Run the password generator in an interactive terminal.")
     alphabet = "23456789abcdefghjkmnpqrstuvwxyz"
     print("-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(4)))
     return 0
@@ -592,50 +624,50 @@ def suggest_password(_args):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser(prog="fluxo-server", description="fluxo SERVER einrichten und prüfen")
+    parser = argparse.ArgumentParser(prog="fluxo-server", description="Set up and check fluxo SERVER")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
-    install = commands.add_parser("install", help="geführte Einrichtung auf dem NanoPi")
+    install = commands.add_parser("install", help="run guided setup on the NanoPi")
     install.add_argument("--provision-ssh", metavar="MAC-IP", default="",
-                         help="während der Einrichtung SSH am WAN höchstens 30 Minuten von dieser IPv4-Adresse erlauben")
+                         help="allow WAN SSH from this IPv4 address for up to 30 minutes during setup")
     install.add_argument("--package-cache", type=Path, metavar="ORDNER",
-                         help="passende Debian-Pakete aus einem entpackten Cache wiederverwenden")
-    check_parser = commands.add_parser("check", help="lokale Dienste, HTTPS und optional VPN prüfen")
-    check_parser.add_argument("--expect-vpn", action="store_true", help="fehlende VPN-Kopplung als Fehler melden")
+                         help="reuse matching Debian packages from an unpacked cache")
+    check_parser = commands.add_parser("check", help="check local services, HTTPS and optionally VPN")
+    check_parser.add_argument("--expect-vpn", action="store_true", help="fail if the VPN is not paired")
     check_parser.add_argument("--expect-closed-wan", action="store_true",
-                              help="den Paketfilter und die geschlossene WAN-SSH-Ausnahme prüfen")
+                              help="verify the firewall and closed WAN SSH exception")
     check_parser.add_argument("--from-vpn", action="store_true",
-                              help="diese SSH-Sitzung als Fernwartungszugang über WireGuard prüfen")
-    commands.add_parser("status", help="Gerät und Dienste anzeigen")
-    commands.add_parser("uebergabe", help="kopierbare Geräteübersicht ohne Zugangsdaten anzeigen")
-    commands.add_parser("wireguard", help="VPN-Peer konfigurieren")
-    commands.add_parser("recovery", help="Start der USB-Wiederherstellung anzeigen")
-    commands.add_parser("peer-info", help="öffentlichen WireGuard-Schlüssel anzeigen")
-    commands.add_parser("ping", help="WAN-Gateway und eingerichteten VPN-Hub anpingen")
-    commands.add_parser("export-cert", help="öffentliches Zertifikat auf USB-Stick schreiben")
-    commands.add_parser("passwort", help="lokal einen zufälligen Passwortvorschlag anzeigen")
-    format_usb = commands.add_parser("format-usb", help="ausgehängtes USB-Gerät nach Bestätigung als FAT32 formatieren")
-    format_usb.add_argument("device", help="Gerätepfad des gesamten Sticks aus lsblk, zum Beispiel /dev/sda")
-    serve = commands.add_parser("publish", help="fertigen lokalen Inhalt atomar aktivieren")
-    serve.add_argument("source", help="Ordner mit fertigem HTML-Paket")
-    serve.add_argument("version", help="eindeutige Versionsbezeichnung")
-    serve.add_argument("--cms-export", action="store_true", help="Dateigrößen und SHA-256 im CMS-Manifest prüfen")
-    commands.add_parser("close-wan", help="temporäre WAN-SSH-Freigabe entfernen")
-    register_player = commands.add_parser("register-player", help="Player-Zertifikat für die Statusseite hinterlegen")
+                              help="verify this SSH session reaches the device through WireGuard")
+    commands.add_parser("status", help="show the device and service status")
+    commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
+    commands.add_parser("wireguard", help="configure the VPN peer")
+    commands.add_parser("recovery", help="show USB recovery instructions")
+    commands.add_parser("peer-info", help="show the public WireGuard key")
+    commands.add_parser("ping", help="ping the WAN gateway and configured VPN hub")
+    commands.add_parser("export-cert", help="write the public certificate to a USB drive")
+    commands.add_parser("password", aliases=["passwort"], help="generate a random password locally")
+    format_usb = commands.add_parser("format-usb", help="format an unmounted USB drive as FAT32 after confirmation")
+    format_usb.add_argument("device", help="whole-drive path from lsblk, for example /dev/sda")
+    serve = commands.add_parser("publish", help="activate prepared local content atomically")
+    serve.add_argument("source", help="folder containing the prepared HTML package")
+    serve.add_argument("version", help="unique version identifier")
+    serve.add_argument("--cms-export", action="store_true", help="verify the file sizes and SHA-256 values in the CMS manifest")
+    commands.add_parser("close-wan", help="remove temporary WAN SSH access")
+    register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
     register_player.add_argument("address")
     register_player.add_argument("fingerprint")
-    remove_player = commands.add_parser("remove-player", help="Player-Link von der Statusseite entfernen")
+    remove_player = commands.add_parser("remove-player", help="remove a Player link from the status page")
     remove_player.add_argument("address")
     # Interne systemd-Einstiegspunkte werden nicht als Benutzerbefehle angezeigt.
     internal = {"_lan": lan, "_button": watch_button, "_device_status": write_device_status}
     if len(sys.argv) == 2 and sys.argv[1] in internal and os.geteuid() == 0:
         return safe(internal[sys.argv[1]], None)
     args = parser.parse_args()
-    if args.command == "passwort":
+    if args.command in {"password", "passwort"}:
         return safe(suggest_password, args)
     if os.geteuid() != 0:
-        parser.error("Bitte mit sudo auf dem NanoPi ausführen.")
-    handlers = {"install": configure, "check": check, "status": status, "uebergabe": handover, "wireguard": wireguard,
+        parser.error("Run this command with sudo on the NanoPi.")
+    handlers = {"install": configure, "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
                 "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
@@ -649,7 +681,7 @@ def safe(handler, args):
     try:
         return handler(args)
     except (EOFError, KeyboardInterrupt):
-        print("\nAbgebrochen.", file=sys.stderr)
+        print("\nCanceled.", file=sys.stderr)
         return 2
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f"fluxo SERVER: {exc}", file=sys.stderr)

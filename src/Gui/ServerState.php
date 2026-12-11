@@ -9,11 +9,18 @@ use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 
 /**
  * The versions of a server in words — what it plays and holds (its report),
- * what the CMS wants, a transfer under way. For Devices and Packages.
+ * what the CMS wants, a transfer under way. For Overview and Devices.
  */
 final class ServerState
 {
-    public function __construct(private readonly Server $server) {}
+    /** @param ?list<int> $known the versions the hub still has (null: all held count) */
+    public function __construct(private readonly Server $server, private readonly ?array $known = null) {}
+
+    /** @return list<int> held, without what the hub removed (the server drops those) */
+    private function heldKnown(): array
+    {
+        return array_values(array_filter(ServerOperator::held($this->server), fn(int $n): bool => $this->known === null || in_array($n, $this->known, true)));
+    }
 
     /** `v2`, or `—` before the first report. */
     public function plays(): string
@@ -71,7 +78,7 @@ final class ServerState
     public function activatable(): ?int
     {
         $active = (int) ($this->server->reported['active'] ?? 0);
-        $newer = array_filter(ServerOperator::held($this->server), static fn(int $n): bool => $n > $active);
+        $newer = array_filter($this->heldKnown(), static fn(int $n): bool => $n > $active);
         return $newer === [] ? null : max($newer);
     }
 
@@ -79,7 +86,7 @@ final class ServerState
     public function rollBackTo(): ?int
     {
         $active = (int) ($this->server->reported['active'] ?? 0);
-        $older = array_filter(ServerOperator::held($this->server), static fn(int $n): bool => $n < $active);
+        $older = array_filter($this->heldKnown(), static fn(int $n): bool => $n < $active);
         return $older === [] ? null : max($older);
     }
 }

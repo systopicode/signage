@@ -53,6 +53,14 @@
 }
 .cms .signageDotCell{ width: 1.5rem; }
 
+/* The detail scrolls in its window: the sheet wrapper (div.pylonSheetLayout)
+   would otherwise grow with its content and the body cuts it off.
+   Proposal for 30_layout.css: system/.cursor/team/2026-12-10-pylon-sheet-scroll.md */
+@media (min-width: 1025px) and (orientation: landscape), (min-width: 1401px) {
+    .cms .pylonSheetLayout.signage{ display: flex; flex-direction: column; min-height: 0; }
+    .cms .pylonSheetLayout.signage > .pylonSheetDetail{ height: auto; min-height: 0; }
+}
+
 /* setup lines to copy (agent of a server) */
 .cms .signageCode{
     margin: .25rem 0 .75rem;

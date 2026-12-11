@@ -39,14 +39,14 @@ $servers = $this->devices->serversOf($hub);
     <?php if ($servers !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th></th><th>Server</th><th>VPN address</th><th>Package</th><th>Players</th></tr></thead>
+                <thead><tr><th></th><th>Server</th><th>VPN address</th><th>Active version</th><th>Players</th></tr></thead>
                 <tbody>
                 <?php foreach ($servers as $server) { ?>
                     <tr>
-                        <td class="signageDotCell"><?= Signage::dot($server->lastSeen) ?></td>
+                        <td class="signageDotCell"><?= Signage::serverDot($server) ?></td>
                         <td data-table-subject><a class="ajax" href="<?= $e($this->link('server', (int) $server->id)) ?>"><?= $e($server->name) ?></a></td>
                         <td><?= $e($server->vpnAddress ?: '—') ?></td>
-                        <td><?= $e($server->package?->name ?? '—') ?></td>
+                        <td><?= $server->activeVersion !== null ? 'v' . (int) $server->activeVersion->number : '—' ?></td>
                         <td><?= count($this->devices->playersOf($server)) ?></td>
                     </tr>
                 <?php } ?>

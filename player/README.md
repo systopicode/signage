@@ -113,9 +113,9 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
    Auf der fluxo SERVER Statusseite nach dem nächsten
-   Statuslauf **Neuer Player → Konfigurieren** wählen. Zugangscode aus dem
+   Statuslauf **Player awaiting setup** wählen. Zugangscode aus dem
    Assistenten für die erste Anmeldung verwenden. Im Browser ID, Label,
-   Start-URL und PIN eingeben und **Speichern und starten** drücken. Nach
+   Start-URL und PIN eingeben und **Save and start** drücken. Nach
    erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.

@@ -1,5 +1,5 @@
 [Unit]
-Description=fluxo SERVER Geräteseite regelmäßig aktualisieren
+Description=fluxo SERVER refresh device status
 
 [Timer]
 OnBootSec=5s

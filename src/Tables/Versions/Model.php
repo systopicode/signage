@@ -9,13 +9,13 @@ use Systopic\Db\Schema\Col;
 use Systopic\Db\Schema\Index;
 use Systopic\Db\Type\BigInt;
 use Systopic\Db\TableRow;
-use Systopic\Signage\Tables\Packages\Model as Package;
+use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\System\Tables\Users\Model as User;
 
 /**
- * A version — `signage_versions`. One build of a package: immutable, its
+ * A version — `signage_versions`. One build for a server: immutable, its
  * files listed with sha256 in the manifest under
- * `var/signage/<package>/<number>/`.
+ * `var/signage/hub/servers/<server>/v<number>/`.
  */
 final class Model extends TableRow
 {
@@ -23,12 +23,12 @@ final class Model extends TableRow
     public const TABLE_PREFIX = 'signage';
     public const PREFIX       = 'signage_version';
 
-    public ?Package $package {
+    public ?Server $server {
         get => $this->__get__(__PROPERTY__);
         set => $this->__set__(__PROPERTY__, $value);
     }
 
-    /** Counts up per package, from 1. */
+    /** Counts up per server, from 1. */
     #[Col(unsigned: true)]
     public int $number = 0 {
         get => $this->__get__(__PROPERTY__);

@@ -1,0 +1,114 @@
+"""Regression coverage for the CMS manifest boundary on the two server paths."""
+import hashlib
+import importlib.util
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from fluxo.media import active_version, publish
+
+SERVER = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("signage_agent", SERVER / "agent/signage-agent.py")
+agent = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(agent)
+
+
+def assets(version, label):
+    loader = (SERVER.parent / "public/player/index.html").read_bytes()
+    script = (SERVER.parent / "public/player/player.js").read_bytes()
+    base = f"/v{version}/"
+    structure = {
+        "start": "/lobby/",
+        "urls": {"/lobby/": 8, "/other/": 9},
+        "pages": {"8": {"layer": base + "layers/8.json"}, "9": {"layer": base + "layers/9.json"}},
+        "players": {"lobby": {"url": "/lobby/", "pages": [8]}},
+        "assets": {"css": [base + "site%20style.css?v=1"], "js": [], "meta": []},
+    }
+    return {
+        "index.html": loader, "player/index.html": loader, "player/player.js": script,
+        "structure.json": json.dumps(structure).encode(),
+        "layers/8.json": json.dumps({"body": f"<p>{label}</p>"}).encode(),
+        "layers/9.json": b'{"body":"<p>Other Player</p>"}', "site style.css": b"body{color:navy}",
+    }
+
+
+def manifest(version, files):
+    return {"format": 2, "version": version, "contentHash": "fixture",
+            "files": {name: {"v": version, "sha256": hashlib.sha256(body).hexdigest(),
+                             "size": len(body)} for name, body in files.items()}}
+
+
+class Phase7Test(unittest.TestCase):
+    def test_complete_export_activates_and_bad_export_preserves_active_version(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            content, source = root / "content", root / "source"
+            for name, body in (files := assets(7, "Lobby")).items():
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(body)
+            record = manifest(7, files)
+            (source / "manifest.json").write_text(json.dumps(record))
+            (source / "source.json").write_text("private build input")
+            (source / "changes.txt").write_text("change log")
+            publish(content, source, "lobby-v7")
+            publish(content, source, "lobby-v7")
+            current = content / "current"
+            self.assertEqual(active_version(content), "lobby-v7")
+            self.assertEqual(json.loads((current / "current.json").read_text()), {
+                "version": 7, "structure": "/v7/structure.json", "player": "/v7/player/player.js",
+            })
+            self.assertEqual((current / "player/index.html").read_bytes(), files["index.html"])
+            self.assertEqual((current / "v7/site style.css").read_bytes(), files["site style.css"])
+            self.assertFalse(any(current.rglob("source.json")))
+            record["files"]["site style.css"]["v"] = 6
+            (source / "manifest.json").write_text(json.dumps(record))
+            with self.assertRaisesRegex(ValueError, "Consolidate"):
+                publish(content, source, "incomplete", cms_export=True)
+            self.assertEqual(active_version(content), "lobby-v7")
+
+    def test_agent_stages_incremental_version_and_keeps_previous_playback(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            legacy = root / "versions"
+            legacy.mkdir()
+            (legacy / "older-export").write_text("already at the site")
+            instance = agent.Agent({"hub": "http://127.0.0.1/", "key": "fixture", "data": work})
+            self.assertTrue((legacy / "older-export").is_file())
+            one, two = assets(1, "First"), assets(2, "Second")
+            v1, v2 = manifest(1, one), manifest(2, two)
+            v2["files"]["player/player.js"]["v"] = 1
+            invalid = manifest(3, assets(3, "Unverified"))
+            invalid["files"]["index.html"]["sha256"] = "invalid"
+            payloads = {hashlib.sha256(body).hexdigest(): body for body in [*one.values(), *two.values()]}
+            requests = []
+
+            class Response(io.BytesIO):
+                status = 200
+
+            def request(call, **_):
+                requests.append(call)
+                kind, identifier = call.split("/")
+                if kind == "manifest":
+                    document = {1: v1, 2: v2, 3: invalid}[int(identifier)]
+                    return Response(json.dumps(document).encode())
+                return Response(payloads[identifier])
+
+            instance.request = request
+            instance.maybe_report = lambda: None
+            instance.stage({"version": 1})
+            instance.activate(1)
+            requests.clear()
+            instance.stage({"version": 2})
+            self.assertEqual(instance.active(), 1)
+            self.assertNotIn("file/" + v1["files"]["player/player.js"]["sha256"], requests)
+            instance.activate(2)
+            self.assertEqual(instance.current()["player"], "/v1/player/player.js")
+            self.assertEqual(instance.current()["structure"], "/v2/structure.json")
+            with self.assertRaises(agent.HubError):
+                instance.stage({"version": 3})
+            self.assertEqual(instance.active(), 2)
+            instance.activate(1)
+            self.assertEqual(instance.active(), 1)
