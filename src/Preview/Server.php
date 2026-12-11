@@ -9,7 +9,6 @@ use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Manifest;
 use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Http\Send;
-use Systopic\Signage\Tables\Servers\Model as ServerModel;
 use Systopic\System\Auth\Session;
 
 /**
@@ -71,22 +70,24 @@ final class Server
         if (str_ends_with($relative, '/')) {
             $relative .= 'index.html';
         }
-        $structure = json_decode((string) @file_get_contents((string) Builder::fileOf($server, $manifest, 'structure.json')), true);
+        $serverDir = Builder::serverDir($server->folder);
+        $structurePath = $manifest->isVersioned()
+            ? ltrim($manifest->addressOf('structure.json') ?? '', '/')
+            : 'structure.json';
+        [$structureFile] = self::locate($manifest, $serverDir, $number, $structurePath);
+        $structure = $structureFile === null ? null : json_decode((string) file_get_contents($structureFile), true);
         $urls = array_keys((array) ($structure['urls'] ?? []));
 
         if ($manifest->isVersioned()) {
-            $serverDir = Builder::serverDir($server->folder);
             $readdress = new Readdress($base, Readdress::namesOf($serverDir, $urls, ['current.json', 'index.html', 'player']));
             if ($relative === 'current.json') {
                 Send::text($readdress->json((string) json_encode($manifest->current(), JSON_UNESCAPED_SLASHES)), 'application/json');
             }
-            [$file, $inVersion] = self::locate($server, $manifest, $serverDir, $relative);
         } else {
             $dir = Builder::dirOf($server, $number);
             $readdress = new Readdress($base, Readdress::namesOf($dir, $urls));
-            $file = self::fileIn($dir, $relative);
-            $inVersion = $relative;
         }
+        [$file, $inVersion] = self::locate($manifest, $serverDir, $number, $relative);
         if ($file === null) {
             Send::fail(404, 'Not in this version');
         }
@@ -97,8 +98,7 @@ final class Server
             $content = (string) file_get_contents($file);
             Send::text($extension === 'json' ? $readdress->json($content) : $readdress->text($content), Send::typeOf($file));
         }
-        // a file of a version folder never changes
-        Send::file($file, Send::typeOf($file), 'private, max-age=86400');
+        Send::file($file, Send::typeOf($file), 'private, no-store');
     }
 
     /**
@@ -107,29 +107,45 @@ final class Server
      *
      * @return array{0: ?string, 1: string} file, its path within its version
      */
-    private static function locate(ServerModel $server, Manifest $manifest, string $serverDir, string $relative): array
+    private static function locate(Manifest $manifest, string $serverDir, int $number, string $relative): array
     {
-        if (isset($manifest->files[$relative]) && ($relative === 'index.html' || str_starts_with($relative, 'player/'))) {
-            return [Builder::fileOf($server, $manifest, $relative), $relative];
-        }
-        if (preg_match('~^(v\d+)/(.+)$~', $relative, $m)) {
-            return [self::fileIn("$serverDir/{$m[1]}", $m[2]), $m[2]];
+        foreach (array_unique([$relative, rawurldecode($relative)]) as $candidate) {
+            $asset = $candidate;
+            $folder = $number;
+            if ($manifest->isVersioned()) {
+                if (preg_match('~^v([1-9]\d*)/(.+)$~D', $candidate, $parts)) {
+                    $folder = (int) $parts[1];
+                    $asset = $parts[2];
+                } elseif ($asset === 'index.html' || str_starts_with($asset, 'player/')) {
+                    $folder = $manifest->folderOf($asset);
+                } else {
+                    continue;
+                }
+                if ($folder === null || $manifest->folderOf($asset) !== $folder) {
+                    continue;
+                }
+            } elseif (!isset($manifest->files[$asset])) {
+                continue;
+            }
+
+            $file = self::fileIn("$serverDir/v$folder", $asset);
+            if ($file !== null) {
+                return [$file, $asset];
+            }
         }
         return [null, $relative];
     }
 
-    /** The file a path names below a folder — as sent or decoded; never outside. */
+    /** Check the real path so a symlink cannot leave the version's directory. */
     private static function fileIn(string $dir, string $relative): ?string
     {
-        foreach (array_unique([$relative, rawurldecode($relative)]) as $candidate) {
-            if (in_array('..', explode('/', str_replace('\\', '/', $candidate)), true)) {
-                return null;
-            }
-            $file = "$dir/$candidate";
-            if (is_file($file)) {
-                return $file;
-            }
+        if (is_link($dir) || str_contains($relative, "\0")
+            || in_array('..', explode('/', str_replace('\\', '/', $relative)), true)) {
+            return null;
         }
-        return null;
+        $root = realpath($dir);
+        $file = realpath("$dir/$relative");
+        return $root !== false && $file !== false && str_starts_with($file, $root . DIRECTORY_SEPARATOR)
+            && is_file($file) ? $file : null;
     }
 }

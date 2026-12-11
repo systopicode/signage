@@ -6,11 +6,12 @@
 # their secrets.
 #
 #   bash install.sh --hub <hub url> --key <server key> [--insecure | --verify-tls]
-#                   [--centrifugo 6.9.7] [--prefix DIR]
+#                   [--bind IPv4] [--centrifugo 6.9.7] [--prefix DIR]
 #
 #   --hub        from the CMS: Signage → Devices → the server → Setup
 #   --insecure   the hub has a certificate of its own (DEV)
 #   --verify-tls restore certificate verification on a previously configured DEV host
+#   --bind       listen on loopback by default; use a private address for an isolated test LAN
 #   --prefix     test: everything below DIR, no apt, no users, no systemd
 #
 # Not here yet: the network (WAN port to the customer, LAN port with DHCP
@@ -21,6 +22,7 @@ set -euo pipefail
 HUB=""
 KEY=""
 INSECURE=""
+BIND=""
 CF_VERSION=6.9.7
 PREFIX=""
 
@@ -35,6 +37,8 @@ while [ $# -gt 0 ]; do
 		--key=*) KEY="${1#*=}"; shift ;;
 		--insecure) INSECURE=true; shift ;;
 		--verify-tls) INSECURE=false; shift ;;
+		--bind) BIND="${2:-}"; shift 2 ;;
+		--bind=*) BIND="${1#*=}"; shift ;;
 		--centrifugo) CF_VERSION="${2:-}"; shift 2 ;;
 		--centrifugo=*) CF_VERSION="${1#*=}"; shift ;;
 		--prefix) PREFIX="${2:-}"; shift 2 ;;
@@ -71,6 +75,23 @@ if $SYSTEM; then
 	id signage >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin signage
 fi
 
+if [ -z "$BIND" ] && [ -f "$CADDYFILE" ]; then
+	BIND="$(awk '$1 == "bind" { print $2; exit }' "$CADDYFILE")"
+fi
+BIND="${BIND:-127.0.0.1}"
+SIGNAGE_BIND="$BIND" python3 - <<'PYTHON'
+import ipaddress
+import os
+
+try:
+    address = ipaddress.IPv4Address(os.environ['SIGNAGE_BIND'])
+except ValueError:
+    raise SystemExit('error: --bind must be a private IPv4 address or 127.0.0.1') from None
+private = [ipaddress.ip_network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
+if str(address) != '127.0.0.1' and not any(address in net for net in private):
+    raise SystemExit('error: --bind must be a private IPv4 address or 127.0.0.1')
+PYTHON
+
 say "Centrifugo $CF_VERSION"
 mkdir -p "$BIN"
 if [ -x "$BIN/centrifugo" ] && "$BIN/centrifugo" version 2>/dev/null | grep -q "v$CF_VERSION "; then
@@ -100,7 +121,7 @@ install -m 755 "$HERE/agent/signage-agent.py" "$LIB/signage-agent.py"
 
 say "configuration"
 # JSON written by python: values pass through the environment, not the shell
-SIGNAGE_ETC="$ETC" SIGNAGE_DATA="$PREFIX/var/lib/signage" SIGNAGE_HUB="$HUB" SIGNAGE_KEY="$KEY" SIGNAGE_INSECURE="$INSECURE" python3 - <<'PY'
+SIGNAGE_ETC="$ETC" SIGNAGE_DATA="$PREFIX/var/lib/signage" SIGNAGE_HUB="$HUB" SIGNAGE_KEY="$KEY" SIGNAGE_INSECURE="$INSECURE" SIGNAGE_BIND="$BIND" python3 - <<'PY'
 import json, os, secrets
 etc = os.environ['SIGNAGE_ETC']
 agent_file = os.path.join(etc, 'agent.json')
@@ -122,7 +143,7 @@ if centrifugo is None:
         'http_server': {'address': '127.0.0.1', 'port': 8000, 'internal_address': '127.0.0.1', 'internal_port': '8001'},
         'log': {'level': 'info'},
         'health': {'enabled': True},
-        'client': {'allowed_origins': ['*'], 'allow_anonymous_connect_without_token': True},
+        'client': {'allow_anonymous_connect_without_token': True},
         'http_api': {'key': secrets.token_hex(24)},
         'channel': {'namespaces': [SIGNAGE_NAMESPACE]},
     }
@@ -139,6 +160,10 @@ else:
 # the agent listens for the poke of the hub (signage:agent) over SSE, with
 # a token it signs with this secret
 centrifugo.setdefault('uni_sse', {})['enabled'] = True
+bind = os.environ['SIGNAGE_BIND']
+centrifugo.setdefault('client', {})['allowed_origins'] = (
+    ['http://127.0.0.1', 'http://localhost'] if bind == '127.0.0.1' else [f'http://{bind}']
+)
 centrifugo.setdefault('client', {}).setdefault('token', {}).setdefault('hmac_secret_key', secrets.token_hex(32))
 with open(centrifugo_file, 'w') as out:
     json.dump(centrifugo, out, indent=2)
@@ -166,7 +191,8 @@ chmod 640 "$ETC/agent.json" "$ETC/centrifugo.json"
 
 say "web server, services"
 mkdir -p "$(dirname "$CADDYFILE")" "$UNITS"
-install -m 644 "$HERE/caddy/Caddyfile" "$CADDYFILE"
+sed "s/bind 127\.0\.0\.1/bind $BIND/" "$HERE/caddy/Caddyfile" > "$CADDYFILE"
+chmod 644 "$CADDYFILE"
 install -m 644 "$HERE/systemd/signage-agent.service" "$UNITS/signage-agent.service"
 install -m 644 "$HERE/systemd/signage-centrifugo.service" "$UNITS/signage-centrifugo.service"
 
@@ -194,10 +220,10 @@ if $SYSTEM; then
 	say "check"
 	sleep 2
 	echo "centrifugo: $(curl -s http://127.0.0.1:8001/health || echo 'no answer')"
-	echo "web:        $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/player/) (200 once a version is active, 404 before)"
-	echo "socket:     $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/connection/websocket) (400 is right: no upgrade)"
+	echo "web:        $(curl -s -o /dev/null -w '%{http_code}' http://$BIND/player/) (200 once a version is active, 404 before)"
+	echo "socket:     $(curl -s -o /dev/null -w '%{http_code}' http://$BIND/connection/websocket) (400 is right: no upgrade)"
 	echo "agent:      journalctl -u signage-agent -n 20"
 fi
 
 say "done"
-echo "players: http://<this server>/player/?key=<player key>"
+echo "players: http://$BIND/player/?key=<player key>"

@@ -13,6 +13,7 @@
 }
 
 :80 {
+	bind 127.0.0.1
 	@connection path /connection/*
 	handle @connection {
 		reverse_proxy 127.0.0.1:8000

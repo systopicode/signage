@@ -68,8 +68,11 @@ updates the agent and Centrifugo; the configs in `/etc/signage/` keep their
 secrets. `--prefix DIR` installs below DIR without apt, users or systemd
 (for a test).
 
-On the DEV network, open `http://<server>/player/?key=<player key>` in
-the browser on the player device. For the HTTPS appliance, use its
+DEV listens on `127.0.0.1` by default. To test a Player on a separate
+device, set `--bind` to the DEV server's private address on the isolated
+test LAN and open `http://<that-address>/player/?key=<player key>`. Use
+the exact address so the browser origin matches the relay configuration.
+For the HTTPS appliance, use its
 published kiosk URL and trust the site CA. The optional Android app
 uses the same HTTPS URL. Local playback runs in the browser in both
 cases. This DEV agent provides the CMS delivery and browser command

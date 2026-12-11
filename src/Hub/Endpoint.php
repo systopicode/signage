@@ -54,6 +54,7 @@ final class Endpoint
     public const PROTOCOL = 1;
     /** Seconds between two reports. */
     public const POLL = 10;
+    private const MAX_REPORT_BYTES = 1024 * 1024;
 
     public static function claims(string $path): bool
     {
@@ -69,8 +70,12 @@ final class Endpoint
     public static function handle(string $path): never
     {
         $call = substr(ltrim($path, '/'), strlen(self::PREFIX));
+        $key = (string) ($_SERVER['HTTP_X_SIGNAGE_KEY'] ?? '');
+        if (preg_match('~^[A-Za-z0-9_-]{16,128}$~D', $key) !== 1) {
+            Send::json(['error' => 'unknown server'], 403);
+        }
         $scope = Scope::default();
-        $server = Devices::of($scope)->serverByKey((string) ($_SERVER['HTTP_X_SIGNAGE_KEY'] ?? ''));
+        $server = Devices::of($scope)->serverByKey($key);
         if ($server === null) {
             Send::json(['error' => 'unknown server'], 403);
         }
@@ -79,10 +84,18 @@ final class Endpoint
         $versionOf = static fn(int $n): ?Version => $versions->version($server, $n);
 
         if ($call === 'status' && $method === 'POST') {
-            $report = json_decode((string) file_get_contents('php://input'), true);
-            if (!is_array($report)) {
+            if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > self::MAX_REPORT_BYTES) {
+                Send::json(['error' => 'report too large'], 413);
+            }
+            $raw = (string) file_get_contents('php://input', false, null, 0, self::MAX_REPORT_BYTES + 1);
+            if (strlen($raw) > self::MAX_REPORT_BYTES) {
+                Send::json(['error' => 'report too large'], 413);
+            }
+            $report = json_decode($raw, true, 16);
+            if (!is_array($report) || !str_starts_with(ltrim($raw), '{')) {
                 Send::json(['error' => 'report is no JSON object'], 400);
             }
+            $report = self::reportFields($report);
             $now = new DateTimeImmutable();
             Activity::prepare($scope);
             $players = Devices::of($scope)->playersOf($server);
@@ -104,7 +117,7 @@ final class Endpoint
         if ($call === 'status' && $method === 'GET') {
             Send::json(self::instructions($server, $versions));
         }
-        if (preg_match('~^manifest/(\d+)$~', $call, $m)) {
+        if (in_array($method, ['GET', 'HEAD'], true) && preg_match('~^manifest/(\d+)$~', $call, $m)) {
             $version = $versionOf((int) $m[1]);
             $file = $version === null ? null : Builder::dirOf($server, (int) $version->number) . '/manifest.json';
             if ($file === null || !is_file($file)) {
@@ -112,14 +125,46 @@ final class Endpoint
             }
             Send::text((string) file_get_contents($file), 'application/json');
         }
-        if (preg_match('~^file/([0-9a-f]{64})$~', $call, $m)) {
+        if (in_array($method, ['GET', 'HEAD'], true) && preg_match('~^file/([0-9a-f]{64})$~', $call, $m)) {
             $file = self::fileOf($server, $m[1]);
             if ($file === null) {
                 Send::json(['error' => 'not a file of a version of this server'], 404);
             }
-            Send::file($file, 'application/octet-stream', 'private, max-age=86400');
+            Send::file($file, 'application/octet-stream', 'private, no-store');
         }
         Send::json(['error' => 'unknown call'], 404);
+    }
+
+    /** Retain the report fields used by the CMS and discard unexpected values. */
+    private static function reportFields(array $report): array
+    {
+        $fields = [];
+        foreach (['protocol', 'active'] as $name) {
+            if (is_int($report[$name] ?? null)) {
+                $fields[$name] = $report[$name];
+            }
+        }
+        foreach (['contentOnly', 'stopped'] as $name) {
+            if (is_bool($report[$name] ?? null)) {
+                $fields[$name] = $report[$name];
+            }
+        }
+        foreach (['agent', 'error', 'time'] as $name) {
+            if (is_string($report[$name] ?? null)) {
+                $fields[$name] = mb_substr($report[$name], 0, 512);
+            }
+        }
+        foreach (['transfer', 'disk'] as $name) {
+            if (is_array($report[$name] ?? null)) {
+                $fields[$name] = array_filter($report[$name], 'is_int');
+            }
+        }
+        foreach (['versions' => 'is_int', 'unknown' => 'is_string', 'done' => 'is_array', 'players' => 'is_array'] as $name => $type) {
+            if (is_array($report[$name] ?? null)) {
+                $fields[$name] = array_filter($report[$name], $type);
+            }
+        }
+        return $fields;
     }
 
     /** @return array<string, mixed> */

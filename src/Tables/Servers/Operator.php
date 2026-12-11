@@ -87,6 +87,8 @@ final class Operator
     public static function report(Model $server, array $report, callable $versionOf, DateTimeImmutable $now): void
     {
         $server->lastSeen = $now;
+        // Player details and command results have their own bounded storage.
+        unset($report['players'], $report['done']);
         $server->report = new Text((string) json_encode($report, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         $active = (int) ($report['active'] ?? 0);
         $server->activeVersion = $active > 0 ? $versionOf($active) : null;

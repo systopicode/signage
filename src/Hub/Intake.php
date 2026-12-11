@@ -71,12 +71,13 @@ final class Intake
             $byId[(int) $command->id] = $command;
         }
         foreach ((array) ($report['done'] ?? []) as $done) {
-            $command = $byId[(int) ($done['id'] ?? 0)] ?? null;
+            $id = $done['id'] ?? null;
+            $command = is_int($id) ? ($byId[$id] ?? null) : null;
             if ($command === null) {
                 continue;
             }
-            $ok = (bool) ($done['ok'] ?? false);
-            $message = (string) ($done['message'] ?? '');
+            $ok = ($done['ok'] ?? null) === true;
+            $message = self::text($done['message'] ?? null, 2000) ?? '';
             CommandOperator::settle($command, $ok, $message, $now);
             $save[] = $command;
             $target = $command->player?->name ?? ($command->player === null && isset(Command::PLAYER[(string) $command->command]) ? 'all players' : '');
@@ -92,7 +93,7 @@ final class Intake
             }
             // what the player said comes from the player: kept to what the GUI shows
             $info = [
-                'online' => !empty($info['online']),
+                'online' => ($info['online'] ?? null) === true,
                 'url' => self::text($info['url'] ?? null, 255),
                 'error' => self::text($info['error'] ?? null, 255),
                 'time' => self::text($info['time'] ?? null, 40),

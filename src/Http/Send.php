@@ -46,7 +46,11 @@ final class Send
         header("Content-Type: $type");
         header('Content-Length: ' . ($to - $from + 1));
         header('Accept-Ranges: bytes');
+        header('X-Content-Type-Options: nosniff');
         header("Cache-Control: $cacheControl");
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') {
+            exit;
+        }
         $handle = fopen($file, 'rb');
         fseek($handle, $from);
         for ($left = $to - $from + 1; $left > 0 && !connection_aborted(); $left -= strlen($part)) {
@@ -65,6 +69,7 @@ final class Send
     {
         self::clearOutput();
         header("Content-Type: $type; charset=utf-8");
+        header('X-Content-Type-Options: nosniff');
         header('Content-Length: ' . strlen($content));
         header('Cache-Control: no-store');
         echo $content;
