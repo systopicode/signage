@@ -33,7 +33,7 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def main():
+def main(lan_client=False):
     caddy = shutil.which("caddy")
     if not caddy:
         raise SystemExit("Caddy fehlt. Der HTTPS-Test wurde nicht ausgeführt.")
@@ -48,7 +48,8 @@ def main():
         (export / "video-fixture.mp4").write_bytes(media)
         publish(content, export, "smoke")
         port = free_port()
-        site = Site("5873", "Foyer", "foyer", "eth0", "eth1", "isoliert", "127.0.0.1/24")
+        lan = "127.0.0.2/24" if lan_client else "127.0.0.1/24"
+        site = Site("5873", "Foyer", "foyer", "eth0", "eth1", "isoliert", lan)
         device_page = path / "device" / "status.html"
         device_status = device_page.with_name("status.json")
         device_page.parent.mkdir()
@@ -60,6 +61,9 @@ def main():
         cms_site = path / "cms" / "site"
         settings.write_text(caddy_config(site, content, device_page, device_status, contact_log, cms_site)
                             .replace(hosts, test_hosts, 1)
+                            .replace(f"{site.player_settings_host},", f"{site.player_settings_host}:{port},")
+                            .replace(f"{site.player_settings_lan_host} {{", f"{site.player_settings_lan_host}:{port} {{")
+                            .replace(f"bind {site.lan_ip}", "bind 127.0.0.1")
                             .replace("127.0.0.1:8100", f"127.0.0.1:{relay.server_port}"))
         env = os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")}
         log = path / "caddy.log"
@@ -112,6 +116,10 @@ def main():
             assert request("foyer.local", PLAYER_CONTACT_PATH + "1004", "-X", "POST").returncode != 0
             capabilities = request("foyer.local", "/.well-known/fluxo-health", "-i")
             assert "x-fluxo-player-display: 1" in capabilities.stdout.lower()
+            status_access = request("foyer.local", "/.well-known/fluxo-device-status", "-i",
+                                    "-H", "X-Forwarded-For: 127.0.0.99")
+            assert status_access.returncode == 0, status_access.stderr
+            assert ("x-fluxo-player-settings: lan" in status_access.stdout.lower()) is lan_client
             contact = request("foyer.local", PLAYER_CONTACT_PATH + "1003?display=3840x2160@59940", "-X", "POST",
                               "-H", "X-Fluxo-Player-Contact: 1", "-H", "X-Private: fixture",
                               "-w", "%{http_code}")
@@ -150,3 +158,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    main(lan_client=True)

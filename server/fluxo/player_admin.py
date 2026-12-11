@@ -43,16 +43,9 @@ def remove(site, address):
 
 
 def probe(address, fingerprint):
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    # Authenticate the provisioned leaf before sending any HTTP request.
-    tls.check_hostname = False
-    tls.verify_mode = ssl.CERT_NONE
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
-    connection = http.client.HTTPSConnection(address, PORT, context=tls, timeout=1.5)
+    connection = pinned_connection(address, timeout=1.5)
     try:
-        connection.connect()
-        peer = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
-        if not hmac.compare_digest(peer, fingerprint):
+        if not connect_verified(connection, fingerprint):
             return None
         connection.request("GET", "/health", headers={"Connection": "close"})
         response = connection.getresponse()
@@ -77,7 +70,22 @@ def probe(address, fingerprint):
         connection.close()
 
 
-def players(site):
+def pinned_connection(address, timeout):
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    # The registered leaf is the trust anchor for this Player.
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    return http.client.HTTPSConnection(address, PORT, context=tls, timeout=timeout)
+
+
+def connect_verified(connection, fingerprint):
+    connection.connect()
+    peer = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
+    return hmac.compare_digest(peer, fingerprint)
+
+
+def players(site, *, with_fingerprints=False):
     entries = []
     for path in sorted(REGISTRY.glob("[0-9]*"))[:MAX_PLAYERS]:
         try:
@@ -89,8 +97,13 @@ def players(site):
             continue
     if not entries:
         return []
+    def verified(entry):
+        player = probe(*entry)
+        return (player, entry[1]) if player is not None else None
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        return [player for player in pool.map(lambda entry: probe(*entry), entries) if player is not None]
+        rows = [player for player in pool.map(verified, entries) if player is not None]
+    return rows if with_fingerprints else [player for player, _ in rows]
 
 
 def lan_devices(site, now, neighbors, leases_path=None):

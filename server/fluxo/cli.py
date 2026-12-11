@@ -519,10 +519,19 @@ def write_device_status(_args):
             neighbors = json.loads(diagnostics.command("ip", "-j", "-4", "neigh", "show", "dev", site.lan))
         except ValueError:
             pass
+    verified = player_admin.players(site, with_fingerprints=True)
+    ids = [player["id"] for player, _ in verified]
+    routes = {}
+    for player, fingerprint in verified:
+        route = player["id"] if player["id"] and ids.count(player["id"]) == 1 else player["address"]
+        player["settings_id"] = route
+        routes[route] = {"address": player["address"], "fingerprint": fingerprint}
+    atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
+                 "hosts": [site.player_settings_host, site.player_settings_lan_host]}) + "\n", 0o644)
     report.update(wireguard=diagnostics.wireguard_state(site, now),
                   lan_devices=player_admin.lan_devices(site, now, neighbors),
                   player_contacts=diagnostics.player_contacts(now),
-                  player_admin=player_admin.players(site), updated_at=now)
+                  player_admin=[player for player, _ in verified], updated_at=now)
     atomic_write(host.DEVICE_STATUS, json.dumps(report) + "\n", 0o644)
 
 
@@ -551,6 +560,7 @@ def check(args):
     site = host.load_site()
     active = [unit for unit in host.UNITS if unit not in host.ISOLATED_UNITS or site.mode == "isoliert"]
     results = [(unit, host.service_active(unit)) for unit in active]
+    results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
     results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
     for name in site.https_names:
         results.append((f"HTTPS {name} with the root certificate", host.CA.is_file() and diagnostics.https_health(site, name)))

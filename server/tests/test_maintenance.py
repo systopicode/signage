@@ -164,7 +164,7 @@ class MaintenanceTest(unittest.TestCase):
         updater = load("update_runtime", SERVER / "maintenance/update_runtime.py")
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
-            install, config, page = (folder / name for name in ("runtime", "config", "device.html"))
+            install, config, page, systemd = (folder / name for name in ("runtime", "config", "device.html", "systemd"))
             install.mkdir()
             config.mkdir()
             live_caddy = config / "Caddyfile"
@@ -182,14 +182,16 @@ class MaintenanceTest(unittest.TestCase):
             site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
             restart = subprocess.CalledProcessError(1, ["systemctl", "restart"])
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
-                  patch.object(host, "DEVICE_PAGE", page), patch.object(host, "validate_caddy"),
+                  patch.object(host, "DEVICE_PAGE", page), patch.object(host, "SYSTEMD", systemd),
+                  patch.object(host, "validate_caddy"),
                   patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
-                  patch.object(host, "run", side_effect=[restart, None, None]) as run):
+                  patch.object(host, "run", side_effect=[None, restart, None, None, None, None]) as run):
                 install_relay.side_effect = ValueError("fixture dependency unavailable")
                 with self.assertRaisesRegex(ValueError, "fixture dependency unavailable"):
                     updater.install_runtime(site)
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(page.read_text(), "old page")
+                self.assertFalse((systemd / host.PLAYER_SETTINGS_UNIT).exists())
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
                 install_relay.side_effect = None
                 with self.assertRaises(subprocess.CalledProcessError):
@@ -209,8 +211,11 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
                 systemctl = [call.args for call in run.call_args_list if call.args[0] == "systemctl"]
                 self.assertEqual(systemctl, [
-                    ("systemctl", "restart", "fluxo-web.service", "fluxo-zert.service"),
+                    ("systemctl", "daemon-reload"),
+                    ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, "fluxo-web.service", "fluxo-zert.service",
+                     "fluxo-mdns.service", "fluxo-dns.service"),
                     ("systemctl", "start", "fluxo-status.service"),
+                    ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT),
                 ])
 
     def test_journal_limit_is_installed_once_and_restored_on_restart_failure(self):

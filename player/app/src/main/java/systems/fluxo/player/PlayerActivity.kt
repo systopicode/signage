@@ -70,12 +70,19 @@ class PlayerActivity : Activity() {
     private val openPlayerWeb = object : Runnable {
         override fun run() {
             val profile = officeProfile ?: return
+            if (playerWeb?.isAlive == true) {
+                handler.postDelayed(this, 15_000)
+                return
+            }
+            playerWeb?.stop()
+            playerWeb = null
             val web = PlayerWeb(profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity), playerWebAssets) { action, fields, reply ->
                 handler.post { officeAction(action, fields, reply) }
             }
             try {
                 web.start(5000, true)
                 playerWeb = web
+                handler.postDelayed(this, 15_000)
             } catch (_: java.io.IOException) {
                 web.stop()
                 handler.postDelayed(this, 5000)

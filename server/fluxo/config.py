@@ -85,6 +85,14 @@ class Site:
         return self.names + self.mdns_names
 
     @property
+    def player_settings_host(self):
+        return f"settings-{self.name}.local"
+
+    @property
+    def player_settings_lan_host(self):
+        return f"settings-lan-{self.name}.local"
+
+    @property
     def ca_filename(self):
         return f"{self.name}-ca.crt"
 
@@ -105,6 +113,9 @@ class Site:
             raise ValueError("Use exactly four digits for the device ID.")
         if self.alias:
             hostname(self.alias)
+            if self.alias in (self.player_settings_host.removesuffix(".local"),
+                              self.player_settings_lan_host.removesuffix(".local")):
+                raise ValueError("The settings host names are reserved for Player administration.")
         if self.wan == self.lan or any(
             not re.fullmatch(r"[a-zA-Z0-9_.-]{1,15}", name) or name in {"lo", "fluxo"}
             for name in (self.wan, self.lan)

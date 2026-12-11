@@ -1,0 +1,17 @@
+[Unit]
+Description=Fluxo HTTPS relay for registered Player settings
+After=fluxo-status.service
+
+[Service]
+WorkingDirectory=/usr/local/lib/fluxo-server
+ExecStart=/usr/bin/python3 -BEs -m fluxo.player_settings
+DynamicUser=yes
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

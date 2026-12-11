@@ -1,6 +1,6 @@
 const pending = document.querySelector("#pending");
 if (/^\?notice=[a-zA-Z0-9_-]{22}$/.test(window.location.search)) {
-  window.history.replaceState(null, "", "/");
+  window.history.replaceState(null, "", window.location.pathname);
 }
 const buttons = [...document.querySelectorAll("form button:not(:disabled)")];
 let submitting = false;

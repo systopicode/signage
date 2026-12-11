@@ -100,10 +100,14 @@ fingerprint registered by the Player setup tool or by an administrator:
 
     sudo fluxo-server register-player PLAYER_IP PLAYER_CERTIFICATE_SHA256
 
-The server speaks to `/health` only after verifying that certificate.
-The browser link goes directly to `https://PLAYER_IP:8765/` and requires
-the Player LAN, the approved Player administration CA, and the setup code
-or device PIN. Repeat Player setup for each box with its own device ID and
+The server verifies the registered Player certificate before forwarding
+settings requests. Open **Open Player settings** on the status page from
+WireGuard or the isolated Player LAN. The browser opens the registered
+Player on a separate HTTPS origin, for example
+`https://settings-fluxo-1001.local/players/1002/settings/` through the
+tunnel. Use the site CA and sign in with the Player setup code or PIN.
+From a customer-managed LAN, use the direct link and the approved Player
+administration CA. Repeat Player setup for each box with its own device ID and
 a stable LAN address. Move or remove the registration if its LAN address
 changes. Use `sudo fluxo-server remove-player PLAYER_IP` when retiring one.
 

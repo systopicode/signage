@@ -27,9 +27,13 @@ CMS_CONFIG = CONFIG / "cms-agent.json"
 CMS_UNIT = "fluxo-cms-agent.service"
 DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
+PLAYER_SETTINGS_ROUTES = DEVICE_STATUS.with_name("player-settings.json")
 DHCP_LEASES = DATA / "dhcp" / "leases"
 PLAYER_CONTACT_LOG = Path("/run/fluxo-web/player-contact.jsonl")
 PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
+PLAYER_SETTINGS_PORT = 8766
+PLAYER_SETTINGS_UNIT = "fluxo-player-settings.service"
+SYSTEMD = Path("/etc/systemd/system")
 STATUS_TIMER = "fluxo-status.timer"
 WAN_SETUP_TABLE = ("inet", "fluxo_server", "wan_setup_ipv4")
 WAN_SETUP_MINUTES = 30
@@ -238,7 +242,7 @@ def dns_config(site):
         f"interface={site.lan}", "except-interface=lo", f"listen-address={site.lan_ip}",
         "bind-dynamic", "no-resolv", "no-hosts", "domain-needed",
         "user=fluxo-dns", "group=fluxo-dns",
-        f"host-record={','.join(site.names)},{site.lan_ip}",
+        f"host-record={','.join([*site.names, site.player_settings_lan_host])},{site.lan_ip}",
         f"dhcp-range={site.pool_first},{site.pool_last},{site.subnet.netmask},12h",
         "dhcp-option=option:router", f"dhcp-option=option:dns-server,{site.lan_ip}",
         f"dhcp-leasefile={DHCP_LEASES}", "",
@@ -246,12 +250,12 @@ def dns_config(site):
 
 
 def mdns_config(site):
-    names = " ".join(site.mdns_names)
+    names = " ".join([*site.mdns_names, site.player_settings_lan_host]) if site.mdns_names else ""
     return f'PYTHONPATH={ZEROCONF_LIBRARY}\nFLUXO_MDNS_ADDRESS={site.lan_ip}\nFLUXO_MDNS_NAMES="{names}"\n'
 
 
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
-                 player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE):
+                 player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE, settings_port=PLAYER_SETTINGS_PORT):
     names = ", ".join(f"https://{name}" for name in site.https_names)
     contact_pattern = "^/" + re.escape(PLAYER_CONTACT_PATH.lstrip("/")) + "[0-9]{4}$"
     return f"""{{
@@ -314,6 +318,11 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		root * {device_status.parent}
 		rewrite * /status.json
 		header Cache-Control "no-store"
+		@player_lan_client {{
+			remote_ip {site.subnet}
+			not remote_ip {site.lan_ip}
+		}}
+		header @player_lan_client X-Fluxo-Player-Settings lan
 		file_server
 	}}
 	handle /{site.ca_filename} {{
@@ -344,6 +353,15 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		file_server
 	}}
 }}
+https://{site.player_settings_host}, https://{site.player_settings_lan_host} {{
+	bind {site.lan_ip}
+	tls internal
+	@player_settings path /players/*
+	handle @player_settings {{
+		reverse_proxy 127.0.0.1:{settings_port}
+	}}
+	respond 404
+}}
 """
 
 
@@ -356,6 +374,8 @@ def device_page_html(site, template):
         mdns_names=escape(", ".join(site.mdns_names) or "–"),
         software_version=escape(__version__),
         ca_filename=site.ca_filename,
+        player_settings_host=site.player_settings_host,
+        player_settings_lan_host=site.player_settings_lan_host,
     )
 
 
@@ -745,14 +765,15 @@ def write_runtime(site, previous, static, setup_ssh=""):
         atomic_write(CONFIG / name, body, 0o640)
     run("chgrp", "caddy", str(CONFIG / "Caddyfile"))
     run("chgrp", "fluxo-relay", str(CONFIG / "relay.json"))
-    unit_files = [f"{unit}.service" for unit in UNITS] + ["fluxo-status.service", STATUS_TIMER]
+    unit_files = [f"{unit}.service" for unit in UNITS] + ["fluxo-status.service", STATUS_TIMER, PLAYER_SETTINGS_UNIT]
     for filename in unit_files:
-        atomic_write(Path("/etc/systemd/system") / filename,
+        atomic_write(SYSTEMD / filename,
                      (static / "systemd" / filename).read_bytes(), 0o644)
     atomic_write(WG_SERVICE_OVERRIDE, WG_START_POLICY, 0o644)
     atomic_write(CONFIG / "site.json", site.json())
     set_hostname(site.name)
     run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", PLAYER_SETTINGS_UNIT)
     for unit in UNITS:
         if unit in ISOLATED_UNITS and site.mode == "kundennetz":
             if previous and previous.mode == "isoliert":

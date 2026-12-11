@@ -80,6 +80,8 @@
     const checks = document.querySelectorAll('[data-check]');
     const lanServices = new Set(['dhcp', 'dns', 'mdns']);
     const summary = document.getElementById('status-summary');
+    const maintenanceSettingsHost = '$player_settings_host';
+    const localSettingsHost = '$player_settings_lan_host';
     const stateLabels = new Map([
       ['ok', 'Working'],
       ['fault', 'Check needed'],
@@ -96,14 +98,14 @@
       return typeof address === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$$/.test(address) &&
         address.split('.').every(octet => Number(octet) <= 255);
     }
-    function showPlayers(status) {
+    function showPlayers(status, onPlayerLan) {
       const contacts = document.getElementById('player-contacts');
       const summary = document.getElementById('player-summary');
       const players = Array.isArray(status?.player_contacts) ? status.player_contacts : [];
       const verified = Array.isArray(status?.player_admin) ? status.player_admin : [];
       contacts.replaceChildren();
       summary.textContent = !status ? 'Player information is unavailable.'
-        : verified.length ? 'Open Player settings from the Player LAN.'
+        : verified.length ? ''
         : players.length ? 'No Player settings are available yet.'
         : 'No Players registered and no recent app check-ins.';
       const registeredIds = new Set(verified.map(player => player.id));
@@ -128,10 +130,18 @@
           details.append(' · Last seen ' + new Date(contact.last_seen * 1000).toLocaleTimeString('en'));
         }
         row.append(details);
-        if (hasSettings) {
+        const settingsId = player.settings_id;
+        const hasRoute = typeof settingsId === 'string' &&
+          (/^[0-9]{4}$$/.test(settingsId) || settingsId === address);
+        if (hasSettings && (onPlayerLan || hasRoute)) {
           const link = document.createElement('a');
           link.className = 'action';
-          link.href = 'https://' + address + ':8765/';
+          if (hasRoute && (!onPlayerLan || status.lan_mode === 'isoliert')) {
+            const settingsHost = onPlayerLan ? localSettingsHost : maintenanceSettingsHost;
+            link.href = 'https://' + settingsHost + '/players/' + settingsId + '/settings/';
+          } else {
+            link.href = 'https://' + address + ':8765/';
+          }
           link.textContent = 'Open Player settings';
           link.setAttribute('aria-label', 'Open Player settings for ' + label + ' at ' + address);
           row.append(link);
@@ -165,7 +175,7 @@
         : list.childElementCount ? 'From DHCP leases and recent network activity. Register a Player to enable its settings link.'
         : 'No other devices observed on the Player LAN.';
     }
-    function showReport(status) {
+    function showReport(status, onPlayerLan) {
       summary.textContent = status
         ? 'Checked at ' + new Date(status.updated_at * 1000).toLocaleTimeString("en")
         : 'Current status is unavailable.';
@@ -184,11 +194,12 @@
         : 'Temporary SSH access is open on the WAN port.';
       document.getElementById('content-version').textContent = status
         ? status.content_version || 'No content yet' : 'Unavailable';
-      showPlayers(status);
+      showPlayers(status, onPlayerLan);
       showLanDevices(status);
     }
     async function refreshStatus() {
       let report = null;
+      let onPlayerLan = false;
       const request = new AbortController();
       const timeout = setTimeout(() => request.abort(), 5000);
       try {
@@ -197,14 +208,17 @@
           const status = await response.json();
           const serverDate = Date.parse(response.headers.get('Date'));
           const age = (Number.isFinite(serverDate) ? serverDate : Date.now()) / 1000 - status.updated_at;
-          if (Number.isFinite(status.updated_at) && age >= -30 && age <= 95) report = status;
+          if (Number.isFinite(status.updated_at) && age >= -30 && age <= 95) {
+            report = status;
+            onPlayerLan = response.headers.get('X-Fluxo-Player-Settings') === 'lan';
+          }
         }
       } catch {
         report = null;
       } finally {
         clearTimeout(timeout);
       }
-      showReport(report);
+      showReport(report, onPlayerLan);
       setTimeout(refreshStatus, 30000);
     }
     refreshStatus();

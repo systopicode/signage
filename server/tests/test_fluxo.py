@@ -79,7 +79,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("interface=eth1\n", dns)
         self.assertNotIn("eth0", dns)
         self.assertIn("dhcp-option=option:router\n", dns)
-        self.assertIn("host-record=fluxo-5873,led-wand-foyer,172.27.73.1", dns)
+        self.assertIn("host-record=fluxo-5873,led-wand-foyer,settings-lan-fluxo-5873.local,172.27.73.1", dns)
         customer_firewall = host.firewall(replace(SITE, mode="kundennetz"))
         self.assertNotIn('dport 67 accept', customer_firewall)
         self.assertNotIn('5353', customer_firewall)
@@ -94,7 +94,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIn('policy drop', lan_rule)
         self.assertEqual(host.mdns_config(SITE), f"PYTHONPATH={host.ZEROCONF_LIBRARY}\n"
                          "FLUXO_MDNS_ADDRESS=172.27.73.1\n"
-                         'FLUXO_MDNS_NAMES="fluxo-5873.local led-wand-foyer.local"\n')
+                         'FLUXO_MDNS_NAMES="fluxo-5873.local led-wand-foyer.local settings-lan-fluxo-5873.local"\n')
         self.assertEqual(lan_rule, host.firewall(replace(SITE, setup_ssh="192.168.2.1")))
         relay = __import__("json").loads(host.relay_config(SITE, {"token": "t", "api": "k"}))
         self.assertEqual(relay["http_server"]["address"], "127.0.0.1")

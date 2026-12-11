@@ -1,0 +1,147 @@
+"""Exercise the two HTTPS settings origins against a pinned Player fixture."""
+import hashlib
+import json
+import os
+import re
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from fluxo import host, player_admin, player_settings
+from fluxo.config import Site
+from smoke_https import free_port
+
+
+class Player(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        if self.path == "/player-ui.css":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css")
+            self.end_headers()
+            self.wfile.write(b"body { color: navy; }")
+        elif self.path == "/player-ui.js":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript")
+            self.end_headers()
+            self.wfile.write(b'window.history.replaceState(null, "", "/");')
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            if self.headers.get("Cookie") == "__Host-fluxo=" + "a" * 43:
+                self.wfile.write(b"<h1>Player settings authenticated</h1>")
+            self.wfile.write(b'<link rel="stylesheet" href="/player-ui.css"><form action="/login" method="post"></form>')
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.server.received.append((self.path, self.headers["Origin"]))
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header("Set-Cookie", "__Host-fluxo=" + "a"*43 + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900")
+        self.end_headers()
+
+
+class FixturePlayerServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionResetError):
+            super().handle_error(request, client_address)
+
+
+def main():
+    site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "127.0.0.1/24")
+    names = [*site.https_names, site.player_settings_host, site.player_settings_lan_host]
+    with (tempfile.TemporaryDirectory(prefix="fluxo-settings-") as work,
+          FixturePlayerServer(("127.0.0.1", 0), Player) as player,
+          player_settings.SettingsServer(("127.0.0.1", 0), player_settings.SettingsHandler) as relay):
+        folder = Path(work)
+        key, cert, config, routes = (folder / name for name in ("key.pem", "cert.pem", "Caddyfile", "routes.json"))
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=Player fixture", "-keyout", str(key), "-out", str(cert)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        peer = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        peer.load_cert_chain(cert, key)
+        player.socket = peer.wrap_socket(player.socket, server_side=True)
+        player.received = []
+        pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
+        registered = {"address": "127.0.0.1", "fingerprint": pin}
+        port = free_port()
+        settings_hosts = [f"{name}:{port}" for name in names[-2:]]
+        routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
+                                     "routes": {"1002": registered}}))
+        content = folder / "content"
+        playback = content / "current/players/1002/settings/index.html"
+        playback.parent.mkdir(parents=True)
+        playback.write_text("Independent playback URL")
+        config_text = host.caddy_config(site, content, folder / "status.html", folder / "status.json",
+                                       folder / "contacts.jsonl", folder / "cms", relay.server_port)
+        for name in sorted(names, key=len, reverse=True):
+            for suffix in (",", " {"):
+                config_text = config_text.replace(f"https://{name}{suffix}", f"https://{name}:{port}{suffix}")
+        config.write_text(config_text)
+        ca = folder / "caddy/pki/authorities/local/root.crt"
+
+        def request(name, path, *args):
+            return subprocess.run(["curl", "--noproxy", "*", "-sS", "-i", "--max-time", "4", "--cacert", str(ca),
+                                   "--resolve", f"{name}:{port}:127.0.0.1", *args, f"https://{name}:{port}{path}"],
+                                  text=True, capture_output=True, check=True).stdout
+
+        for server in (player, relay):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        with (folder / "caddy.log").open("wb") as log:
+            caddy = subprocess.Popen(["caddy", "run", "--adapter", "caddyfile", "--config", str(config)],
+                                     env=os.environ | {"XDG_DATA_HOME": str(folder), "XDG_CONFIG_HOME": str(folder)},
+                                     stdout=log, stderr=log)
+        prefix = "/players/1002/settings/"
+        try:
+            for _ in range(60):
+                if caddy.poll() is not None:
+                    raise RuntimeError((folder / "caddy.log").read_text())
+                if ca.is_file():
+                    try:
+                        if "Independent playback URL" in request("fluxo-1001.local", prefix):
+                            break
+                    except subprocess.CalledProcessError:
+                        pass
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("Settings fixture did not start")
+            with patch.object(host, "PLAYER_SETTINGS_ROUTES", routes), patch.object(player_admin, "PORT", player.server_port):
+                for name in names[-2:]:
+                    page = request(name, prefix)
+                    assert 'action="./login"' in page and 'href="./player-ui.css"' in page, page
+                    assert "color: navy" in request(name, prefix + "player-ui.css")
+                    assert "window.location.pathname" in request(name, prefix + "player-ui.js")
+                    denied = request(name, prefix + "login", "-d", "code=fixture",
+                                     "-H", "Origin: https://fluxo-1001.local")
+                    assert re.match(r"HTTP/[\d.]+ 403\b", denied), denied
+                    login = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{port}")
+                    assert f"location: {prefix}" in login.lower(), login
+                    assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login
+                    session = "__Secure-fluxo-player=" + "a" * 43
+                    assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
+                    not_registered = request(name, "/players/9999/settings/")
+                    assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
+                assert len(player.received) == 2
+                assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
+                routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
+                                              "routes": {"1002": registered | {"fingerprint": "0" * 64}}}))
+                assert "could not be verified" in request(names[-1], prefix)
+        finally:
+            caddy.terminate()
+            caddy.wait(timeout=10)
+            player.shutdown()
+            relay.shutdown()
+    print("PASS Player HTTPS settings: both origins, playback isolation, pinned TLS, login and path-scoped sessions.")
+
+
+if __name__ == "__main__":
+    main()

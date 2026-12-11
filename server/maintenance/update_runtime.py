@@ -28,16 +28,24 @@ def install_runtime(site):
         units += (host.CMS_UNIT,)
     caddy = host.CONFIG / "Caddyfile"
     page = host.DEVICE_PAGE
-    originals = {path: (path.read_bytes(), path.stat()) for path in (caddy, page)}
+    settings_unit = host.SYSTEMD / host.PLAYER_SETTINGS_UNIT
     rendered = {
         caddy: host.caddy_config(site),
         page: host.device_page_html(site, PACKAGE / "status.html"),
+        settings_unit: (PACKAGE / "systemd" / host.PLAYER_SETTINGS_UNIT).read_bytes(),
     }
+    if site.mdns_names:
+        rendered[host.CONFIG / "mdns.env"] = host.mdns_config(site)
+        rendered[host.CONFIG / "dnsmasq.conf"] = host.dns_config(site)
+        units += ("fluxo-mdns.service", "fluxo-dns.service")
+    originals = {path: (path.read_bytes(), path.stat()) if path.exists() else None for path in rendered}
 
-    def replace_file(path, content):
-        previous = originals[path][1]
-        atomic_write(path, content, stat.S_IMODE(previous.st_mode))
-        os.chown(path, previous.st_uid, previous.st_gid)
+    def replace_file(path, content, metadata):
+        if metadata is None:
+            atomic_write(path, content, 0o644)
+        else:
+            atomic_write(path, content, stat.S_IMODE(metadata.st_mode))
+            os.chown(path, metadata.st_uid, metadata.st_gid)
 
     staging = Path(tempfile.mkdtemp(prefix=".fluxo-upgrade-", dir=INSTALL.parent))
     keep_recovery = False
@@ -58,26 +66,37 @@ def install_runtime(site):
         host.install_relay(candidate / "bin" / host.CENTRIFUGO.name)
         if site.mdns_names:
             host.install_mdns(candidate / host.ZEROCONF_LIBRARY.name)
-        for path, (content, _) in originals.items():
-            atomic_write(staging / f"previous-{path.name}", content)
+        for path, old in originals.items():
+            if old is not None:
+                atomic_write(staging / f"previous-{path.name}", old[0])
         host.validate_caddy(site, staging)
 
         INSTALL.rename(previous)
         try:
             candidate.rename(INSTALL)
             for path, content in rendered.items():
-                replace_file(path, content)
-            host.run("systemctl", "restart", *units)
+                old = originals[path]
+                replace_file(path, content, old[1] if old else None)
+            host.run("systemctl", "daemon-reload")
+            host.run("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, *units)
             host.run("systemctl", "start", "fluxo-status.service")
             host.run(str(COMMAND), "check", "--expect-closed-wan")
+            host.run("systemctl", "enable", host.PLAYER_SETTINGS_UNIT)
         except (Exception, KeyboardInterrupt):
             keep_recovery = True
             if INSTALL.exists():
                 INSTALL.rename(staging / "failed")
             previous.rename(INSTALL)
-            for path, (content, _) in originals.items():
-                replace_file(path, content)
-            host.run("systemctl", "restart", *units)
+            if originals[settings_unit] is None:
+                host.run("systemctl", "disable", "--now", host.PLAYER_SETTINGS_UNIT)
+            for path, old in originals.items():
+                if old is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    replace_file(path, *old)
+            host.run("systemctl", "daemon-reload")
+            old_units = units + (host.PLAYER_SETTINGS_UNIT,) if originals[settings_unit] else units
+            host.run("systemctl", "restart", *old_units)
             host.run("systemctl", "start", "fluxo-status.service")
             keep_recovery = False
             raise

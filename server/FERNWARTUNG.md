@@ -102,7 +102,7 @@ the approved release, then run the updater from the maintenance computer.
 
 ```sh
 python3 server/setup-host.py update fluxo-1001 \
-  --release fluxo-server-0.1.25.tar.gz --signature fluxo-server-0.1.25.tar.gz.sig
+  --release fluxo-server-0.1.26.tar.gz --signature fluxo-server-0.1.26.tar.gz.sig
 ```
 
 With a dedicated SSH profile, append
@@ -112,9 +112,10 @@ using its installed Ed25519 public key before unpacking or running the
 release. It rejects older releases. The updater validates the new Caddy
 configuration and refreshes the appliance code, web configuration and
 status page. It preserves the site configuration, content, certificate
-store and active maintenance access. It restarts the web service and
-certificate button service only. An ordinary failure during activation
-or the final health check restores the previous code and web files.
+store and active maintenance access. It restarts the web and Player settings
+services, the certificate button service, and DNS and mDNS on the isolated
+LAN. An ordinary failure during activation or the final health check
+restores the previous code and configuration.
 Verify a second maintenance SSH connection and the browser status page
 after the update. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
@@ -150,9 +151,9 @@ On the signing machine, pack an approved source version and sign the
 archive. Distribute the archive and detached signature together.
 
 ```sh
-python3 server/setup-host.py pack-release fluxo-server-0.1.25.tar.gz
+python3 server/setup-host.py pack-release fluxo-server-0.1.26.tar.gz
 openssl pkeyutl -sign -rawin -inkey server-release.key \
-  -in fluxo-server-0.1.25.tar.gz -out fluxo-server-0.1.25.tar.gz.sig
+  -in fluxo-server-0.1.26.tar.gz -out fluxo-server-0.1.26.tar.gz.sig
 ```
 
 ## Update fluxo PLAYER
@@ -207,7 +208,8 @@ installed version in the Player's settings.
 
 ## Open the status page over WireGuard
 
-1. Map `fluxo-1001.local` to `10.213.67.1` on the maintenance computer.
+1. Map `fluxo-1001.local` and `settings-fluxo-1001.local` to `10.213.67.1`
+   on the maintenance computer.
    The pilot uses an administrator-edited hosts file, `/etc/hosts` on
    macOS or `%SystemRoot%\System32\drivers\etc\hosts` on Windows.
    On networks that also resolve `.local` via mDNS, verify that the
@@ -229,14 +231,16 @@ installed version in the Player's settings.
    content package is installed. Once HTTPS works, the status page
    offers a copy of the public certificate for another device.
 
-The name `dekarium.local` remains available on the Player LAN. Player
-settings links open the Player's own HTTPS interface on port 8765
-from the isolated Player LAN. Provision the Player's Office settings
-and register its HTTPS certificate fingerprint on the server before
-the link appears. The browser also needs to trust the Player's verified
-Office CA. A DHCP lease or app check-in alone cannot enable a settings
-link. The VPN status page is reachable through the
-hub but the relay does not route Player LAN addresses.
+Open **Open Player settings** from the status page. Through WireGuard
+it uses `settings-fluxo-1001.local`, and on the isolated Player LAN it
+uses the local name `settings-lan-fluxo-1001.local`. The names share
+the server's site CA, and the settings page is on its own HTTPS origin.
+The macOS helper configures both trust scopes and the WireGuard names.
+On the isolated LAN, open `https://fluxo-1001/status.html` or the site's
+local status alias. The Player's playback URLs stay on the existing
+content hosts. Provision and register each Player before using its link.
+Customer-managed LANs can use the direct Player HTTPS address with the
+verified Office CA.
 
 The server journal has a 64 MiB disk budget, a 16 MiB runtime budget
 and a 14-day retention limit for archived journals. Debian's logrotate
