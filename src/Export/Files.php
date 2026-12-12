@@ -76,6 +76,23 @@ final class Files
         }
     }
 
+    public static function exclusively(string $hub, callable $change): mixed
+    {
+        self::ensureDir($hub);
+        $lock = @fopen("$hub/.versions.lock", 'c');
+        if ($lock === false) {
+            throw new RuntimeException('Cannot open the version lock.');
+        }
+        try {
+            if (!flock($lock, LOCK_EX | LOCK_NB)) {
+                throw new RuntimeException('Another version operation is in progress. Try again when it finishes.');
+            }
+            return $change();
+        } finally {
+            fclose($lock);
+        }
+    }
+
     public static function remove(string $dir): void
     {
         if (!is_dir($dir)) {

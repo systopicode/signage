@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage\Export;
 
 use Systopic\Db\Scope;
+use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Versions\Model as Version;
 
@@ -110,18 +111,25 @@ final class Cleanup
      * Removes a version with its chain (options() says which), or the given
      * versions as they are (unused()); never a kept one.
      *
-     * @param list<Version> $versions of the server, newest first
      * @param list<int> $numbers to remove
      * @return array{removed: list<int>, bytes: int}
      */
-    public static function remove(Scope $scope, Server $server, array $versions, array $numbers): array
+    public static function remove(Scope $scope, Server $server, array $numbers): array
     {
-        $kept = self::kept($server, $versions);
+        return Files::exclusively(Builder::hubDir(), static function () use ($scope, $server, $numbers): array {
+            $versions = Versions::fresh($scope)->forServer($server);
+            return self::removeVersions($scope, $server, $versions, $numbers);
+        });
+    }
+
+    private static function removeVersions(Scope $scope, Server $server, array $versions, array $numbers): array
+    {
+        $removable = array_fill_keys(self::unused($server, $versions), true);
         $gone = [];
         $remaining = [];
         foreach ($versions as $version) {
             $number = (int) $version->number;
-            if (in_array($number, $numbers, true) && !isset($kept[$number])) {
+            if (in_array($number, $numbers, true) && isset($removable[$number])) {
                 $gone[] = $version;
             } else {
                 $remaining[] = $number;

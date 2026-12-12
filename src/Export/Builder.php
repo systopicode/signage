@@ -85,7 +85,6 @@ final class Builder
         private readonly string $siteUrl,
     ) {
         $this->rebase = new Rebase($root, $siteUrl);
-        $this->hashes = new Files(self::hubDir($workDir) . '/hashes.json');
     }
 
     /** `var/signage/` of the project, as a native path with forward slashes. */
@@ -153,12 +152,17 @@ final class Builder
     public function build(Server $server, ?int $userId): ?Version
     {
         @set_time_limit(0);
+        return Files::exclusively(self::hubDir($this->workDir), fn() => $this->buildVersion($server, $userId));
+    }
+
+    private function buildVersion(Server $server, ?int $userId): ?Version
+    {
         $pages = PageChoice::of($this->scope);
         $players = array_values(array_filter(Devices::of($this->scope)->playersOf($server), static fn(Player $p): bool => isset($pages->pages[(int) $p->relationId('node')])));
         if ($players === []) {
             throw new RuntimeException('No player of this server has a page.');
         }
-        $latest = Versions::of($this->scope)->latest($server);
+        $latest = Versions::fresh($this->scope)->latest($server);
         $number = (int) ($latest?->number ?? 0) + 1;
         $before = $latest === null ? null : self::manifestOf($server, (int) $latest->number, $this->workDir);
         if ($latest !== null && !$before?->isVersioned()) {
@@ -166,6 +170,7 @@ final class Builder
         }
 
         try {
+            $this->hashes = new Files(self::hubDir($this->workDir) . '/hashes.json');
             [$source, $groups] = $this->renderPages($server, $players, $pages);
             $files = $this->collectFiles(array_keys($source['files']), $groups);
             unset($source['files']);
@@ -188,7 +193,12 @@ final class Builder
     public function consolidate(Server $server, ?int $userId): Version
     {
         @set_time_limit(0);
-        $latest = Versions::of($this->scope)->latest($server);
+        return Files::exclusively(self::hubDir($this->workDir), fn() => $this->consolidateVersion($server, $userId));
+    }
+
+    private function consolidateVersion(Server $server, ?int $userId): Version
+    {
+        $latest = Versions::fresh($this->scope)->latest($server);
         $manifest = $latest === null ? null : self::manifestOf($server, (int) $latest->number, $this->workDir);
         $source = $latest === null ? null : json_decode((string) @file_get_contents(self::dirOf($server, (int) $latest->number, $this->workDir) . '/source.json'), true);
         if ($manifest === null || !$manifest->isVersioned() || !is_array($source)) {
@@ -230,6 +240,11 @@ final class Builder
     private function write(Server $server, int $number, array $source, array $files, Folders $folders, ?Manifest $reuse, ?Version $latest, ?int $userId, bool $generatePlayer, ?Manifest $previous = null): ?Version
     {
         $serverDir = self::serverDir($server->folder, $this->workDir);
+        foreach (glob("$serverDir/.build-*", GLOB_ONLYDIR) ?: [] as $stale) {
+            if (!is_link($stale) && preg_match('~^\.build-[0-9a-f]{8}$~D', basename($stale))) {
+                Files::remove($stale);
+            }
+        }
         $temp = "$serverDir/.build-" . bin2hex(random_bytes(4));
         Files::ensureDir($temp);
         try {
@@ -415,6 +430,13 @@ final class Builder
             $this->notes[] = 'No address: ' . $pages->label($node);
             return null;
         }
+        if (!str_starts_with($url, '/') || str_starts_with($url, '//')) {
+            $this->notes[] = 'Page belongs to another site: ' . $pages->label($node);
+            return null;
+        }
+        if (isset($source['structure']['urls'][$url])) {
+            throw new RuntimeException("Several CMS pages resolve to $url. Give them distinct addresses before building.");
+        }
         [$status, $html] = $this->fetch($url, Recording::header($recording, $token, $node));
         if ($status !== 200) {
             $this->notes[] = "Left out ($status): " . $pages->label($node) . " $url";
@@ -562,12 +584,13 @@ final class Builder
     private function collectFiles(array $paths, array &$groups): array
     {
         $public = rtrim($this->publicDir, '/\\');
+        $root = str_replace('\\', '/', realpath($public) ?: $public) . '/';
         $queue = $paths;
         $done = [];
         $out = [];
         while ($queue !== []) {
             $path = ltrim(str_replace('\\', '/', (string) array_shift($queue)), '/');
-            if (isset($done[$path]) || str_contains($path, '..') || str_ends_with($path, '.php')) {
+            if (isset($done[$path]) || preg_match('~(?:^|/)\.|\.(?:php\d*|phtml|phar)$~iD', $path)) {
                 continue;
             }
             $done[$path] = true;
@@ -588,6 +611,13 @@ final class Builder
             }
             if (!is_file($file)) {
                 continue;
+            }
+            if (!in_array($file, $this->temporary, true)) {
+                $real = realpath($file);
+                if ($real === false || !str_starts_with(str_replace('\\', '/', $real), $root)) {
+                    $this->notes[] = "Outside the public files: $path";
+                    continue;
+                }
             }
             $out[$path] = ['file' => $file, 'sha256' => $this->hashes->hash($file), 'size' => (int) filesize($file)];
             if (str_ends_with(strtolower($path), '.css')) {
@@ -632,38 +662,58 @@ final class Builder
     }
 
     /**
-     * A redirect to the same path is followed (http → https: the site URL
-     * of a CLI request or behind a proxy); one to another path is not — a
-     * page that forwards elsewhere is left out, not exported under its URL.
+     * Follow only the CMS's HTTP-to-HTTPS upgrade for the same address.
+     * The recording header belongs to the CMS's own renderer.
      *
      * @return array{0: int, 1: string} status, body
      */
     private function fetch(string $url, ?string $header = null): array
     {
         $address = rtrim($this->siteUrl, '/') . '/' . ltrim($url, '/');
+        if (!in_array(parse_url($address, PHP_URL_SCHEME), ['http', 'https'], true)) {
+            throw new RuntimeException('The CMS address must use HTTP or HTTPS.');
+        }
         $curl = curl_init($address);
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 3,
             CURLOPT_TIMEOUT => 120,
             // the site renders project scripts only for a browser
             CURLOPT_USERAGENT => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 FluxoSignage/1',
-            // the CMS asks itself, often on a local certificate
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => 0,
             CURLOPT_HTTPHEADER => $header !== null ? [$header] : [],
         ]);
-        $body = curl_exec($curl);
-        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        $error = curl_error($curl);
-        if ($body === false) {
-            throw new RuntimeException("Cannot fetch $url: $error");
+        $ca = getenv('SIGNAGE_CMS_CA_FILE');
+        if ($ca !== false && $ca !== '') {
+            curl_setopt($curl, CURLOPT_CAINFO, $ca);
         }
-        $landed = (string) curl_getinfo($curl, CURLINFO_EFFECTIVE_URL);
-        if (parse_url($landed, PHP_URL_PATH) !== parse_url($address, PHP_URL_PATH)) {
-            return [302, ''];
+        while (true) {
+            $body = curl_exec($curl);
+            if ($body === false) {
+                throw new RuntimeException("Cannot fetch $url: " . curl_error($curl));
+            }
+            $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+            if ($status < 300 || $status >= 400) {
+                return [$status, (string) $body];
+            }
+            $redirect = (string) curl_getinfo($curl, CURLINFO_REDIRECT_URL);
+            if (!self::httpsUpgrade($address, $redirect)) {
+                return [$status, ''];
+            }
+            $address = $redirect;
+            curl_setopt($curl, CURLOPT_URL, $address);
         }
-        return [$status, (string) $body];
+    }
+
+    private static function httpsUpgrade(string $from, string $to): bool
+    {
+        $source = parse_url($from);
+        $target = parse_url($to);
+        return ($source['scheme'] ?? null) === 'http'
+            && ($target['scheme'] ?? null) === 'https'
+            && ($source['port'] ?? 80) === 80 && ($target['port'] ?? 443) === 443
+            && isset($source['host'], $target['host'])
+            && strcasecmp($source['host'], $target['host']) === 0
+            && !isset($target['user']) && !isset($target['pass']) && !isset($target['fragment'])
+            && ($source['path'] ?? '/') === ($target['path'] ?? '/')
+            && ($source['query'] ?? null) === ($target['query'] ?? null);
     }
 }

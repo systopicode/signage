@@ -22,17 +22,22 @@ final class Versions
         return $scope->objectFor(self::class, 'all', static fn() => self::build($scope));
     }
 
+    public static function fresh(Scope $scope): self
+    {
+        return self::build($scope, cache: false);
+    }
+
     /** The provisioner of the package: adds tables and columns, runs src/Migrations/ when it does. */
     public static function provisioner(Scope $scope): Provisioner
     {
         return new Provisioner($scope->connection, new Migrations(dirname(__DIR__, 2) . '/Migrations', 'Systopic\\Signage\\Migrations'));
     }
 
-    private static function build(Scope $scope): self
+    private static function build(Scope $scope, bool $cache = true): self
     {
         Registry::register(Version::class);
         $list = new self();
-        foreach ($scope->rows(__DIR__ . '/Versions.sql', [], provisioner: self::provisioner($scope))->all(Version::class) as $version) {
+        foreach ($scope->rows(__DIR__ . '/Versions.sql', [], cache: $cache, provisioner: self::provisioner($scope))->all(Version::class) as $version) {
             $server = $version->relationId('server');
             if ($server !== null) {
                 $list->byServer[(int) $server][] = $version;

@@ -31,7 +31,7 @@ allowed origins — the script says what is missing.
   python server/dev/dev-server-daemon.py --hub <hub url> --key <server key>
          --data <folder> --channels <prefix>
          [--centrifugo-config C:/laragon/etc/centrifugo/config.json]
-         [--port 8402] [--bind 127.0.0.1] [--insecure] [--once] [--log <file>]
+         [--port 8402] [--bind 127.0.0.1] [--ca-file <PEM>] [--once] [--log <file>]
 
   --data      the server's own files: site/ (what it serves), manifests/
               (e.g. <project>/var/signage/dev/dekarium-01: not served by
@@ -39,7 +39,8 @@ allowed origins — the script says what is missing.
   --channels  before every channel name: `<project>.<server>.`
   --port      the web server of the players
   --bind      127.0.0.1: players on this machine; 0.0.0.0: also devices in the LAN
-  --log       the output also into this file, appended (Start: <data>/daemon.log)
+  --ca-file   trust this CMS CA in addition to the system trust store
+  --log       also write output to rotating files (Start: <data>/daemon.log)
 
 The CMS shows the line for a server under Devices → the server → Setup.
 The players: a browser (best one not signed in to the CMS),
@@ -65,6 +66,7 @@ import functools
 import http.server
 import importlib.util
 import json
+import logging.handlers
 import mimetypes
 import os
 import re
@@ -324,33 +326,35 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Tee:
-    """Output to the console and, line by line, to the log (--log): the window shows it, the file keeps it."""
+    """Write the same text to the console and a shared rotating log."""
 
-    def __init__(self, stream, file):
-        self.stream, self.file = stream, file
+    def __init__(self, stream, log):
+        self.stream, self.log = stream, log
 
     def write(self, data):
-        for target in (self.stream, self.file):
-            if target is not None:
-                try:
-                    target.write(data)
-                    target.flush()
-                except (OSError, ValueError):
-                    pass   # a closed window must not stop the daemon
+        if self.stream is not None:
+            try:
+                self.stream.write(data)
+                self.stream.flush()
+            except (OSError, ValueError):
+                pass
+        if data:
+            self.log.handle(logging.LogRecord('signage', logging.INFO, '', 0, data, (), None))
         return len(data)
 
     def flush(self):
         pass
 
     def __getattr__(self, name):
-        return getattr(self.stream or self.file, name)
+        return getattr(self.stream or self.log.stream, name)
 
 
 def keep_log(path):
-    """--log: all output also into this file, appended (a restart goes on in it; Start empties it)."""
-    file = open(path, 'a', encoding='utf-8', errors='replace', buffering=1)
-    sys.stdout = Tee(sys.stdout, file)
-    sys.stderr = Tee(sys.stderr, file)
+    log = logging.handlers.RotatingFileHandler(path, maxBytes=1024 * 1024, backupCount=2,
+                                               encoding='utf-8', errors='replace')
+    log.terminator = ''
+    sys.stdout = Tee(sys.stdout, log)
+    sys.stderr = Tee(sys.stderr, log)
 
 
 class Stop(BaseException):
@@ -421,7 +425,8 @@ def main():
     parser.add_argument('--centrifugo-config', default=CENTRIFUGO_CONFIG, help='the Centrifugo of the CMS (systopic/relay)')
     parser.add_argument('--port', type=int, default=8402, help='the web server of the players')
     parser.add_argument('--bind', default='127.0.0.1', help='address of the web server (0.0.0.0: devices in the LAN too)')
-    parser.add_argument('--insecure', action='store_true', help='the hub has a certificate of its own')
+    parser.add_argument('--ca-file', default=os.environ.get('SIGNAGE_CMS_CA_FILE'),
+                        help='PEM file containing the CMS CA (or set SIGNAGE_CMS_CA_FILE)')
     parser.add_argument('--once', action='store_true', help='one round of the agent, then stop')
     parser.add_argument('--debug-tool', help='packages/tools/debug (default: found by itself)')
     parser.add_argument('--log', help='also write the output to this file (Start in the CMS: <data>/daemon.log)')
@@ -460,7 +465,7 @@ def main():
             'hub': args.hub,
             'key': args.key,
             'data': data,
-            'insecure': args.insecure,
+            'ca_file': args.ca_file,
             'centrifugo': {
                 'api': api + '/api',
                 'key': hub['key'],

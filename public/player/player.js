@@ -26,7 +26,25 @@
     // what the loader read from current.json; without it a version of the old layout
     const current = window.signageCurrent || null;
     const params = new URLSearchParams(location.search);
-    const key = params.get('key') || '';
+    const suppliedKey = params.get('key');
+    let key = suppliedKey || '';
+    let keyStored = false;
+    if (root === '/') {
+        try {
+            const storageKey = 'fluxo.signage.player';
+            if (suppliedKey === null) key = sessionStorage.getItem(storageKey) || '';
+            else if (key) sessionStorage.setItem(storageKey, key);
+            else sessionStorage.removeItem(storageKey);
+            keyStored = true;
+        } catch {
+            // Restricted browsers can still play from their entry URL.
+        }
+        if (keyStored && suppliedKey !== null) {
+            const address = new URL(location.href);
+            address.searchParams.delete('key');
+            history.replaceState(history.state, '', address);
+        }
+    }
     const assignedPlayer = root === '/' && key !== '';
     const debug = params.get('debug') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
     const socketUrl = debug && /^wss?:\/\//.test(params.get('ws') || '') ? params.get('ws') : null;
@@ -113,7 +131,7 @@
 
     function addressOf(url, hash = '') {
         const query = new URLSearchParams();
-        if (key) query.set('key', key);
+        if (key && !keyStored) query.set('key', key);
         if (socketUrl) query.set('ws', socketUrl);
         if (debug) query.set('debug', '1');
         query.set('url', url);
@@ -188,13 +206,16 @@
         sysdebug.getPrompt('panelTreeDebug', 'boxTree').update({events: [{values: [{type: 'boxTree', content: roots}]}]});
     }
 
+    let renderRequest = 0;
     async function show(url, hash = '', push = false) {
+        const request = ++renderRequest;
         const node = state.structure.urls[url];
         if (node === undefined || !allowed(node)) {
             notice('Not found', url);
             return;
         }
         const layer = await fetchJson(state.structure.pages[node].layer);
+        if (request !== renderRequest) return;
         if (state.assets === null) {
             state.assets = (async () => {
                 (state.structure.assets.meta || []).forEach(addMeta);
@@ -202,6 +223,7 @@
             })();
         }
         await state.assets;
+        if (request !== renderRequest) return;
         document.documentElement.classList.remove('signage-loading');
         document.title = layer.title;
         if (layer.lang) document.documentElement.lang = layer.lang;
@@ -214,7 +236,9 @@
         const address = addressOf(url, hash);
         if (push) history.pushState({url}, '', address);
         else history.replaceState({url}, '', address);
-        const anchor = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+        let fragment = hash.slice(1);
+        try { fragment = decodeURIComponent(fragment); } catch { /* use the literal fragment */ }
+        const anchor = fragment ? document.getElementById(fragment) : null;
         if (anchor) anchor.scrollIntoView(true);
         else window.scrollTo(0, 0);
         if (!state.scripts) {
@@ -232,6 +256,14 @@
             pageTree();
         }
         document.dispatchEvent(new CustomEvent('signage:page', {detail: {url, node, player: state.player}}));
+    }
+
+    function navigate(url, hash, push = false) {
+        show(url, hash, push).catch(error => {
+            lastError = error.message;
+            say('signage: navigation failed', lastError);
+            sendStatus();
+        });
     }
 
     document.addEventListener('click', event => {
@@ -255,12 +287,12 @@
             location.hash = page.hash;
             return;
         }
-        show(page.url, page.hash, true);
+        navigate(page.url, page.hash, true);
     });
 
     window.addEventListener('popstate', () => {
         const url = new URLSearchParams(location.search).get('url');
-        if (state.structure && url && url !== state.url) show(url, location.hash);
+        if (state.structure && url && url !== state.url) navigate(url, location.hash);
     });
 
     async function initialPage() {
@@ -278,7 +310,7 @@
         }
         const wanted = params.get('url');
         let url = state.player?.url;
-        if (!assignedPlayer) {
+        if (!assignedPlayer || suppliedKey === null) {
             const node = wanted ? state.structure.urls[wanted] : undefined;
             url = node !== undefined && allowed(node) ? wanted : url || state.structure.start;
         }
@@ -286,7 +318,7 @@
             notice(state.player?.name || 'Player', 'No page assigned.');
             return;
         }
-        await show(url, assignedPlayer && wanted && wanted !== url ? '' : location.hash);
+        await show(url, wanted && wanted !== url ? '' : location.hash);
     }
 
     async function start(attempt = 0) {
@@ -375,7 +407,7 @@
             if (Number.isSafeInteger(latest.version) &&
                 (latest.version !== current.version || latest.structure !== current.structure ||
                     latest.player !== current.player)) {
-                location.reload();
+                reloadPlayer();
             }
         } catch {
             // Keep playing the last confirmed version while the server is unreachable.
@@ -409,11 +441,23 @@
     if (assignedPlayer && current) setInterval(checkCurrentVersion, STATUS_SECONDS * 1000);
     document.addEventListener('signage:page', () => sendStatus());
 
+    function reloadPlayer() {
+        if (!assignedPlayer) {
+            location.reload();
+            return;
+        }
+        const entry = new URL(root + 'player/', location.href);
+        entry.searchParams.set('key', key);
+        if (debug) entry.searchParams.set('debug', '1');
+        if (socketUrl) entry.searchParams.set('ws', socketUrl);
+        location.replace(entry);
+    }
+
     function command(data) {
         say('signage: command ' + data.type, data);
         switch (data.type) {
             case 'reload':
-                location.reload();
+                reloadPlayer();
                 break;
             case 'identify':
                 identify();

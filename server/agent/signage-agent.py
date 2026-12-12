@@ -132,6 +132,8 @@ class Agent:
         # set by a poke of the hub: the next round starts at once
         self.wake = threading.Event()
         self.context = ssl.create_default_context()
+        if config.get('ca_file'):
+            self.context.load_verify_locations(cafile=config['ca_file'])
         if config.get('insecure'):
             # a DEV hub with its own certificate
             self.context.check_hostname = False

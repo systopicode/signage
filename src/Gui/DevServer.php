@@ -65,22 +65,20 @@ final class DevServer
      */
     public static function command(Server $server): string
     {
-        return 'python ' . self::arguments($server);
+        return 'python ' . implode(' ', array_map(escapeshellarg(...), self::arguments($server)));
     }
 
-    /** What follows `python` in command(). */
-    private static function arguments(Server $server): string
+    /** @return list<string> */
+    private static function arguments(Server $server): array
     {
-        $path = static function (string $relative): string {
-            $native = self::projectFolder() . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
-            return preg_match('~[\s"]~', $native) ? '"' . $native . '"' : $native;
-        };
-        return $path('vendor/systopic/signage/server/dev/dev-server-daemon.py')
-            . ' --hub ' . Endpoint::url()
-            . ' --key ' . $server->key
-            . ' --data ' . $path(self::dataDir($server))
-            . ' --channels ' . self::channels($server)
-            . (str_starts_with(Endpoint::url(), 'https:') ? ' --insecure' : '');
+        $folder = self::projectFolder();
+        $absolute = static fn(string $relative): string => $folder . DIRECTORY_SEPARATOR
+            . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+        return [
+            $absolute('vendor/systopic/signage/server/dev/dev-server-daemon.py'),
+            '--hub', Endpoint::url(), '--key', (string) $server->key,
+            '--data', $absolute(self::dataDir($server)), '--channels', self::channels($server),
+        ];
     }
 
     public static function projectFolder(): string
@@ -147,9 +145,8 @@ final class DevServer
     /**
      * Starts the daemon on this machine: Windows through WMI
      * (Win32_Process.Create - not a child of Apache, so it outlives the
-     * request and an Apache restart) in a console window of its own, titled
-     * with the server; elsewhere with setsid/nohup. It writes its output to
-     * the window and to logFile() (`--log`, started empty). Returns the
+     * request and an Apache restart); elsewhere with nohup. It writes its
+     * output to logFile() (`--log`). Returns the
      * problem, null when it was launched (whether it runs: running()).
      */
     public static function start(Server $server): ?string
@@ -161,20 +158,25 @@ final class DevServer
         $folder = self::projectFolder();
         $log = $folder . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, self::logFile($server));
         @mkdir(dirname($log), 0775, true);
-        @file_put_contents($log, '');
-        // the same line as under Setup, with this Python, unbuffered, and its log
-        $arguments = self::arguments($server) . ' --log "' . $log . '"';
+        $arguments = [$python, '-u', ...self::arguments($server), '--log', $log];
         if (PHP_OS_FAMILY === 'Windows') {
-            $line = 'cmd.exe /s /c "title Signage DEV ' . $server->folder . ' & "' . $python . '" -u ' . $arguments . '"';
             $script = '$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create'
                 . ' -Arguments @{CommandLine = $env:SIGNAGE_DEV_LINE; CurrentDirectory = $env:SIGNAGE_DEV_FOLDER}; exit [int]$r.ReturnValue';
             // by its full path: under Apache (mod_fcgid) PATH holds only PHP and system32
             $windows = rtrim((string) (getenv('SystemRoot') ?: 'C:\\Windows'), '\\/');
             $command = [$windows . '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $script];
-            $env = getenv() + ['SIGNAGE_DEV_LINE' => $line, 'SIGNAGE_DEV_FOLDER' => $folder];
+            // Write argv for the Windows process directly, without invoking cmd.exe.
+            $quote = static fn(string $arg): string => '"' . preg_replace_callback(
+                '~(\\\\*)("|$)~D',
+                static fn(array $part): string => $part[1] . $part[1] . ($part[2] === '"' ? '\\"' : ''),
+                $arg
+            ) . '"';
+            $env = array_replace(getenv(), [
+                'SIGNAGE_DEV_LINE' => implode(' ', array_map($quote, $arguments)),
+                'SIGNAGE_DEV_FOLDER' => $folder,
+            ]);
         } else {
-            $command = ['sh', '-c', 'cd ' . escapeshellarg($folder) . ' && setsid nohup ' . escapeshellarg($python) . ' -u ' . $arguments
-                . ' > /dev/null 2>&1 < /dev/null &'];
+            $command = ['sh', '-c', 'nohup "$@" > /dev/null 2>&1 < /dev/null &', 'fluxo-dev', ...$arguments];
             $env = null;
         }
         $process = @proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $folder, $env);

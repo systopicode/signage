@@ -104,35 +104,38 @@ gleichen Slugs lässt das CMS nicht zu.
 
 ### CMS-Export am NanoPi und im Browser prüfen
 
-1. Im CMS unter **Signage → Packages** eine Version bauen und einer
-   Player-Zuordnung eine Seite geben.
-2. Den vollständigen Versionsordner auf den NanoPi übertragen. Mit
-   `sudo fluxo-server publish --cms-export /pfad/zur/version paket-24-v3`
+1. Im CMS unter **Signage → Devices** den Server öffnen, den Playern
+   eine Seite zuweisen und **Build** wählen. Über **Open** die Vorschau
+   des vorgesehenen Players prüfen.
+2. Für einen Standort ohne CMS-Anbindung bei Abhängigkeiten von älteren
+   Versionen **Consolidate** wählen. Den vollständigen Ordner
+   `var/signage/hub/servers/<server>/v<number>/` über den Wartungstunnel
+   auf den NanoPi übertragen. Mit
+   `sudo fluxo-server publish --cms-export /pfad/zur/version standort-v3`
    prüft der fluxo SERVER Manifest und Player-Struktur und aktiviert die
    Version atomar.
 3. Am Player-Gerät die Standort-CA einrichten und die Kiosk-URL im
    Browser öffnen, etwa `https://fluxo-1001.local/player/?key=CMS_PLAYER_KEY`.
    Den Key aus **Signage → Devices → Player → Kiosk** übernehmen. Der
    veröffentlichte Export bestimmt die zugewiesene Seite.
-4. Unter `/status.html` die aktive Version prüfen. Mit abgezogenem WAN
-   die Kiosk-URL und ihre lokalen Medien erneut laden. Nach der
-   Aktivierung einer neuen Version die Kiosk-URL vollständig neu laden.
+4. Unter `/status` die aktive Version prüfen. Mit abgezogenem WAN
+   die Kiosk-URL und ihre lokalen Medien erneut laden. Bei angebundenen
+   Servern prüft der Player jede Minute, ob eine neue Version aktiv ist.
 5. Wer die Android-App nutzt, übernimmt dieselbe Kiosk-URL in die App.
    Die vierstellige Geräte-ID steht im Geräteverzeichnis. Die App meldet
    diese ID zusätzlich an die lokale Statusseite.
 
-Der vollständige Weg für automatische Lieferungen aus **Deliver** auf den
-NanoPi und die authentifizierte Steuerung der Android-App bleiben Teil
-der [Integration](../../server/CMS-AGENT.md). Dort ist der bestehende
-DEV-Agent beschrieben. Vor automatischen Produktionslieferungen muss der
-CMS-Export beim Abruf der gerenderten CMS-Seiten TLS und das Weiterleitungsziel
-prüfen.
+Bei CMS-Anbindung genügen **Build**, **Deliver** und **Activate**.
+Die [Anleitung zur CMS-Anbindung](../../server/CMS-AGENT.md) beschreibt
+die einmalige Einrichtung und den Rückwechsel zu einer älteren Version.
+Die App-Einstellungen lassen sich im lokalen Netz oder im Wartungstunnel
+über **Open Player settings** auf der Statusseite öffnen.
 
 Die lokale Abnahme gehört auf einen Player mit abgezogenem WAN und einem
 repräsentativen Export. Externe Dienste und erst zur Laufzeit geladene
 Dateien sind nur offline verfügbar, wenn die Ausspielung sie lokal
-bereitstellt. Die signierte App 0.1.25 benötigt die Standort-CA im
-Android-Systemvertrauensspeicher.
+bereitstellt. Die Android-App verwendet die öffentliche Vertrauenskette
+oder die CA eines [Standort-Builds](../../player/README.md#build-a-release-for-a-site-with-a-private-ca).
 
 ### Version bauen und ansehen
 
@@ -223,8 +226,14 @@ CMS** (systopic/relay, Laragon). Die Zeile dafür steht in Devices → Server
 ```
 cd <projekt>
 python vendor/systopic/signage/server/dev/dev-server-daemon.py --hub <hub> --key <server key>
-  --data var/signage/dev/<server> --channels <projekt>.<server>. [--insecure]
+  --data var/signage/dev/<server> --channels <projekt>.<server>. [--ca-file <PEM>]
 ```
+
+- **HTTPS:** Export und DEV-Daemon prüfen Zertifikat und Hostnamen des
+  CMS. Bei einer internen CA `SIGNAGE_CMS_CA_FILE` in der Umgebung des
+  CMS setzen. Die Datei enthält das CA-Zertifikat im PEM-Format.
+  Das Daemon-Protokoll hat zwei rotierte Dateien neben der aktuellen
+  Datei bei jeweils ungefähr 1 MiB.
 
 - **Ein Centrifugo für beides** (seit 2026-12-10): LIVE haben CMS und
   Server je einen, verbunden über das VPN; auf DEV spielt der des CMS

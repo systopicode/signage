@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const { chromium } = await import(process.env.FLUXO_PLAYWRIGHT_MODULE
+    ? pathToFileURL(process.env.FLUXO_PLAYWRIGHT_MODULE).href : 'playwright');
+const loader = await readFile(new URL('../../public/player/index.html', import.meta.url), 'utf8');
+const player = await readFile(new URL('../../public/player/player.js', import.meta.url), 'utf8');
+const origin = 'http://127.0.0.1:8402';
+const structure = {
+    start: '/details/',
+    urls: { '/lobby/': 1, '/details/': 2, '/restricted/': 3 },
+    pages: { 1: { layer: '/v1/lobby.json' }, 2: { layer: '/v1/details.json' }, 3: { layer: '/v1/restricted.json' } },
+    players: { lobby: { url: '/lobby/', pages: [1, 2] } },
+    assets: {},
+};
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+
+try {
+    for (const [width, height] of [[1280, 900], [768, 1024], [390, 844]]) {
+        const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
+        const errors = [];
+        let socket;
+        const layerRequests = [];
+        await context.routeWebSocket(origin.replace('http:', 'ws:') + '/connection/websocket', (connection) => {
+            socket = connection;
+            socket.onMessage(raw => {
+                const message = JSON.parse(raw);
+                if (message.connect) connection.send(JSON.stringify({ id: message.id, connect: {} }));
+            });
+        });
+        await context.route(origin + '/**', async route => {
+            const path = new URL(route.request().url()).pathname;
+            if (path === '/player/') return route.fulfill({ contentType: 'text/html', body: loader });
+            if (path === '/current.json') return route.fulfill({ json: {
+                version: 1, structure: '/v1/structure.json', player: '/v1/player/player.js',
+            } });
+            if (path === '/v1/player/player.js') return route.fulfill({ contentType: 'text/javascript', body: player });
+            if (path === '/v1/structure.json') return route.fulfill({ json: structure });
+            if (path === '/v1/lobby.json') return route.fulfill({ json: {
+                title: 'Lobby', body: '<h1>Lobby</h1><a href="/details/#%ZZ">Details</a> <a href="/restricted/">Restricted</a>',
+            } });
+            if (path === '/v1/details.json') {
+                layerRequests.push(route.request().headers());
+                return route.fulfill({ json: {
+                    title: 'Details', body: '<h1>Details</h1><a href="/lobby/">Lobby</a>',
+                } });
+            }
+            return route.fulfill({ status: 404 });
+        });
+        const page = await context.newPage();
+        page.on('pageerror', error => errors.push(error.message));
+        const heading = title => page.getByRole('heading', { name: title, exact: true }).waitFor();
+        await page.goto(origin + '/player/?key=lobby&url=/restricted/');
+        await heading('Lobby');
+        assert.equal(new URL(page.url()).searchParams.has('key'), false);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const artifacts = process.env.PLAYER_BROWSER_ARTIFACTS;
+        if (artifacts) {
+            await mkdir(artifacts, { recursive: true });
+            await page.screenshot({ path: join(artifacts, 'player-' + width + '.png') });
+        }
+        await page.getByRole('link', { name: 'Restricted' }).click();
+        await heading('Lobby');
+        const link = page.getByRole('link', { name: 'Details' });
+        await (width < 1000 ? link.tap() : link.click());
+        await heading('Details');
+        const details = new URL(page.url());
+        assert.equal(details.searchParams.has('key'), false);
+        assert.ok(layerRequests.every(headers => !headers.referer));
+        await page.goBack();
+        await heading('Lobby');
+        await page.goForward();
+        await heading('Details');
+        await page.reload();
+        await heading('Details');
+        assert.ok(socket);
+        socket.send(JSON.stringify({ push: { pub: { data: { type: 'reload' } } } }));
+        await heading('Lobby');
+        assert.equal(new URL(page.url()).searchParams.has('key'), false);
+        const preview = await context.newPage();
+        await preview.goto(origin + '/player/');
+        await preview.getByRole('heading', { name: 'Details' }).waitFor();
+        assert.deepEqual(errors, []);
+        await context.close();
+        console.log('PASS assigned player, key scope, navigation, reload and unassigned preview at ' + width + 'px');
+    }
+} finally {
+    await browser.close();
+}

@@ -29,7 +29,12 @@ final class Send
     {
         self::clearOutput();
         set_time_limit(0);
-        $size = (int) filesize($file);
+        $handle = @fopen($file, 'rb');
+        if ($handle === false) {
+            self::fail(404, 'File unavailable');
+        }
+        $size = (int) fstat($handle)['size'];
+        header("Cache-Control: $cacheControl");
         $from = 0;
         $to = $size - 1;
         if (preg_match('~^bytes=(\d*)-(\d*)$~', (string) ($_SERVER['HTTP_RANGE'] ?? ''), $range) && ($range[1] !== '' || $range[2] !== '')) {
@@ -47,11 +52,9 @@ final class Send
         header('Content-Length: ' . ($to - $from + 1));
         header('Accept-Ranges: bytes');
         header('X-Content-Type-Options: nosniff');
-        header("Cache-Control: $cacheControl");
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') {
             exit;
         }
-        $handle = fopen($file, 'rb');
         fseek($handle, $from);
         for ($left = $to - $from + 1; $left > 0 && !connection_aborted(); $left -= strlen($part)) {
             $part = (string) fread($handle, min(8 * 1024 * 1024, $left));

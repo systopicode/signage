@@ -173,7 +173,13 @@ switch ($this->action) {
                 default => "v$number is gone",
             };
         }
-        $result = $problem === null ? Cleanup::remove($this->scope, $object, $versions, $numbers) : ['removed' => [], 'bytes' => 0];
+        try {
+            $result = $problem === null ? Cleanup::remove($this->scope, $object, $numbers) : ['removed' => [], 'bytes' => 0];
+        } catch (\RuntimeException $error) {
+            \message::warning(htmlspecialchars($error->getMessage(), ENT_QUOTES));
+            $this->redraw();
+            break;
+        }
         if ($result['removed'] === []) {
             \message::warning('Nothing removed: ' . ($problem ?? 'every version is in use') . '.');
         } else {
