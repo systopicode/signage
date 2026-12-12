@@ -32,6 +32,22 @@ Für die USB-Installation das Gerät entsperren, **USB debugging** aktivieren un
 
 Die Release-Paketkennung ist `systems.fluxo.player`. Die Debug-App hat eigene App-Daten und akzeptiert auch CA-Zertifikate aus dem Nutzervertrauensspeicher.
 
+### Sign releases as a team
+
+Keep the encrypted Android release keystore in the signing folder shared
+with the approved release signers. Store its password separately in the
+team vault. Copy the keystore to a private local folder for signing and
+enter the password in the signing tool's prompt.
+
+```sh
+apksigner sign --ks /path/to/fluxo-player-release.p12 \
+  --out fluxo-player.apk app/build/outputs/apk/release/app-release-unsigned.apk
+apksigner verify --print-certs fluxo-player.apk
+```
+
+The signing certificate SHA-256 must match the installed release:
+`ed9c7d44b24326bd3b98d8d0562b085a88e5639e745fbb897a6a520114392e96`.
+
 Die APK wird für den Direktdownload lokal signiert. Google führt für zertifizierte Geräte zusätzlich eine Entwicklerverifizierung mit Registrierung von Paketname und Signaturzertifikat ein. Für den Vertrieb ausschließlich per Download ist die Android Developer Console vorgesehen. Ein vorhandenes Play-Console-Konto kann bei der Identitätsverifizierung helfen. Die Verifizierung und eine Veröffentlichung im Play Store sind getrennte Vorgänge. [Android-Entwicklerverifizierung](https://developer.android.com/developer-verification)
 
 Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und im Android-Paketinstaller bestätigen. Android kann vorher die Freigabe zur Installation aus dieser Quelle verlangen. In einem bereits isolierten Player-LAN muss die APK lokal erreichbar sein oder vorher auf das Gerät übertragen werden. Die Installation und die Freigabe für den verwalteten Kiosk sind zwei Einrichtungsschritte.
