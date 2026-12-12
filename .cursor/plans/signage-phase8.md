@@ -1,9 +1,14 @@
 # Signage Phase 8 — Strukturiertes Rendering im Player (Konzept)
 
-Stand 2026-12-09. Nur Konzept, nichts davon gebaut. Kurzfassung im Plan
+Stand 2026-12-11. Nur Konzept, nichts davon gebaut. Kurzfassung im Plan
 [signage.plan.md](signage.plan.md) §12.4; E3 ist dafür wieder offen.
-Betrifft den Client-Kern (`server.js`, `domLayer.js`, `focus.js`) — Lead
-Oliver.
+Betrifft den Client-Kern (`server.js`, `domLayer.js`, `focus.js`, Lead
+Oliver) und `player.js` (auch Lars' Bereich: vor dem Bau abstimmen).
+
+Am 2026-12-11 mit dem User festgelegt: **flache Fragmente** statt des vollen
+Layer-Baums je Seite (§2), Ordner wie die Adressen (§3), der Schlüssel des
+Players nur beim Einstieg in der Adresse (§7). Die Fassung vom 2026-12-09
+(voller Baum je Seite) ist damit ersetzt.
 
 ## 1. Ziel
 
@@ -13,82 +18,141 @@ History, Fokus, gehaltene Layer (ein laufendes Video bleibt stehen, wenn
 nur die Navigation wechselt). Heute ersetzt `player.js` bei jedem Klick den
 ganzen Body (`layers/<knoten>.json` = Body-HTML).
 
-Auf der Website rechnet der **Server** den Diff zwischen dem gezeigten und
-dem gewünschten Layer-Baum (`keep`/`update`/`new`, panel-diff-rendering.md,
-diff-url-and-references.md). Auf dem Signage-Server gibt es kein PHP, und
-alle Diffs vorzuhalten geht nicht (n Seiten → n² Paare, und der Ausgangs-
-zustand hängt an Filtern und gehaltenen Layern).
+**Im Signage-Bereich läuft exakt derselbe Client-Code wie auf der Website.**
+Vorgeschaltet wird nur ein Pseudo-Server in JS, der an Stelle von PHP die
+Anfrage von `server.js` beantwortet. Entwicklungen am Client müssen so
+nicht doppelt für Web und Signage erfolgen.
 
-Deshalb: **beide vollständigen, strukturierten Renderings im Player, den
-Diff im Browser rechnen und an `server.js` geben, als käme er vom Server.**
-Das ist derselbe Weg, den der User vorgeschlagen hat.
+Auf der Website rechnet der Server den Diff zwischen dem gezeigten und dem
+gewünschten Layer-Baum (`keep`/`update`/`new`, system
+`panel-diff-rendering.md`, `diff-url-and-references.md`). Auf dem
+Signage-Server gibt es kein PHP, und alle Diffs vorzuhalten geht nicht
+(n Seiten → n² Paare). Der Pseudo-Server rechnet ihn deshalb im Browser,
+aus den zwei Adressen der Diff-URL.
 
-## 2. Was in die Version kommt
+## 2. Flache Fragmente
 
-Je Seite statt `layers/<knoten>.json` (Body-HTML) der **volle Layer-Baum**,
-wie ihn `beginLayers()` (Full Layer Render, panel-diff-rendering.md §3,
-Zweig 2) erzeugt — nicht der Diff:
+Jeder Layer wird beim Export **einmal** gespeichert: sein eigenes HTML mit
+den Platzhaltern der Kinder, **ohne** die Kinder. Statt der Kinder steht
+eine Liste von Verweisen.
 
 ```jsonc
-// layers/<knoten>.json, Format 2
+// pages/insel_02/main.json
 {
-  "format": 2,
-  "url": "/eberle_medaille/",
-  "title": "Eberle Medaille | Dekarium",
-  "lang": "de",
-  "commands": [                      // was ein voller GET AJAX schicken würde, OHNE die Layer
-    {"command": "updateClientData", "data": [ /* route, data, onLibReady */ ]},
-    {"command": "loadJS", "data": [ /* Projekt-JS, das diese Seite will */ ]}
-  ],
-  "tree": {                          // der Layer-Baum, jede Ebene wie im Slices-Renderer
-    "data": {"method": "openRoot", "viewName": "body", "panelName": "…", "type": "new", "hash": "…"},
-    "html": "<…>",                   // eigenes HTML mit Platzhaltern der Kinder
-    "childLayers": [ { "data": {…}, "html": "…", "childLayers": [] } ]
-  }
+  "data": {"method": "openView", "viewName": "main", "panelPath": "root.1.39", "source": "page", …},
+  "html": "<main>…<template …></template>…</main>",
+  "children": [
+    {"method": "openFirstChild", "view": "main", "page": "/wirtschafts-_und_finanzmarktkrise/"},
+    {"method": "openNextChild",  "view": "main", "page": "/bankenkrise_…/"},
+    …
+    {"method": "openNextChild",  "view": "main", "page": null},           // Ende der Kinder: bleibt leer
+    {"method": "openSelected",   "view": "lightbox", "page": "selected"}  // hängt an der Zieladresse
+  ]
 }
 ```
 
-- `data` je Layer: das, was der Diff braucht, um zwei Layer als „dieselben“
-  zu erkennen — **Opener, View, Owner (Panel/Route-Glied), Adresse** — und
-  ein **Hash über das eigene HTML** (ohne Kinder). Heute entscheidet der
-  Server `keep` über Owner + „nichts angefordert“; im Player ersetzt der
-  Hash das „nichts angefordert“.
-- Adressen sind wie heute auf `/` umgeschrieben (`Rebase`); Dateien und
-  Seitenlinks schreibt die Seite beim Rendern mit (Phase 7, Sources).
-- Woher: ein Export-Modus des **Pages-Stacks** (`site.php`, `Pages\*`), der
-  den Baum statt Slices/HTML ausgibt. Der Builder holt ihn per HTTP wie
-  heute die Seite (z. B. Header `X-Signage-Export: layers`). Voraussetzung:
-  der Pages-Renderer kann den Baum vollständig liefern
-  (`pages-renderer-progress.md`).
-- `structure.json` bekommt `"layers": 2`; der Player kann Format 1 und 2.
+- `openPage`, `openFirstChild`, `openNextChild`, `openView` stehen beim
+  Export fest. Nur `openSelected` hängt an der Zieladresse: Der
+  Pseudo-Server füllt den Platz mit der gewählten Unterseite aus dem Pfad
+  der Zielseite, oder lässt ihn leer.
+- Darum rendert der Export **jeden Layer jeder Seite, unabhängig davon, ob
+  sein Öffner im gerade gerenderten Aufruf `true` oder `false` ergibt.** Der
+  Platz von `openSelected('lightbox')` ist auch in `/insel_02/` verzeichnet,
+  wo er leer bleibt; `lightbox.json` liegt bei der Lightbox-Seite.
+- Je Seite dazu `page.json`: Titel, Body-Klassen, Sprache, die Route-Daten
+  dieser Seite (`pages.root.1.39…`), Projekt-JS.
 
-## 3. Der Diff im Player
+**Gemessen (2026-12-11, Dekarium Insel 02):** `/insel_02/`,
+`/insel_02/jakob_goldschmidt/` und `/insel_02/max_sentz/` voll gerendert,
+eigenes HTML je Layer verglichen: 15 von 16 Layern byte-gleich, verschieden
+nur der Platz von `openSelected` (leer, 217, 220), dazu Body-Klassen und
+Titel. Flach speichern heißt: die Insel einmal, statt in jeder der 9 Seiten.
 
-Eingang: der gezeigte Baum `A` (im Speicher, zuletzt angewandt), der
-Zielbaum `B` (aus der Version). Ausgang: `B` mit `type` je Layer.
+**„Flach“ wird geprüft, nicht vorausgesetzt.** Schreibt ein Template einen
+Zustand der Unterseite ins eigene HTML (aktives Kapitel, Breadcrumb), gilt
+die Annahme für diesen Layer nicht. Der Builder rendert ohnehin jede
+Adresse einmal voll; er vergleicht je Layer (Aufrufer, View, geöffnete
+Seite) das eigene HTML über alle Renderings und meldet beim Bau „Layer X
+hängt an der gewählten Unterseite“. Dann das Template korrigieren (Zustand
+ins Projekt-JS) oder Varianten speichern (offen, §10).
+
+**Inkrementell wie die Dateien.** Ein Fragment, das sich nicht geändert
+hat, bleibt im Ordner seiner Version (`Builder::write()`, `$generated`).
+Heute enthält `layers/<knoten>.json` jeder Lightbox-Seite die ganze Insel:
+eine Änderung in der Insel macht alle ihre Seiten neu. Mit Fragmenten ist
+nur die eine geänderte Datei neu. Ein Fragment gilt als geändert, wenn sich
+eine Adresse darin ändert (ein ersetztes Bild liegt in `/v<n>/…`).
+
+Woher: ein Export-Modus des Pages-Stacks (`site.php`, `Pages\*`), der den
+Layer-Baum ausgibt (z. B. Header `X-Signage-Export: layers`); der Builder
+holt ihn per HTTP wie heute die Seite und zerlegt ihn. Adressen sind wie
+heute auf `/v<k>/…` umgeschrieben (`Rebase`).
+
+## 3. Dateisystem
 
 ```
-diff(a, b):
-  if a fehlt oder a.opener/viewName/owner/address != b.*:   b.type = new  (ganzer Teilbaum new)
-  elif a.hash != b.hash:                                    b.type = update
-  else:                                                     b.type = keep
-  Kinder paarweise in Reihenfolge des Openers (wie §6b: stabile Struktur
-  über Platzhalter); überzählige in B → new, fehlende → entfallen
+site/
+├─ current.json
+├─ player/index.html                Einstieg für Geräte, wie heute
+├─ index.html                       ┐
+├─ insel_02/index.html              │ überall derselbe Loader, eine Kopie je Adresse;
+├─ insel_02/jakob_goldschmidt/index.html   ┘ ändert sich zwischen Versionen nicht
+└─ v20/
+   ├─ structure.json                Adressen → Knoten, Elternkette, Player
+   ├─ player/…                      Loader-Skript, System-Client, Pseudo-Server
+   ├─ pages/                        Ordner wie die Adressen
+   │  ├─ insel_02/
+   │  │  ├─ page.json
+   │  │  ├─ body.json
+   │  │  ├─ main.json
+   │  │  └─ jakob_goldschmidt/
+   │  │     ├─ page.json
+   │  │     ├─ inlinebox.json       der Kasten im Kapitel
+   │  │     └─ lightbox.json        die geöffnete Lightbox
+   │  └─ bankenkrise_…/main.json    das Kapitel (liegt laut Adresse neben der Insel)
+   └─ css/ js/ fonts/ img/ var/     wie heute
 ```
 
-- `keep` → der Client behält das DOM und geht in die Kinder (genau wie bei
-  einer Server-Antwort). Ein `keep` auf einer Ebene mit laufendem Video
-  lässt das Video laufen.
-- Gehaltene Layer (heute `hold` in `server.js`, Bereiche, die nicht neu
-  gerendert werden dürfen) bleiben, was sie sind: der Diff fasst sie nicht
-  an, wenn `A` sie als gehalten führt.
+- Die Fragmente liegen **im Versionsordner**: Unverändertes bleibt in
+  `v19`, Aktivieren bleibt ein Wechsel von `current.json`.
+- Die `index.html` je Adresse ist eine Kopie des Loaders. Das läuft auf
+  jedem statischen Webserver ohne Regel (Caddy des NanoPi, DEV-Server, vom
+  USB-Stick). Der Agent legt sie beim Aktivieren für jede Adresse der
+  Version an und räumt Adressen ab, die es nicht mehr gibt.
 
-## 4. Die Naht in `server.js`
+## 4. Adressen
+
+Was der Browser als Adresse hat (wie auf der Website):
+
+| Zweck | Adresse |
+|---|---|
+| Gerät startet | `/player/?key=<schlüssel>` → zeigt die zugeordnete Seite (§7) |
+| Seite direkt laden (Vorschau) | `/insel_02/jakob_goldschmidt/` |
+| Adresszeile nach einem Klick | `/insel_02/jakob_goldschmidt/` |
+
+Was `server.js` anfragt (unverändert der Code der Website):
+
+| Zweck | Anfrage |
+|---|---|
+| Lightbox öffnen | `GET /insel_02/~/insel_02/jakob_goldschmidt/` |
+| Lightbox schließen | `GET /insel_02/jakob_goldschmidt/~/insel_02/` |
+
+Die `~`-Adressen erreichen den Webserver nie. Der Pseudo-Server fängt sie
+ab und holt Dateien:
+
+| Fall | Was geladen wird |
+|---|---|
+| Volles Laden von `/insel_02/jakob_goldschmidt/` | `index.html`, `/current.json`, `/v20/structure.json`, Client-Skripte, alle 16 Fragmente des Baums und `page.json`. Alles `new`. Viele kleine Dateien sind im LAN kein Problem (User 2026-12-11). |
+| Diff `/insel_02/~/insel_02/jakob_goldschmidt/` | nur `pages/insel_02/jakob_goldschmidt/lightbox.json` und dessen `page.json`; der Rest `keep`. |
+| Diff zurück zur Insel | nur `pages/insel_02/page.json`; die Lightbox entfällt. |
+| Wechsel zu einer anderen Insel | die Fragmente der neuen Insel; Gemeinsames `keep`. |
+
+## 5. Die Naht in `server.js`
 
 `sys.core.server.call.send()` baut heute fest ein `XMLHttpRequest`
-(server.js, `call.send`, `new XMLHttpRequest()` … `xhr.onreadystatechange`
-→ `JSON.parse` → `call.responses` → Schleife über `sys.core.server.command`).
-Die Naht trennt **Transport** und **Antwort-Verarbeitung**:
+(`new XMLHttpRequest()` … `xhr.onreadystatechange` → `JSON.parse` →
+`call.responses` → Schleife über `sys.core.server.command`). Die Naht
+trennt **Transport** und **Antwort-Verarbeitung**:
 
 ```js
 // server.js: einzige Änderung im Kern
@@ -103,78 +167,107 @@ if (local) {
 // sonst wie bisher XMLHttpRequest, dessen DONE-Zweig ruft handleResponse(xhr.status, xhr.responseText)
 ```
 
-- `handleResponse` ist der heutige Körper von `xhr.readyState === DONE`
-  (stripDebug, BOM, JSON.parse, sortCommands, Commands, History, Scroll,
-  Fokus, `done`), herausgezogen ohne Verhaltensänderung. Auf der Website
-  ändert sich damit nichts.
-- `diffUrl()`/`markRendered()` bleiben vor dem Transport: der lokale
-  Transport liest daraus, welcher Baum gerade gezeigt wird.
-- Der Player setzt `sys.core.server.transport` auf seinen lokalen
-  Transport; gibt der `null` zurück (Adresse nicht in der Version, PUT,
-  POST), geht der Aufruf den normalen Weg — der auf dem Signage-Server ins
+- `handleResponse` ist der heutige Körper von `xhr.readyState === DONE`,
+  herausgezogen ohne Verhaltensänderung. Auf der Website ändert sich nichts.
+- `diffUrl()`/`markRendered()` bleiben vor dem Transport: Der Pseudo-Server
+  bekommt die Diff-URL so, wie PHP sie bekäme.
+- Gibt der Transport `null` zurück (Adresse nicht in der Version, PUT,
+  POST), geht der Aufruf den normalen Weg, der auf dem Signage-Server ins
   Leere läuft und als Fehler gemeldet wird.
 
-## 5. Der lokale Transport
+## 6. Der Pseudo-Server
 
-```js
-transport(method, href) {
-  if (method !== 'get') return null;                 // PUT/POST: keine Antwort in einer Version
-  const node = structure.urls[pathOf(href)];
-  if (node === undefined || !allowed(node)) return null;
-  return load(`layers/${node}.json`).then(page => {
-    const tree = diff(shown, page.tree);
-    shown = page.tree;
-    return {status: 200, text: JSON.stringify([
-      ...page.commands,
-      {command: 'updateDocument', data: tree},      // so, wie updateDocument die Layer heute bekommt
-      {command: 'done', data: {}}
-    ])};
-  });
-}
+```
+transport(GET, "/insel_02/~/insel_02/jakob_goldschmidt/"):
+  A = tree(reference)     // Baum der gezeigten Adresse; ohne Referenz (volles Laden): leer
+  B = tree(target)        // Baum der Zieladresse
+  je Layer in B: gleicher Platz (Aufrufer, View, geöffnete Seite) und gleiche Datei in A → keep, sonst new
+  lädt die Fragmente aller new-Layer (keep braucht kein HTML)
+  antwortet wie PHP: updateClientData (Route, pages.renderer mit dem Baum und den Typen), requestResult, updateDocument
 ```
 
-- Die genaue Form der Antwort (welcher Command die Layer trägt, Reihenfolge,
-  `updateClientData`-Routen) wird **aus einer echten Antwort abgeschrieben**:
-  einmal eine Seite per CLI mit `ajax` rendern (cli-testing.md) und als
-  Muster neben die Tests legen. Nicht raten.
-- `player.js` wird dünn: Start (structure.json, Player-Key, Startseite),
-  System-Client laden (wie eine normale Seite), Transport setzen,
-  Centrifugo (Identify, Screen, Status, Reload). Die Sperre für Seiten
-  außerhalb (`allowed`) bleibt hier.
+- `tree(url)`: Seite der Adresse aus `structure.json`, von ihrem
+  Wurzel-Fragment (`body`) aus den Verweisen folgen; `openSelected` füllt
+  sich aus dem Pfad der Zielseite. Braucht keine Session: Beide Bäume
+  folgen aus den zwei Adressen.
+- **Dieselbe Identität wie in PHP.** „Derselbe Layer“ heißt in
+  `PageNavigator::confirm()` seit 2026-12-11: Aufrufer + View + geöffnete
+  Seite (system `panel-diff-rendering.md` §6d). Der Pseudo-Server benutzt
+  genau das; „gleiche Datei“ (Adresse `/v<k>/pages/…`) ersetzt das
+  „nichts angefordert“ des Servers.
+- Die genaue Form der Antwort wird **aus einer echten Antwort
+  abgeschrieben** (cli-testing.md bzw. der Test in §6d) und als Muster neben
+  die Tests gelegt. Nicht raten. Der Seiten-Client liest nur
+  `singletons.pages.renderer` (`pagesRenderer.js`); auch `keep`-Layer
+  tragen dort ihr HTML: vorher klären, ob der Client es liest (§10).
+- Die Sperre für Seiten außerhalb (`players[key].pages`, heute `allowed()`
+  in `player.js`) sitzt im Pseudo-Server.
+- `player.js` wird dünn: Start (`current.json`, `structure.json`,
+  Schlüssel, Startseite), System-Client laden, Transport setzen,
+  Centrifugo (Identify, Screen, Status, Reload). Lars' Regeln bleiben:
+  warten und neu versuchen, solange Inhalt fehlt (`ContentPending`); ein
+  Gerät mit Schlüssel zeigt beim vollen Laden die Seite aus dem CMS
+  (`assignedPlayer`).
 
-## 6. Grenzen
+## 7. Der Schlüssel des Players
+
+Festgelegt mit dem User am 2026-12-11.
+
+- Dauerhaft liegt der Schlüssel in der **Start-Adresse, die am Gerät
+  eingetragen ist** (`/player/?key=…`, Kiosk-Browser oder Android-App). Sie
+  ändert sich nicht; die Android-App ist nicht betroffen.
+- Beim Einstieg legt der Player ihn in `sessionStorage` ab. Danach saubere
+  Adressen ohne Schlüssel.
+- Neuladen einer Seite ohne Schlüssel in der Adresse: aus dem Speicher. Ein
+  Schlüssel in der Adresse hat immer Vorrang.
+- Der Befehl *Reload* aus dem CMS geht auf `/player/?key=…` zurück (der
+  Schlüssel ist im Arbeitsspeicher), nicht auf die aktuelle Adresse.
+- Anmeldung am Centrifugo wie heute: `signage:hello` mit dem Schlüssel,
+  eigener Kanal; der Agent meldet es dem Hub.
+- `sessionStorage`, nicht `localStorage`: je Tab getrennt (zwei Player im
+  selben Browser beim Testen), und kein veralteter Schlüssel nach einer
+  Umwidmung. Leert ein Kiosk-Browser den Speicher, betrifft das nur ein
+  Neuladen von Hand auf einer Unterseite.
+
+## 8. Grenzen
 
 - Nur **GET ohne Session und Formular**. Jeder Zustand, den ein Besucher
   erreichen kann (Filter, Query, Tabs mit eigener Adresse), muss als eigene
-  Adresse in der Version liegen. Der Builder sammelt sie wie Seitenlinks
-  (Sources::page mit Query) — oder die Templates verzichten am Screen
-  darauf.
+  Adresse in der Version liegen.
 - PUT/POST (Actions, Formulare) bekommen keine Antwort. Was am Screen
   interaktiv sein muss, läuft im Client (Projekt-JS) oder über Centrifugo.
-- Größe: der Layer-Baum je Seite ist größer als heute der Body (Struktur
-  + Platzhalter). Für Dekarium (5 Seiten) belanglos; bei großen Versionen
-  messen.
+- Lars' USB-/Offline-Weg (`fluxo-server publish --cms-export`,
+  `server/fluxo/media.py`) versteht schon Manifest-Format 2 nicht; das neue
+  Layout kommt dazu. Mit Lars abstimmen.
 
-## 7. Schritte
+## 9. Schritte
 
-1. Pages-Stack: vollständiger Layer-Baum als Export (`X-Signage-Export`),
-   mit `hash` je Layer. Prüfen per CLI.
+0. Erledigt 2026-12-11 (lokal, cms): Identität der Seiten-Layer im Diff
+   (`PageNavigator::confirm()`), sonst baut schon die Website die Insel bei
+   jeder Lightbox neu.
+1. Pages-Stack: Layer-Baum als Export (`X-Signage-Export`). Prüfen per CLI.
 2. `server.js`: `handleResponse` herausziehen, `transport`-Hook. Website
    unverändert (Panels und Seiten im Browser durchklicken).
-3. Builder: Format 2 schreiben (`layers/<knoten>.json`), `structure.json`
-   `"layers": 2`.
-4. `player.js`: System-Client laden, lokaler Transport mit Diff, Format 1
-   als Rückfall.
-5. Test auf dem DEV-Server: Navigation mit laufendem Video in einem
-   gehaltenen Layer, Fokus, History (zurück), Projekt-JS `onUpdate`.
+3. Builder: Baum zerlegen, Fragmente und `page.json` schreiben, Prüfung
+   „flach“ (§2), `structure.json` mit Format-Kennung.
+4. Agent und DEV-Server: Loader-Kopie je Adresse beim Aktivieren.
+5. `player.js`: System-Client laden, Pseudo-Server, Schlüssel (§7); das
+   heutige Format als Rückfall.
+6. Test auf dem DEV-Server: Lightbox öffnen/wechseln/schließen mit
+   laufendem Video, Fokus, History (zurück), Projekt-JS `onUpdate`.
 
-## 8. Offene Fragen
+## 10. Offene Fragen
 
-- Reicht Owner + Hash für `keep`, oder braucht es wie auf dem Server ein
-  „Template will neu rendern“ (`$alwaysUpdateViews`)? Dann gehört das Flag
-  in `data`.
-- Welche `updateClientData`-Daten sind seitenabhängig (müssen pro Seite in
-  die Version) und welche global (einmal in `structure.json`)?
-- Lädt der Player den vollen System-Client (Größe, Start auf schwacher
-  Hardware) oder eine schlanke Teilmenge (`domLayer.js`, `server.js`,
-  `focus.js`)?
+- Ein Layer, dessen HTML an der gewählten Unterseite hängt: nur melden und
+  das Template ändern, oder Varianten je Zielseite speichern?
+- `keep`-Layer tragen in der Antwort der Website ihr HTML (40 KB für eine
+  Lightbox von 2,8 KB). Liest der Client es? Sonst weglassen, auf der
+  Website wie im Pseudo-Server. Der doppelte Layer-Baum ist seit 2026-12-11
+  behoben (lokal, system `DomRenderer::clientData_export()`).
+- Reicht „gleiche Datei“ für `keep`, oder braucht es wie auf dem Server ein
+  „Template will neu rendern“ (`updateView`)?
+- Welche `updateClientData`-Daten sind seitenabhängig (in `page.json`) und
+  welche global (einmal in `structure.json`)? `panels`, `panels.auth`,
+  `singletons.users` aus der echten Antwort entfallen vermutlich.
+- Lädt der Player den vollen System-Client oder eine schlanke Teilmenge
+  (`domLayer.js`, `server.js`, `focus.js`)?

@@ -468,7 +468,7 @@ Erster Fall: **Dekarium** (Templates fertig, Bedarf an der Offline-Box).
 | 6 | DEV-Server auf dem lokalen Webserver (ohne Lars): aktive Version unter `public/var/signage/<server>/`, Player als Browserfenster, Status und Befehle ohne NanoPi | ✓ 2026-12-09: `server/dev/signage-dev.py` (Agent + eigener Centrifugo); Bedienung `.cursor/docs/signage.md`. **Fehler im ersten Test:** unter dem CMS-Pfad fehlten CSS und Bilder (nur Statuscodes geprüft). Behoben am selben Abend: eigener Webserver an der Wurzel (8402) mit WebSocket-Tunnel, Screenshot geprüft |
 | 6b | Hub `server` (mit Lars): VPN, Zwischenspeicher, Weiterleitung | |
 | 7 | Inhalt aus den Playern, Adressen zentral erzeugt und mitgeschrieben (§12, Schritt A) | ✓ 2026-12-09 (nicht committet): Sources (system), Recording, Reichweite je Player, Server = Paket, neue Ordner; Dekarium v8: 87 Dateien, 270 MB (vorher 336, 2,9 GB). Benchmark systopic.net ab `/pit_green/`: 23 von 24 Seiten über die Hauptnavigation, 154 Dateien, 147 MB, keine handgeschriebenen `var/`-Adressen, 0,31 s je Seite |
-| 8 | Strukturiertes Rendering: Layer-Baum je Seite, System-Client im Player mit lokalem Transport (§12.4, Konzept) | Konzept: [signage-phase8.md](signage-phase8.md) |
+| 8 | Strukturiertes Rendering: flache Layer-Fragmente, System-Client im Player mit Pseudo-Server statt XHR (§12.4, Konzept) | Konzept: [signage-phase8.md](signage-phase8.md) |
 | 9 | Dekarium vor Ort in Betrieb | |
 | 10 | HZD-Lobby: Wand + Touch (Zustand in der Wand, Anhang A) | |
 
@@ -606,12 +606,13 @@ Layer-Baum und schickt beim Navigieren nur, was sich geändert hat
 (`keep`/`update`/`new`, `server.js` wendet es an — panel-diff-rendering.md,
 diff-url-and-references.md).
 
-Vorschlag (User 2026-12-09, gedanklich derselbe Weg):
+Vorschlag (User 2026-12-09, am 2026-12-11 auf flache Fragmente festgelegt):
 
-- **In die Version:** je Seite das vollständige, strukturierte Rendering
-  (der Layer-Baum wie beim vollen Layer-Render, `beginLayers`, nicht der
-  Diff — Diffs hängen vom Ausgangszustand ab und lassen sich nicht alle
-  vorhalten).
+- **In die Version:** jeder Layer einmal, als eigene Datei ohne seine
+  Kinder (`pages/<adresse>/<view>.json`, Ordner wie die Adressen), mit
+  Verweisen statt der Kinder — nicht der volle Baum je Seite und nicht der
+  Diff (Diffs hängen vom Ausgangszustand ab und lassen sich nicht alle
+  vorhalten). Je Adresse eine Kopie des Loaders als `index.html`.
 - **Im Player:** der System-Client (`domLayer.js`, `server.js`, …) mit
   einem **lokalen Transport** statt XHR: ein GET auf eine Seite der
   Version wird im Browser beantwortet — Zielbaum laden, gegen den
