@@ -46,7 +46,6 @@ def main(lan_client=False):
         (export / "index.html").write_text("Fluxo static content")
         media = bytes(range(256)) * 4096
         (export / "video-fixture.mp4").write_bytes(media)
-        publish(content, export, "smoke")
         port = free_port()
         lan = "127.0.0.2/24" if lan_client else "127.0.0.1/24"
         site = Site("5873", "Foyer", "foyer", "eth0", "eth1", "isoliert", lan)
@@ -94,6 +93,13 @@ def main(lan_client=False):
                     host.publish_ca()
                 assert public.read_bytes() == ca.read_bytes()
             (device_status.parent / "private-fixture.key").write_text("private fixture")
+            for name in site.https_names:
+                root = request(name, "/", "-i")
+                assert root.returncode == 0 and "302" in root.stdout.splitlines()[0], root
+                assert "location: /status" in root.stdout.lower(), root.stdout
+                assert "cache-control: no-store" in root.stdout.lower(), root.stdout
+                assert request(name, "/", "-L").stdout == device_page.read_text(), name
+            publish(content, export, "smoke")
             for name in site.https_names:
                 certificate = request(name, f"/{site.ca_filename}", "-i")
                 assert certificate.returncode == 0, certificate.stderr

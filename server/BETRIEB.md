@@ -86,7 +86,10 @@ Netzen ist per Paketfilter gesperrt.
 
 ### Device status page
 
-Open `/status` on the server. It shows local service checks, WireGuard
+Open `/status` on the server's standard HTTPS port. Before a homepage is
+published, the bare server address opens this page as well. A status link
+using the Player settings port 8443 returns to the standard port.
+The status page shows local service checks, WireGuard
 state and the current content version. The report refreshes automatically.
 On the isolated Player LAN it also shows devices from dnsmasq leases and
 the system's IPv4 neighbor table. Names come from DHCP and may be absent.

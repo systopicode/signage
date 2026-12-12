@@ -118,6 +118,10 @@ def main():
             with patch.object(host, "PLAYER_SETTINGS_ROUTES", routes), patch.object(player_admin, "PORT", player.server_port):
                 for name in names:
                     assert "Independent playback URL" in request(name, playback_route, port=content_port)
+                    for alias in ("/status", "/status/", "/status.html"):
+                        status_link = request(name, alias)
+                        assert re.match(r"HTTP/[\d.]+ 302\b", status_link), status_link
+                        assert f"location: https://{name}:{content_port}/status" in status_link.lower(), status_link
                     link = request(name, entry, port=content_port)
                     assert re.match(r"HTTP/[\d.]+ 302\b", link), link
                     assert f"location: https://{name}:{settings_port}{prefix}" in link.lower(), link
