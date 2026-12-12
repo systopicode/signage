@@ -527,11 +527,12 @@ def write_device_status(_args):
         player["settings_id"] = route
         routes[route] = {"address": player["address"], "fingerprint": fingerprint}
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
-                 "hosts": [site.player_settings_host, site.player_settings_lan_host]}) + "\n", 0o644)
+                 "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
     report.update(wireguard=diagnostics.wireguard_state(site, now),
                   lan_devices=player_admin.lan_devices(site, now, neighbors),
                   player_contacts=diagnostics.player_contacts(now),
-                  player_admin=[player for player, _ in verified], updated_at=now)
+                  player_admin=[player for player, _ in verified], updated_at=now,
+                  player_settings_port=host.PLAYER_SETTINGS_HTTPS_PORT)
     atomic_write(host.DEVICE_STATUS, json.dumps(report) + "\n", 0o644)
 
 
@@ -562,6 +563,13 @@ def check(args):
     results = [(unit, host.service_active(unit)) for unit in active]
     results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
     results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
+    port = host.PLAYER_SETTINGS_HTTPS_PORT
+    results.append(("Player settings HTTPS on the Player LAN", host.CA.is_file() and probe(
+        "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
+        "--cacert", str(host.CA), "--resolve", f"{site.name}:{port}:{site.lan_ip}",
+        f"https://{site.name}:{port}/.well-known/fluxo-player-settings-health")))
+    if host.vpn_settings_enabled(site):
+        results.append(("Player settings socket on WireGuard", host.service_active(host.VPN_SETTINGS_SOCKET.name)))
     for name in site.https_names:
         results.append((f"HTTPS {name} with the root certificate", host.CA.is_file() and diagnostics.https_health(site, name)))
     results.append(("Status data reachable", host.CA.is_file() and probe(

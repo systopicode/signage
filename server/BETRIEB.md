@@ -102,12 +102,13 @@ fingerprint registered by the Player setup tool or by an administrator:
 
 The server verifies the registered Player certificate before forwarding
 settings requests. Open **Open Player settings** on the status page from
-WireGuard or the isolated Player LAN. The browser opens the registered
-Player on a separate HTTPS origin, for example
-`https://settings-fluxo-1001.local/players/1002/settings/` through the
-tunnel. Use the site CA and sign in with the Player setup code or PIN.
-From a customer-managed LAN, use the direct link and the approved Player
-administration CA. Repeat Player setup for each box with its own device ID and
+WireGuard or the isolated Player LAN. The browser keeps the server name
+shown on the status page. The entry at
+`https://fluxo-1001.local/1002/settings` redirects to the HTTPS login on
+port 8443. The LAN alias
+also works. Use the site CA and sign in with the Player setup code or PIN.
+The settings port is limited to the Player LAN and the approved WireGuard
+relay. Repeat Player setup for each box with its own device ID and
 a stable LAN address. Move or remove the registration if its LAN address
 changes. Use `sudo fluxo-server remove-player PLAYER_IP` when retiring one.
 

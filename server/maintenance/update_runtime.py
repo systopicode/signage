@@ -29,7 +29,9 @@ def install_runtime(site):
     caddy = host.CONFIG / "Caddyfile"
     page = host.DEVICE_PAGE
     settings_unit = host.SYSTEMD / host.PLAYER_SETTINGS_UNIT
+    settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
     rendered = {
+        **host.settings_access_files(site),
         caddy: host.caddy_config(site),
         page: host.device_page_html(site, PACKAGE / "status.html"),
         settings_unit: (PACKAGE / "systemd" / host.PLAYER_SETTINGS_UNIT).read_bytes(),
@@ -78,10 +80,16 @@ def install_runtime(site):
                 old = originals[path]
                 replace_file(path, content, old[1] if old else None)
             host.run("systemctl", "daemon-reload")
+            host.run("systemctl", "reload", "fluxo-firewall.service")
             host.run("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, *units)
+            if settings_socket in rendered:
+                host.run("systemctl", "start", settings_socket.name)
             host.run("systemctl", "start", "fluxo-status.service")
             host.run(str(COMMAND), "check", "--expect-closed-wan")
-            host.run("systemctl", "enable", host.PLAYER_SETTINGS_UNIT)
+            enable = [host.PLAYER_SETTINGS_UNIT]
+            if settings_socket in rendered:
+                enable.append(settings_socket.name)
+            host.run("systemctl", "enable", *enable)
         except (Exception, KeyboardInterrupt):
             keep_recovery = True
             if INSTALL.exists():
@@ -89,12 +97,15 @@ def install_runtime(site):
             previous.rename(INSTALL)
             if originals[settings_unit] is None:
                 host.run("systemctl", "disable", "--now", host.PLAYER_SETTINGS_UNIT)
+            if settings_socket in rendered and originals[settings_socket] is None:
+                host.run("systemctl", "disable", "--now", settings_socket.name)
             for path, old in originals.items():
                 if old is None:
                     path.unlink(missing_ok=True)
                 else:
                     replace_file(path, *old)
             host.run("systemctl", "daemon-reload")
+            host.run("systemctl", "reload", "fluxo-firewall.service")
             old_units = units + (host.PLAYER_SETTINGS_UNIT,) if originals[settings_unit] else units
             host.run("systemctl", "restart", *old_units)
             host.run("systemctl", "start", "fluxo-status.service")

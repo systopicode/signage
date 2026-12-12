@@ -50,14 +50,14 @@ def site_identity(ssh):
     return name, ssl.create_default_context(cadata=certificate)
 
 
-def request_site(url, tls):
+def request_site(url, tls, *, status=200):
     parsed = urlsplit(url)
     connection = http.client.HTTPSConnection(parsed.hostname, parsed.port, context=tls, timeout=4)
     try:
         connection.request("GET", parsed.path, headers={"Cache-Control": "no-cache"})
         response = connection.getresponse()
         data = response.read(256 * 1024 + 1)
-        if response.status != 200 or len(data) > 256 * 1024:
+        if response.status != status or len(data) > 256 * 1024:
             raise OSError(f"{parsed.hostname}{parsed.path} returned HTTP {response.status}.")
         return response.headers, data
     finally:
@@ -108,30 +108,33 @@ def wait_for_player_report(ssh, address):
                      "Check the Player LAN address, the saved certificate and the app before handover.")
 
 
-def verify_settings(status_url, site_name, tls, address, office_certificate):
-    origin = urlsplit(status_url).netloc
-    headers, data = request_site(f"https://{origin}/.well-known/fluxo-device-status", tls)
+def settings_report(status_url, tls):
+    server = urlsplit(status_url)
+    _, data = request_site(f"https://{server.netloc}/.well-known/fluxo-device-status", tls)
     report = json.loads(data)
+    port = report.get("player_settings_port")
+    if port != 8443:
+        raise ValueError("Update the server to enable Player settings under its existing HTTPS hostname.")
+    return report, f"https://{server.hostname}:{port}"
+
+
+def verify_settings(status_url, tls, address):
+    report, origin = settings_report(status_url, tls)
     player = status_player(report, address)
     if player is None:
         raise ValueError("The current status page does not contain this verified Player. "
                          "If the site has more than one Player, select one with --address.")
-    on_lan = headers.get("X-Fluxo-Player-Settings") == "lan"
     route = player.get("settings_id")
-    if route and (not on_lan or report["lan_mode"] == "isoliert"):
-        if not (re.fullmatch(r"[0-9]{4}", route) or route == player["address"]):
-            raise ValueError("The site returned an invalid Player route.")
-        prefix = "settings-lan" if on_lan else "settings"
-        settings_url = f"https://{prefix}-{site_name}.local/players/{route}/settings/"
-    elif on_lan:
-        address = str(ipaddress.IPv4Address(player["address"]))
-        if not office_certificate.is_file():
-            raise ValueError("The direct Player link needs the approved office CA on this computer.")
-        tls = ssl.create_default_context(cafile=str(office_certificate))
-        settings_url = f"https://{address}:{PORT}/"
-    else:
-        raise ValueError("The server needs the Player settings relay to open this link over WireGuard.")
+    if not isinstance(route, str) or not (re.fullmatch(r"[0-9]{4}", route)
+                                         or route == str(ipaddress.IPv4Address(player["address"]))):
+        raise ValueError("The site returned an invalid Player route.")
+    entry_path = f"/{route}/settings"
+    status_host = urlsplit(status_url).netloc
+    settings_url = origin + entry_path + "/"
     try:
+        redirect, _ = request_site(f"https://{status_host}{entry_path}", tls, status=302)
+        if redirect.get("Location") != settings_url:
+            raise OSError("The status link did not preserve the server name.")
         _, page = request_site(settings_url, tls)
         if not re.search(rb'<form\b[^>]*action="(?:\./|/)login"', page):
             raise OSError("The response did not contain the Player login.")
@@ -380,8 +383,14 @@ def main():
     office_certificate = office / "office-ca.crt"
     if args.verify_only:
         address = str(ipaddress.IPv4Address(args.address)) if args.address else None
-        verify_settings(status_url, site_name, tls, address, office_certificate)
+        verify_settings(status_url, tls, address)
         return
+    _, settings_origin = settings_report(status_url, tls)
+    try:
+        request_site(settings_origin + "/.well-known/fluxo-player-settings-health", tls)
+    except (OSError, http.client.HTTPException) as error:
+        raise ValueError(f"{settings_origin} is unreachable. Connect to the Player LAN "
+                         "or check that the WireGuard hub relays the Player settings port.") from error
     prepare_office(office)
     ensure_host_tools(args)
     selected_serial = args.serial
@@ -466,7 +475,7 @@ def main():
     register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
     wait_for_player_report(read_ssh, address)
-    verify_settings(status_url, site_name, tls, address, office_certificate)
+    verify_settings(status_url, tls, address)
     print("On the status page, choose Open Player settings.", flush=True)
     open_status(status_url)
 

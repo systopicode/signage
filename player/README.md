@@ -147,12 +147,15 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
 
-Im isolierten Player-LAN und über WireGuard führt **Open Player settings**
-über den Server zur Box. Das funktioniert auch bei abgezogenem HDMI-Kabel.
-Der Einrichtungsrechner benötigt das Standortzertifikat einmal pro Server.
-Auf dem Mac den [Wartungszugang mit Safari einrichten](../server/FERNWARTUNG.md#open-the-status-page-over-wireguard).
-Für den direkten Zugriff in einem kundenverwalteten LAN wird zusätzlich die
-geprüfte Büro-CA `office-ca.crt` benötigt. Im Webinterface stehen Testbild,
+Im Player-LAN und über WireGuard führt **Open Player settings** über
+den Server zur Box. Der Link verwendet denselben Servernamen wie die
+Statusseite und einen Pfad wie `/1002/settings`. Von dort geht es
+zur HTTPS-Anmeldung auf Port 8443. Das funktioniert auch bei abgezogenem
+HDMI-Kabel. Der Einrichtungsrechner benötigt das Standortzertifikat einmal
+pro Server. Auf dem Mac den
+[Wartungszugang mit Safari einrichten](../server/FERNWARTUNG.md#open-the-status-page-over-wireguard).
+Für den manuellen Direktzugriff auf die Player-IP wird die geprüfte
+Büro-CA `office-ca.crt` benötigt. Im Webinterface stehen Testbild,
 Ausspielung starten und Seite neu laden zur Verfügung.
 [Apple-Anleitung zum Zertifikatsvertrauen](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
 

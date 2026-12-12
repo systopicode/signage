@@ -49,9 +49,9 @@ table inet fluxo_wartung {
     }
     chain input {
         type filter hook input priority -10; policy accept;
-        iifname "wg0" ip saddr @technicians ip daddr 10.213.67.1 tcp dport { 443, 21001 } counter accept
+        iifname "wg0" ip saddr @technicians ip daddr 10.213.67.1 tcp dport { 443, 8443, 21001 } counter accept
         iifname "wg0" ip saddr @technicians counter drop
-        ip daddr 10.213.67.1 tcp dport { 443, 21001 } counter drop
+        ip daddr 10.213.67.1 tcp dport { 443, 8443, 21001 } counter drop
     }
 }
 RULES
@@ -65,8 +65,10 @@ listen 21001 22 &
 ssh_pid=$!
 listen 443 443 &
 https_pid=$!
+listen 8443 8443 &
+settings_pid=$!
 /usr/bin/docker wait "$id" >/dev/null &
 watch_pid=$!
-trap 'kill "$ssh_pid" "$https_pid" "$watch_pid" 2>/dev/null || true' EXIT
+trap 'kill "$ssh_pid" "$https_pid" "$settings_pid" "$watch_pid" 2>/dev/null || true' EXIT
 test "$(/usr/bin/docker inspect -f '{{.Id}} {{.State.Pid}}' "$container")" = "$state"
-wait -n "$ssh_pid" "$https_pid" "$watch_pid"
+wait -n "$ssh_pid" "$https_pid" "$settings_pid" "$watch_pid"

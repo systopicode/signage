@@ -8,6 +8,7 @@ only the ports that the maintenance role needs.
 | --- | --- |
 | `10.213.67.1:21001` | `fluxo-1001` at `10.213.67.2:22` |
 | `https://fluxo-1001.local/status.html` | `fluxo-1001` at `10.213.67.2:443` |
+| `https://fluxo-1001.local:8443/1002/settings/` | Player settings on `fluxo-1001` at `10.213.67.2:8443` |
 
 The SSH client authenticates to the box itself. The hub forwards encrypted
 SSH and HTTPS. It keeps IPv4 and IPv6 forwarding disabled in the WireGuard
@@ -80,18 +81,21 @@ continue using that alias.
 
 On macOS, add both `--browser-ca fluxo-1001-ca.crt` and
 `--browser-fingerprint EXPECTED_CA_SHA256` to the same setup-client command
-to configure Safari and name resolution. Use the site CA fingerprint
+to configure Safari and name resolution. Add `--browser-alias dekarium.local`
+to trust the site's existing LAN alias as well. Use the site CA fingerprint
 verified from the device handover. This is a one-time step per server and
 maintenance computer. Each additional Player uses that same site trust.
 On a Mac with an existing SSH alias, use the smaller browser setup command:
 
 ```sh
 sudo sh server/maintenance/setup-status-macos.sh \
-  fluxo-1001.local 10.213.67.1 fluxo-1001-ca.crt 'EXPECTED_FINGERPRINT'
+  fluxo-1001.local 10.213.67.1 fluxo-1001-ca.crt 'EXPECTED_FINGERPRINT' dekarium.local
 ```
 
-The script verifies the fingerprint before importing the certificate and
-refuses to overwrite a conflicting hosts entry. Windows still uses the
+The last argument is optional and is the site's existing .local alias.
+The script verifies the fingerprint before importing the certificate,
+refuses to overwrite a conflicting hosts entry and removes the managed
+settings hostname entries written by the previous version. Windows still uses the
 site's approved trust policy and hosts configuration. The WireGuard app
 imports and activates the assigned profile. Hub peer and allowlist
 changes remain administrator actions.
@@ -105,7 +109,7 @@ the approved release, then run the updater from the maintenance computer.
 
 ```sh
 python3 server/setup-host.py update fluxo-1001 \
-  --release fluxo-server-0.1.26.tar.gz --signature fluxo-server-0.1.26.tar.gz.sig
+  --release fluxo-server-0.1.27.tar.gz --signature fluxo-server-0.1.27.tar.gz.sig
 ```
 
 With a dedicated SSH profile, append
@@ -117,7 +121,8 @@ configuration and refreshes the appliance code, web configuration and
 status page. It preserves the site configuration, content, certificate
 store and active maintenance access. It restarts the web and Player settings
 services, the certificate button service, and DNS and mDNS on the isolated
-LAN. An ordinary failure during activation or the final health check
+LAN. It reloads the firewall to add the Player settings port to the approved
+interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
 Verify a second maintenance SSH connection and the browser status page
 after the update. The pilot may keep its existing manually installed
@@ -154,9 +159,9 @@ On the signing machine, pack an approved source version and sign the
 archive. Distribute the archive and detached signature together.
 
 ```sh
-python3 server/setup-host.py pack-release fluxo-server-0.1.26.tar.gz
+python3 server/setup-host.py pack-release fluxo-server-0.1.27.tar.gz
 openssl pkeyutl -sign -rawin -inkey server-release.key \
-  -in fluxo-server-0.1.26.tar.gz -out fluxo-server-0.1.26.tar.gz.sig
+  -in fluxo-server-0.1.27.tar.gz -out fluxo-server-0.1.27.tar.gz.sig
 ```
 
 ## Update fluxo PLAYER
@@ -211,8 +216,8 @@ installed version in the Player's settings.
 
 ## Open the status page over WireGuard
 
-1. Map `fluxo-1001.local` and `settings-fluxo-1001.local` to `10.213.67.1`
-   on the maintenance computer.
+1. Map `fluxo-1001.local` to `10.213.67.1` on the maintenance computer.
+   The LAN alias resolves locally through mDNS.
    The pilot uses an administrator-edited hosts file, `/etc/hosts` on
    macOS or `%SystemRoot%\System32\drivers\etc\hosts` on Windows.
    On networks that also resolve `.local` via mDNS, verify that the
@@ -234,19 +239,15 @@ installed version in the Player's settings.
    content package is installed. Once HTTPS works, the status page
    offers a copy of the public certificate for another device.
 
-Open **Open Player settings** from the status page. Through WireGuard
-it uses `settings-fluxo-1001.local`, and on the isolated Player LAN it
-uses the local name `settings-lan-fluxo-1001.local`. The names share
-the server's site CA, and the settings page is on its own HTTPS origin.
-The macOS helper configures the WireGuard names and hostname-scoped SSL
-trust. On a Mac configured with this helper, open the status page and
-Player settings in Safari. Chrome does not use these hostname-scoped trust
-entries. See the [Chromium trust store implementation](https://chromium.googlesource.com/chromium/src/+/main/net/cert/internal/trust_store_mac.cc#113).
-On the isolated LAN, open `https://fluxo-1001/status.html` or the site's
-local status alias. The Player's playback URLs stay on the existing
-content hosts. Provision and register each Player before using its link.
-Customer-managed LANs can use the direct Player HTTPS address with the
-verified Office CA.
+Open **Open Player settings** from the status page. The link keeps the
+server name used to open that page and starts at a path such as
+`/1002/settings`. That path redirects to the HTTPS login on port 8443.
+The playback origin uses port 443. In the isolated Player LAN, use the device name or its configured .local alias.
+Through WireGuard, use the device name configured on the maintenance
+computer. The macOS helper configures hostname-scoped SSL trust. Use
+Safari on a Mac configured with this helper. Chrome skips these
+hostname-scoped entries. [Chromium trust store implementation](https://chromium.googlesource.com/chromium/src/+/main/net/cert/internal/trust_store_mac.cc#113)
+Provision and register each Player before using its link.
 
 The server journal has a 64 MiB disk budget, a 16 MiB runtime budget
 and a 14-day retention limit for archived journals. Debian's logrotate
@@ -274,7 +275,7 @@ until the appliance has been recovered.
 Use the same profile when adding supported devices. Each added server
 needs its own WireGuard peer, fixed relay target and SSH alias. The
 current HTTPS relay has one fixed target. Add an explicit hostname-to-box
-mapping or a separate VPN HTTPS port for additional boxes. The two
+mapping or a separate VPN HTTPS port for additional boxes. The three
 ports in the [pilot relay script](maintenance/hub-relay.sh) currently
 target `fluxo-1001` only.
 
@@ -293,8 +294,11 @@ segmentation.
 Server setup offers **Allow HTTPS from the WireGuard hub** after pairing.
 The default is **no** for a new server. Enabling it listens on the box's
 WireGuard interface and allows only the configured hub IP to reach
-TCP 443. The hub administrator still has to configure the relay and
-allowlist independently. Limit traffic on the site's WAN and keep the
+TCP 443 and 8443. For an existing site, the hub administrator installs
+the updated [relay script](maintenance/hub-relay.sh) and restarts the
+relay service before updating the NanoPi. The additional listener binds
+to the WireGuard address and uses the existing maintenance allowlist.
+The site WAN stays closed for both HTTPS ports. Limit traffic on the site's WAN and keep the
 Player LAN on its dedicated switch.
 
 The pilot used a manual override before setup gained this option.
@@ -335,7 +339,7 @@ checks pass.
   the hub container namespace. Test between two independent test peers
   to confirm isolation. Verify that a device peer cannot reach the relay
   ports and that an authorized peer cannot reach the other hub ports.
-- Check the server firewall and test TCP 22 and 443 from the site WAN.
+- Check the server firewall and test TCP 22, 443 and 8443 from the site WAN.
   From outside the VPN, confirm that the hub does not publish the
   maintenance relay or Fluxo status page. The public WireGuard portal,
   hub SSH and hosting control panel need their own operational review.

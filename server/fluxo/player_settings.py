@@ -13,7 +13,7 @@ from . import host, player_admin
 ASSETS = {"/fluxo-logo.png", "/player-ui.css", "/player-ui.js"}
 ACTIONS = {"/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
-PATH = re.compile(r"(/players/([0-9.]{4,15})/settings)(/[^/]*)?")
+PATH = re.compile(r"(/([0-9.]{4,15})/settings)(/[^/]*)?")
 ATTR = re.compile(rb'\b(href|src|action|formaction)="(/[a-z.-]+)"')
 NOTICE = re.compile(r"notice=[a-zA-Z0-9_-]{22}")
 SESSION = re.compile(r"[a-zA-Z0-9_-]{43}")

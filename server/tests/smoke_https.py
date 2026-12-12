@@ -55,14 +55,10 @@ def main(lan_client=False):
         device_page.parent.mkdir()
         device_page.write_text(device_page_html(site, Path(__file__).resolve().parents[1] / "status.html"))
         device_status.write_text('{"wireguard":"connected","updated_at":1}\n')
-        hosts = ", ".join(f"https://{name}" for name in site.https_names)
-        test_hosts = ", ".join(f"https://{name}:{port}" for name in site.https_names)
         contact_log = path / "player-contact.jsonl"
         cms_site = path / "cms" / "site"
-        settings.write_text(caddy_config(site, content, device_page, device_status, contact_log, cms_site)
-                            .replace(hosts, test_hosts, 1)
-                            .replace(f"{site.player_settings_host},", f"{site.player_settings_host}:{port},")
-                            .replace(f"{site.player_settings_lan_host} {{", f"{site.player_settings_lan_host}:{port} {{")
+        settings.write_text(caddy_config(site, content, device_page, device_status, contact_log, cms_site,
+                                         https_port=port, settings_https_port=free_port())
                             .replace(f"bind {site.lan_ip}", "bind 127.0.0.1")
                             .replace("127.0.0.1:8100", f"127.0.0.1:{relay.server_port}"))
         env = os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")}
@@ -116,10 +112,6 @@ def main(lan_client=False):
             assert request("foyer.local", PLAYER_CONTACT_PATH + "1004", "-X", "POST").returncode != 0
             capabilities = request("foyer.local", "/.well-known/fluxo-health", "-i")
             assert "x-fluxo-player-display: 1" in capabilities.stdout.lower()
-            status_access = request("foyer.local", "/.well-known/fluxo-device-status", "-i",
-                                    "-H", "X-Forwarded-For: 127.0.0.99")
-            assert status_access.returncode == 0, status_access.stderr
-            assert ("x-fluxo-player-settings: lan" in status_access.stdout.lower()) is lan_client
             contact = request("foyer.local", PLAYER_CONTACT_PATH + "1003?display=3840x2160@59940", "-X", "POST",
                               "-H", "X-Fluxo-Player-Contact: 1", "-H", "X-Private: fixture",
                               "-w", "%{http_code}")

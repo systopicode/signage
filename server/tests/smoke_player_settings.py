@@ -57,8 +57,9 @@ class FixturePlayerServer(ThreadingHTTPServer):
 
 
 def main():
-    site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "127.0.0.1/24")
-    names = [*site.https_names, site.player_settings_host, site.player_settings_lan_host]
+    site = Site("1001", "Fixture", "dekarium", "eth0", "eth1", "isoliert", "127.0.0.1/24")
+    names = site.mdns_names
+    canonical = "fluxo-1001.local"
     with (tempfile.TemporaryDirectory(prefix="fluxo-settings-") as work,
           FixturePlayerServer(("127.0.0.1", 0), Player) as player,
           player_settings.SettingsServer(("127.0.0.1", 0), player_settings.SettingsHandler) as relay):
@@ -73,23 +74,21 @@ def main():
         player.received = []
         pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
         registered = {"address": "127.0.0.1", "fingerprint": pin}
-        port = free_port()
-        settings_hosts = [f"{name}:{port}" for name in names[-2:]]
+        content_port, settings_port = free_port(), free_port()
+        settings_hosts = [f"{name}:{settings_port}" for name in names]
         routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
                                      "routes": {"1002": registered}}))
         content = folder / "content"
         playback = content / "current/players/1002/settings/index.html"
         playback.parent.mkdir(parents=True)
         playback.write_text("Independent playback URL")
-        config_text = host.caddy_config(site, content, folder / "status.html", folder / "status.json",
-                                       folder / "contacts.jsonl", folder / "cms", relay.server_port)
-        for name in sorted(names, key=len, reverse=True):
-            for suffix in (",", " {"):
-                config_text = config_text.replace(f"https://{name}{suffix}", f"https://{name}:{port}{suffix}")
-        config.write_text(config_text)
+        config.write_text(host.caddy_config(
+            site, content, folder / "status.html", folder / "status.json",
+            folder / "contacts.jsonl", folder / "cms", relay.server_port,
+            https_port=content_port, settings_https_port=settings_port))
         ca = folder / "caddy/pki/authorities/local/root.crt"
 
-        def request(name, path, *args):
+        def request(name, path, *args, port=settings_port):
             return subprocess.run(["curl", "--noproxy", "*", "-sS", "-i", "--max-time", "4", "--cacert", str(ca),
                                    "--resolve", f"{name}:{port}:127.0.0.1", *args, f"https://{name}:{port}{path}"],
                                   text=True, capture_output=True, check=True).stdout
@@ -100,14 +99,16 @@ def main():
             caddy = subprocess.Popen(["caddy", "run", "--adapter", "caddyfile", "--config", str(config)],
                                      env=os.environ | {"XDG_DATA_HOME": str(folder), "XDG_CONFIG_HOME": str(folder)},
                                      stdout=log, stderr=log)
-        prefix = "/players/1002/settings/"
+        playback_route = "/players/1002/settings/"
+        entry = "/1002/settings"
+        prefix = entry + "/"
         try:
             for _ in range(60):
                 if caddy.poll() is not None:
                     raise RuntimeError((folder / "caddy.log").read_text())
                 if ca.is_file():
                     try:
-                        if "Independent playback URL" in request("fluxo-1001.local", prefix):
+                        if "Independent playback URL" in request(canonical, playback_route, port=content_port):
                             break
                     except subprocess.CalledProcessError:
                         pass
@@ -115,20 +116,27 @@ def main():
             else:
                 raise RuntimeError("Settings fixture did not start")
             with patch.object(host, "PLAYER_SETTINGS_ROUTES", routes), patch.object(player_admin, "PORT", player.server_port):
-                for name in names[-2:]:
+                for name in names:
+                    assert "Independent playback URL" in request(name, playback_route, port=content_port)
+                    link = request(name, entry, port=content_port)
+                    assert re.match(r"HTTP/[\d.]+ 302\b", link), link
+                    assert f"location: https://{name}:{settings_port}{prefix}" in link.lower(), link
+                    assert "action=" not in link
+                    assert "ok" in request(name, "/.well-known/fluxo-player-settings-health")
                     page = request(name, prefix)
+                    assert "access-control-allow-origin" not in page.lower()
                     assert 'action="./login"' in page and 'href="./player-ui.css"' in page, page
                     assert "color: navy" in request(name, prefix + "player-ui.css")
                     assert "window.location.pathname" in request(name, prefix + "player-ui.js")
                     denied = request(name, prefix + "login", "-d", "code=fixture",
-                                     "-H", "Origin: https://fluxo-1001.local")
+                                     "-H", f"Origin: https://{name}:{content_port}")
                     assert re.match(r"HTTP/[\d.]+ 403\b", denied), denied
-                    login = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{port}")
+                    login = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{settings_port}")
                     assert f"location: {prefix}" in login.lower(), login
                     assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login
                     session = "__Secure-fluxo-player=" + "a" * 43
                     assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
-                    not_registered = request(name, "/players/9999/settings/")
+                    not_registered = request(name, "/9999/settings/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
                 assert len(player.received) == 2
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
@@ -140,7 +148,7 @@ def main():
             caddy.wait(timeout=10)
             player.shutdown()
             relay.shutdown()
-    print("PASS Player HTTPS settings: both origins, playback isolation, pinned TLS, login and path-scoped sessions.")
+    print("PASS Player HTTPS settings: both device names, playback isolation by port, pinned TLS, login and path-scoped sessions.")
 
 
 if __name__ == "__main__":

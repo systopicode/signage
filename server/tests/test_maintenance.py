@@ -52,31 +52,31 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(used_hash, new_hash)
                 self.assertEqual(snapshot.read_bytes(), b"Replacement fixture")
 
-    def test_setup_verifies_the_settings_link_from_the_current_network(self):
+    def test_setup_verifies_settings_on_the_status_hostname_and_separate_port(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
-        status_url = "https://fluxo-1001.local/status.html"
-        report = {"lan_mode": "isoliert", "updated_at": time.time(),
+        report = {"lan_mode": "isoliert", "updated_at": time.time(), "player_settings_port": 8443,
                   "player_admin": [{"address": "172.27.73.194", "id": "1002",
                                     "label": "Office", "settings_id": "1002"}]}
-        for on_lan in (True, False):
-            with self.subTest(on_lan=on_lan):
-                prefix = "settings-lan" if on_lan else "settings"
-                expected = f"https://{prefix}-fluxo-1001.local/players/1002/settings/"
-                headers = {"X-Fluxo-Player-Settings": "lan"} if on_lan else {}
+        for name in ("fluxo-1001.local", "dekarium.local"):
+            with self.subTest(name=name):
+                status_url = f"https://{name}/status.html"
+                expected = f"https://{name}:8443/1002/settings/"
                 with patch.object(setup, "request_site", side_effect=[
-                    (headers, json.dumps(report).encode()), ({}, b'<form method="post" action="./login">'),
+                    ({}, json.dumps(report).encode()), ({"Location": expected}, b""),
+                    ({}, b'<form method="post" action="./login">'),
                     ({}, b"body {}"),
                 ]) as requests:
-                    url = setup.verify_settings(status_url, "fluxo-1001", None, "172.27.73.194", None)
+                    url = setup.verify_settings(status_url, None, "172.27.73.194")
                 self.assertEqual(url, expected)
                 self.assertEqual([call.args[0] for call in requests.call_args_list],
-                                 ["https://fluxo-1001.local/.well-known/fluxo-device-status",
+                                 [f"https://{name}/.well-known/fluxo-device-status", f"https://{name}/1002/settings",
                                   expected, expected + "player-ui.css"])
         with patch.object(setup, "request_site", side_effect=[
-            ({}, json.dumps(report).encode()), ({}, b"Something other than the Player login"),
+            ({}, json.dumps(report).encode()), ({"Location": "https://fluxo-1001.local:8443/1002/settings/"}, b""),
+            ({}, b"Something other than the Player login"),
         ]):
             with self.assertRaisesRegex(ValueError, "--verify-only"):
-                setup.verify_settings(status_url, "fluxo-1001", None, "172.27.73.194", None)
+                setup.verify_settings("https://fluxo-1001.local/status.html", None, "172.27.73.194")
 
     def test_second_player_reuses_the_approved_apk_and_registers_in_one_ssh_call(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
@@ -92,7 +92,8 @@ class MaintenanceTest(unittest.TestCase):
                                                   "--apk", str(apk), "--adb", "adb"]), \
                     patch.object(setup, "site_identity", return_value=("fluxo-1001", None)), \
                     patch.object(setup, "select_status_url", return_value=status_url), \
-                    patch.object(setup, "prepare_office"), patch.object(setup, "ensure_host_tools"), \
+                    patch.object(setup, "settings_report", return_value=({}, "https://fluxo-1001.local:8443")), \
+                    patch.object(setup, "request_site"), patch.object(setup, "prepare_office"), patch.object(setup, "ensure_host_tools"), \
                     patch.object(setup, "authorized_devices", return_value=["orbsmart"]), \
                     patch.object(setup, "known_addresses", return_value=["172.27.73.195"]), \
                     patch.object(setup, "office_ca", return_value=(None, None)), \
@@ -107,7 +108,7 @@ class MaintenanceTest(unittest.TestCase):
             transport.run.assert_called_once()
             self.assertIn("register-player 172.27.73.195", transport.run.call_args.args[0][-1])
             self.assertIn("systemctl start fluxo-status.service", transport.run.call_args.args[0][-1])
-            self.assertEqual(verify.call_args.args[3], "172.27.73.195")
+            self.assertEqual(verify.call_args.args[2], "172.27.73.195")
             browser.assert_called_once_with(status_url)
 
     def test_remote_player_update_rejects_unauthenticated_adb(self):
@@ -250,7 +251,7 @@ class MaintenanceTest(unittest.TestCase):
                   patch.object(host, "DEVICE_PAGE", page), patch.object(host, "SYSTEMD", systemd),
                   patch.object(host, "validate_caddy"),
                   patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
-                  patch.object(host, "run", side_effect=[None, restart, None, None, None, None]) as run):
+                  patch.object(host, "run", side_effect=[None, None, restart, None, None, None, None, None]) as run):
                 install_relay.side_effect = ValueError("fixture dependency unavailable")
                 with self.assertRaisesRegex(ValueError, "fixture dependency unavailable"):
                     updater.install_runtime(site)
@@ -277,6 +278,7 @@ class MaintenanceTest(unittest.TestCase):
                 systemctl = [call.args for call in run.call_args_list if call.args[0] == "systemctl"]
                 self.assertEqual(systemctl, [
                     ("systemctl", "daemon-reload"),
+                    ("systemctl", "reload", "fluxo-firewall.service"),
                     ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, "fluxo-web.service", "fluxo-zert.service",
                      "fluxo-mdns.service", "fluxo-dns.service"),
                     ("systemctl", "start", "fluxo-status.service"),

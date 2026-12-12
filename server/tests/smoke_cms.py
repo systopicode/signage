@@ -73,11 +73,8 @@ def main():
         settings = path / "Caddyfile"
         settings.write_text(
             host.caddy_config(site, path / "manual", path / "device.html", path / "status.json",
-                              path / "contacts.jsonl", cms_site)
-            .replace("https://fluxo-1001,", f"https://fluxo-1001:{site_port},", 1)
-            .replace("https://fluxo-1001.local {", f"{site_url} {{", 1)
-            .replace(f"{site.player_settings_host},", f"{site.player_settings_host}:{site_port},")
-            .replace(f"{site.player_settings_lan_host} {{", f"{site.player_settings_lan_host}:{site_port} {{")
+                              path / "contacts.jsonl", cms_site,
+                              https_port=site_port, settings_https_port=free_port())
             + f"\nhttps://localhost:{hub_port} {{\n bind 127.0.0.1\n tls internal\n"
             + f" reverse_proxy 127.0.0.1:{hub.server_port}\n}}\n"
         )

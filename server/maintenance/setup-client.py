@@ -46,8 +46,11 @@ def main():
     parser.add_argument("--directory", type=Path, default=Path.home() / ".ssh" / "fluxo-maintenance")
     parser.add_argument("--browser-ca", type=Path, help="also configure Safari with this public site CA")
     parser.add_argument("--browser-fingerprint", help="expected site CA SHA-256 from the device handover")
+    parser.add_argument("--browser-alias", help="also trust the site's existing .local alias on the Player LAN")
     args = parser.parse_args()
     try:
+        if args.browser_alias and not args.browser_ca:
+            raise ValueError("--browser-alias requires --browser-ca and --browser-fingerprint.")
         if bool(args.browser_ca) != bool(args.browser_fingerprint):
             raise ValueError("Provide both --browser-ca and --browser-fingerprint for Safari setup.")
         if args.browser_ca and sys.platform != "darwin":
@@ -75,8 +78,11 @@ def main():
         print(f'Activate the maintenance tunnel in WireGuard, then run:\n  ssh -F "{config}" {args.device}')
         if args.browser_ca:
             helper = Path(__file__).with_name("setup-status-macos.sh").resolve()
-            subprocess.run(["sudo", "sh", str(helper), f"{args.device}.local", str(args.hub_ip),
-                            str(args.browser_ca.expanduser().resolve(strict=True)), args.browser_fingerprint], check=True)
+            command = ["sudo", "sh", str(helper), f"{args.device}.local", str(args.hub_ip),
+                       str(args.browser_ca.expanduser().resolve(strict=True)), args.browser_fingerprint]
+            if args.browser_alias:
+                command.append(args.browser_alias)
+            subprocess.run(command, check=True)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Fluxo maintenance setup: {error}\n")
 

@@ -47,6 +47,24 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(host.hosts_for_hostname("127.0.0.1 localhost\n", "NanoPi", "fluxo-5873"),
                          "127.0.0.1 localhost\n127.0.1.1\tfluxo-5873\n")
 
+    def test_settings_access_uses_existing_names_and_configured_networks(self):
+        files = host.settings_access_files(SITE)
+        rules = files[host.SYSTEMD / host.SETTINGS_FIREWALL]
+        self.assertIn("iifname eth1 ip saddr 172.27.73.0/24 ip daddr 172.27.73.1 tcp dport 8443 accept", rules)
+        self.assertNotIn("iifname eth0", rules)
+        self.assertNotIn("iifname fluxo", rules)
+        settings = host.caddy_config(SITE)
+        self.assertIn("https://fluxo-5873.local:8443, https://led-wand-foyer.local:8443", settings)
+        self.assertNotIn("settings-fluxo-5873.local", settings)
+
+        vpn = replace(SITE, vpn_https=True, vpn_public_key="A" * 43 + "=",
+                      vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
+        files = host.settings_access_files(vpn)
+        rules = files[host.SYSTEMD / host.SETTINGS_FIREWALL]
+        self.assertIn("iifname fluxo ip saddr 10.213.67.1 ip daddr 10.213.67.2 tcp dport 8443 accept", rules)
+        self.assertIn("ListenStream=10.213.67.2:8443\nBindToDevice=fluxo",
+                      files[host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name])
+
     def test_device_page_escapes_labels_and_shows_identity(self):
         template = Path(__file__).resolve().parents[1] / "status.html"
         page = host.device_page_html(replace(SITE, label='Foyer <script>'), template)
@@ -79,7 +97,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("interface=eth1\n", dns)
         self.assertNotIn("eth0", dns)
         self.assertIn("dhcp-option=option:router\n", dns)
-        self.assertIn("host-record=fluxo-5873,led-wand-foyer,settings-lan-fluxo-5873.local,172.27.73.1", dns)
+        self.assertIn("host-record=fluxo-5873,led-wand-foyer,172.27.73.1", dns)
         customer_firewall = host.firewall(replace(SITE, mode="kundennetz"))
         self.assertNotIn('dport 67 accept', customer_firewall)
         self.assertNotIn('5353', customer_firewall)
@@ -94,7 +112,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIn('policy drop', lan_rule)
         self.assertEqual(host.mdns_config(SITE), f"PYTHONPATH={host.ZEROCONF_LIBRARY}\n"
                          "FLUXO_MDNS_ADDRESS=172.27.73.1\n"
-                         'FLUXO_MDNS_NAMES="fluxo-5873.local led-wand-foyer.local settings-lan-fluxo-5873.local"\n')
+                         'FLUXO_MDNS_NAMES="fluxo-5873.local led-wand-foyer.local"\n')
         self.assertEqual(lan_rule, host.firewall(replace(SITE, setup_ssh="192.168.2.1")))
         relay = __import__("json").loads(host.relay_config(SITE, {"token": "t", "api": "k"}))
         self.assertEqual(relay["http_server"]["address"], "127.0.0.1")
@@ -279,7 +297,8 @@ class WireGuardSetupTest(unittest.TestCase):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                                  {"wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
-                                  "player_contacts": [], "player_admin": [], "lan_devices": []})
+                                  "player_contacts": [], "player_admin": [], "lan_devices": [],
+                                  "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})
 
     def test_device_key_is_shown_before_the_hub_confirmation(self):
         output = io.StringIO()

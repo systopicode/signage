@@ -32,6 +32,7 @@ DHCP_LEASES = DATA / "dhcp" / "leases"
 PLAYER_CONTACT_LOG = Path("/run/fluxo-web/player-contact.jsonl")
 PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
 PLAYER_SETTINGS_PORT = 8766
+PLAYER_SETTINGS_HTTPS_PORT = 8443
 PLAYER_SETTINGS_UNIT = "fluxo-player-settings.service"
 SYSTEMD = Path("/etc/systemd/system")
 STATUS_TIMER = "fluxo-status.timer"
@@ -53,6 +54,9 @@ WG_SERVICE_OVERRIDE = Path("/etc/systemd/system/wg-quick@fluxo.service.d/90-flux
 LEGACY_VPN_HTTPS_FIREWALL = Path("/etc/systemd/system/fluxo-firewall.service.d/80-vpn-https.conf")
 VPN_HTTPS_SOCKET = Path("/etc/systemd/system/fluxo-vpn-https.socket")
 VPN_HTTPS_SERVICE = VPN_HTTPS_SOCKET.with_suffix(".service")
+VPN_SETTINGS_SOCKET = VPN_HTTPS_SOCKET.with_name("fluxo-vpn-player-settings.socket")
+VPN_SETTINGS_SERVICE = VPN_SETTINGS_SOCKET.with_suffix(".service")
+SETTINGS_FIREWALL = Path("fluxo-firewall.service.d/85-player-settings-https.conf")
 WG_START_POLICY = """[Service]
 Environment=WG_ENDPOINT_RESOLUTION_RETRIES=3
 TimeoutStartSec=30s
@@ -242,7 +246,7 @@ def dns_config(site):
         f"interface={site.lan}", "except-interface=lo", f"listen-address={site.lan_ip}",
         "bind-dynamic", "no-resolv", "no-hosts", "domain-needed",
         "user=fluxo-dns", "group=fluxo-dns",
-        f"host-record={','.join([*site.names, site.player_settings_lan_host])},{site.lan_ip}",
+        f"host-record={','.join(site.names)},{site.lan_ip}",
         f"dhcp-range={site.pool_first},{site.pool_last},{site.subnet.netmask},12h",
         "dhcp-option=option:router", f"dhcp-option=option:dns-server,{site.lan_ip}",
         f"dhcp-leasefile={DHCP_LEASES}", "",
@@ -250,13 +254,16 @@ def dns_config(site):
 
 
 def mdns_config(site):
-    names = " ".join([*site.mdns_names, site.player_settings_lan_host]) if site.mdns_names else ""
+    names = " ".join(site.mdns_names)
     return f'PYTHONPATH={ZEROCONF_LIBRARY}\nFLUXO_MDNS_ADDRESS={site.lan_ip}\nFLUXO_MDNS_NAMES="{names}"\n'
 
 
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
-                 player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE, settings_port=PLAYER_SETTINGS_PORT):
-    names = ", ".join(f"https://{name}" for name in site.https_names)
+                 player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE, settings_port=PLAYER_SETTINGS_PORT,
+                 *, https_port=443, settings_https_port=PLAYER_SETTINGS_HTTPS_PORT):
+    suffix = f":{https_port}" if https_port != 443 else ""
+    names = ", ".join(f"https://{name}{suffix}" for name in site.https_names)
+    settings_names = ", ".join(f"https://{name}:{settings_https_port}" for name in site.https_names)
     contact_pattern = "^/" + re.escape(PLAYER_CONTACT_PATH.lstrip("/")) + "[0-9]{4}$"
     return f"""{{
 	admin off
@@ -318,12 +325,15 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		root * {device_status.parent}
 		rewrite * /status.json
 		header Cache-Control "no-store"
-		@player_lan_client {{
-			remote_ip {site.subnet}
-			not remote_ip {site.lan_ip}
-		}}
-		header @player_lan_client X-Fluxo-Player-Settings lan
 		file_server
+	}}
+	@player_settings_entry {{
+		method GET HEAD
+		path_regexp settings_entry ^/([0-9]{{4}}|[0-9]{{1,3}}(?:[.][0-9]{{1,3}}){{3}})/settings/?$
+	}}
+	handle @player_settings_entry {{
+		header Cache-Control "no-store"
+		redir https://{{http.request.host}}:{settings_https_port}/{{re.settings_entry.1}}/settings/ 302
 	}}
 	handle /{site.ca_filename} {{
 		root * {device_status.parent}
@@ -353,10 +363,11 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		file_server
 	}}
 }}
-https://{site.player_settings_host}, https://{site.player_settings_lan_host} {{
+{settings_names} {{
 	bind {site.lan_ip}
 	tls internal
-	@player_settings path /players/*
+	respond /.well-known/fluxo-player-settings-health "ok" 200
+	@player_settings path_regexp settings ^/[0-9.]{{4,15}}/settings(/.*)?$
 	handle @player_settings {{
 		reverse_proxy 127.0.0.1:{settings_port}
 	}}
@@ -374,8 +385,6 @@ def device_page_html(site, template):
         mdns_names=escape(", ".join(site.mdns_names) or "–"),
         software_version=escape(__version__),
         ca_filename=site.ca_filename,
-        player_settings_host=site.player_settings_host,
-        player_settings_lan_host=site.player_settings_lan_host,
     )
 
 
@@ -686,34 +695,60 @@ def persist_vpn(site, private_key):
         WG_CONFIG.unlink()
 
 
-def vpn_https_units(site):
+def vpn_https_units(site, socket=VPN_HTTPS_SOCKET, port=443):
     return {
-        VPN_HTTPS_SOCKET: f"""[Unit]
+        socket: f"""[Unit]
 Description=Fluxo HTTPS over WireGuard
 Requires=wg-quick@fluxo.service fluxo-firewall.service
 After=wg-quick@fluxo.service fluxo-firewall.service
 PartOf=wg-quick@fluxo.service
 
 [Socket]
-ListenStream={site.vpn_address}:443
+ListenStream={site.vpn_address}:{port}
 BindToDevice=fluxo
 
 [Install]
 WantedBy=multi-user.target
 """,
-        VPN_HTTPS_SERVICE: f"""[Unit]
+        socket.with_suffix(".service"): f"""[Unit]
 Description=Proxy Fluxo HTTPS to the local web service
 Requires=fluxo-web.service
 After=fluxo-web.service
 
 [Service]
-ExecStart=/usr/lib/systemd/systemd-socket-proxyd {site.lan_ip}:443
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd {site.lan_ip}:{port}
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 """,
     }
+
+
+def vpn_settings_enabled(site):
+    return site.vpn_enabled and (site.vpn_https or LEGACY_VPN_HTTPS_FIREWALL.is_file())
+
+
+def settings_access_files(site):
+    port = PLAYER_SETTINGS_HTTPS_PORT
+    rules = [f"iifname {site.lan} ip saddr {site.subnet} ip daddr {site.lan_ip} tcp dport {port} accept"]
+    vpn_access = vpn_settings_enabled(site)
+    if vpn_access:
+        rules.append(f"iifname fluxo ip saddr {site.vpn_gateway} ip daddr {site.vpn_address} tcp dport {port} accept")
+    firewall = "[Service]\n" + "".join(
+        f"{action}=/usr/sbin/nft add rule inet fluxo_server input {rule}\n"
+        for action in ("ExecStartPost", "ExecReload") for rule in rules
+    )
+    files = {SYSTEMD / SETTINGS_FIREWALL: firewall}
+    if vpn_access:
+        files.update(vpn_https_units(site, SYSTEMD / VPN_SETTINGS_SOCKET.name, port))
+    return files
+
+
+def activate_vpn_settings(site):
+    if vpn_settings_enabled(site):
+        run("systemctl", "enable", "--now", VPN_SETTINGS_SOCKET.name)
+
 
 
 def configure_vpn_https(site, previous):
@@ -728,6 +763,14 @@ def configure_vpn_https(site, previous):
         run("systemctl", "disable", "--now", VPN_HTTPS_SOCKET.name)
         run("systemctl", "stop", VPN_HTTPS_SERVICE.name)
         for path in (VPN_HTTPS_SOCKET, VPN_HTTPS_SERVICE):
+            path.unlink(missing_ok=True)
+        run("systemctl", "daemon-reload")
+    if vpn_settings_enabled(site):
+        activate_vpn_settings(site)
+    elif previous and previous.vpn_https:
+        run("systemctl", "disable", "--now", VPN_SETTINGS_SOCKET.name)
+        run("systemctl", "stop", VPN_SETTINGS_SERVICE.name)
+        for path in (VPN_SETTINGS_SOCKET, VPN_SETTINGS_SERVICE):
             path.unlink(missing_ok=True)
         run("systemctl", "daemon-reload")
 
@@ -769,6 +812,8 @@ def write_runtime(site, previous, static, setup_ssh=""):
     for filename in unit_files:
         atomic_write(SYSTEMD / filename,
                      (static / "systemd" / filename).read_bytes(), 0o644)
+    for path, body in settings_access_files(site).items():
+        atomic_write(path, body, 0o644)
     atomic_write(WG_SERVICE_OVERRIDE, WG_START_POLICY, 0o644)
     atomic_write(CONFIG / "site.json", site.json())
     set_hostname(site.name)
