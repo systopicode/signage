@@ -5,6 +5,8 @@ import base64
 import hashlib
 import ipaddress
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -42,8 +44,14 @@ def main():
     parser.add_argument("--host-key", type=Path, required=True)
     parser.add_argument("--fingerprint", required=True, help="expected SSH fingerprint from the device handover")
     parser.add_argument("--directory", type=Path, default=Path.home() / ".ssh" / "fluxo-maintenance")
+    parser.add_argument("--browser-ca", type=Path, help="also configure Safari with this public site CA")
+    parser.add_argument("--browser-fingerprint", help="expected site CA SHA-256 from the device handover")
     args = parser.parse_args()
     try:
+        if bool(args.browser_ca) != bool(args.browser_fingerprint):
+            raise ValueError("Provide both --browser-ca and --browser-fingerprint for Safari setup.")
+        if args.browser_ca and sys.platform != "darwin":
+            raise ValueError("The integrated Safari setup is for macOS.")
         if not re.fullmatch(r"fluxo-[0-9]{4}", args.device) or not 1 <= args.ssh_port <= 65535:
             raise ValueError("Use a Fluxo device name and a valid maintenance relay port.")
         key = ssh_public_key(args.host_key, args.fingerprint)
@@ -65,7 +73,11 @@ def main():
     ForwardAgent no
 """)
         print(f'Activate the maintenance tunnel in WireGuard, then run:\n  ssh -F "{config}" {args.device}')
-    except (OSError, ValueError) as error:
+        if args.browser_ca:
+            helper = Path(__file__).with_name("setup-status-macos.sh").resolve()
+            subprocess.run(["sudo", "sh", str(helper), f"{args.device}.local", str(args.hub_ip),
+                            str(args.browser_ca.expanduser().resolve(strict=True)), args.browser_fingerprint], check=True)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Fluxo maintenance setup: {error}\n")
 
 

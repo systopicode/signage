@@ -127,31 +127,34 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    Tabelle unten öffnen. Wenn der Assistent noch keine autorisierte Box sieht,
    zeigt er die Schritte für Maus und HDMI an. Nach der Freigabe mit Enter
    erneut nach der Box suchen.
-   Der Assistent verwendet die aktuellste signierte APK im Ordner
-   `releases`. Wenn mehrere Boxen angeschlossen sind, die gewünschte
-   auswählen. Beim ersten Durchlauf das SSH-Ziel und die HTTPS-Adresse der
-   Statusseite angeben. Der Assistent merkt sich beides. Beim ersten Durchlauf
-   einmal der ausgegebenen öffentlichen Büro-CA vertrauen.
+   Beim ersten Durchlauf das SSH-Ziel und den freigegebenen SHA-256-Wert
+   der signierten APK angeben. Der Assistent findet die Statusseite selbst
+   und speichert das SSH-Ziel und den Hash der geprüften APK. Für weitere
+   Boxen denselben Starter öffnen und die gewünschte Box auswählen, falls
+   mehrere angeschlossen sind. Der Assistent registriert den Player und
+   prüft, ob der Link bis zur PIN-Anmeldung funktioniert. Wenn der NanoPi
+   nach seinem Gerätepasswort fragt, dieses im Starter eingeben.
 3. **Player öffnen.** Beim ersten Start fragt der Android-Launcher, ob
    **fluxo PLAYER** zum Startbildschirm hinzugefügt werden soll. Den Dialog
    einmal am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
-   Auf der fluxo SERVER Statusseite nach dem nächsten
-   Statuslauf **Player awaiting setup** wählen. Zugangscode aus dem
+   Auf der vom Assistenten geöffneten Statusseite beim Eintrag
+   **Player awaiting setup** auf **Open Player settings** klicken. Zugangscode aus dem
    Assistenten für die erste Anmeldung verwenden. Im Browser ID, Label,
    Start-URL und PIN eingeben und **Save and start** drücken. Nach
    erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
 
-Die Statusseite öffnet `https://<Player-IP>:8765/` direkt auf der Box. Das
-läuft bei abgezogenem HDMI-Kabel über das Player-LAN. Im Browser stehen
-auch Testbild, Ausspielung starten und Seite neu laden zur Verfügung.
-Für den direkten Zugriff am Mac `https://<Player-IP>:8765/` öffnen und mit
-der Geräte-PIN anmelden. Die öffentliche Büro-CA `office-ca.crt` aus dem
-Assistenten in die Schlüsselbundverwaltung importieren und für SSL als
-vertrauenswürdig festlegen. [Apple-Anleitung zum Zertifikatsvertrauen](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
+Im isolierten Player-LAN und über WireGuard führt **Open Player settings**
+über den Server zur Box. Das funktioniert auch bei abgezogenem HDMI-Kabel.
+Der Einrichtungsrechner benötigt das Standortzertifikat einmal pro Server.
+Auf dem Mac den [Wartungszugang mit Safari einrichten](../server/FERNWARTUNG.md#open-the-status-page-over-wireguard).
+Für den direkten Zugriff in einem kundenverwalteten LAN wird zusätzlich die
+geprüfte Büro-CA `office-ca.crt` benötigt. Im Webinterface stehen Testbild,
+Ausspielung starten und Seite neu laden zur Verfügung.
+[Apple-Anleitung zum Zertifikatsvertrauen](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
 
 Während das Webinterface eine Aktion verarbeitet, sind die Formulare kurz gesperrt.
 Wenn ein Browser dieselbe Anfrage wiederholt, führt der Player die Aktion nur einmal aus.
@@ -206,9 +209,12 @@ direkten Verbindung kann die macOS-Internetfreigabe der Box eine Adresse geben.
 | macOS | `Player einrichten.command` doppelklicken | Python 3.9 oder neuer muss verfügbar sein. OpenSSH und OpenSSL werden auf Verfügbarkeit geprüft. Fehlendes ADB lädt der Starter von Google. |
 
 Der Ordner `player` muss die signierte APK unter `releases` enthalten.
-Der Assistent verlangt vor der Installation den erwarteten SHA-256-Wert
-aus der freigegebenen Release-Übergabe. Bei automatisierter Einrichtung
-den Wert mit `--apk-sha256` übergeben. Die SSH-Verbindung zur Registrierung
+Der Assistent prüft jede Installation erneut gegen den freigegebenen
+SHA-256-Wert. Hat sich die APK geändert, fragt der Starter den Hash aus
+der neuen Freigabe ab. Bei automatisierter Einrichtung den Hash mit
+`--apk-sha256` übergeben. Mit `--verify-only` kann der
+Einstellungslink später ohne Änderung an der Box geprüft werden. Bei
+mehreren registrierten Boxen zusätzlich `--address IP-DER-BOX` angeben. Die SSH-Verbindung zur Registrierung
 verwendet den bereits verifizierten und hinterlegten Server-Hostschlüssel.
 Ein Android Studio oder bereits eingerichtet gewesener Mac ist für den Ablauf
 über ADB nicht erforderlich. Um die Werkzeuge vor dem Anschließen der Box

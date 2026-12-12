@@ -78,9 +78,12 @@ connection command and keeps the existing SSH profiles intact. Repeating
 the same input is safe. For a known existing alias such as `fluxo-1001`,
 continue using that alias.
 
-On macOS, set up name resolution and hostname-scoped SSL trust with the
-public root certificate and its independently verified SHA-256 from the
-handover:
+On macOS, add both `--browser-ca fluxo-1001-ca.crt` and
+`--browser-fingerprint EXPECTED_CA_SHA256` to the same setup-client command
+to configure Safari and name resolution. Use the site CA fingerprint
+verified from the device handover. This is a one-time step per server and
+maintenance computer. Each additional Player uses that same site trust.
+On a Mac with an existing SSH alias, use the smaller browser setup command:
 
 ```sh
 sudo sh server/maintenance/setup-status-macos.sh \

@@ -5,6 +5,7 @@ import base64
 import contextlib
 import csv
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -12,6 +13,7 @@ import re
 import secrets
 import shlex
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -35,22 +37,127 @@ def run(*command, input_data=None):
     return subprocess.run(command, input=input_data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
 
 
+def read_remote(ssh, command):
+    return subprocess.run([*ssh, command], stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, check=True, timeout=12).stdout
+
+
+def site_identity(ssh):
+    name = read_remote(ssh, "hostname").strip()
+    if not re.fullmatch(r"fluxo-[0-9]{4}", name):
+        raise ValueError("The SSH target does not identify itself as a fluxo SERVER.")
+    certificate = read_remote(ssh, "cat /run/fluxo-status/public-root.crt")
+    return name, ssl.create_default_context(cadata=certificate)
+
+
+def request_site(url, tls):
+    parsed = urlsplit(url)
+    connection = http.client.HTTPSConnection(parsed.hostname, parsed.port, context=tls, timeout=4)
+    try:
+        connection.request("GET", parsed.path, headers={"Cache-Control": "no-cache"})
+        response = connection.getresponse()
+        data = response.read(256 * 1024 + 1)
+        if response.status != 200 or len(data) > 256 * 1024:
+            raise OSError(f"{parsed.hostname}{parsed.path} returned HTTP {response.status}.")
+        return response.headers, data
+    finally:
+        connection.close()
+
+
+def validate_status_url(value):
+    parsed = urlsplit(value)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.path != "/status.html"
+            or parsed.username is not None or parsed.query or parsed.fragment):
+        raise ValueError("Enter the full HTTPS URL ending in /status.html.")
+    return parsed
+
+
+def select_status_url(name, tls, override=None, last_url=None):
+    if override is not None:
+        validate_status_url(override)
+    candidates = [override] if override else [f"https://{name}.local/status.html",
+                                               last_url, f"https://{name}/status.html"]
+    for url in dict.fromkeys(filter(None, candidates)):
+        try:
+            validate_status_url(url)
+            request_site(url, tls)
+            return url
+        except (ValueError, OSError, http.client.HTTPException):
+            pass
+    raise ValueError("The setup computer could not reach the server status page over verified HTTPS. "
+                     "Connect to the Player LAN or activate the site's maintenance tunnel.")
+
+
+def status_player(report, address):
+    if abs(time.time() - report["updated_at"]) > 95:
+        return None
+    if address is None and len(report["player_admin"]) == 1:
+        return report["player_admin"][0]
+    return next((player for player in report["player_admin"] if player["address"] == address), None)
+
+
 def wait_for_player_report(ssh, address):
     # The status timer may need another cycle if Android is still starting its HTTPS service.
     for attempt in range(16):
-        response = subprocess.run(
-            [*ssh, "cat /run/fluxo-status/status.json"], stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, check=True, timeout=12,
-        )
-        report = json.loads(response.stdout)
-        if abs(time.time() - report["updated_at"]) <= 95:
-            for player in report["player_admin"]:
-                if player["address"] == address:
-                    return player
+        report = json.loads(read_remote(ssh, "cat /run/fluxo-status/status.json"))
+        if player := status_player(report, address):
+            return player
         if attempt < 15:
             time.sleep(3)
     raise ValueError(f"The server did not verify Player HTTPS at {address}:{PORT}. "
                      "Check the Player LAN address, the saved certificate and the app before handover.")
+
+
+def verify_settings(status_url, site_name, tls, address, office_certificate):
+    origin = urlsplit(status_url).netloc
+    headers, data = request_site(f"https://{origin}/.well-known/fluxo-device-status", tls)
+    report = json.loads(data)
+    player = status_player(report, address)
+    if player is None:
+        raise ValueError("The current status page does not contain this verified Player. "
+                         "If the site has more than one Player, select one with --address.")
+    on_lan = headers.get("X-Fluxo-Player-Settings") == "lan"
+    route = player.get("settings_id")
+    if route and (not on_lan or report["lan_mode"] == "isoliert"):
+        if not (re.fullmatch(r"[0-9]{4}", route) or route == player["address"]):
+            raise ValueError("The site returned an invalid Player route.")
+        prefix = "settings-lan" if on_lan else "settings"
+        settings_url = f"https://{prefix}-{site_name}.local/players/{route}/settings/"
+    elif on_lan:
+        address = str(ipaddress.IPv4Address(player["address"]))
+        if not office_certificate.is_file():
+            raise ValueError("The direct Player link needs the approved office CA on this computer.")
+        tls = ssl.create_default_context(cafile=str(office_certificate))
+        settings_url = f"https://{address}:{PORT}/"
+    else:
+        raise ValueError("The server needs the Player settings relay to open this link over WireGuard.")
+    try:
+        _, page = request_site(settings_url, tls)
+        if not re.search(rb'<form\b[^>]*action="(?:\./|/)login"', page):
+            raise OSError("The response did not contain the Player login.")
+        request_site(settings_url + "player-ui.css", tls)
+    except (OSError, http.client.HTTPException) as error:
+        raise ValueError(f"The Player is registered, but its settings link did not open at {settings_url}. "
+                         "Check the hosts and certificates on the setup computer. "
+                         "Use --verify-only to recheck without changing the box.") from error
+    name = player["label"] or (f"Player {player['id']}" if player["id"] else "Player awaiting setup")
+    print(f"PASS {name}: the status page, Player login and stylesheet are reachable over verified HTTPS.")
+    print(settings_url)
+    return settings_url
+
+
+def open_status(url):
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-a", "Safari", url], check=False)
+    else:
+        webbrowser.open(url)
+
+
+def save_preferences(path, values):
+    with tempfile.TemporaryDirectory(dir=path.parent) as work:
+        temporary = Path(work) / path.name
+        temporary.write_text(json.dumps(values) + "\n")
+        temporary.replace(path)
 
 
 def office_directory():
@@ -137,20 +244,29 @@ def choose(label, current=None):
 
 def latest_apk():
     files = []
-    for path in (Path(__file__).resolve().parent / "releases").glob("fluxo-player-*.apk"):
+    releases = Path(__file__).resolve().parent / "releases"
+    for path in releases.glob("fluxo-player-*.apk"):
         version = path.stem.removeprefix("fluxo-player-").split(".")
         if all(part.isdecimal() for part in version):
             number = tuple(map(int, version))
             if number >= (0, 1, 27):
                 files.append((number, path))
-    return max(files)[1] if files else None
+    if files:
+        return max(files)[1]
+    unversioned = releases / "fluxo-player.apk"
+    return unversioned if unversioned.is_file() else None
+
+
+def approved_hash(value):
+    expected = value.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("Enter the 64-character APK SHA-256 from the approved release handover.")
+    return expected
 
 
 @contextlib.contextmanager
-def verified_apk(apk, expected):
-    expected = expected.strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{64}", expected):
-        raise ValueError("Enter the 64-character APK SHA-256 from the approved release handover.")
+def verified_apk(apk, expected, *, reapprove=None):
+    expected = approved_hash(expected)
     with tempfile.TemporaryDirectory(prefix="fluxo-player-setup-") as work:
         snapshot = Path(work) / "fluxo-player.apk"
         digest = hashlib.sha256()
@@ -158,9 +274,12 @@ def verified_apk(apk, expected):
             while chunk := source.read(1024 * 1024):
                 digest.update(chunk)
                 target.write(chunk)
-        if not secrets.compare_digest(digest.hexdigest(), expected):
+        actual = digest.hexdigest()
+        if reapprove is not None and not secrets.compare_digest(actual, expected):
+            expected = approved_hash(reapprove())
+        if not secrets.compare_digest(actual, expected):
             raise ValueError("The APK SHA-256 does not match the approved release. Nothing was installed.")
-        yield snapshot
+        yield snapshot, expected
 
 
 def find_adb():
@@ -226,20 +345,45 @@ def main():
     parser.add_argument("--apk-sha256", help="expected SHA-256 from the approved signed release handover")
     parser.add_argument("--address")
     parser.add_argument("--server", help="fluxo SERVER SSH target")
-    parser.add_argument("--status-url", help="HTTPS URL of the fluxo SERVER status page")
+    parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
+    parser.add_argument("--status-url", help="override the automatically selected status page URL")
+    parser.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
     parser.add_argument("--ca-directory", type=Path, default=office_directory())
     parser.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
     args = parser.parse_args()
     os.umask(0o077)
     office = args.ca_directory = args.ca_directory.expanduser()
     print("fluxo PLAYER · Setup", flush=True)
-    prepare_office(office)
-    ensure_host_tools(args)
     if args.check_host:
+        prepare_office(office)
+        ensure_host_tools(args)
         print("ADB, OpenSSL and the OpenSSH client are available.")
         return
     preferences = office / "setup.json"
     saved = json.loads(preferences.read_text()) if preferences.is_file() else {}
+    server = args.server or saved.get("server") or choose("Office server (SSH alias or user@host)")
+    if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,160}", server) is None:
+        raise ValueError("Invalid SSH target.")
+    same_site = server == saved.get("server")
+    ssh = ["ssh", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes"]
+    config = args.ssh_config or (saved.get("ssh_config") if same_site else None)
+    if not config and re.fullmatch(r"fluxo-[0-9]{4}", server):
+        installed_profile = Path.home() / ".ssh" / "fluxo-maintenance" / f"{server}.conf"
+        if installed_profile.is_file():
+            config = installed_profile
+    if config:
+        config = str(Path(config).expanduser().resolve(strict=True))
+        ssh += ["-F", config]
+    read_ssh = [*ssh, "-o", "BatchMode=yes", server]
+    site_name, tls = site_identity(read_ssh)
+    status_url = select_status_url(site_name, tls, args.status_url, saved.get("status_url") if same_site else None)
+    office_certificate = office / "office-ca.crt"
+    if args.verify_only:
+        address = str(ipaddress.IPv4Address(args.address)) if args.address else None
+        verify_settings(status_url, site_name, tls, address, office_certificate)
+        return
+    prepare_office(office)
+    ensure_host_tools(args)
     selected_serial = args.serial
     if args.adb_address is not None:
         selected_serial = f"{args.adb_address}:5555"
@@ -282,23 +426,24 @@ def main():
                                                         choose("Address on the Player LAN (" + ", ".join(addresses) + ")"))))
     if address not in addresses:
         raise ValueError("The selected box does not have this IP address.")
-    apk = args.apk or latest_apk() or Path(choose("Path to the signed fluxo PLAYER APK"))
+    saved_apk = Path(saved["apk"]) if saved.get("apk") else None
+    apk = args.apk or latest_apk()
+    if not apk:
+        apk = saved_apk if saved_apk and saved_apk.is_file() else Path(choose("Path to the signed fluxo PLAYER APK"))
     if not apk.is_file():
         raise ValueError("No APK found at that path.")
-    server = args.server or saved.get("server") or choose("Office server (SSH alias or user@host)")
-    if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,160}", server) is None:
-        raise ValueError("Invalid SSH target.")
-    saved_url = saved.get("status_url") if server == saved.get("server") else None
-    status_url = args.status_url or saved_url or choose("Office server status page HTTPS URL")
-    parsed = urlsplit(status_url)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.path != "/status.html" or parsed.username:
-        raise ValueError("Enter the full HTTPS URL ending in /status.html.")
-
+    apk_path = str(apk.resolve())
+    saved_hash = saved.get("apk_sha256") if saved.get("apk") == apk_path else None
+    expected_sha256 = args.apk_sha256 or saved_hash or choose("Approved APK SHA-256")
+    reapprove = None
+    if saved_hash and not args.apk_sha256 and sys.stdin.isatty():
+        def reapprove():
+            print("The APK at this path has changed. Check the new release handover.")
+            return choose("Approved SHA-256 for the new APK")
     adb = (args.adb, "-s", serial)
-    ssh = ["ssh", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes"]
-    expected_sha256 = args.apk_sha256 or choose("Expected APK SHA-256 from the approved release handover")
-    with verified_apk(apk, expected_sha256) as snapshot:
-        run(*ssh, "-o", "BatchMode=yes", server, "true")
+    with verified_apk(apk, expected_sha256, reapprove=reapprove) as (snapshot, expected_sha256):
+        save_preferences(preferences, {"server": server, "ssh_config": config, "status_url": status_url,
+                                       "apk": apk_path, "apk_sha256": expected_sha256})
         print(f"Verified and installing {apk.name} on {serial}.", flush=True)
         run(*adb, "install", "-r", str(snapshot))
     owners = run(*adb, "shell", "dpm", "list-owners").decode()
@@ -309,25 +454,21 @@ def main():
     except subprocess.CalledProcessError:
         print("Android did not grant permission to set the device name or rotation. You can still use the Player and set its PIN.")
 
-    new_ca = not (office / "office-ca.crt").is_file()
+    new_ca = not office_certificate.is_file()
     ca_key, ca_cert = office_ca(office)
+    if new_ca:
+        print(f"For direct access on a customer-managed LAN, trust the verified office CA once: {ca_cert}", flush=True)
     payload, fingerprint, code = profile(address, ca_key, ca_cert)
     install_profile(args.adb, serial, payload)
-    run(*adb, "shell", "am", "force-stop", PACKAGE)
-    run(*adb, "shell", "am", "start", "-n", PACKAGE + "/.PlayerActivity")
+    run(*adb, "shell", "am", "start", "-W", "-f", "0x10008000", "-n", PACKAGE + "/.PlayerActivity")
     print("On a new box, accept Add to Home screen if Android asks.", flush=True)
-    if new_ca:
-        print(f"Trust this public office CA on this computer once, after verifying its fingerprint: {ca_cert}", flush=True)
     print(f"Setup code for a device without a PIN: {code}", flush=True)
     register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
-    player = wait_for_player_report([*ssh, "-o", "BatchMode=yes", server], address)
-    preferences.write_text(json.dumps({"server": server, "status_url": status_url}) + "\n")
-    name = player["label"] or (f"Player {player['id']}" if player["id"] else "Player awaiting setup")
-    print(f"PASS {name}: the server verified the Player certificate.")
-    print("On the server status page, choose Open Player settings from the Player LAN.")
-    print(f"Direct address: https://{address}:{PORT}/", flush=True)
-    webbrowser.open(status_url)
+    wait_for_player_report(read_ssh, address)
+    verify_settings(status_url, site_name, tls, address, office_certificate)
+    print("On the status page, choose Open Player settings.", flush=True)
+    open_status(status_url)
 
 
 if __name__ == "__main__":

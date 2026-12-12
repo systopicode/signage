@@ -2,9 +2,11 @@
 import hashlib
 import importlib.util
 import io
+import json
 import shutil
 import subprocess
 import tarfile
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,7 +35,8 @@ class MaintenanceTest(unittest.TestCase):
             approved = b"Approved APK fixture"
             source.write_bytes(approved)
             expected = hashlib.sha256(approved).hexdigest()
-            with setup.verified_apk(source, expected.upper()) as snapshot:
+            with setup.verified_apk(source, expected.upper()) as (snapshot, used_hash):
+                self.assertEqual(used_hash, expected)
                 self.assertNotEqual(snapshot, source)
                 source.write_bytes(b"Replacement fixture")
                 self.assertEqual(snapshot.read_bytes(), approved)
@@ -44,6 +47,68 @@ class MaintenanceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "64-character"):
                 with setup.verified_apk(source, ""):
                     self.fail("APK approval was optional")
+            new_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+            with setup.verified_apk(source, expected, reapprove=lambda: new_hash) as (snapshot, used_hash):
+                self.assertEqual(used_hash, new_hash)
+                self.assertEqual(snapshot.read_bytes(), b"Replacement fixture")
+
+    def test_setup_verifies_the_settings_link_from_the_current_network(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        status_url = "https://fluxo-1001.local/status.html"
+        report = {"lan_mode": "isoliert", "updated_at": time.time(),
+                  "player_admin": [{"address": "172.27.73.194", "id": "1002",
+                                    "label": "Office", "settings_id": "1002"}]}
+        for on_lan in (True, False):
+            with self.subTest(on_lan=on_lan):
+                prefix = "settings-lan" if on_lan else "settings"
+                expected = f"https://{prefix}-fluxo-1001.local/players/1002/settings/"
+                headers = {"X-Fluxo-Player-Settings": "lan"} if on_lan else {}
+                with patch.object(setup, "request_site", side_effect=[
+                    (headers, json.dumps(report).encode()), ({}, b'<form method="post" action="./login">'),
+                    ({}, b"body {}"),
+                ]) as requests:
+                    url = setup.verify_settings(status_url, "fluxo-1001", None, "172.27.73.194", None)
+                self.assertEqual(url, expected)
+                self.assertEqual([call.args[0] for call in requests.call_args_list],
+                                 ["https://fluxo-1001.local/.well-known/fluxo-device-status",
+                                  expected, expected + "player-ui.css"])
+        with patch.object(setup, "request_site", side_effect=[
+            ({}, json.dumps(report).encode()), ({}, b"Something other than the Player login"),
+        ]):
+            with self.assertRaisesRegex(ValueError, "--verify-only"):
+                setup.verify_settings(status_url, "fluxo-1001", None, "172.27.73.194", None)
+
+    def test_second_player_reuses_the_approved_apk_and_registers_in_one_ssh_call(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            apk = folder / "release.apk"
+            apk.write_bytes(b"approved package")
+            digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+            defaults = {"server": "fluxo-1001", "apk": str(apk.resolve()), "apk_sha256": digest}
+            (folder / "setup.json").write_text(json.dumps(defaults))
+            status_url = "https://fluxo-1001.local/status.html"
+            with patch.object(setup.sys, "argv", ["setup-player.py", "--ca-directory", work,
+                                                  "--apk", str(apk), "--adb", "adb"]), \
+                    patch.object(setup, "site_identity", return_value=("fluxo-1001", None)), \
+                    patch.object(setup, "select_status_url", return_value=status_url), \
+                    patch.object(setup, "prepare_office"), patch.object(setup, "ensure_host_tools"), \
+                    patch.object(setup, "authorized_devices", return_value=["orbsmart"]), \
+                    patch.object(setup, "known_addresses", return_value=["172.27.73.195"]), \
+                    patch.object(setup, "office_ca", return_value=(None, None)), \
+                    patch.object(setup, "profile", return_value=("profile", "a" * 64, "fixture-code")), \
+                    patch.object(setup, "install_profile"), patch.object(setup, "subprocess") as transport, \
+                    patch.object(setup, "run", return_value=b"systems.fluxo.player/admin DeviceOwner") as adb, \
+                    patch.object(setup, "wait_for_player_report"), patch.object(setup, "verify_settings") as verify, \
+                    patch.object(setup, "open_status") as browser, patch.object(setup, "choose") as ask:
+                setup.main()
+            ask.assert_not_called()
+            self.assertIn("install", adb.call_args_list[0].args)
+            transport.run.assert_called_once()
+            self.assertIn("register-player 172.27.73.195", transport.run.call_args.args[0][-1])
+            self.assertIn("systemctl start fluxo-status.service", transport.run.call_args.args[0][-1])
+            self.assertEqual(verify.call_args.args[3], "172.27.73.195")
+            browser.assert_called_once_with(status_url)
 
     def test_remote_player_update_rejects_unauthenticated_adb(self):
         update = load("update_player", PLAYER / "update-player.py")
