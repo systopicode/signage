@@ -353,6 +353,8 @@ def keep_log(path):
     log = logging.handlers.RotatingFileHandler(path, maxBytes=1024 * 1024, backupCount=2,
                                                encoding='utf-8', errors='replace')
     log.terminator = ''
+    # stderr also uses this handler. Avoid recursive logging after a disk error.
+    logging.raiseExceptions = False
     sys.stdout = Tee(sys.stdout, log)
     sys.stderr = Tee(sys.stderr, log)
 
