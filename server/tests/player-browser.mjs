@@ -12,7 +12,7 @@ const structure = {
     start: '/details/',
     urls: { '/lobby/': 1, '/details/': 2, '/restricted/': 3 },
     pages: { 1: { layer: '/v1/lobby.json' }, 2: { layer: '/v1/details.json' }, 3: { layer: '/v1/restricted.json' } },
-    players: { lobby: { url: '/lobby/', pages: [1, 2] } },
+    players: { lobby: { url: '/lobby/', pages: [1, 2] }, unassigned: { url: null, pages: [] } },
     assets: {},
 };
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -82,6 +82,8 @@ try {
         const preview = await context.newPage();
         await preview.goto(origin + '/player/');
         await preview.getByRole('heading', { name: 'Details' }).waitFor();
+        await preview.goto(origin + '/player/?key=unassigned');
+        await preview.getByText('No page assigned.', {exact: true}).waitFor();
         assert.deepEqual(errors, []);
         await context.close();
         console.log('PASS assigned player, key scope, navigation, reload and unassigned preview at ' + width + 'px');

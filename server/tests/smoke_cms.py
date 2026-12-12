@@ -95,17 +95,21 @@ def main():
             )
 
         try:
-            for _ in range(60):
-                if caddy.poll() is not None:
-                    raise RuntimeError(log.read_text())
-                if ca.is_file():
-                    break
-                time.sleep(0.1)
-            else:
-                raise RuntimeError("Caddy did not issue the fixture CA.")
             with patch.dict(os.environ, {"SSL_CERT_FILE": str(ca), "no_proxy": "localhost,127.0.0.1"}):
                 config = cms.settings(json.dumps({"hub": hub_url, "key": key})) | {"data": str(cms_site.parent)}
-                assert cms.verify_hub(config)["id"] == 73
+                for _ in range(60):
+                    if caddy.poll() is not None:
+                        raise RuntimeError(log.read_text())
+                    if ca.is_file():
+                        try:
+                            assert cms.verify_hub(config)["id"] == 73
+                            served("/.well-known/fluxo-health")
+                            break
+                        except (ValueError, subprocess.CalledProcessError):
+                            pass
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("The CMS HTTPS fixture did not start.\n" + log.read_text())
                 try:
                     cms.verify_hub(config | {"key": "wrong-server-key"})
                 except ValueError as error:
@@ -128,7 +132,7 @@ def main():
                 assert instance.run(once=True) == 1
                 assert "Second CMS page" in served("/v2/layers/8.json")
                 online = True
-                (cms_site / "v1" / "site style.css").unlink()
+                (cms_site / "v1" / "site style.css").write_bytes(b"x" * len(first["site style.css"]))
                 instructions.update(activate=1)
                 instance.round()
                 assert json.loads(served("/current.json"))["version"] == 1

@@ -85,7 +85,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.5.1'
+AGENT = '0.5.2'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -364,6 +364,9 @@ class Agent:
             manifest = json.load(response)
         if not isinstance(manifest, dict) or manifest.get('format') != FORMAT or manifest.get('version') != number:
             raise HubError(f'manifest v{number}: unexpected version or format')
+        expected = deliver.get('contentHash')
+        if expected and manifest.get('contentHash') != expected:
+            raise HubError(f'manifest v{number}: differs from the CMS delivery instruction')
         files = manifest.get('files')
         if not isinstance(files, dict) or not all(name in files for name in GENERATED):
             raise HubError(f'manifest v{number}: missing file list or player files')
@@ -480,7 +483,7 @@ class Agent:
         manifest = self.manifest(number)
         if manifest is None:
             raise HubError(f'activate v{number}: not held')
-        check_version(self.site, manifest)
+        check_version(self.site, manifest, verify_hashes=True)
         files = manifest.get('files') or {}
         # the loaders first: they read current.json, the same in every version so far
         for name in ('index.html', 'player/index.html'):
@@ -741,7 +744,7 @@ def at(site, address):
     return os.path.join(site, *address.lstrip('/').split('/'))
 
 
-def check_version(site, manifest):
+def check_version(site, manifest, *, verify_hashes=False):
     """Require every declared asset and page layer before changing playback."""
     files = manifest.get('files') or {}
     for name in GENERATED:
@@ -753,6 +756,10 @@ def check_version(site, manifest):
         target = at(site, address)
         if not os.path.isfile(target) or os.path.getsize(target) != files[name]['size']:
             raise IncompleteVersion(f'version check: {name} missing or incomplete')
+        if verify_hashes:
+            with open(target, 'rb') as asset:
+                if hashlib.file_digest(asset, 'sha256').hexdigest() != files[name]['sha256']:
+                    raise IncompleteVersion(f'version check: {name} checksum differs')
         addresses.add(address)
     with open(at(site, address_of(files, 'structure.json')), encoding='utf-8') as source:
         structure = json.load(source)
@@ -763,7 +770,8 @@ def check_version(site, manifest):
             raise HubError(f'version check: page {node} has no layer')
     urls = structure.get('urls') or {}
     for key, player in (structure.get('players') or {}).items():
-        if player.get('url') not in urls:
+        address = player.get('url')
+        if address is not None and (not isinstance(address, str) or address not in urls):
             raise HubError(f'version check: player {player.get("name", key)} has no page')
 
 

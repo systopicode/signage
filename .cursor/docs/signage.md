@@ -130,6 +130,10 @@ Die [Anleitung zur CMS-Anbindung](../../server/CMS-AGENT.md) beschreibt
 die einmalige Einrichtung und den Rückwechsel zu einer älteren Version.
 Die App-Einstellungen lassen sich im lokalen Netz oder im Wartungstunnel
 über **Open Player settings** auf der Statusseite öffnen.
+Ist die CMS-Zugriffssteuerung aktiv, enthält der Export nur CMS-Medien,
+die für anonyme Besucher freigegeben sind. Das gilt auch für direkt in
+HTML oder CSS eingetragene Medienpfade. Ausgelassene Dateien stehen in
+der Build-Meldung.
 
 Die lokale Abnahme gehört auf einen Player mit abgezogenem WAN und einem
 repräsentativen Export. Externe Dienste und erst zur Laufzeit geladene

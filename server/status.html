@@ -89,6 +89,7 @@
         <div><dt>Offline names on the LAN</dt><dd>$mdns_names</dd></div>
         <div><dt>Software version</dt><dd>$software_version</dd></div>
         <div><dt>Active content version</dt><dd id="content-version">–</dd></div>
+        <div><dt>CMS delivery</dt><dd id="cms-delivery">–</dd></div>
       </dl>
     </section>
   </main>
@@ -203,6 +204,9 @@
         : 'Temporary SSH access is open on the WAN port.';
       document.getElementById('content-version').textContent = status
         ? status.content_version || 'No content yet' : 'Unavailable';
+      const delivery = status?.cms_delivery;
+      document.getElementById('cms-delivery').textContent = delivery === 'unconfigured' ? 'Not configured'
+        : delivery === 'running' ? 'Service running' : delivery === 'stopped' ? 'Service stopped' : 'Unavailable';
       showPlayers(status);
       showLanDevices(status);
     }

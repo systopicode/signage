@@ -109,7 +109,7 @@ the approved release, then run the updater from the maintenance computer.
 
 ```sh
 python3 server/setup-host.py update fluxo-1001 \
-  --release fluxo-server-0.1.27.tar.gz --signature fluxo-server-0.1.27.tar.gz.sig
+  --release fluxo-server.tar.gz --signature fluxo-server.tar.gz.sig
 ```
 
 With a dedicated SSH profile, append
@@ -125,7 +125,8 @@ LAN. It reloads the firewall to add the Player settings port to the approved
 interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
 Verify a second maintenance SSH connection and the browser status page
-after the update. The pilot may keep its existing manually installed
+after the update. Check **Software version**, then **CMS delivery** if the
+site uses CMS content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
 
 Debian package updates use the existing SSH session. Review them with
@@ -195,17 +196,20 @@ resetting Android or changing the maintenance key requires a new
 approval. Sites that disallow ADB need a separately approved update
 method.
 
-Then run the preflight from the maintenance computer with the approved
-signed APK:
+For an already registered Player use the four-digit ID on the Server
+status page. Activate the maintenance tunnel and run:
 
 ```sh
 python3 player/update-player.py /path/to/fluxo-player.apk \
-  --via fluxo-1001 --lan-ip 172.27.73.1 --serial 172.27.73.194:5555
+  --via fluxo-1001 --player-id 1002 --apply
 ```
 
-Use the addresses from the actual site. The first run verifies the route,
-Android's ADB authentication setting, package, version and signing
-certificate. Repeat with `--apply` to install.
+The updater resolves one current registration on the isolated Player LAN.
+It checks the route, Android's ADB authentication, package, version and
+signing certificate before it installs. If the identical APK is installed,
+it reports success without restarting playback. Omit `--apply` for preflight
+only. If the Player is not registered, replace `--player-id 1002` with the
+verified LAN addresses, for example `--lan-ip 172.27.73.1 --serial 172.27.73.194:5555`.
 Check that the PIN, device ID and start URL still work and playback
 resumes. If the site uses browser installation instead, give the operator
 an approved HTTPS download for the signed APK and have them confirm the

@@ -14,6 +14,8 @@ use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Versions\Model as Version;
+use Systopic\System\Auth\Identity;
+use Systopic\System\Queries\MediaNodes\MediaNodes;
 use Systopic\System\Tables\Users\Model as User;
 
 /**
@@ -72,6 +74,8 @@ final class Builder
     private array $temporary = [];
 
     private int $unrecorded = 0;
+    private ?array $visitorAcls = null;
+    private array $readableMedia = [];
 
     public function __construct(
         private readonly Scope $scope,
@@ -594,6 +598,10 @@ final class Builder
                 continue;
             }
             $done[$path] = true;
+            if (!$this->mediaIsPublic($path)) {
+                $this->notes[] = "Unavailable to anonymous playback: $path";
+                continue;
+            }
             $file = "$public/$path";
             if (!is_file($file) && str_starts_with($path, 'var/formats/') && !preg_match('~\s~', $path)) {
                 // image formats are made on the first request: ask the site for them
@@ -618,6 +626,10 @@ final class Builder
                     $this->notes[] = "Outside the public files: $path";
                     continue;
                 }
+                if (!$this->mediaIsPublic(substr(str_replace('\\', '/', $real), strlen($root)))) {
+                    $this->notes[] = "Unavailable to anonymous playback: $path";
+                    continue;
+                }
             }
             $out[$path] = ['file' => $file, 'sha256' => $this->hashes->hash($file), 'size' => (int) filesize($file)];
             if (str_ends_with(strtolower($path), '.css')) {
@@ -631,6 +643,24 @@ final class Builder
             }
         }
         return $out;
+    }
+
+    private function mediaIsPublic(string $path): bool
+    {
+        if (!defined('PAGE_ACL') || !PAGE_ACL || !preg_match('~^var/(?:original|formats)/~i', $path)) {
+            return true;
+        }
+        if (!preg_match('~^var/(?:original/|formats/(?:[^/]+/)?)([0-9]{3})/([0-9]{2,5})/[^/]+$~iD', $path, $parts)) {
+            return false;
+        }
+        $id = (int) ($parts[1] . $parts[2]);
+        if (!isset($this->readableMedia[$id])) {
+            $node = (MediaNodes::byMediaIds($this->scope, [$id])[$id] ?? null)?->node;
+            $this->visitorAcls ??= Identity::anonymous($this->scope)->readAclIds;
+            $this->readableMedia[$id] = $node !== null && !$node->isTrashed
+                && in_array($node->relationId('acl'), $this->visitorAcls, true);
+        }
+        return $this->readableMedia[$id];
     }
 
     /**

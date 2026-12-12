@@ -131,6 +131,12 @@ def content_version():
     return active_version(host.CONTENT)
 
 
+def cms_delivery_state():
+    if not host.CMS_CONFIG.is_file():
+        return "unconfigured"
+    return "running" if service_active(host.CMS_UNIT) else "stopped"
+
+
 def collect(site):
     sockets = listeners()
 
@@ -174,6 +180,7 @@ def collect(site):
     return {
         "checks": {name: "ok" if value else "fault" for name, value in checks.items()},
         "content_version": content_version(),
+        "cms_delivery": cms_delivery_state(),
         "lan_mode": site.mode,
         "wan_maintenance": host.wan_setup_open(site),
     }

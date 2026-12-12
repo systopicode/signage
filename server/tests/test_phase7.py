@@ -24,7 +24,7 @@ def assets(version, label):
         "start": "/lobby/",
         "urls": {"/lobby/": 8, "/other/": 9},
         "pages": {"8": {"layer": base + "layers/8.json"}, "9": {"layer": base + "layers/9.json"}},
-        "players": {"lobby": {"url": "/lobby/", "pages": [8]}},
+        "players": {"lobby": {"url": "/lobby/", "pages": [8]}, "unassigned": {"url": None, "pages": []}},
         "assets": {"css": [base + "site%20style.css?v=1"], "js": [], "meta": []},
     }
     return {
@@ -101,6 +101,9 @@ class Phase7Test(unittest.TestCase):
 
             instance.request = request
             instance.maybe_report = lambda: None
+            with self.assertRaisesRegex(agent.HubError, "delivery instruction"):
+                instance.stage({"version": 1, "contentHash": "different"})
+            self.assertEqual(instance.held(), [])
             instance.stage({"version": 1})
             instance.activate(1)
             requests.clear()
@@ -117,6 +120,10 @@ class Phase7Test(unittest.TestCase):
                 instance.stage({"version": 4})
             self.assertEqual((Path(instance.site) / "v1/layers/8.json").read_bytes(), one["layers/8.json"])
             stylesheet = Path(instance.site) / "v1/site style.css"
+            stylesheet.write_bytes(b"x" * len(one["site style.css"]))
+            with self.assertRaisesRegex(agent.IncompleteVersion, "site style.css checksum differs"):
+                instance.activate(1)
+            self.assertEqual(instance.active(), 2)
             stylesheet.write_bytes(b"incomplete")
             with self.assertRaisesRegex(agent.HubError, "site style.css missing or incomplete"):
                 instance.activate(1)

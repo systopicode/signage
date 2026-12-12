@@ -118,6 +118,20 @@ class MaintenanceTest(unittest.TestCase):
                 update.check_update(SimpleNamespace(), ("ssh", "fluxo-1001", "adb", "-s", "fixture"), True)
             self.assertEqual(command.call_count, 2)
 
+    def test_remote_player_update_uses_only_a_unique_fresh_registration(self):
+        update = load("update_player", PLAYER / "update-player.py")
+        status = {"updated_at": 200, "lan_mode": "isoliert",
+                  "player_admin": [{"id": "1002", "address": "172.27.73.194"}]}
+        with patch.object(update, "output", side_effect=lambda *args: json.dumps(status)), \
+                patch.object(update.time, "time", return_value=210):
+            self.assertEqual(update.registered_address(["ssh", "fluxo-1001"], "1002"), "172.27.73.194")
+            status["player_admin"].append({"id": "1002", "address": "172.27.73.195"})
+            with self.assertRaisesRegex(ValueError, "exactly once"):
+                update.registered_address(["ssh", "fluxo-1001"], "1002")
+            status["updated_at"] = 100
+            with self.assertRaisesRegex(ValueError, "out of date"):
+                update.registered_address(["ssh", "fluxo-1001"], "1002")
+
     def test_signed_release_checks_provenance_before_starting_the_updater(self):
         openssl = shutil.which("openssl")
         if not openssl or not subprocess.check_output([openssl, "version"]).startswith(b"OpenSSL 3."):

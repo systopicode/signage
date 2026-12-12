@@ -13,8 +13,11 @@
 4. In the CMS, assign a page to the Player. Choose **Build** and preview
    the result using **Open**. Choose **Deliver**. Once the version appears
    as held, choose **Activate**. Open the Player’s kiosk URL to see it.
-5. For handover, check the selected version on the server status page
-   and the Player screen. Make a second test version. Confirm that
+   Assign at least one Player before building. Players still awaiting
+   an assignment display a notice and the assigned Players can play.
+5. On `/status`, check **CMS delivery** and **Active content version**. A
+   running service can still be waiting for its first activation. Verify
+   the selected version on the Player screen. Make a second test version. Confirm that
    **Deliver** leaves playback alone, **Activate** switches the page and
    **Roll back** restores it. Check playback with the hub offline.
 
@@ -27,8 +30,8 @@ DEV relay below supports browser commands for development.
 
 The appliance keeps enough verified content for its active version, a
 pending delivery and its previous held version. Downloads are bounded by
-the manifest size. If an asset is missing or incomplete before activation,
-the agent fetches it again while the current version keeps playing. Old
+the manifest size. Before activation the agent verifies file checksums and
+repairs missing or damaged assets while the current version keeps playing. Old
 partial downloads expire after a week. A delivery must leave the system
 reserve free.
 Before the first CMS activation, a manually published package remains
