@@ -15,7 +15,7 @@ sys.path.insert(0, str(PACKAGE))
 
 from fluxo import __version__, host, release
 from fluxo.cli import SETUP_LOCK
-from fluxo.media import atomic_write, locked
+from fluxo.media import atomic_write, locked, prune_releases
 
 INSTALL = Path("/usr/local/lib/fluxo-server")
 COMMAND = Path("/usr/local/bin/fluxo-server")
@@ -137,6 +137,15 @@ def main():
             raise ValueError("Close temporary WAN SSH and verify maintenance access before updating.")
         install_runtime(site)
         host.configure_log_retention()
+        try:
+            prune_releases(host.CONTENT)
+        except OSError as error:
+            print(f"Content cleanup deferred: {error}", file=sys.stderr)
+        try:
+            host.configure_package_storage()
+            host.clear_package_cache(keep_indexes=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"Debian package cache cleanup deferred: {error}", file=sys.stderr)
         print(f"PASS fluxo SERVER {__version__} installed and checked")
 
 

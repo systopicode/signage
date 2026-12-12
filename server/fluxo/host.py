@@ -71,6 +71,16 @@ RuntimeMaxUse=16M
 MaxRetentionSec=14day
 """
 REBOOT_REQUIRED = Path("/run/reboot-required")
+APT_STORAGE_CONFIG = Path("/etc/apt/apt.conf.d/60-fluxo-storage")
+APT_LISTS = Path("/var/lib/apt/lists")
+APT_CACHE = Path("/var/cache/apt")
+APT_STORAGE = '''\
+#clear Acquire::Languages;
+Acquire::Languages "none";
+APT::Keep-Downloaded-Packages "false";
+Dir::Cache::pkgcache "";
+Dir::Cache::srcpkgcache "";
+'''
 UNITS = ("fluxo-firewall", "fluxo-lan", "fluxo-dns", "fluxo-relay", "fluxo-web", "fluxo-mdns", "fluxo-zert")
 ISOLATED_UNITS = ("fluxo-dns", "fluxo-mdns")
 PACKAGES = (
@@ -603,6 +613,7 @@ APT_INSTALL_OPTIONS = ("-y", "--no-remove", "-o", "Dpkg::Options::=--force-confo
 
 def prepare_package_install(package_cache):
     configure_debian_mirror()
+    configure_package_storage()
     env = os.environ | {"DEBIAN_FRONTEND": "noninteractive", "NEEDRESTART_MODE": "l"}
     run("apt-get", "-o", "Acquire::Retries=3", "-o", "APT::Update::Error-Mode=any", "update", env=env)
     if package_cache is not None:
@@ -635,11 +646,20 @@ def install_dependencies(site, package_cache=None, *, apt_env=None):
         install_mdns()
 
 
-def clear_package_cache():
+def configure_package_storage():
+    if not APT_STORAGE_CONFIG.is_file() or APT_STORAGE_CONFIG.read_text() != APT_STORAGE:
+        atomic_write(APT_STORAGE_CONFIG, APT_STORAGE, 0o644)
+
+
+def clear_package_cache(*, keep_indexes=False):
     run("apt-get", "clean")
-    run("apt-get", "distclean")
+    if not keep_indexes:
+        run("apt-get", "distclean")
+    for translation in APT_LISTS.glob("*_i18n_Translation-*"):
+        if translation.is_file() or translation.is_symlink():
+            translation.unlink(missing_ok=True)
     for filename in ("pkgcache.bin", "srcpkgcache.bin"):
-        (Path("/var/cache/apt") / filename).unlink(missing_ok=True)
+        (APT_CACHE / filename).unlink(missing_ok=True)
 
 
 def configure_log_retention():

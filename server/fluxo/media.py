@@ -7,9 +7,13 @@ import os
 import re
 import shutil
 import stat
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+RELEASE_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}")
+ENTRY_POINTS = ("index.html", "wall/index.html", "touch/index.html")
 
 
 def sync_dir(path):
@@ -223,15 +227,52 @@ def prepare_versioned_content(stage, version):
     sync_dir(version_dir)
 
 
+def prune_releases(content):
+    releases = content / "releases"
+    if releases.is_dir() and not releases.is_symlink():
+        with locked(content / ".publish.lock"):
+            prune_releases_locked(content)
+
+
+def prune_releases_locked(content, previous=None):
+    releases = content / "releases"
+    current = content / "current"
+    if not current.is_symlink():
+        return
+    target = current.readlink()
+    if target.parent != Path("releases"):
+        return
+    versions = {release.name: release for release in releases.iterdir()
+                if RELEASE_NAME.fullmatch(release.name) and not release.is_symlink()
+                and release.is_dir() and any((release / entry).is_file() for entry in ENTRY_POINTS)}
+    if target.name not in versions:
+        return
+    del versions[target.name]
+    if previous not in versions:
+        activated = current.lstat().st_mtime_ns
+        timestamps = {name: release.stat().st_mtime_ns for name, release in versions.items()}
+        previous = max((name for name, stamp in timestamps.items() if stamp <= activated),
+                       key=timestamps.get, default=None)
+    versions.pop(previous, None)
+    for release in versions.values():
+        try:
+            shutil.rmtree(release)
+        except OSError as error:
+            print(f"Could not remove old content version {release.name}: {error}", file=sys.stderr)
+
+
 def publish(content, source, version, *, cms_export=False):
-    if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}", version) is None:
+    if RELEASE_NAME.fullmatch(version) is None:
         raise ValueError("Invalid content version.")
     source = source.resolve(strict=True)
     if not source.is_dir() or source.is_relative_to(content) or content.is_relative_to(source):
         raise ValueError("Use a source folder outside the content store.")
     releases = content / "releases"
     releases.mkdir(parents=True, exist_ok=True, mode=0o755)
+    if releases.is_symlink():
+        raise ValueError("The content release directory must not be a symbolic link.")
     with locked(content / ".publish.lock"):
+        previous = active_version(content)
         release = releases / version
         for stale in releases.glob(".incoming-*"):
             if not stale.is_symlink() and stale.is_dir():
@@ -244,7 +285,7 @@ def publish(content, source, version, *, cms_export=False):
                 cms_version = verify_cms_export(stage)
                 if cms_version is not None:
                     prepare_versioned_content(stage, cms_version)
-            elif not any((stage / p).is_file() for p in ("index.html", "wall/index.html", "touch/index.html")):
+            elif not any((stage / entry).is_file() for entry in ENTRY_POINTS):
                 raise ValueError("The package needs index.html, wall/index.html or touch/index.html.")
             if release.exists() or release.is_symlink():
                 if release.is_symlink() or not release.is_dir() or tree_digest(stage) != tree_digest(release):
@@ -253,10 +294,14 @@ def publish(content, source, version, *, cms_export=False):
                 stage.chmod(0o755)
                 os.rename(stage, release)
                 sync_dir(releases)
-            link.unlink(missing_ok=True)
-            link.symlink_to(Path("releases") / version, target_is_directory=True)
-            os.replace(link, content / "current")
-            sync_dir(content)
+            current = content / "current"
+            target = Path("releases") / version
+            if not current.is_symlink() or current.readlink() != target:
+                link.unlink(missing_ok=True)
+                link.symlink_to(target, target_is_directory=True)
+                os.replace(link, current)
+                sync_dir(content)
+            prune_releases_locked(content, previous)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
             link.unlink(missing_ok=True)

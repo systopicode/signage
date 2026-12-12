@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from fluxo import access, cli, config, diagnostics, host, player_admin, usb
-from fluxo.media import active_version, publish
+from fluxo.media import active_version, prune_releases, publish
 
 
 SITE = config.Site("5873", "LED-Wand Foyer", "led-wand-foyer", "eth0", "eth1",
@@ -657,6 +657,42 @@ class PasswordTest(unittest.TestCase):
 
 
 class PublishTest(unittest.TestCase):
+    def test_publication_keeps_active_and_previous_versions_after_retry(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, content = (Path(work) / name for name in ("source", "content"))
+            source.mkdir()
+            releases = content / "releases"
+            for version in ("old", "lobby", "current"):
+                (source / "index.html").write_text(version)
+                publish(content, source, version)
+            self.assertEqual({release.name for release in releases.iterdir()}, {"lobby", "current"})
+            publish(content, source, "current")
+            self.assertEqual({release.name for release in releases.iterdir()}, {"lobby", "current"})
+            self.assertEqual((content / "current" / "index.html").read_text(), "current")
+
+    def test_update_prunes_legacy_releases_without_using_an_inactive_candidate(self):
+        with tempfile.TemporaryDirectory() as work:
+            content = Path(work) / "content"
+            releases = content / "releases"
+            for stamp, name in enumerate(("v1", "v2", "v3", "interrupted"), start=1):
+                release = releases / name
+                release.mkdir(parents=True)
+                (release / "index.html").write_text(name)
+                os.utime(release, (stamp, stamp))
+            pointer = content / "current"
+            pointer.symlink_to("releases/v3")
+            os.utime(pointer, (3, 3), follow_symlinks=False)
+            external = Path(work) / "external"
+            external.mkdir()
+            (external / "index.html").write_text("unmanaged")
+            (releases / "linked").symlink_to(external)
+            (releases / "notes").mkdir()
+            prune_releases(content)
+            prune_releases(content)
+            self.assertEqual({release.name for release in releases.iterdir()}, {"v2", "v3", "linked", "notes"})
+            self.assertEqual((external / "index.html").read_text(), "unmanaged")
+            self.assertEqual((pointer / "index.html").read_text(), "v3")
+
     def test_cms_export_uses_verified_files_and_keeps_previous_release_on_error(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

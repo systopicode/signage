@@ -131,7 +131,15 @@ VPN HTTPS policy during this routine update.
 
 Debian package updates use the existing SSH session. Review them with
 `sudo apt-get update` and `apt-get -s upgrade` before applying them in the
-maintenance window. The updater above installs the Fluxo appliance code.
+maintenance window. The Fluxo installer and updater disable translated package
+descriptions. The Fluxo updater clears downloaded Debian packages and old
+translation caches after the health check. It keeps existing Debian package
+indexes available for maintenance.
+
+After a successful software update the server also trims manually published
+content to the active release and one rollback release. On an older server,
+it chooses the newest complete release that existed before the current one
+was activated. The CMS agent manages its separately delivered content.
 
 ### Prepare signed releases and provision the appliance
 

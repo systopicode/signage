@@ -66,12 +66,15 @@
 | `/etc/fluxo-server/Caddyfile` und `relay.json` | HTTPS und Centrifugo. Relay-Konfiguration enthält Secrets. |
 | `/etc/fluxo-server/mdns.env` | LAN-Adresse und die angekündigten `.local`-Namen |
 | `/var/lib/fluxo-server/caddy` | Persistente CA samt Schlüsseln und Server-Zertifikaten |
-| `/var/lib/fluxo-server/content/releases` | Vollständig kopierte Inhaltsversionen |
+| `/var/lib/fluxo-server/content/releases` | Aktive manuelle Inhaltsversion und bis zu eine Rückfallversion |
 | `/var/lib/fluxo-server/content/current` | Atomar ausgetauschter Zeiger auf die aktive Version |
 | `/var/lib/fluxo-server/device/status.html` | Gerätedaten unter `/status`, unabhängig von der aktiven Inhaltsversion |
 | `fluxo-firewall`, `fluxo-lan`, `fluxo-dns`, `fluxo-mdns` | Netztrennung, LAN-Adresse, DHCP/DNS und `.local` im isolierten LAN |
 | `fluxo-web`, `fluxo-relay`, `fluxo-zert` | Caddy, Centrifugo und USER-Taster/USB |
 | `fluxo-status.timer` | Schreibt etwa alle 30 Sekunden einen lokalen Betriebsbericht nach `/run/fluxo-status/status.json` |
+
+Manuelle Veröffentlichungen und Fluxo-Softwareupdates räumen alte manuelle
+Inhaltsversionen auf. Der CMS-Agent verwaltet seine Versionsdateien separat.
 
 Die Firewall lässt am isolierten LAN DHCP, DNS, mDNS über UDP 5353,
 HTTPS und Ping zu. Antworten von mDNS bleiben an diesem LAN-Port.

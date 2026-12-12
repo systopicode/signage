@@ -313,3 +313,26 @@ class MaintenanceTest(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     host.configure_log_retention()
                 self.assertIn("SystemMaxUse=128M", config.read_text())
+
+    def test_package_storage_preserves_indexes_for_pending_debian_updates(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            config, lists, cache = (folder / name for name in ("apt.conf.d/60-fluxo-storage", "lists", "cache"))
+            lists.mkdir()
+            cache.mkdir()
+            translation = lists / "debian_main_i18n_Translation-en.lz4"
+            packages = lists / "debian_main_binary-arm64_Packages.lz4"
+            sources = lists / "debian_main_source_Sources.lz4"
+            for path in (translation, packages, sources, cache / "pkgcache.bin", cache / "srcpkgcache.bin"):
+                path.touch()
+            with (patch.object(host, "APT_STORAGE_CONFIG", config), patch.object(host, "APT_LISTS", lists),
+                  patch.object(host, "APT_CACHE", cache), patch.object(host, "configure_debian_mirror"),
+                  patch.object(host, "run") as run):
+                host.prepare_package_install(None)
+                self.assertIn('Acquire::Languages "none";', config.read_text())
+                run.reset_mock()
+                host.clear_package_cache(keep_indexes=True)
+                run.assert_called_once_with("apt-get", "clean")
+                self.assertFalse(translation.exists())
+                self.assertEqual(set(lists.iterdir()), {packages, sources})
+                self.assertEqual(list(cache.iterdir()), [])

@@ -227,8 +227,9 @@ mkdir "$setup_dir/packages"
 tar -xzf ~/fluxo-debian-trixie-arm64-cache-2026-12-09.tar.gz -C "$setup_dir/packages"
 ```
 
-Der Assistent lädt die signierten Debian-Paketlisten und installiert die
-regulären Updates und benötigten Dienste automatisch. Am Ende meldet er
+Der Assistent lädt die signierten Debian-Paketlisten ohne übersetzte
+Paketbeschreibungen. Er installiert die regulären Updates und benötigten
+Dienste automatisch. Am Ende meldet er
 noch anstehende Paketänderungen und einen von Debian gemeldeten
 Neustartbedarf. Bei verbleibenden Paketänderungen sind die Paketlisten
 für die Prüfung mit `apt-get --simulate dist-upgrade` noch vorhanden.
@@ -457,6 +458,10 @@ For a plain static package, supply a folder containing `index.html`,
 ```sh
 sudo fluxo-server publish /path/to/static-content 2026-12-11.1
 ```
+
+After a successful manual publication, the server keeps the new active
+version and the previous active version for rollback. Keep the approved
+original exports outside the NanoPi for any older rollback.
 
 ## Update an installed server
 
