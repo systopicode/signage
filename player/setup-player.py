@@ -45,17 +45,17 @@ def prepare_office(directory):
         account = run("whoami.exe", "/user", "/fo", "csv", "/nh").decode(errors="replace").strip()
         sid = next(csv.reader([account]))[-1]
         if not re.fullmatch(r"S-1-(?:[0-9]+-)*[0-9]+", sid):
-            raise ValueError("Das Windows-Benutzerkonto konnte nicht bestimmt werden.")
+            raise ValueError("Could not identify the Windows account.")
         run("icacls.exe", str(directory), "/grant:r", f"*{sid}:(OI)(CI)F", "/inheritance:r")
     elif directory.stat().st_mode & 0o077:
-        raise ValueError(f"Das Büroverzeichnis muss privat sein. Rechte prüfen: {directory}")
+        raise ValueError(f"The office setup directory must be private. Check permissions for {directory}.")
 
 
 def office_ca(directory):
     directory.mkdir(parents=True, mode=0o700, exist_ok=True)
     key, cert = directory / "office-ca.key", directory / "office-ca.crt"
     if key.exists() != cert.exists():
-        raise ValueError("Das Schlüssel- und Zertifikatspaar der Büro-CA ist unvollständig.")
+        raise ValueError("The office CA is missing its key or certificate.")
     if not key.exists():
         with tempfile.TemporaryDirectory(dir=directory) as work:
             folder = Path(work)
@@ -68,7 +68,7 @@ def office_ca(directory):
             (folder / "key").replace(key)
             (folder / "cert").replace(cert)
     if sys.platform != "win32" and key.stat().st_mode & 0o077:
-        raise ValueError("Der private CA-Schlüssel darf nur für das eigene Konto lesbar sein.")
+        raise ValueError("Only your account should be able to read the private CA key.")
     return key, cert
 
 
@@ -107,7 +107,7 @@ def install_profile(adb, serial, encoded):
     command = shlex.join(("content", "call", "--uri", f"content://{PACKAGE}.office", "--method", "install", "--arg", encoded))
     result = run(adb, "-s", serial, "shell", "sh", input_data=(command + "\n").encode())
     if b"installed=true" not in result:
-        raise ValueError("Die App konnte das Büroprofil nicht übernehmen. Paket und Device Owner prüfen.")
+        raise ValueError("The app could not apply the office profile. Check the installed app and Android device owner settings.")
 
 
 def choose(label, current=None):
@@ -139,13 +139,13 @@ def find_adb():
 
 def download_adb(directory):
     if sys.platform not in ADB_DOWNLOADS:
-        raise ValueError("ADB fehlt. Auf Ubuntu den Starter setup-player.sh verwenden.")
+        raise ValueError("ADB is missing. On Ubuntu, run setup-player.sh.")
     suffix, expected = ADB_DOWNLOADS[sys.platform]
     archive_name = f"platform-tools_r{ADB_RELEASE}-{suffix}.zip"
     binary_name = "adb.exe" if sys.platform == "win32" else "adb"
     target = directory / f"platform-tools-{ADB_RELEASE}-{suffix}"
     if not (target / binary_name).is_file():
-        print(f"Lade Android Platform Tools {ADB_RELEASE} von Google …", flush=True)
+        print(f"Downloading Android Platform Tools {ADB_RELEASE} from Google …", flush=True)
         with tempfile.TemporaryDirectory(dir=directory) as work:
             temp = Path(work)
             archive = temp / archive_name
@@ -156,11 +156,11 @@ def download_adb(directory):
                 while chunk := source.read(1024 * 1024):
                     total += len(chunk)
                     if total > 64 * 1024 * 1024:
-                        raise ValueError("Der Platform-Tools-Download ist zu groß.")
+                        raise ValueError("The Platform Tools download exceeds the expected size.")
                     digest.update(chunk)
                     out.write(chunk)
             if digest.hexdigest() != expected:
-                raise ValueError("Die SHA-256-Prüfsumme der Android Platform Tools stimmt nicht.")
+                raise ValueError("SHA-256 checksum mismatch for Android Platform Tools.")
             with zipfile.ZipFile(archive) as package:
                 package.extractall(temp)
             (temp / "platform-tools" / binary_name).chmod(0o700)
@@ -171,7 +171,7 @@ def download_adb(directory):
 def ensure_host_tools(args):
     for tool in ("ssh", "openssl"):
         if not shutil.which(tool):
-            raise ValueError(f"{tool} fehlt. Bitte den Starter für dein Betriebssystem verwenden.")
+            raise ValueError(f"{tool} is missing. Use the launcher for your operating system.")
     if not args.adb:
         args.adb = download_adb(args.ca_directory)
     run(args.adb, "version")
@@ -180,25 +180,25 @@ def ensure_host_tools(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="fluxo PLAYER im Büro einrichten")
+    parser = argparse.ArgumentParser(description="Set up fluxo PLAYER for the office")
     parser.add_argument("--adb", default=find_adb())
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--serial")
-    target.add_argument("--adb-address", type=ipaddress.IPv4Address, help="IPv4-Adresse der Box für ADB über Ethernet")
+    target.add_argument("--adb-address", type=ipaddress.IPv4Address, help="device IPv4 address for ADB over Ethernet")
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--address")
-    parser.add_argument("--server", help="SSH-Ziel des fluxo SERVER")
-    parser.add_argument("--status-url", help="HTTPS-Adresse der Statusseite des fluxo SERVER")
+    parser.add_argument("--server", help="fluxo SERVER SSH target")
+    parser.add_argument("--status-url", help="HTTPS URL of the fluxo SERVER status page")
     parser.add_argument("--ca-directory", type=Path, default=office_directory())
-    parser.add_argument("--check-host", action="store_true", help="Einrichtungsrechner ohne Player prüfen")
+    parser.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
     args = parser.parse_args()
     os.umask(0o077)
     office = args.ca_directory = args.ca_directory.expanduser()
-    print("fluxo PLAYER · Einrichtung", flush=True)
+    print("fluxo PLAYER · Setup", flush=True)
     prepare_office(office)
     ensure_host_tools(args)
     if args.check_host:
-        print("ADB, OpenSSL und OpenSSH-Client sind verfügbar.")
+        print("ADB, OpenSSL and the OpenSSH client are available.")
         return
     preferences = office / "setup.json"
     saved = json.loads(preferences.read_text()) if preferences.is_file() else {}
@@ -208,56 +208,56 @@ def main():
         run(args.adb, "connect", selected_serial)
     devices = authorized_devices(args.adb)
     if args.adb_address is not None and selected_serial not in devices:
-        print("Auf der Box Allow USB debugging? für diesen Rechner bestätigen. "
-              "Android verwendet diese Meldung auch bei ADB über Ethernet.", flush=True)
+        print("On the box, accept Allow USB debugging? for this computer. "
+              "Android uses the same prompt for ADB over Ethernet.", flush=True)
         if sys.stdin.isatty():
-            input("Nach der Bestätigung Eingabetaste drücken, um die Freigabe zu prüfen. ")
+            input("After accepting, press Enter to check access. ")
             devices = authorized_devices(args.adb)
     elif not devices:
         print(
-            "Die Box ist noch nicht für ADB freigegeben. Ersteinrichtung am Orbsmart S89L:\n"
-            "1. Netzteil an USB-C, Monitor an HDMI und Ethernet ins Player-LAN stecken. "
-            "Eine USB-Maus kommt an die USB-Host-Buchse. Die Orbsmart-Fernbedienung geht ebenfalls.\n"
-            "2. Settings → Device Preferences → Inputs & Devices → USB öffnen. "
-            "USB Mode auf Device stellen.\n"
-            "3. Settings → Device Preferences → Additional settings öffnet eine zweite Einstellungs-App.\n"
-            "   Fehlt unter System der Eintrag Developer options, zurück zur Hauptliste dieser App gehen.\n"
-            "   Unter About device oder About tablet den Eintrag Build number siebenmal anklicken.\n"
-            "   Unter System → Developer options USB debugging einschalten.\n"
-            "4. Die USB-OTG-Buchse mit einem Datenkabel direkt am Rechner anschließen. "
-            "Allow USB debugging? auf der Box bestätigen. Falls kein Dialog erscheint, "
-            "USB Mode prüfen, das Datenkabel neu einstecken und bei Bedarf ein anderes verwenden.",
+            "ADB access is not authorized. On a new Orbsmart S89L:\n"
+            "1. Connect power to USB-C, the display to HDMI and Ethernet to the Player LAN. "
+            "Use the Orbsmart remote or plug a mouse into the USB host port.\n"
+            "2. Open Settings → Device Preferences → Inputs & Devices → USB. "
+            "Set USB Mode to Device.\n"
+            "3. Open Settings → Device Preferences → Additional settings.\n"
+            "   If Developer options is missing under System, return to the main settings list.\n"
+            "   Tap Build number seven times under About device or About tablet.\n"
+            "   Enable USB debugging under System → Developer options.\n"
+            "4. Connect the USB OTG port directly to this computer with a data cable. "
+            "Accept Allow USB debugging? on the box. If the prompt does not appear, "
+            "check USB Mode, reconnect the cable and try a different data cable if needed.",
             flush=True,
         )
         if sys.stdin.isatty():
-            input("Nach der Bestätigung Eingabetaste drücken, um die Box erneut zu suchen. ")
+            input("After accepting, press Enter to look for the box again. ")
             devices = authorized_devices(args.adb)
     if not devices:
-        raise ValueError("Die Box ist noch nicht als autorisiertes ADB-Gerät sichtbar.")
-    serial = selected_serial or (devices[0] if len(devices) == 1 else choose("Box auswählen (" + ", ".join(devices) + ")"))
+        raise ValueError("ADB does not list an authorized box yet.")
+    serial = selected_serial or (devices[0] if len(devices) == 1 else choose("Select a box (" + ", ".join(devices) + ")"))
     if serial not in devices:
-        raise ValueError("Die gewählte Box ist nicht als autorisiertes ADB-Gerät verbunden.")
+        raise ValueError("The selected box is not connected as an authorized ADB device.")
     addresses = known_addresses(args.adb, serial)
     if not addresses:
-        raise ValueError("Die Box braucht zuerst eine erreichbare IPv4-Adresse im Player-LAN.")
+        raise ValueError("The box needs a reachable IPv4 address on the Player LAN.")
     address = str(ipaddress.IPv4Address(args.address or (addresses[0] if len(addresses) == 1 else
-                                                        choose("Adresse im Player-LAN (" + ", ".join(addresses) + ")"))))
+                                                        choose("Address on the Player LAN (" + ", ".join(addresses) + ")"))))
     if address not in addresses:
-        raise ValueError("Diese IP ist aktuell nicht auf der gewählten Box eingerichtet.")
-    apk = args.apk or latest_apk() or Path(choose("Pfad zur signierten fluxo-PLAYER-APK"))
+        raise ValueError("The selected box does not have this IP address.")
+    apk = args.apk or latest_apk() or Path(choose("Path to the signed fluxo PLAYER APK"))
     if not apk.is_file():
-        raise ValueError("Die APK wurde unter diesem Pfad nicht gefunden.")
-    server = args.server or saved.get("server") or choose("Büroserver (SSH-Alias oder Benutzer@Host)")
+        raise ValueError("No APK found at that path.")
+    server = args.server or saved.get("server") or choose("Office server (SSH alias or user@host)")
     if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,160}", server) is None:
-        raise ValueError("Ungültiges SSH-Ziel.")
+        raise ValueError("Invalid SSH target.")
     saved_url = saved.get("status_url") if server == saved.get("server") else None
-    status_url = args.status_url or saved_url or choose("HTTPS-Adresse der Statusseite des Büroservers")
+    status_url = args.status_url or saved_url or choose("Office server status page HTTPS URL")
     parsed = urlsplit(status_url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.path != "/status.html" or parsed.username:
-        raise ValueError("Bitte die vollständige HTTPS-Adresse bis /status.html angeben.")
+        raise ValueError("Enter the full HTTPS URL ending in /status.html.")
 
     adb = (args.adb, "-s", serial)
-    print(f"Installiere {apk.name} auf {serial}.", flush=True)
+    print(f"Installing {apk.name} on {serial}.", flush=True)
     run(*adb, "install", "-r", str(apk.absolute()))
     owners = run(*adb, "shell", "dpm", "list-owners").decode()
     if not any(PACKAGE + "/" in line and "DeviceOwner" in line for line in owners.splitlines()):
@@ -265,7 +265,7 @@ def main():
     try:
         run(*adb, "shell", "pm", "grant", PACKAGE, "android.permission.WRITE_SECURE_SETTINGS")
     except subprocess.CalledProcessError:
-        print("Android hat die Freigabe für Gerätename und Systemrotation abgelehnt. Player und PIN-Einrichtung sind verfügbar.")
+        print("Android did not grant permission to set the device name or rotation. You can still use the Player and set its PIN.")
 
     new_ca = not (office / "office-ca.crt").is_file()
     ca_key, ca_cert = office_ca(office)
@@ -273,14 +273,14 @@ def main():
     install_profile(args.adb, serial, payload)
     run(*adb, "shell", "am", "force-stop", PACKAGE)
     run(*adb, "shell", "am", "start", "-n", PACKAGE + "/.PlayerActivity")
-    print("Bei einer neuen Box am Bildschirm „Zum Startbildschirm hinzufügen“ bestätigen, falls Android danach fragt.", flush=True)
+    print("On a new box, accept Add to Home screen if Android asks.", flush=True)
     if new_ca:
-        print(f"Einmalig auf diesem Rechner der öffentlichen Büro-CA vertrauen: {ca_cert}", flush=True)
-    print(f"Zugangscode für Geräte ohne eingerichtete PIN: {code}", flush=True)
+        print(f"Trust this public office CA on this computer once, after verifying its fingerprint: {ca_cert}", flush=True)
+    print(f"Setup code for a device without a PIN: {code}", flush=True)
     subprocess.run(["ssh", "-t", server, "sudo", "fluxo-server", "register-player", address, fingerprint], check=True)
     preferences.write_text(json.dumps({"server": server, "status_url": status_url}) + "\n")
-    print("Auf der fluxo SERVER Statusseite auf „Neuer Player“ → „Konfigurieren“ klicken.")
-    print(f"Direkter Zugang: https://{address}:{PORT}/", flush=True)
+    print("On the fluxo SERVER status page, select Player awaiting setup.")
+    print(f"Direct address: https://{address}:{PORT}/", flush=True)
     webbrowser.open(status_url)
 
 
@@ -289,5 +289,5 @@ if __name__ == "__main__":
         main()
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         # Provisioning failures can refer to an ADB request containing secrets.
-        detail = str(error) if not isinstance(error, subprocess.CalledProcessError) else "ADB-, OpenSSL- oder SSH-Schritt fehlgeschlagen."
+        detail = str(error) if not isinstance(error, subprocess.CalledProcessError) else "An ADB, OpenSSL or SSH command failed."
         raise SystemExit(f"fluxo PLAYER: {detail}")

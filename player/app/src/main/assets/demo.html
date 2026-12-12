@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>fluxo PLAYER · Wiedergabedemo</title>
+    <title>fluxo PLAYER · Playback demo</title>
     <style>
         * { box-sizing: border-box }
         body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; overflow: hidden;
@@ -35,14 +35,14 @@
 <div class="inset" aria-hidden="true"></div>
 <main>
     <h1>fluxo PLAYER</h1>
-    <p>Wiedergabedemo</p>
+    <p>Playback demo</p>
     <div class="diagnostics">
-        <p id="output">Ausgabemodus wird ermittelt</p>
+        <p id="output">Checking output mode</p>
         <p id="viewport"></p>
     </div>
     <div class="fit-guide">
         <div class="square" aria-hidden="true"></div>
-        <p>Der weiße Rahmen soll ganz sichtbar sein. Fehlt eine Kante, wähle am Fernseher ein Bildformat ohne Zoom. Die gestrichelte Linie zeigt 5 % Randabstand.</p>
+        <p>The entire white border should be visible. If an edge is missing, turn off zoom on the display. The dashed line marks a 5% margin.</p>
     </div>
 </main>
 <script>
@@ -52,10 +52,10 @@
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.round(canvas.clientWidth * ratio);
         canvas.height = Math.round(canvas.clientHeight * ratio);
-        document.querySelector('#viewport').textContent = `Browserfläche ${innerWidth} × ${innerHeight} CSS‑px`;
+        document.querySelector('#viewport').textContent = `Browser viewport ${innerWidth} × ${innerHeight} CSS‑px`;
     }
     window.setOutputResolution = (width, height) => {
-        document.querySelector('#output').textContent = `Ausgabemodus ${width} × ${height} px`;
+        document.querySelector('#output').textContent = `Output mode ${width} × ${height} px`;
     };
     function frame(time) {
         const {width, height} = canvas;

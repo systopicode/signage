@@ -49,7 +49,7 @@ def copy_regular(source, target, parent_fd):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(source.name, flags, dir_fd=parent_fd), "rb") as src:
         if not stat.S_ISREG(os.fstat(src.fileno()).st_mode):
-            raise ValueError(f"Keine reguläre Datei: {source}")
+            raise ValueError(f"Not a regular file: {source}")
         with target.open("xb") as dst:
             os.fchmod(dst.fileno(), 0o644)
             shutil.copyfileobj(src, dst)
@@ -71,7 +71,7 @@ def copy_tree(source, target, *, parent_fd=None):
                 elif stat.S_ISREG(mode):
                     copy_regular(source / entry.name, dest, folder)
                 else:
-                    raise ValueError(f"Nur reguläre Dateien und Verzeichnisse erlaubt: {source / entry.name}")
+                    raise ValueError(f"Only regular files and directories are allowed: {source / entry.name}")
     finally:
         os.close(folder)
     sync_dir(target)
@@ -106,82 +106,82 @@ def is_cms_export(stage):
 def verify_cms_export(stage):
     manifest_path = stage / "manifest.json"
     if not manifest_path.is_file():
-        raise ValueError("Im CMS-Export fehlt manifest.json.")
+        raise ValueError("The CMS export is missing manifest.json.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     files = manifest.get("files") if isinstance(manifest, dict) else None
     if not isinstance(files, dict) or not files:
-        raise ValueError("manifest.json enthält keine Dateiliste für einen CMS-Export.")
+        raise ValueError("manifest.json has no CMS export file list.")
 
     actual = {item.relative_to(stage).as_posix(): item for item in stage.rglob("*")
               if item.is_file() and item != manifest_path}
     missing = files.keys() - actual.keys()
     extra = actual.keys() - files.keys()
     if missing:
-        raise ValueError(f"Im CMS-Export fehlt eine Datei aus dem Manifest: {min(missing)}.")
+        raise ValueError(f"The CMS export is missing a file listed in its manifest: {min(missing)}.")
     if extra:
-        raise ValueError(f"Eine Datei fehlt im CMS-Manifest: {min(extra)}.")
+        raise ValueError(f"A file is missing from the CMS manifest: {min(extra)}.")
 
     required = {"index.html", "player/index.html", "player/player.js", "structure.json"}
     missing_player = required - actual.keys()
     if missing_player:
-        raise ValueError(f"Im CMS-Export fehlt eine Player-Datei: {min(missing_player)}.")
+        raise ValueError(f"The CMS export is missing a Player file: {min(missing_player)}.")
     for name, metadata in files.items():
         if not isinstance(metadata, dict):
-            raise ValueError(f"Ungültige Dateidaten im CMS-Manifest: {name}.")
+            raise ValueError(f"Invalid file record in the CMS manifest: {name}.")
         sha256, size = metadata.get("sha256"), metadata.get("size")
         if (type(size) is not int or size < 0 or not isinstance(sha256, str)
                 or re.fullmatch(r"[a-f0-9]{64}", sha256) is None):
-            raise ValueError(f"Ungültige Dateidaten im CMS-Manifest: {name}.")
+            raise ValueError(f"Invalid file record in the CMS manifest: {name}.")
         path = actual[name]
         if path.stat().st_size != size:
-            raise ValueError(f"Dateigröße stimmt nicht mit dem CMS-Manifest überein: {name}.")
+            raise ValueError(f"File size does not match the CMS manifest: {name}.")
         with path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != sha256:
-                raise ValueError(f"SHA-256 stimmt nicht mit dem CMS-Manifest überein: {name}.")
+                raise ValueError(f"SHA-256 does not match the CMS manifest: {name}.")
 
     structure = json.loads(actual["structure.json"].read_text(encoding="utf-8"))
     if not isinstance(structure, dict):
-        raise ValueError("structure.json enthält keine Player-Struktur.")
+        raise ValueError("structure.json has no Player structure.")
     pages, urls = structure.get("pages"), structure.get("urls")
     if not isinstance(pages, dict) or not pages or not isinstance(urls, dict) or not urls:
-        raise ValueError("structure.json enthält keine Seiten und Adressen.")
+        raise ValueError("structure.json has no pages or addresses.")
     start = structure.get("start")
     if not isinstance(start, str) or start not in urls:
-        raise ValueError("structure.json enthält keine gültige Startseite.")
+        raise ValueError("structure.json does not specify a valid start page.")
     assets = structure.get("assets")
     if not isinstance(assets, dict) or any(
         not isinstance(assets.get(kind), list) or any(not isinstance(item, str) for item in assets[kind])
         for kind in ("css", "js", "meta")
     ):
-        raise ValueError("structure.json enthält keine gültigen Listen für CSS, JavaScript und Meta-Tags.")
+        raise ValueError("structure.json does not have valid CSS, JavaScript and metadata lists.")
     for page in pages.values():
         layer = page.get("layer") if isinstance(page, dict) else None
         if not isinstance(layer, str) or layer not in actual:
-            raise ValueError("Für eine CMS-Seite fehlt der zugehörige Layer.")
+            raise ValueError("A CMS page is missing its layer.")
         data = json.loads(actual[layer].read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("body"), str):
-            raise ValueError(f"Der CMS-Layer enthält keinen HTML-Inhalt: {layer}.")
+            raise ValueError(f"The CMS layer has no HTML content: {layer}.")
     if any(str(node) not in pages for node in urls.values()):
-        raise ValueError("Eine Adresse im CMS-Export verweist auf eine fehlende Seite.")
+        raise ValueError("An address in the CMS export refers to a missing page.")
     players = structure.get("players", {})
     if players == []:
         return
     if not isinstance(players, dict):
-        raise ValueError("structure.json enthält eine ungültige Player-Zuordnung.")
+        raise ValueError("structure.json has an invalid Player mapping.")
     for player in players.values():
         if not isinstance(player, dict):
-            raise ValueError("structure.json enthält eine ungültige Player-Zuordnung.")
+            raise ValueError("structure.json has an invalid Player mapping.")
         address = player.get("url")
         if address is not None and (not isinstance(address, str) or address not in urls):
-            raise ValueError("Eine CMS-Player-Zuordnung verweist auf eine fehlende Seite.")
+            raise ValueError("A CMS Player mapping refers to a missing page.")
 
 
 def publish(content, source, version, *, cms_export=False):
     if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}", version) is None:
-        raise ValueError("Ungültige Inhaltsversion.")
+        raise ValueError("Invalid content version.")
     source = source.resolve(strict=True)
     if not source.is_dir() or source.is_relative_to(content) or content.is_relative_to(source):
-        raise ValueError("Der Quellordner muss außerhalb des Inhaltsspeichers liegen.")
+        raise ValueError("Use a source folder outside the content store.")
     releases = content / "releases"
     releases.mkdir(parents=True, exist_ok=True, mode=0o755)
     with locked(content / ".publish.lock"):
@@ -196,10 +196,10 @@ def publish(content, source, version, *, cms_export=False):
             if cms_export or is_cms_export(stage):
                 verify_cms_export(stage)
             elif not any((stage / p).is_file() for p in ("index.html", "wall/index.html", "touch/index.html")):
-                raise ValueError("Im Paket fehlt index.html, wall/index.html oder touch/index.html.")
+                raise ValueError("The package needs index.html, wall/index.html or touch/index.html.")
             if release.exists() or release.is_symlink():
                 if release.is_symlink() or not release.is_dir() or tree_digest(stage) != tree_digest(release):
-                    raise ValueError("Die Version existiert mit anderem Inhalt. Bitte eine neue Version verwenden.")
+                    raise ValueError("This version already contains different content. Use a new version.")
             else:
                 stage.chmod(0o755)
                 os.rename(stage, release)

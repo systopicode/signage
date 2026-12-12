@@ -18,7 +18,7 @@ def ipv4(text):
 def hostname(text):
     if (re.fullmatch(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", text) is None
             or text in RESERVED or re.fullmatch(r"fluxo-[0-9]{4}", text)):
-        raise ValueError("Alias: 1–63 Zeichen, Kleinbuchstaben, Zahlen und Bindestriche. Mit Buchstaben beginnen.")
+        raise ValueError("Use 1–63 lowercase letters, digits or hyphens. Start the alias with a letter.")
     return text
 
 
@@ -31,7 +31,7 @@ def suggest_alias(label):
 def endpoint(text):
     host, sep, port = text.rpartition(":")
     if not sep or not port.isdecimal() or not 1 <= int(port) <= 65535:
-        raise ValueError("Endpunkt bitte als Hostname:Port eingeben.")
+        raise ValueError("Enter the endpoint as hostname:port.")
     if host.startswith("[") and host.endswith("]"):
         ipaddress.IPv6Address(host[1:-1])
     else:
@@ -40,13 +40,13 @@ def endpoint(text):
             re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", part)
             for part in labels
         ):
-            raise ValueError("Ungültiger Hostname oder ungültige IP am WireGuard-Endpunkt.")
+            raise ValueError("Invalid WireGuard endpoint name or IP address.")
     return text
 
 
 def public_key(text):
     if len(text) != 44 or len(base64.b64decode(text, validate=True)) != 32:
-        raise ValueError("WireGuard erwartet einen öffentlichen Schlüssel mit 44 Zeichen.")
+        raise ValueError("Enter a 44-character WireGuard public key.")
     return text
 
 
@@ -66,6 +66,7 @@ class Site:
     vpn_gateway: str = ""
     vpn_public_key: str = ""
     setup_ssh: str = ""
+    vpn_https: bool = False
 
     @property
     def name(self):
@@ -84,6 +85,10 @@ class Site:
         return self.names + self.mdns_names
 
     @property
+    def ca_filename(self):
+        return f"{self.name}-ca.crt"
+
+    @property
     def subnet(self):
         return ipv4(self.lan_address).network
 
@@ -97,25 +102,25 @@ class Site:
 
     def verify(self):
         if not re.fullmatch(r"[0-9]{4}", self.device_id):
-            raise ValueError("Die Geräte-ID muss aus genau vier Ziffern bestehen.")
+            raise ValueError("Use exactly four digits for the device ID.")
         if self.alias:
             hostname(self.alias)
         if self.wan == self.lan or any(
             not re.fullmatch(r"[a-zA-Z0-9_.-]{1,15}", name) or name in {"lo", "fluxo"}
             for name in (self.wan, self.lan)
         ):
-            raise ValueError("WAN und LAN brauchen zwei verschiedene Ethernet-Schnittstellen.")
+            raise ValueError("Choose different Ethernet interfaces for WAN and LAN.")
         lan = ipv4(self.lan_address)
         if lan.ip in {lan.network.network_address, lan.network.broadcast_address}:
-            raise ValueError("Die LAN-Adresse muss eine verwendbare IPv4-Hostadresse sein.")
+            raise ValueError("Enter a usable IPv4 host address for the LAN.")
         if self.mode not in {"isoliert", "kundennetz"}:
-            raise ValueError("LAN-Modus muss isoliert oder kundennetz sein.")
+            raise ValueError("Choose isolated or customer-network mode.")
         if self.mode == "isoliert":
             first, last = map(ipaddress.IPv4Address, (self.pool_first, self.pool_last))
             if not (lan.network.network_address < first <= last < lan.network.broadcast_address):
-                raise ValueError("Der DHCP-Bereich muss vollständig im LAN-Subnetz liegen.")
+                raise ValueError("The entire DHCP range must be inside the LAN subnet.")
             if first <= lan.ip <= last:
-                raise ValueError("Die feste LAN-Adresse darf nicht im DHCP-Bereich liegen.")
+                raise ValueError("The static LAN IP must be outside the DHCP range.")
         endpoint(self.vpn_endpoint)
         if self.setup_ssh:
             ipaddress.ip_address(self.setup_ssh)
@@ -123,9 +128,11 @@ class Site:
             public_key(self.vpn_public_key)
             tunnel, gateway = map(ipaddress.IPv4Address, (self.vpn_address, self.vpn_gateway))
             if tunnel == gateway or tunnel in self.subnet or gateway in self.subnet:
-                raise ValueError("Die VPN-Adressen müssen unterschiedlich sein und außerhalb des LAN liegen.")
+                raise ValueError("Use different VPN addresses outside the LAN subnet.")
         elif self.vpn_address or self.vpn_gateway:
-            raise ValueError("VPN-Adresse, VPN-Gateway und öffentlicher Schlüssel gemeinsam angeben.")
+            raise ValueError("Provide the VPN address, gateway and public key together.")
+        if self.vpn_https and not self.vpn_enabled:
+            raise ValueError("Configure the VPN before enabling HTTPS over WireGuard.")
         return self
 
     def json(self):

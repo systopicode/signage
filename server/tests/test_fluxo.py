@@ -194,7 +194,7 @@ class ConfigTest(unittest.TestCase):
             with (mock.patch.object(host, "CENTRIFUGO", binary),
                   mock.patch.object(host, "download", side_effect=lambda _, target: target.write_bytes(b"fixture")) as download,
                   mock.patch.object(host, "run") as run,
-                  self.assertRaisesRegex(ValueError, "SHA-256 von Centrifugo")):
+                  self.assertRaisesRegex(ValueError, "Centrifugo SHA-256")):
                 host.install_relay()
             self.assertFalse(binary.exists())
         self.assertEqual(download.call_count, 1)
@@ -268,14 +268,14 @@ class WireGuardSetupTest(unittest.TestCase):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                                  {"wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
-                                  "player_contacts": [], "player_admin": []})
+                                  "player_contacts": [], "player_admin": [], "lan_devices": []})
 
     def test_device_key_is_shown_before_the_hub_confirmation(self):
         output = io.StringIO()
 
         def postpone(prompt):
-            self.assertIn("Öffentlicher Geräteschlüssel: device-key", output.getvalue())
-            self.assertIn("Peer am Hub gespeichert", prompt)
+            self.assertIn("Device public key: device-key", output.getvalue())
+            self.assertIn("save the peer on the hub", prompt)
             return "nein"
 
         with (contextlib.redirect_stdout(output), mock.patch.object(host, "ensure_private_key", return_value="private"),
@@ -289,7 +289,7 @@ class WireGuardSetupTest(unittest.TestCase):
 
     def test_reports_failed_handshake_and_keeps_settings_for_retry(self):
         hub_key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
-        entries = ["ja", "", hub_key, "10.213.67.2", "10.213.67.1"]
+        entries = ["yes", "", hub_key, "10.213.67.2", "10.213.67.1"]
         output = io.StringIO()
         with (contextlib.redirect_stdout(output), mock.patch.object(host, "ensure_private_key", return_value="private"),
               mock.patch.object(host, "out", return_value="device-key"), mock.patch("builtins.input", side_effect=entries),
@@ -300,7 +300,7 @@ class WireGuardSetupTest(unittest.TestCase):
         site = replace(SITE, vpn_public_key=hub_key, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
         persist.assert_called_once_with(site, "private")
         write.assert_called_once_with(host.CONFIG / "site.json", site.json())
-        self.assertIn("FAIL WireGuard-Handshake", output.getvalue())
+        self.assertIn("FAIL WireGuard handshake", output.getvalue())
         self.assertIn("sudo fluxo-server check --expect-vpn", output.getvalue())
 
 
@@ -325,6 +325,36 @@ class DiagnosticsTest(unittest.TestCase):
                 connection.request.assert_called_once_with("GET", "/health", headers={"Connection": "close"})
             player_admin.remove(SITE, address)
             self.assertEqual(player_admin.players(SITE), [])
+
+    def test_lan_devices_only_lists_observed_lan_addresses(self):
+        with tempfile.TemporaryDirectory() as work:
+            leases = Path(work) / "leases"
+            leases.write_text("2000 aa 172.27.73.52 lobby-player *\n"
+                              "500 bb 172.27.73.53 expired *\n"
+                              "2000 cc 192.0.2.90 off-lan *\n"
+                              "2000 dd 172.27.73.54 <unsafe> *\n")
+            neighbors = [
+                {"dst": "172.27.73.52", "lladdr": "aa", "state": ["REACHABLE"]},
+                {"dst": "172.27.73.55", "lladdr": "ee", "state": ["STALE"]},
+                {"dst": "172.27.73.56", "lladdr": "ff", "state": ["FAILED"]},
+            ]
+            self.assertEqual(player_admin.lan_devices(SITE, 1000, neighbors, leases), [
+                {"address": "172.27.73.52", "label": "lobby-player", "dhcp": True},
+                {"address": "172.27.73.54", "label": "", "dhcp": True},
+                {"address": "172.27.73.55", "label": "", "dhcp": False},
+            ])
+            self.assertEqual(player_admin.lan_devices(replace(SITE, mode="kundennetz"), 1000, neighbors, leases), [])
+
+    def test_maintenance_https_is_opt_in_and_bound_to_the_hub(self):
+        enabled = replace(SITE, vpn_public_key="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+                          vpn_address="10.213.67.2", vpn_gateway="10.213.67.1", vpn_https=True).verify()
+        rule = 'iifname "fluxo" ip saddr 10.213.67.1 ip daddr 10.213.67.2 tcp dport 443'
+        self.assertIn(rule, host.firewall(enabled))
+        self.assertNotIn(rule, host.firewall(replace(enabled, vpn_https=False)))
+        socket = host.vpn_https_units(enabled)[host.VPN_HTTPS_SOCKET]
+        self.assertIn("ListenStream=10.213.67.2:443\nBindToDevice=fluxo", socket)
+        with self.assertRaises(ValueError):
+            replace(SITE, vpn_https=True).verify()
 
     def test_player_contacts_expire_and_deduplicate_across_log_rotation(self):
         def entry(ts, path, status=204):
@@ -414,8 +444,8 @@ class PasswordTest(unittest.TestCase):
         candidate = replace(SITE, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
         for attempts, answers, after_preflight in (
             ([False], ["abbrechen"], []),
-            ([True, True], ["ja", "nein"], ["ssh", "apt", "runtime", "vpn"]),
-            ([False, True, True], ["testen", "ja", "nein"], ["vpn", "ssh", "apt", "runtime", "vpn"]),
+            ([True, True], ["ja", "nein", "nein"], ["ssh", "apt", "runtime", "vpn"]),
+            ([False, True, True], ["testen", "ja", "nein", "nein"], ["vpn", "ssh", "apt", "runtime", "vpn"]),
         ):
             events = []
             results = iter(attempts)
@@ -437,6 +467,7 @@ class PasswordTest(unittest.TestCase):
                   mock.patch.object(cli, "handover")):
                 system.initial_site.return_value = None
                 system.REBOOT_REQUIRED.is_file.return_value = False
+                system.LEGACY_VPN_HTTPS_FIREWALL.is_file.return_value = False
                 system.pending_package_changes.return_value = []
                 credentials.harden_ssh.side_effect = lambda _: events.append("ssh")
                 system.write_runtime.side_effect = lambda *_: events.append("runtime")
@@ -473,6 +504,7 @@ class PasswordTest(unittest.TestCase):
         system = mock.Mock()
         system.initial_site.return_value = None
         system.REBOOT_REQUIRED.is_file.return_value = False
+        system.LEGACY_VPN_HTTPS_FIREWALL.is_file.return_value = False
         system.pending_package_changes.return_value = []
         system.install_dependencies.side_effect = lambda *_, **_options: events.append("APT")
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
@@ -495,13 +527,14 @@ class PasswordTest(unittest.TestCase):
         message = output.getvalue()
         self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
-        self.assertIn("Der Stick wird formatiert.", message)
+        self.assertIn("The button erases the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 
     def test_installer_leaves_wan_handoff_open_if_vpn_is_incomplete(self):
         system = mock.Mock()
         system.initial_site.return_value = None
         system.REBOOT_REQUIRED.is_file.return_value = False
+        system.LEGACY_VPN_HTTPS_FIREWALL.is_file.return_value = False
         system.pending_package_changes.return_value = ["Inst waiting"]
         report = io.StringIO()
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(report),
@@ -522,13 +555,13 @@ class PasswordTest(unittest.TestCase):
         system.clear_package_cache.assert_not_called()
         self.assertEqual(ask.call_count, 2)
         self.assertIn("Inst waiting", report.getvalue())
-        self.assertIn("Inbetriebnahme offen", report.getvalue())
+        self.assertIn("Setup requires follow-up", report.getvalue())
 
     def test_recovery_command_describes_the_hardware_step(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             self.assertEqual(cli.recovery(None), 0)
-        self.assertIn("MASK-Taste", output.getvalue())
+        self.assertIn("Hold MASK", output.getvalue())
         self.assertIn("eMMC", output.getvalue())
 
     def test_login_banner_keeps_noninteractive_ssh_output_clean(self):
@@ -556,8 +589,8 @@ class PasswordTest(unittest.TestCase):
 
     def test_account_gate_rejects_empty_and_factory_passwords(self):
         for password, matches, error in (
-            ("fixture-hash", "pi", "eigenes Passwort"),
-            ("", None, "eigenes Passwort"),
+            ("fixture-hash", "pi", "unique password"),
+            ("", None, "unique password"),
             ("fixture-hash", None, None),
         ):
             with (self.subTest(error=error, password=password),
@@ -576,9 +609,9 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(host, "wan_setup_open", return_value=False)):
             cli.handover(None)
         summary = output.getvalue()
-        self.assertIn("Statusseite: https://led-wand-foyer.local/status.html", summary)
-        self.assertIn("VPN-IP der Box: 10.213.67.2", summary)
-        self.assertIn("SSH-Konto: fluxo-5873", summary)
+        self.assertIn("Status page: https://led-wand-foyer.local/status.html", summary)
+        self.assertIn("Device VPN IP: 10.213.67.2", summary)
+        self.assertIn("SSH account: fluxo-5873", summary)
         self.assertNotIn("peer-public-key", summary)
 
     def test_password_has_four_groups_and_requires_a_terminal(self):
@@ -643,12 +676,12 @@ class PublishTest(unittest.TestCase):
             structure["players"]["fixture"]["url"] = "/fehlend/"
             (source / "structure.json").write_text(json.dumps(structure))
             write_manifest()
-            with self.assertRaisesRegex(ValueError, "Player-Zuordnung"):
+            with self.assertRaisesRegex(ValueError, "Player mapping"):
                 publish(content, source, "paket-24-v2")
             for key, value, message in (
-                ("start", "/fehlend/", "Startseite"),
-                ("assets", None, "Listen für CSS"),
-                ("assets", {"css": [None], "js": [], "meta": []}, "Listen für CSS"),
+                ("start", "/fehlend/", "start page"),
+                ("assets", None, "valid CSS"),
+                ("assets", {"css": [None], "js": [], "meta": []}, "valid CSS"),
             ):
                 with self.subTest(key=key, value=value):
                     structure = json.loads(files["structure.json"])
@@ -660,7 +693,7 @@ class PublishTest(unittest.TestCase):
             (source / "structure.json").write_text(files["structure.json"])
             (source / "layers/8.json").write_text("{}")
             write_manifest()
-            with self.assertRaisesRegex(ValueError, "keinen HTML-Inhalt"):
+            with self.assertRaisesRegex(ValueError, "no HTML content"):
                 publish(content, source, "paket-24-v2")
             (source / "layers/8.json").write_text(files["layers/8.json"])
             write_manifest()
@@ -669,7 +702,7 @@ class PublishTest(unittest.TestCase):
                 publish(content, source, "paket-24-v2")
             (source / "player/player.js").write_text(files["player/player.js"])
             (source / "manifest.json").unlink()
-            with self.assertRaisesRegex(ValueError, "fehlt manifest.json"):
+            with self.assertRaisesRegex(ValueError, "missing manifest.json"):
                 publish(content, source, "paket-24-v2")
             self.assertEqual(active_version(content), "paket-24-v1")
             self.assertEqual((content / "current" / "video.mp4").read_text(), "original")

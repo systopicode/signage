@@ -1,5 +1,5 @@
 [Unit]
-Description=fluxo SERVER Zertifikatsexport per USER-Taster
+Description=fluxo SERVER Certificate export from the USER button
 Wants=fluxo-web.service
 After=fluxo-web.service systemd-udev-trigger.service
 

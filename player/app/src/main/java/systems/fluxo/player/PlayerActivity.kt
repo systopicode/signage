@@ -227,7 +227,7 @@ class PlayerActivity : Activity() {
 
     private fun officeAction(action: String, fields: Map<String, String>, reply: (String?) -> Unit) {
         if (isFinishing || isDestroyed || pending != null || preparingPin || dialog != null) {
-            reply("Der Player ist beschäftigt. Bitte erneut versuchen.")
+            reply("The Player is busy. Try again.")
             return
         }
         when (action) {

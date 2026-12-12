@@ -57,7 +57,7 @@ def ensure_account(user):
     except KeyError:
         host.run("useradd", "--create-home", "--shell", "/bin/bash", "--groups", "sudo", user)
     if "sudo" not in host.out("id", "-nG", user).split():
-        raise ValueError(f"Das Debian-Konto {user} gehört nicht zur Gruppe sudo.")
+        raise ValueError(f"The Debian account {user} is not in the sudo group.")
 
 
 def password_hash(user):
@@ -76,7 +76,7 @@ def matches_username(user, value):
     encoded = value.encode()
     result = crypt(user.encode(), encoded)
     if not result or result.startswith(b"*"):
-        raise ValueError(f"Passwortstatus für {user} nicht prüfbar.")
+        raise ValueError(f"Could not check the password for {user}.")
     return result == encoded
 
 
@@ -108,16 +108,16 @@ def has_key(user):
 def add_key(user, key):
     fields = key.split(maxsplit=2)
     if len(fields) < 2 or not fields[0].startswith(("ssh-", "ecdsa-", "sk-")) or "\n" in key:
-        raise ValueError("Eine einzelne Zeile mit einem öffentlichen OpenSSH-Schlüssel eingeben.")
+        raise ValueError("Enter one line containing a public OpenSSH key.")
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as candidate:
         candidate.write(key + "\n")
         candidate.flush()
         if host.run("ssh-keygen", "-l", "-f", candidate.name, capture=True, check=False).returncode:
-            raise ValueError("Der öffentliche SSH-Schlüssel ist ungültig.")
+            raise ValueError("Invalid public SSH key.")
     account = pwd.getpwnam(user)
     path = key_path(user)
     if path.parent.is_symlink() or path.is_symlink():
-        raise ValueError("SSH-Schlüsselpfad enthält eine symbolische Verknüpfung.")
+        raise ValueError("The SSH key path contains a symbolic link.")
     path.parent.mkdir(mode=0o700, exist_ok=True)
     os.chown(path.parent, account.pw_uid, account.pw_gid)
     os.chmod(path.parent, 0o700)
@@ -129,16 +129,16 @@ def add_key(user, key):
 
 def verify(user):
     if needs_password(user):
-        raise ValueError("Das Debian-Konto braucht ein eigenes Passwort. "
-                         "Mit fluxo-server passwort einen Vorschlag erzeugen, im Team-Tresor ablegen "
-                         "und mit passwd setzen. Danach den Assistenten neu starten.")
+        raise ValueError("Set a unique password for the Debian account. "
+                         "Use fluxo-server password to generate one and store it in the team vault. "
+                         "Set it with passwd, then run setup again.")
 
 
 def harden_ssh(user):
     if not has_key(user):
-        raise ValueError("Für dieses Konto fehlt ein gültiger SSH-Schlüssel in authorized_keys.")
+        raise ValueError("This account needs a valid public SSH key in authorized_keys.")
     if not SSH_DROP_IN.parent.is_dir():
-        raise ValueError("Das Debian-Verzeichnis für OpenSSH-Konfigurationen fehlt.")
+        raise ValueError("The Debian OpenSSH configuration directory is missing.")
     expected = SSH_SETTINGS | {"allowusers": user}
     previous = SSH_DROP_IN.read_bytes() if SSH_DROP_IN.exists() else None
     settings = "".join(f"{key} {value}\n" for key, value in expected.items())
@@ -150,7 +150,7 @@ def harden_ssh(user):
         current = dict(lines)
         allowed = [value for key, value in lines if key == "allowusers"]
         if allowed != [user] or any(current.get(key) != value for key, value in expected.items()):
-            raise ValueError("Eine andere SSH-Konfiguration überschreibt die vorgesehenen Einstellungen.")
+            raise ValueError("Another SSH configuration overrides the required settings.")
         host.run("systemctl", "reload", "ssh.service")
     except (OSError, ValueError, subprocess.SubprocessError):
         if previous is None:

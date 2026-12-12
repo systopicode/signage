@@ -84,44 +84,36 @@ WireGuard-Tunnel sind SSH und Ping erlaubt.
 Die Schnittstellen werden nicht gebrückt, und IP-Weiterleitung zwischen
 Netzen ist per Paketfilter gesperrt.
 
-### Geräteseite
+### Device status page
 
-`/status.html` zeigt die aktive Inhaltsversion sowie den Stand der letzten
-lokalen Prüfung. Die Box prüft ihre LAN-Adresse, HTTPS auf TCP 443 mit
-der lokalen CA und allen eingerichteten Namen sowie den Centrifugo-Health-Endpunkt.
-Beide Centrifugo-Listener müssen auf Loopback bleiben. Im isolierten Netz
-prüft sie für DHCP, DNS und mDNS den Dienst, die vorgesehene Konfiguration und
-die lauschenden Ports. Im Kundennetz sind diese drei Dienste deaktiviert.
-Der Bericht zeigt auch den geladenen Paketfilter, die Bereitschaft des
-Zertifikatstasters, eine eingerichtete WAN-SSH-Wartungsfreigabe und den
-WireGuard-Status anhand von WAN-Link, Standardroute und letztem Handshake.
+Open `/status.html` on the server. It shows local service checks, WireGuard
+state and the current content version. The report refreshes automatically.
+On the isolated Player LAN it also shows devices from dnsmasq leases and
+the system's IPv4 neighbor table. Names come from DHCP and may be absent.
+The server does not scan the network or publish MAC addresses. A lease
+or neighbor entry may remain after the device disconnects.
 
-Die Statusdaten kommen über denselben HTTPS-Ursprung wie die Geräteseite.
-Nach rund anderthalb Minuten ohne frischen Bericht zeigt die Seite
-die Prüfdaten als nicht verfügbar an. Der Bericht enthält keine Schlüssel
-oder Zugangsdaten. Für die Abnahme am Player bleiben DHCP-Adressvergabe,
-Namensauflösung, Zertifikatsvertrauen und Wiedergabe separat zu prüfen.
+A Player app check-in carries the configured four-digit Player ID and,
+when available, the Android display mode. It is an informational signal.
+A clickable configuration entry requires a Player IP and TLS certificate
+fingerprint registered by the Player setup tool or by an administrator:
 
-Der eingerichtete Android-Player meldet im Vordergrund etwa alle 30 Sekunden
-seine ID per HTTPS an die Adresse der Startseite, falls diese direkt im LAN
-erreichbar ist. Caddy nimmt die Meldung über den bestehenden LAN-Port 443
-entgegen. Der Statusdienst liest die Zeitstempel aus dem begrenzten flüchtigen
-Kontaktprotokoll in `/run/fluxo-web`. Die Geräteseite zeigt Kontakte aus den
-letzten zwei Minuten. Wenn Player und Server die Displaymeldung unterstützen,
-steht dort zusätzlich der von Android gemeldete Modus mit Auflösung und
-Bildrate. Die Meldung lässt sich auch bei einer fehlerhaften Ausspielung
-empfangen, solange die App und ihre LAN-Verbindung laufen. Sie dient der
-lokalen Diagnose. Das Bild am Panel wird separat geprüft.
-Für die Zuordnung und Steuerung im CMS ist die authentifizierte Kopplung
-vorgesehen.
+    sudo fluxo-server register-player PLAYER_IP PLAYER_CERTIFICATE_SHA256
 
-Ab fluxo PLAYER 0.1.27 kann die Statusseite zusätzlich **Konfigurieren**
-anzeigen. Der [Büroassistent](../player/README.md#orbsmart-im-büro-einrichten)
-registriert dafür die feste Player-IP und den Fingerabdruck des
-Gerätezertifikats. Der Server prüft beides beim Statuslauf. Er verlinkt
-erreichbare registrierte Boxen direkt über HTTPS. Beim Entfernen einer Box
-`sudo fluxo-server remove-player PLAYER_IP` ausführen. Nach einem IP-Wechsel
-den Player mit dem Assistenten erneut registrieren.
+The server speaks to `/health` only after verifying that certificate.
+The browser link goes directly to `https://PLAYER_IP:8765/` and requires
+the Player LAN, the approved Player administration CA, and the setup code
+or device PIN. Repeat Player setup for each box with its own device ID and
+a stable LAN address. Move or remove the registration if its LAN address
+changes. Use `sudo fluxo-server remove-player PLAYER_IP` when retiring one.
+
+The **HTTPS certificate** section downloads the public server CA as
+`fluxo-NNNN-ca.crt`. It is independent of the current content package.
+Compare its SHA-256 fingerprint with `sudo fluxo-server handover` before
+trusting it. Use the USER/CRT USB export or a verified SSH connection
+to obtain a first copy if the browser cannot yet establish HTTPS.
+The USB button erases the inserted drive. The private key stays on
+the server.
 
 ### Zertifikatsrotation
 
@@ -151,16 +143,16 @@ Beim nächsten Import räumt der Server unvollständige Kopien eines
 abgebrochenen Imports auf. Vollständige Inhaltsversionen sammeln sich
 auf dem Gerät an. Dafür ist eine Aufbewahrungsregel vor der Serie offen.
 
-## In welcher Reihenfolge prüfen
+## Troubleshooting
 
-| Beobachtung | Erwartung / nächster Blick |
+| Check | Expected outcome |
 |---|---|
-| `sudo fluxo-server status` | Geräte-ID, LAN-IP, Dienste, Inhaltsversion und ggf. letzter Handshake. |
-| `sudo fluxo-server check` | HTTPS für alle Namen und Relay-Health bestehen. Ein fehlender Taster wird sichtbar. |
-| `sudo fluxo-server ping` | WAN-Gateway erreichbar. Bei konfiguriertem VPN antwortet zusätzlich die Tunnel-IP des Hubs. |
-| LAN-Test am angeschlossenen Client | IPv4 aus dem Pool, keine DHCP-Standardroute, beide `.local`-Namen zeigen mit abgezogenem WAN auf die LAN-IP. HTTPS funktioniert nach CA-Import. |
-| USB-Test am Gerät | Die rote LED blinkt beim Export schnell. Drei Pulse bestätigen das Aushängen, zwei lange Pulse zeigen einen Fehler an. |
-| Neustart | Zuerst mit abgezogenem WAN starten und im LAN ausspielen. Danach WAN verbinden und Handshake, Tunnel-Ping und eine neue Schlüsselanmeldung prüfen. |
+| `sudo fluxo-server status` | Device ID, LAN address, services, content version and last WireGuard handshake. |
+| `sudo fluxo-server check` | HTTPS, public CA download and the relay pass. It also checks the certificate button. |
+| `sudo fluxo-server ping` | The WAN gateway and, when configured, the VPN hub respond. |
+| Player LAN | The Player gets an address from the pool with no DHCP default route. Both `.local` names resolve with WAN disconnected. HTTPS works after importing the CA. |
+| USB export | The red LED flashes quickly during export. Three flashes confirm that the drive is ready to remove. Two long flashes indicate a failure. |
+| Reboot | Boot with WAN disconnected and verify LAN playback. Reconnect WAN and test the tunnel and a new SSH session. |
 
 ```sh
 sudo journalctl -b -u fluxo-lan -u fluxo-dns -u fluxo-mdns -u fluxo-firewall --no-pager
@@ -169,53 +161,18 @@ sudo journalctl -b -u wg-quick@fluxo --no-pager
 sudo wg show fluxo
 ```
 
-Wird der USER-Taster vom Kernel nicht gemeldet, bleibt der manuelle
-USB-Export verfügbar. Der Tasterdienst protokolliert den Befund. Zeigt
-Caddy draußen einen Zertifikatfehler, muss der Player genau der
-Stamm-CA dieser Box vertrauen und den eingerichteten Hostnamen verwenden.
+If the kernel does not expose the USER button, check the certificate
+service logs and use the manual USB export. If Caddy reports a
+certificate error, confirm the Player trusts this box's root CA and
+uses a configured HTTPS hostname.
 
-## Fernwartung
+## Remote maintenance
 
-Im Betrieb baut der Server WireGuard ausgehend zum Fluxo-Hub auf. SSH
-ist über die Tunnel-IP erreichbar. Der Server akzeptiert für SSH
-persönliche öffentliche Schlüssel. Root-Anmeldung, Passwort-SSH und
-SSH-Weiterleitung am NanoPi sind gesperrt. Am Player-LAN und am
-öffentlichen WAN gibt es keine dauerhafte SSH-Freigabe.
-
-Der vorgesehene Fernwartungsweg führt vom Techniker über einen
-abgesicherten SSH-Sprungserver zur Tunnel-IP. Die Verbindungsquelle am
-NanoPi muss die Tunnel-IP des WireGuard-Hubs sein, da sie die einzige
-erlaubte Gegenadresse ist. Ein Ping zum Hub prüft den Tunnel. Zur
-Abnahme gehört zusätzlich eine erfolgreiche SSH-Anmeldung von einem
-Technikerrechner über den vorgesehenen Weg. Der Zugang zur
-WireGuard-Webverwaltung allein stellt diesen Weg nicht her.
-
-Für die Prüfung am Technikerrechner verbindet sich SSH über den
-eingerichteten Sprungserver mit der Tunnel-IP der Box. Beim aktuellen
-Hub liegen die WireGuard-Schnittstellen im Container. Der Sprungserver
-braucht daher einen freigegebenen Pfad, der den SSH-Verkehr aus Sicht
-des NanoPi von der Tunnel-IP des Hubs kommen lässt. Ein eigener
-Techniker-Peer allein genügt bei der aktuellen Gegenstellenroute am
-NanoPi nicht.
-
-```sh
-ssh -J TECHNIKER@SPRUNGSERVER fluxo-1001@10.213.67.2
-sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn
-sudo fluxo-server close-wan
-sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server check --from-vpn --expect-closed-wan
-```
-
-In der Ersteinrichtung die Prüfung im zweiten Terminal durchführen und
-die Schließung im laufenden Assistenten bestätigen. Der separate
-`close-wan`-Aufruf ist für die Zeit nach Abschluss des Assistenten.
-
-Für befristete Fernwartung bietet sich eine Freigabe am Sprungserver an,
-die zentral pro Techniker und Ziel gesetzt, protokolliert und nach
-Ablauf automatisch entfernt werden kann. Damit bleiben die Firewall
-des NanoPi und seine LAN-Statusseite unverändert. Der Sprungserver und
-seine zeitlich begrenzten Freigaben sind ein eigener Arbeitsschritt.
-Wenn WireGuard oder die Internetverbindung ausfallen, erfordert
-Fernwartung einen separaten, vom Standort freigegebenen Zugangsweg.
+The [macOS and Windows maintenance guide](FERNWARTUNG.md) covers the
+WireGuard profile, SSH aliases, HTTPS, adding colleagues and isolating
+device peers. SSH uses personal public keys. The box disables root
+login, password login and SSH forwarding. Use the local console if
+the VPN is unavailable.
 
 ## Freigabe am Einsatzort
 

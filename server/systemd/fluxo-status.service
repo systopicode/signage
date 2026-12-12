@@ -1,5 +1,5 @@
 [Unit]
-Description=fluxo SERVER Lokale Betriebsprüfungen für die Geräteseite
+Description=fluxo SERVER Local checks for the device status page
 
 [Service]
 Type=oneshot

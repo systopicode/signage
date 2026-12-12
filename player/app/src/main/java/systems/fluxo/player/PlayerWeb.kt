@@ -73,7 +73,7 @@ internal class PlayerWeb(
         val isHome = request.method == Method.GET && request.uri == "/"
         val noticeToken = if (isHome) NOTICE_QUERY.matchEntire(query)?.groupValues?.get(1) else null
         if (request.headers["host"] != authority || (query.isNotEmpty() && noticeToken == null)) {
-            return reply(Response.Status.BAD_REQUEST, "Ungültige Adresse.")
+            return reply(Response.Status.BAD_REQUEST, "Invalid address.")
         }
         if (request.method == Method.GET && request.uri == "/health") {
             val state = JSONObject().put("service", "fluxo-player")
@@ -101,15 +101,15 @@ internal class PlayerWeb(
                     .withSecurityHeaders()
             }
         }
-        if (request.method != Method.POST) return reply(Response.Status.NOT_FOUND, "Seite nicht gefunden.")
-        if (request.headers["origin"] != origin) return reply(Response.Status.FORBIDDEN, "Ungültiger Ursprung.")
-        val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Ungültige Formulardaten.")
+        if (request.method != Method.POST) return reply(Response.Status.NOT_FOUND, "Page not found.")
+        if (request.headers["origin"] != origin) return reply(Response.Status.FORBIDDEN, "Invalid request origin.")
+        val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Invalid form data.")
         if (request.uri == "/login") return login(fields["code"].orEmpty(), fields["_submission"], cookies)
         if (request.uri !in ACTIONS && request.uri != "/logout") {
-            return reply(Response.Status.NOT_FOUND, "Aktion nicht gefunden.")
+            return reply(Response.Status.NOT_FOUND, "Action not found.")
         }
         val rejection = synchronized(this) {
-            if (!authenticated(cookies)) return redirect("Bitte erneut anmelden.")
+            if (!authenticated(cookies)) return redirect("Sign in again.")
             if (request.uri == "/logout" && !actionInProgress && formTokens.remove(fields["_submission"])) {
                 expiresAt = 0
                 formTokens.clear()
@@ -118,8 +118,8 @@ internal class PlayerWeb(
                 }
             }
             when {
-                fields["_submission"] !in formTokens -> "Dieses Formular wurde bereits abgeschickt oder ist abgelaufen."
-                actionInProgress -> "Der Player verarbeitet noch eine Änderung. Bitte erneut versuchen."
+                fields["_submission"] !in formTokens -> "This form was already submitted or has expired."
+                actionInProgress -> "The Player is applying another change. Try again."
                 else -> {
                     formTokens.remove(fields["_submission"])
                     actionInProgress = true
@@ -142,16 +142,16 @@ internal class PlayerWeb(
                 }
             }
             val error = result.get(28, TimeUnit.SECONDS)
-            val message = if (authenticated(cookies)) "Übernommen."
-                else "Gespeichert. Bitte mit der Geräte-PIN anmelden."
+            val message = if (authenticated(cookies)) "Applied."
+                else "Saved. Sign in with the device PIN."
             redirect(error ?: message, cookies)
         } catch (_: java.util.concurrent.ExecutionException) {
-            redirect("Die Aktion konnte nicht abgeschlossen werden.", cookies)
+            redirect("Could not finish the action.", cookies)
         } catch (_: TimeoutException) {
-            redirect("Keine Rückmeldung vom Player. Bitte den Zustand prüfen.", cookies)
+            redirect("The Player did not respond. Check its status.", cookies)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            reply(Response.Status.SERVICE_UNAVAILABLE, "Player nicht erreichbar.")
+            reply(Response.Status.SERVICE_UNAVAILABLE, "Player unreachable.")
         }
     }
 
@@ -177,16 +177,16 @@ internal class PlayerWeb(
     @Synchronized
     private fun login(code: String, token: String?, cookies: String): Response {
         val now = SystemClock.elapsedRealtime()
-        if (!loginTokens.remove(token)) return redirect("Bitte erneut anmelden.", cookies)
-        if (now < nextLoginAt) return redirect("Bitte kurz warten und erneut anmelden.", cookies)
+        if (!loginTokens.remove(token)) return redirect("Sign in again.", cookies)
+        if (now < nextLoginAt) return redirect("Wait a moment and sign in again.", cookies)
         nextLoginAt = now + 800
         val revision = settings.pinRevision
         if (revision != null) {
             val check = settings.checkPin(code)
-            if (check.waitSeconds > 0) return redirect("Bitte in ${check.waitSeconds} Sekunden erneut versuchen.", cookies)
-            if (!check.accepted || revision != settings.pinRevision) return redirect("Geräte-PIN ungültig.", cookies)
+            if (check.waitSeconds > 0) return redirect("Try again in ${check.waitSeconds} seconds.", cookies)
+            if (!check.accepted || revision != settings.pinRevision) return redirect("Incorrect device PIN.", cookies)
         } else if (settings.deviceId != null || !MessageDigest.isEqual(profile.accessCode.toByteArray(), code.toByteArray())) {
-            return redirect("Zugangscode ungültig.", cookies)
+            return redirect("Incorrect setup code.", cookies)
         }
         session = randomToken(32)
         formTokens.clear()
@@ -225,44 +225,44 @@ internal class PlayerWeb(
         val loginInput = if (current == null) "maxlength=\"64\"" else "inputmode=\"numeric\" maxlength=\"10\""
         val feedback = message?.let { "<p role=\"status\">${escape(it)}</p>" }.orEmpty()
         val content = if (!authenticated) """
-            <h1>Player anmelden</h1>
+            <h1>Sign in to Player</h1>
             $feedback
             <form method="post" action="/login">
               $token
-              <label>${if (current == null) "Zugangscode" else "Geräte-PIN"}<input name="code" type="password"
+              <label>${if (current == null) "Setup code" else "Device PIN"}<input name="code" type="password"
               $loginInput required autofocus></label>
-              <button class="primary">Anmelden</button>
+              <button class="primary">Sign in</button>
             </form>
         """ else """
-            <h1>${if (current == null) "Player einrichten" else "Player-Einstellungen"}</h1>
+            <h1>${if (current == null) "Set up Player" else "Player settings"}</h1>
             $feedback
             <form method="post" action="/save">
               $token
-              <label>Geräte-ID<input name="id" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
+              <label>Device ID<input name="id" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
                 value="${escape(current.orEmpty())}" required></label>
-              <label>Label<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
-              <label>Start-URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}" required></label>
-              <label>${if (current == null) "Geräte-PIN" else "Neue Geräte-PIN (optional)"}<input name="pin" type="password"
+              <label>Device name<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
+              <label>Start URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}" required></label>
+              <label>${if (current == null) "Device PIN" else "New device PIN (optional)"}<input name="pin" type="password"
                 inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password" ${if (current == null) "required" else ""}></label>
-              <button class="primary">Speichern und starten</button>
+              <button class="primary">Save and start</button>
             </form>
-            <section><h2>Ausspielung</h2>
+            <section><h2>Playback</h2>
             <form class="actions" method="post" action="/demo">
               $token
-              <button>Testbild anzeigen</button>
-              ${if (current == null) "" else """<button formaction="/play">Ausspielung starten</button><button formaction="/reload">Seite neu laden</button>"""}
-              <button formaction="/logout">Abmelden</button>
+              <button>Show test pattern</button>
+              ${if (current == null) "" else """<button formaction="/play">Start playback</button><button formaction="/reload">Reload page</button>"""}
+              <button formaction="/logout">Sign out</button>
             </form>
             </section>
             ${displaySettings(display(), token)}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
-            <!doctype html><html lang="de"><head><meta charset="utf-8">
+            <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css">
             <script src="/player-ui.js" defer></script></head>
             <body><header><img src="/fluxo-logo.png" alt="fluxo PLAYER" width="192" height="66"></header>
-            <main>$content<p id="pending" role="status" hidden>Wird verarbeitet …</p></main>
+            <main>$content<p id="pending" role="status" hidden>Applying changes …</p></main>
             <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/player-app">fluxo.systems</a> · ${escape(version)}</footer>
             </body></html>
         """.trimIndent())
@@ -282,16 +282,16 @@ internal class PlayerWeb(
             android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
 
     private fun displaySettings(state: OfficeDisplayState, token: String): String {
-        val hdr = if (state.hdrSupported) " · HDR verfügbar" else ""
-        val active = state.activeMode?.let { it.officeLabel() + hdr } ?: "Keine aktive Anzeige"
+        val hdr = if (state.hdrSupported) " · HDR available" else ""
+        val active = state.activeMode?.let { it.officeLabel() + hdr } ?: "No active display"
         val rotation = state.rotation?.let { current ->
             val options = OfficeRotation.entries.joinToString("") {
                 "<option value=\"${it.rotation}\"${if (it == current) " selected" else ""}>${it.label(state.activeMode)}</option>"
             }
             """<form method="post" action="/display-rotation">
               $token
-              <label>Systemrotation<select name="rotation">$options</select></label>
-              <button>Rotation anwenden</button>
+              <label>System rotation<select name="rotation">$options</select></label>
+              <button>Apply rotation</button>
             </form>"""
         }.orEmpty()
         val options = state.modes.groupBy { it.officeResolution() }.entries.joinToString("") { (resolution, modes) ->
@@ -303,27 +303,27 @@ internal class PlayerWeb(
             "<optgroup label=\"$resolution\">$rates</optgroup>"
         }
         return """
-            <section><h2>Anzeige</h2>
-            <p class="display-signal"><strong>Aktives Signal</strong> $active</p>
+            <section><h2>Display</h2>
+            <p class="display-signal"><strong>Active signal</strong> $active</p>
             <form method="post" action="/display-output">
               $token
-              <label>Ausgabemodus<select id="display-mode" name="mode">
-                <option value="auto">Automatisch</option>$options
+              <label>Output mode<select id="display-mode" name="mode">
+                <option value="auto">Automatic</option>$options
               </select></label>
               <div id="display-mode-fields" class="monitor-size" hidden>
-                <label>Auflösung<select id="display-resolution"></select></label>
-                <label>Bildwiederholrate<select id="display-rate"></select></label>
+                <label>Resolution<select id="display-resolution"></select></label>
+                <label>Refresh rate<select id="display-rate"></select></label>
               </div>
-              <button>Übernehmen</button>
+              <button>Apply</button>
             </form>
             $rotation
             </section>
-            <section><h2>Webseite</h2>
+            <section><h2>Web page</h2>
             <form method="post" action="/playback-scroll">
               $token
               <div class="setting-row">
-                <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Seite scrollen erlauben</label>
-                <button>Speichern</button>
+                <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>
+                <button>Save</button>
               </div>
             </form>
             </section>

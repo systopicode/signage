@@ -18,7 +18,7 @@ internal enum class OfficeRotation(val rotation: Int) {
     fun label(mode: Display.Mode?): String {
         val naturalPortrait = mode != null && mode.physicalHeight > mode.physicalWidth
         val quarterTurn = this == Ninety || this == TwoSeventy
-        val format = if (naturalPortrait != quarterTurn) "Hochformat" else "Querformat"
+        val format = if (naturalPortrait != quarterTurn) "Portrait" else "Landscape"
         return "$format · ${ordinal * 90}°"
     }
 }
@@ -36,7 +36,7 @@ internal fun Display.Mode.officeKey(): String = "${physicalWidth}x${physicalHeig
 internal fun Display.Mode.officeResolution(): String = "$physicalWidth × $physicalHeight"
 
 internal fun Display.Mode.officeRate(): String {
-    val rate = String.format(Locale.GERMANY, "%.2f", refreshRate).trimEnd('0').trimEnd(',')
+    val rate = String.format(Locale.ROOT, "%.2f", refreshRate).trimEnd('0').trimEnd('.')
     return "$rate Hz"
 }
 
@@ -67,7 +67,7 @@ internal class OfficeDisplayControls(
     fun rotate(value: String?, reply: (String?) -> Unit) {
         val target = OfficeRotation.entries.firstOrNull { it.rotation.toString() == value }
         if (!canRotate || target == null || settingRotation || changingOutput) {
-            reply("Die Systemrotation ist gerade nicht verfügbar oder die Auswahl ist ungültig.")
+            reply("System rotation is unavailable or the selection is invalid.")
             return
         }
         val resolver = activity.contentResolver
@@ -83,7 +83,7 @@ internal class OfficeDisplayControls(
         }.getOrDefault(false)
         if (!written) {
             restore()
-            reply("Android hat die Änderung der Systemrotation abgelehnt.")
+            reply("Android refused the rotation change.")
             return
         }
         settingRotation = true
@@ -93,7 +93,7 @@ internal class OfficeDisplayControls(
                 reply(null)
             } else {
                 restore()
-                reply("Die Box hat die gewünschte Drehung nicht angewendet. Die vorherige Ausrichtung wurde wiederhergestellt.")
+                reply("The device did not apply the rotation. The previous orientation was restored.")
             }
         }, 1200)
     }
@@ -107,7 +107,7 @@ internal class OfficeDisplayControls(
     fun applyOutput(key: String?, reply: (String?) -> Unit) {
         val target = modes(DeviceProfile.display(activity)).firstOrNull { it.officeKey() == key }
         if (settingRotation || changingOutput || (key != AUTO && target == null)) {
-            reply("Dieser Ausgabemodus ist gerade nicht verfügbar.")
+            reply("This output mode is unavailable.")
             return
         }
         if (key == AUTO) {
@@ -122,7 +122,7 @@ internal class OfficeDisplayControls(
             changingOutput = false
             if (DeviceProfile.displayMode(activity)?.officeKey() != key) {
                 restoreOutput()
-                reply("Android hat den gewählten Modus nicht übernommen. Die vorherige Einstellung ist wieder aktiv.")
+                reply("Android did not apply the selected mode. The previous setting was restored.")
             } else {
                 settings.preferredDisplayMode = key
                 reply(null)
