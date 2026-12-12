@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PointF
 import android.os.Build
@@ -38,7 +37,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -56,13 +54,9 @@ class PlayerActivity : Activity() {
     private var officeRevision = -1L
     private var officeProfile: PlayerOfficeProfile? = null
     private var playerWeb: PlayerWeb? = null
+    private val playerWebLogo by lazy { assets.open("fluxo-logo.svg").bufferedReader().use { it.readText() } }
     private val playerWebAssets by lazy {
-        val logo = BitmapFactory.decodeResource(resources, R.drawable.fluxo_logo)
-        val png = ByteArrayOutputStream()
-        logo.compress(Bitmap.CompressFormat.PNG, 100, png)
-        logo.recycle()
         mapOf(
-            "/fluxo-logo.png" to png.toByteArray(),
             "/player-ui.css" to assets.open("player-ui.css").use { it.readBytes() },
             "/player-ui.js" to assets.open("player-ui.js").use { it.readBytes() },
         )
@@ -76,7 +70,10 @@ class PlayerActivity : Activity() {
             }
             playerWeb?.stop()
             playerWeb = null
-            val web = PlayerWeb(profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity), playerWebAssets) { action, fields, reply ->
+            val web = PlayerWeb(
+                profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity),
+                playerWebLogo, playerWebAssets,
+            ) { action, fields, reply ->
                 handler.post { officeAction(action, fields, reply) }
             }
             try {

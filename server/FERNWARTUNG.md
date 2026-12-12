@@ -7,7 +7,7 @@ only the ports that the maintenance role needs.
 | Maintenance endpoint | Hub relay target |
 | --- | --- |
 | `10.213.67.1:21001` | `fluxo-1001` at `10.213.67.2:22` |
-| `https://fluxo-1001.local/status.html` | `fluxo-1001` at `10.213.67.2:443` |
+| `https://fluxo-1001.local/status` | `fluxo-1001` at `10.213.67.2:443` |
 | `https://fluxo-1001.local:8443/1002/settings/` | Player settings on `fluxo-1001` at `10.213.67.2:8443` |
 
 The SSH client authenticates to the box itself. The hub forwards encrypted
@@ -234,7 +234,8 @@ installed version in the Player's settings.
    approved trust store. If Firefox uses a separate trust store, ask
    your administrator to apply the browser's trust policy. Keep TLS
    validation enabled.
-4. Open [the maintenance status page](https://fluxo-1001.local/status.html).
+4. Open [the maintenance status page](https://fluxo-1001.local/status).
+   Older bookmarks ending in `/status.html` redirect to `/status`.
    It should return HTTP 200. The root path `/` can return 404 until a
    content package is installed. Once HTTPS works, the status page
    offers a copy of the public certificate for another device.

@@ -314,7 +314,11 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		header X-Fluxo-Player-Display 1
 		respond "ok" 200
 	}}
-	@device_page path /status.html /.well-known/fluxo-device
+	@old_status path /status.html /status/
+	handle @old_status {{
+		redir * /status 308
+	}}
+	@device_page path /status /.well-known/fluxo-device
 	handle @device_page {{
 		root * {device_page.parent}
 		rewrite * /{device_page.name}

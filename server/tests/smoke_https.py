@@ -103,7 +103,7 @@ def main(lan_client=False):
                     assert request(name, private_path).returncode != 0, private_path
                 for url, expected in (("/", "Fluxo static content"),
                                       ("/.well-known/fluxo-health", "ok"),
-                                      ("/status.html", device_page.read_text()),
+                                      ("/status", device_page.read_text()),
                                       ("/.well-known/fluxo-device", device_page.read_text()),
                                       ("/.well-known/fluxo-device-status", device_status.read_text()),
                                       ("/connection/websocket/", "relay-path-ok")):
@@ -130,7 +130,10 @@ def main(lan_client=False):
             (export / "status.html").write_text("Statusdatei aus dem Export")
             publish(content, export, "smoke-next")
             assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
-            assert request("foyer.local", "/status.html").stdout == device_page.read_text()
+            assert request("foyer.local", "/status").stdout == device_page.read_text()
+            legacy = request("foyer.local", "/status.html", "-i")
+            assert "308" in legacy.stdout.splitlines()[0], legacy.stdout[:300]
+            assert "location: /status" in legacy.stdout.lower(), legacy.stdout[:300]
             cms_site.mkdir(parents=True)
             (cms_site.parent / "secret.json").write_text("private CMS credentials")
             (cms_site / "index.html").write_text("CMS content")
@@ -138,7 +141,7 @@ def main(lan_client=False):
             (cms_site / "current.json").write_text('{"version":7,"pollOnly":true}')
             assert request("foyer.local", "/").stdout == "CMS content"
             assert request("foyer.local", "/current.json").stdout == '{"version":7,"pollOnly":true}'
-            assert request("foyer.local", "/status.html").stdout == device_page.read_text()
+            assert request("foyer.local", "/status").stdout == device_page.read_text()
             assert request("foyer.local", "/secret.json").returncode != 0
             assert request("foyer.local", "/video-fixture.mp4").returncode != 0
             print("PASS Caddy HTTPS: byte ranges, relay, status, contact and separate CMS content root.")

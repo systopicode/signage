@@ -639,7 +639,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(host, "wan_setup_open", return_value=False)):
             cli.handover(None)
         summary = output.getvalue()
-        self.assertIn("Status page: https://led-wand-foyer.local/status.html", summary)
+        self.assertIn("Status page: https://led-wand-foyer.local/status", summary)
         self.assertIn("Device VPN IP: 10.213.67.2", summary)
         self.assertIn("SSH account: fluxo-5873", summary)
         self.assertNotIn("peer-public-key", summary)

@@ -393,7 +393,7 @@ def handover(_args):
         ("Name", " ".join(site.label.split())),
         ("DNS-Alias", site.alias),
         ("Hostname", site.name),
-        ("Status page", f"https://{web_host}/status.html"),
+        ("Status page", f"https://{web_host}/status"),
         ("LAN", f"{site.lan_address} ({CHOICE_LABELS[site.mode]})"),
         ("DHCP range", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Customer network"),
         ("VPN-Peer", site.name if site.vpn_enabled else "not paired"),
@@ -576,10 +576,10 @@ def check(args):
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
         f"https://{site.name}/.well-known/fluxo-device-status")))
-    results.append(("Status page /status.html reachable", host.CA.is_file() and probe(
+    results.append(("Status page /status reachable", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
-        f"https://{site.name}/status.html")))
+        f"https://{site.name}/status")))
     results.append(("Public HTTPS root certificate download", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",

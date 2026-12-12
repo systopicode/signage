@@ -352,7 +352,7 @@ for Player detection, adding another Player and certificate verification.
 
 
 - Die Geräteseite mit ID, Namen, aktiver Inhaltsversion und Betriebsprüfungen
-  ist im isolierten LAN unter `https://fluxo-5873.local/status.html` erreichbar. Der Assistent
+  ist im isolierten LAN unter `https://fluxo-5873.local/status` erreichbar. Der Assistent
   speichert sie außerhalb der Inhaltsversionen. Die Startadresse `/` ist
   für den jeweils aktiven Export vorgesehen.
 - Unter **fluxo PLAYER im LAN** stehen Geräte-IDs aus aktuellen
@@ -378,7 +378,7 @@ zeigt die Schritte an. Der USB-Modus wird am NanoPi mit MASK gestartet.
   vertrauenswürdig installieren. Bestehende Geräte können dieselbe CA
   nach dem Update weiterverwenden. Danach im isolierten LAN
   `https://fluxo-5873.local/` oder `https://led-wand-foyer.local/` öffnen.
-  Vor der ersten Veröffentlichung die Adresse mit `/status.html` prüfen.
+  Vor der ersten Veröffentlichung die Adresse mit `/status` prüfen.
 - Für die erste Abnahme den Browser verwenden, der die importierte CA
   als vertrauenswürdig anzeigt. Für die signierte Android-App mit privater
   CA den [Standort-Build](../player/README.md#build-a-release-for-a-site-with-a-private-ca)
@@ -473,7 +473,7 @@ Use one approved test version, one Server and one Player before adding
 more devices. Check that the prepared kiosk URL works in the browser on
 the Player LAN after verifying the site root certificate. Start the
 same URL in the Android app and verify its assigned page, navigation,
-display settings and contact on `/status.html`. With playback running,
+display settings and contact on `/status`. With playback running,
 disconnect the NanoPi WAN, then verify navigation and a fresh page load.
 Reconnect WAN and verify both HTTPS and SSH over the maintenance tunnel.
 Use the previous approved content to test rollback after a successful

@@ -59,7 +59,7 @@ class MaintenanceTest(unittest.TestCase):
                                     "label": "Office", "settings_id": "1002"}]}
         for name in ("fluxo-1001.local", "dekarium.local"):
             with self.subTest(name=name):
-                status_url = f"https://{name}/status.html"
+                status_url = f"https://{name}/status"
                 expected = f"https://{name}:8443/1002/settings/"
                 with patch.object(setup, "request_site", side_effect=[
                     ({}, json.dumps(report).encode()), ({"Location": expected}, b""),
@@ -76,7 +76,7 @@ class MaintenanceTest(unittest.TestCase):
             ({}, b"Something other than the Player login"),
         ]):
             with self.assertRaisesRegex(ValueError, "--verify-only"):
-                setup.verify_settings("https://fluxo-1001.local/status.html", None, "172.27.73.194")
+                setup.verify_settings("https://fluxo-1001.local/status", None, "172.27.73.194")
 
     def test_second_player_reuses_the_approved_apk_and_registers_in_one_ssh_call(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
@@ -87,7 +87,7 @@ class MaintenanceTest(unittest.TestCase):
             digest = hashlib.sha256(apk.read_bytes()).hexdigest()
             defaults = {"server": "fluxo-1001", "apk": str(apk.resolve()), "apk_sha256": digest}
             (folder / "setup.json").write_text(json.dumps(defaults))
-            status_url = "https://fluxo-1001.local/status.html"
+            status_url = "https://fluxo-1001.local/status"
             with patch.object(setup.sys, "argv", ["setup-player.py", "--ca-directory", work,
                                                   "--apk", str(apk), "--adb", "adb"]), \
                     patch.object(setup, "site_identity", return_value=("fluxo-1001", None)), \

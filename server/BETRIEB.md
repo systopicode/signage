@@ -68,7 +68,7 @@
 | `/var/lib/fluxo-server/caddy` | Persistente CA samt Schlüsseln und Server-Zertifikaten |
 | `/var/lib/fluxo-server/content/releases` | Vollständig kopierte Inhaltsversionen |
 | `/var/lib/fluxo-server/content/current` | Atomar ausgetauschter Zeiger auf die aktive Version |
-| `/var/lib/fluxo-server/device/status.html` | Gerätedaten unter `/status.html`, unabhängig von der aktiven Inhaltsversion |
+| `/var/lib/fluxo-server/device/status.html` | Gerätedaten unter `/status`, unabhängig von der aktiven Inhaltsversion |
 | `fluxo-firewall`, `fluxo-lan`, `fluxo-dns`, `fluxo-mdns` | Netztrennung, LAN-Adresse, DHCP/DNS und `.local` im isolierten LAN |
 | `fluxo-web`, `fluxo-relay`, `fluxo-zert` | Caddy, Centrifugo und USER-Taster/USB |
 | `fluxo-status.timer` | Schreibt etwa alle 30 Sekunden einen lokalen Betriebsbericht nach `/run/fluxo-status/status.json` |
@@ -86,7 +86,7 @@ Netzen ist per Paketfilter gesperrt.
 
 ### Device status page
 
-Open `/status.html` on the server. It shows local service checks, WireGuard
+Open `/status` on the server. It shows local service checks, WireGuard
 state and the current content version. The report refreshes automatically.
 On the isolated Player LAN it also shows devices from dnsmasq leases and
 the system's IPv4 neighbor table. Names come from DHCP and may be absent.
@@ -235,7 +235,7 @@ Mit `sudo fluxo-server status` die aktive Version und mit
 `sudo fluxo-server check --expect-vpn` HTTPS, Centrifugo und WireGuard
 prüfen. Anschließend eine kleine HTML-Datei als eigenes Paket über
 `sudo fluxo-server publish` einspielen und im Browser am Player-LAN öffnen.
-Die separate Seite `/status.html` zeigt weiterhin die Gerätedaten und Betriebsprüfungen. Für
+Die separate Seite `/status` zeigt weiterhin die Gerätedaten und Betriebsprüfungen. Für
 Centrifugo lassen sich Anmeldung, Abonnement und eine
 Testnachricht über einen eigenen Testkanal prüfen. Der Token- und
 Freigabeablauf des CMS wird bei der späteren Integration abgenommen.

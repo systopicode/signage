@@ -19,6 +19,7 @@ internal class PlayerWeb(
     private val settings: PlayerSettings,
     private val display: () -> OfficeDisplayState,
     private val version: String,
+    private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
 ) : NanoHTTPD(profile.address, PlayerOfficeProfile.PORT) {
@@ -261,7 +262,7 @@ internal class PlayerWeb(
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css">
             <script src="/player-ui.js" defer></script></head>
-            <body><header><img src="/fluxo-logo.png" alt="fluxo PLAYER" width="192" height="66"></header>
+            <body><header aria-label="fluxo PLAYER">$logoSvg</header>
             <main>$content<p id="pending" role="status" hidden>Applying changes …</p></main>
             <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/player-app">fluxo.systems</a> · ${escape(version)}</footer>
             </body></html>
@@ -347,7 +348,6 @@ internal class PlayerWeb(
     companion object {
         private val NOTICE_QUERY = Regex("notice=([a-zA-Z0-9_-]{22})")
         private val ASSET_TYPES = mapOf(
-            "/fluxo-logo.png" to "image/png",
             "/player-ui.css" to "text/css; charset=utf-8",
             "/player-ui.js" to "application/javascript; charset=utf-8",
         )

@@ -66,22 +66,23 @@ def request_site(url, tls, *, status=200):
 
 def validate_status_url(value):
     parsed = urlsplit(value)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.path != "/status.html"
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.path not in {"/status", "/status.html", "/status/"}
             or parsed.username is not None or parsed.query or parsed.fragment):
-        raise ValueError("Enter the full HTTPS URL ending in /status.html.")
+        raise ValueError("Enter the full HTTPS URL ending in /status.")
     return parsed
 
 
 def select_status_url(name, tls, override=None, last_url=None):
     if override is not None:
         validate_status_url(override)
-    candidates = [override] if override else [f"https://{name}.local/status.html",
-                                               last_url, f"https://{name}/status.html"]
+    candidates = [override] if override else [f"https://{name}.local/status",
+                                               last_url, f"https://{name}/status"]
     for url in dict.fromkeys(filter(None, candidates)):
         try:
-            validate_status_url(url)
-            request_site(url, tls)
-            return url
+            parsed = validate_status_url(url)
+            canonical = parsed._replace(path="/status").geturl()
+            request_site(canonical, tls)
+            return canonical
         except (ValueError, OSError, http.client.HTTPException):
             pass
     raise ValueError("The setup computer could not reach the server status page over verified HTTPS. "

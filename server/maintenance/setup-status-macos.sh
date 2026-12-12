@@ -88,5 +88,5 @@ if result != original:
         os.chown(candidate, metadata.st_uid, metadata.st_gid)
         candidate.replace(hosts)
 PYTHON
-printf 'Open in Safari with WireGuard active: https://%s/status.html\n' "$host_name"
-printf 'Open in Safari on the isolated Player LAN: https://%s/status.html\n' "${alias_name:-$lan_status_host}"
+printf 'Open in Safari with WireGuard active: https://%s/status\n' "$host_name"
+printf 'Open in Safari on the isolated Player LAN: https://%s/status\n' "${alias_name:-$lan_status_host}"
