@@ -236,7 +236,33 @@ python vendor/systopic/signage/server/dev/dev-server-daemon.py --hub <hub> --key
   (`C:/laragon/etc/centrifugo/config.json`) braucht einmalig: Namespace
   `signage`, `client.allow_anonymous_connect_without_token`, Origin
   `http://127.0.0.1:8402`, `uni_sse.enabled` — `dev-server-daemon.py` sagt,
-  was fehlt.
+  was fehlt. Dazu im Namespace `join_leave` und `force_push_join_leave`
+  (seit 2026-12-13, nächster Punkt); ohne sie läuft alles, nur langsamer.
+- **Statusänderungen werden gemeldet, nicht abgefragt** (seit 2026-12-13,
+  Agent 0.7.0):
+  - Der Agent hört auf seiner SSE-Verbindung auch seine Player:
+    `join`/`leave` auf `signage:player.<key>`, was einer sagt
+    (`signage:status.<key>`), und `signage:hello`. Jedes davon löst sofort
+    eine Meldung an den Hub aus. Die Runde alle 10 s bleibt (Befehle,
+    Rückfall).
+  - Getestet am Centrifugo 6.9.7: sauber geschlossen oder Prozess beendet →
+    `leave` sofort; Verbindung stumm weg (Kabel, eingefrorener Tab) →
+    `leave` nach 19 bis 25 s (Ping ohne Antwort). Ein Tab im Hintergrund bleibt
+    verbunden (knapp 7 min geprüft), ein eingefrorener meldet sich beim Aufwachen
+    binnen einer Sekunde wieder an.
+  - Der Agent steht selbst in der Presence der Player-Kanäle; „online“
+    zählt nur Clients, die nicht `signage-agent` sind.
+  - Der Hub speichert eine Meldung nur, wenn sie etwas ändert, was das CMS
+    zeigt (`Hub\Intake::shown()`: nicht die Uhrzeit der Meldung, freier
+    Platz in Prozent, Player ohne die Uhrzeit ihres letzten Worts). Sonst
+    schreibt er nur `last_seen` am ORM vorbei (`Intake::seen()`), ohne
+    Relay-Signal. Vorher hat jede Meldung, alle 10 s je Server, jede offene
+    Geräteseite neu gezeichnet.
+  - Ein Player gilt sofort als offline, wenn sein Server ihn als weg
+    gemeldet hat (`Intake::playerOnline()`), nicht erst nach 2 min.
+    *Last status* ist die Zeit, zu der er zuletzt etwas Neues gesagt hat.
+  - Ein Server, der verstummt, erzeugt kein Ereignis: Er gilt 2 min nach
+    der letzten Meldung als offline, sichtbar beim nächsten Zeichnen.
 - **Push statt Warten:** *Deliver*, *Activate* und Befehle schicken ein
   „poke“ auf `signage:<präfix>agent` (`Hub\Push`, über Relay). Der Agent
   hört dort per SSE (Token signiert er selbst mit dem Secret des

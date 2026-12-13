@@ -9,7 +9,7 @@ use Systopic\Signage\Tables\Players\Model as Player;
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $player = $this->player;
 $server = $player->server;
-[, $status] = Signage::status($player->lastSeen);
+[, $status] = Signage::playerStatus($player);
 $servers = array_map(static fn($s): string => (string) $s->name, $this->serversById());
 $pages = $this->pages;
 $options = Field::pageOptions($pages->pages, null, '— none —');
@@ -32,7 +32,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 ?>
 <header class="signageHead">
     <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><?= $e($player->name) ?></h1>
-    <span class="signageState"><?= Signage::dot($player->lastSeen) ?><?= $e($status) ?></span>
+    <span class="signageState"><?= Signage::playerDot($player) ?><?= $e($status) ?></span>
     <button type="button" data-cms-action class="button icononly" data-kind="player" data-object_id="<?= (int) $player->id ?>"
         data-on_click="userConfirm" data-action="remove" data-confirm="Remove this player?" title="Remove player" aria-label="Remove player"><i class="cmsIcon cmsIcon-trash"></i></button>
 </header>
@@ -54,7 +54,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <main class="fieldGrid">
         <?= Field::readonly('Shows', $seen['url'] ?? '—', '', 'The page the player last reported.') ?>
         <?= Field::readonly('Screen', match ($seen['screen'] ?? '') { 'off' => 'Off (black)', 'on' => 'On', default => '—' }) ?>
-        <?= Field::readonly('Last status', \Systopic\Signage\Gui\Activity::reported($seen['time'] ?? null), '', 'Through its server, every minute and on each page.') ?>
+        <?= Field::readonly('Last status', \Systopic\Signage\Gui\Activity::reported($seen['time'] ?? null), '', 'When the player last said something new: another page, an error, the screen.') ?>
         <?php if (!empty($seen['error'])) { ?><?= Field::readonly('Script error', $seen['error'], 'is-wide') ?><?php } ?>
     </main>
 </section>

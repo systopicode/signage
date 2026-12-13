@@ -26,7 +26,7 @@ $servers = $this->devices->servers();
                 <tbody>
                 <?php foreach ($servers as $server) {
                     $players = $this->devices->playersOf($server);
-                    $online = count(array_filter($players, static fn($p): bool => Signage::status($p->lastSeen)[0] === 'is-online'));
+                    $online = count(array_filter($players, static fn($p): bool => Signage::playerStatus($p)[0] === 'is-online'));
                     ?>
                     <tr>
                         <td class="signageDotCell"><?= Signage::serverDot($server) ?></td>

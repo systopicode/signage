@@ -73,6 +73,26 @@ class Panel extends CmsPanel
         return self::dotOf(self::serverStatus($server));
     }
 
+    /**
+     * The state of a player: offline at once when its server said it is
+     * gone (its connection ended), else from the last report that saw it.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function playerStatus(\Systopic\Signage\Tables\Players\Model $player): array
+    {
+        $seen = $player->lastSeen;
+        if ($seen !== null && !\Systopic\Signage\Hub\Intake::playerOnline($player, $seen->getTimestamp())) {
+            return ['is-offline', 'Offline since ' . \Systopic\System\Sys\LocalTime::format($seen, \Systopic\System\Sys\LocalTime::DATETIME)];
+        }
+        return self::status($seen);
+    }
+
+    public static function playerDot(\Systopic\Signage\Tables\Players\Model $player): string
+    {
+        return self::dotOf(self::playerStatus($player));
+    }
+
     /** The id of the user acting — for created stamps and events. */
     public static function userId(): ?int
     {

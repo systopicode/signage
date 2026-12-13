@@ -198,7 +198,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     $seen = $player->reported;
                     ?>
                     <tr>
-                        <td class="signageDotCell"><?= Signage::dot($player->lastSeen) ?></td>
+                        <td class="signageDotCell"><?= Signage::playerDot($player) ?></td>
                         <td data-table-subject><a class="ajax" href="<?= $e($this->link('player', (int) $player->id)) ?>"><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i> <?= $e($player->name) ?></a></td>
                         <td><?= $e($player->relationId('node') !== null ? $this->pages->label($player->relationId('node')) : '—') ?></td>
                         <td><?= $e($seen['url'] ?? '—') ?><?= ($seen['screen'] ?? '') === 'off' ? ' <small>screen off</small>' : '' ?><?= !empty($seen['error']) ? ' <small class="signageError" title="' . $e($seen['error']) . '">error</small>' : '' ?></td>

@@ -56,7 +56,7 @@ final class Problems
                 $out->add('warning', $server, null, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest is v' . (int) $latest->number);
             }
             foreach ($players as $player) {
-                if ($online($player->lastSeen)) {
+                if (Intake::playerOnline($player, $now)) {
                     $out->playersOnline++;
                 } elseif ($up) {
                     // a server offline says nothing about its players

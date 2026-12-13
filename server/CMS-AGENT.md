@@ -110,7 +110,15 @@ token, and
   know: the agent reports those as `unknown`, the CMS offers *Add as player*.
 
 The agent puts presence and the last status of every player of the active
-version into its report. Commands come with the answer of the hub, each
+version into its report. It also listens on these channels (its SSE
+connection, agent 0.7.0): a player that connects or is gone (`join`,
+`leave` on `signage:player.<key>`), a status and a hello each make it
+report at once. That needs `join_leave` and `force_push_join_leave` in the
+namespace `signage` (`install.sh` sets both); without them a player that
+comes or goes shows with the next round. A connection that ends without a
+close is a leave 25 s later, when Centrifugo misses the answer to its ping.
+The agent is subscribed to the channels of its players itself: for
+*online* it counts the clients that are not `signage-agent`. Commands come with the answer of the hub, each
 with an id, and go back as `done` with the next report; the agent keeps
 what it carried out in `commands.json` and never does one twice.
 

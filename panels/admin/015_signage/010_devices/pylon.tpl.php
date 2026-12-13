@@ -25,7 +25,7 @@ foreach ($this->devices->hubs as $hub) {
     foreach ($this->devices->serversOf($hub) as $server) {
         $players = '';
         foreach ($this->devices->playersOf($server) as $player) {
-            $players .= $row('player', (int) $player->id, $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop', (string) $player->name, Signage::dot($player->lastSeen));
+            $players .= $row('player', (int) $player->id, $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop', (string) $player->name, Signage::playerDot($player));
         }
         $servers .= $row('server', (int) $server->id, 'cmsIcon-server', (string) $server->name, Signage::serverDot($server), $players !== '' ? "<ul>$players</ul>" : '');
     }
