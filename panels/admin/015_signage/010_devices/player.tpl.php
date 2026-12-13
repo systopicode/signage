@@ -22,6 +22,13 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
     $confirm === '' ? 'data-on_click="command"' : 'data-on_click="userConfirm" data-action="command" data-confirm="' . htmlspecialchars($confirm, ENT_QUOTES) . '"',
     $command, htmlspecialchars($label, ENT_QUOTES)
 );
+// The player in a window of this machine, while the DEV server runs: to open and, for another browser, to copy.
+$dev = $server !== null && \Systopic\Signage\Gui\DevServer::applies($server) ? \Systopic\Signage\Gui\DevServer::playerUrl($server, $player) : null;
+$open = static fn(string $url, string $icon, string $label): string => sprintf(
+    '<a class="button icononly" href="%1$s" target="_blank" rel="noopener" title="%3$s" aria-label="%3$s"><i class="cmsIcon %2$s" aria-hidden="true"></i></a>'
+    . '<button type="button" class="button transparent icononly signageCopy" data-copy="%1$s" title="Copy the link: %3$s" aria-label="Copy the link: %3$s"><i class="cmsIcon cmsIcon-copy" aria-hidden="true"></i></button>',
+    htmlspecialchars($url, ENT_QUOTES), $icon, htmlspecialchars($label, ENT_QUOTES)
+);
 ?>
 <header class="signageHead">
     <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><?= $e($player->name) ?></h1>
@@ -37,6 +44,12 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
         <?= ($seen['screen'] ?? '') === 'off'
             ? $commandButton('screenOn', 'Screen on')
             : $commandButton('screenOff', 'Screen off', 'Turn this screen black until Screen on?') ?>
+        <?php if ($dev !== null) { ?>
+            <span class="signageOpenPlayer">
+                <?= $open($dev, 'cmsIcon-eye', 'Open the player on the DEV server') ?>
+                <?= $open($dev . '&debug=1', 'cmsIcon-bug', 'Open the player on the DEV server with the debug tool') ?>
+            </span>
+        <?php } ?>
     </header>
     <main class="fieldGrid">
         <?= Field::readonly('Shows', $seen['url'] ?? '—', '', 'The page the player last reported.') ?>
