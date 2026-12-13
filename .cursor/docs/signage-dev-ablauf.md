@@ -240,14 +240,15 @@ dem Gerät ohne.
 |---|---|---|---|
 | `signage:agent` | Hub (`Hub\Push`) | Agent (SSE, Token mit `channels`) | `poke`: melde dich jetzt |
 | `signage:all` | Agent (API) | alle Player | `reload` nach Activate, Befehle an alle |
-| `signage:player.<key>` | Agent (API) | ein Player — seine Presence heißt „online“ | `identify`, `screenOff`, `screenOn`, `reload` |
-| `signage:status.<key>` | Player | Agent (letzter Eintrag der History) | was er zeigt (`url`), Fehler |
-| `signage:hello` | Player | Agent (History, 50) | sein Key — auch wenn er in der Version unbekannt ist |
+| `signage:player.<key>` | Agent (API) | ein Player — seine Presence heißt „online“; der Agent hört dort `join`/`leave` (SSE) und meldet sie sofort | `identify`, `screenOff`, `screenOn`, `reload` |
+| `signage:status.<key>` | Player | Agent (SSE: meldet sofort; Inhalt aus dem letzten Eintrag der History) | was er zeigt (`url`), Fehler |
+| `signage:hello` | Player | Agent (SSE: meldet sofort; History, 50) | sein Key — auch wenn er in der Version unbekannt ist |
 
 Ports auf DEV: 8000 WebSocket/SSE, 8001 API und `/health` (Centrifugo des
 CMS), 8402 Webserver der Player (reicht `/connection/` an 8000 weiter, der
 Player braucht kein `ws=`). Daneben der Relay-Kanal `data:dekarium.dev/signage_servers`:
-jede Meldung des Agents zeichnet offene Admin-Seiten neu.
+eine Meldung des Agents zeichnet offene Admin-Seiten neu, wenn sie etwas
+Sichtbares ändert (seit 2026-12-13, vorher jede).
 
 ## 6. DEV und Gerät nebeneinander
 

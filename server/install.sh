@@ -130,12 +130,14 @@ centrifugo_file = os.path.join(etc, 'centrifugo.json')
 # the players sit in the closed LAN of the server and carry no token. They
 # subscribe (reload, commands), publish their status (signage:status.<key>,
 # history of the last ones for the agent) and say hello (signage:hello);
-# presence tells the agent who is connected.
+# presence tells the agent who is connected, join and leave tell it at once
+# when a player comes or is gone (pushed to the agent, which listens there).
 SIGNAGE_NAMESPACE = {
     'name': 'signage',
     'allow_subscribe_for_anonymous': True, 'allow_subscribe_for_client': True,
     'allow_publish_for_anonymous': True, 'allow_publish_for_client': True,
     'presence': True, 'history_size': 20, 'history_ttl': '600s',
+    'join_leave': True, 'force_push_join_leave': True,
 }
 centrifugo = json.load(open(centrifugo_file)) if os.path.isfile(centrifugo_file) else None
 if centrifugo is None:

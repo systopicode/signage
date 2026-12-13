@@ -1,14 +1,39 @@
 /*
  * Fluxo Signage player (systopic/signage, plan §4).
  *
- * The kiosk browser opens `/player/?key=<player key>`. For Phase 7 exports the
- * loader reads current.json, then loads the structure and script from their
- * version folders. Older exports still read structure.json at the site root.
- * The Player starts from its CMS assignment on a deployed kiosk. Navigation
- * and explicit previews stay within the pages assigned to the Player.
+ * The kiosk browser opens `/player/?key=<player key>` on its server. The
+ * loader there (`player/index.html`) reads `/current.json` — which version
+ * plays, where its structure and this script lie (`/v<n>/…`, plan §12.3) —
+ * and starts this script. It loads the structure, finds the player by its
+ * key and shows the page it hangs on: the layer file of that address goes
+ * into the body; the stylesheets and scripts of the project are loaded
+ * once. Links to other pages of the version load their layer instead of a
+ * request to the CMS. The `url` parameter tracks in-page navigation and
+ * explicit previews. A deployed player with a key follows its current CMS
+ * assignment on a full load.
+ *
+ * Content that is not there yet (no network, 404, 408, 429, 5xx) is waited
+ * for on the server: the player tries again, slower each time (max. 30 s).
  *
  * Without a key the version's first page is shown (preview); with an
  * unknown key the player shows its key, to be assigned in the CMS.
+ *
+ * Two ways to show a page:
+ *
+ *   body    the layer file of the page (`layers/<node>.json`) replaces the
+ *           body; the address stays `/player/?key=…&url=<page>`. Versions
+ *           without `client` in structure.json, the preview of the CMS,
+ *           and `&mode=body`.
+ *   client  the client of the website (plan signage-phase8.md): its scripts
+ *           from the version, the same layer objects, and this script as
+ *           the server - it answers the requests of `server.js` in the
+ *           browser from the page and layer files (`pages/…`). Addresses
+ *           are those of the pages (`/insel_02/jakob/`); every one of them
+ *           holds a copy of the loader, so a reload of one shows that
+ *           page again. The key comes with the entry address and stays
+ *           in the tab (sessionStorage); *Reload* from the CMS goes back
+ *           to the entry address, where the player shows its page from
+ *           the CMS.
  *
  * `&debug=1` (DEV): the debug tool of the CMS from `/_debug/sysdebug.js`
  * (only the DEV server has it, server/dev/dev-server-daemon.py). The player
@@ -20,38 +45,42 @@
 (() => {
     'use strict';
 
-    // the folder above player/ (the page, not this script: it lies in a version folder):
-    // `/` on the server, a path of the CMS in the preview
-    const root = new URL('../', location.href).pathname;
+    // The root of the server: `/` on a device and on the DEV server, a path of the CMS in
+    // the preview. The page is the entry `<root>player/`, or - with the client of the
+    // website, on a server only - the address of a page (`/insel_02/`).
+    const atEntry = /\/player\/$/.test(location.pathname);
+    const root = atEntry ? new URL('../', location.href).pathname : '/';
     // what the loader read from current.json; without it a version of the old layout
     const current = window.signageCurrent || null;
     const params = new URLSearchParams(location.search);
-    const suppliedKey = params.get('key');
-    let key = suppliedKey || '';
-    let keyStored = false;
-    if (root === '/') {
+    // What the entry address says about the player (key, ws, debug) stays in the tab: the
+    // addresses of the pages carry none of it, and a reload of one finds it here. The entry
+    // address is the whole truth (no key there: no player); elsewhere an address that names
+    // a value wins over the kept one. Per tab, not per browser: two players side by side
+    // (DEV) stay two, and a device that was given another key keeps nothing of the old one.
+    const kept = name => {
+        const given = params.get(name) || '';
         try {
-            const storageKey = 'fluxo.signage.player';
-            if (suppliedKey === null) key = sessionStorage.getItem(storageKey) || '';
-            else if (key) sessionStorage.setItem(storageKey, key);
-            else sessionStorage.removeItem(storageKey);
-            keyStored = true;
+            if (given !== '' || atEntry) {
+                if (given !== '') sessionStorage.setItem('signage-' + name, given);
+                else sessionStorage.removeItem('signage-' + name);
+                return given;
+            }
+            return sessionStorage.getItem('signage-' + name) || '';
         } catch {
-            // Restricted browsers can still play from their entry URL.
+            return given;   // no storage: only what the address says
         }
-        if (keyStored && suppliedKey !== null) {
-            const address = new URL(location.href);
-            address.searchParams.delete('key');
-            history.replaceState(history.state, '', address);
-        }
-    }
+    };
+    const key = kept('key');
+    // DEV (server/dev/dev-server-daemon.py): Centrifugo is not on this host, the kiosk URL names it
+    const ws = kept('ws');
+    const socketUrl = /^wss?:\/\//.test(ws) ? ws : null;
+    // on a server (DEV too: the root of its host) a player with a key shows its page from the CMS, not `url`
     const assignedPlayer = root === '/' && key !== '';
-    const debug = params.get('debug') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-    const socketUrl = debug && /^wss?:\/\//.test(params.get('ws') || '') ? params.get('ws') : null;
     const state = {structure: null, player: null, url: null, assets: null};
 
-    class ContentPending extends Error {}
-
+    // DEV: the debug tool (header comment); without it every say() is nothing
+    const debug = kept('debug') === '1';
     const debugging = !debug ? Promise.resolve(false) : new Promise(resolve => {
         const script = document.createElement('script');
         script.src = '/_debug/sysdebug.js';
@@ -66,11 +95,15 @@
         if (debug && window.sysdebug && typeof window.p === 'function') window.p(...values);
     };
 
+    // content the server does not have yet, or cannot give now: start() tries again
+    class ContentPending extends Error {}
+
+    // an address of the version (`/v9/layers/2.json`) as it is, a bare name below the root
     const fetchJson = async path => {
-        const address = /^(\/|https?:)/.test(path) ? path : root + path;
         let response;
         try {
-            response = await fetch(address, {cache: /\/v\d+\//.test(path) ? 'default' : 'no-store'});
+            // a file in a version folder never changes; anything else may
+            response = await fetch(/^(\/|https?:)/.test(path) ? path : root + path, {cache: /\/v\d+\//.test(path) ? 'default' : 'no-store'});
         } catch (error) {
             throw new ContentPending(`${path}: ${error.message}`);
         }
@@ -131,7 +164,7 @@
 
     function addressOf(url, hash = '') {
         const query = new URLSearchParams();
-        if (key && !keyStored) query.set('key', key);
+        if (key) query.set('key', key);
         if (socketUrl) query.set('ws', socketUrl);
         if (debug) query.set('debug', '1');
         query.set('url', url);
@@ -206,10 +239,12 @@
         sysdebug.getPrompt('panelTreeDebug', 'boxTree').update({events: [{values: [{type: 'boxTree', content: roots}]}]});
     }
 
+    // the newest call of show() wins: a page that arrives after a later one was asked for is dropped
     let renderRequest = 0;
     async function show(url, hash = '', push = false) {
         const request = ++renderRequest;
         const node = state.structure.urls[url];
+        // also by the back button or `url`: only pages this player may show
         if (node === undefined || !allowed(node)) {
             notice('Not found', url);
             return;
@@ -237,7 +272,11 @@
         if (push) history.pushState({url}, '', address);
         else history.replaceState({url}, '', address);
         let fragment = hash.slice(1);
-        try { fragment = decodeURIComponent(fragment); } catch { /* use the literal fragment */ }
+        try {
+            fragment = decodeURIComponent(fragment);
+        } catch {
+            // not an encoded name: as it stands
+        }
         const anchor = fragment ? document.getElementById(fragment) : null;
         if (anchor) anchor.scrollIntoView(true);
         else window.scrollTo(0, 0);
@@ -258,6 +297,7 @@
         document.dispatchEvent(new CustomEvent('signage:page', {detail: {url, node, player: state.player}}));
     }
 
+    // a page that cannot be shown (its layer is not there) is said to the CMS, as a script error is
     function navigate(url, hash, push = false) {
         show(url, hash, push).catch(error => {
             lastError = error.message;
@@ -269,7 +309,8 @@
     document.addEventListener('click', event => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
         const link = event.target.closest?.('a[href]');
-        if (!link || link.target || !state.structure) return;
+        // with the client of the website its own events take the click, and serve() the request
+        if (!link || link.target || !state.structure || client.on) return;
         const page = pageOf(link.getAttribute('href'));
         if (!page) {
             // a page the version does not hold, or not for this player: stay, and say so (Devices, Overview)
@@ -292,14 +333,319 @@
 
     window.addEventListener('popstate', () => {
         const url = new URLSearchParams(location.search).get('url');
-        if (state.structure && url && url !== state.url) navigate(url, location.hash);
+        if (state.structure && !client.on && url && url !== state.url) navigate(url, location.hash);
     });
 
+    /*
+     * The client of the website (plan signage-phase8.md).
+     *
+     * The version brings the scripts a page of the website loads
+     * (structure.json `client`), a page file per address and every layer as
+     * a file of its own (`pages/…`, src/Export/Client.php). This script
+     * starts the client as a page of the website does and stands in for
+     * PHP: `server.js` sends its requests through XMLHttpRequest, and the
+     * one of this window answers the pages of the version itself.
+     *
+     * A navigation is `GET <shown>~<wanted>` (http.diffUrl). The answer is
+     * what PHP gives: the client data of the wanted page and its layer
+     * tree, every layer `keep` or `new`. A layer is kept when the page
+     * shown has the same file in the same place (the identity PHP uses:
+     * caller, view, opened page - system panel-diff-rendering.md §6d); the
+     * html of a kept layer is not fetched.
+     */
+    const client = {
+        on: false,
+        shown: null,          // the address the window shows: what the next diff starts from
+        pages: new Map(),     // address of a page file => promise of the file
+        layers: new Map(),    // address of a layer file => promise of its html
+        lazy: [],             // the classes the loader adds, as it wants them
+    };
+
+    /**
+     * The entry address with what the tab keeps (key, ws, debug). A full load
+     * from there needs nothing but the entry itself: a player gets its page
+     * from the CMS, a preview the page named.
+     */
+    function entryAddress(url) {
+        const query = new URLSearchParams();
+        if (key) query.set('key', key);
+        if (ws) query.set('ws', ws);
+        if (debug) query.set('debug', '1');
+        if (!key && url) query.set('url', url);
+        const text = query.toString();
+        return root + 'player/' + (text ? '?' + text : '');
+    }
+
+    // on a server only: the preview of the CMS plays below a path (and moves every `/` there)
+    const clientMode = () => root.length === 1 && !!current && !!state.structure.client
+        && Array.isArray(state.structure.client.scripts) && params.get('mode') !== 'body';
+
+    /** The address as structure.json spells it, or null: `/insel_02/?x#y`, percent-encoded or not. */
+    function pageAddress(href) {
+        let path = String(href || '').replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '');
+        if (path !== '' && !path.endsWith('/')) path += '/';
+        for (const candidate of [path, (() => { try { return decodeURI(path); } catch { return path; } })()]) {
+            if (state.structure.urls[candidate] !== undefined) return candidate;
+        }
+        return null;
+    }
+
+    const pageFile = url => {
+        const address = state.structure.pages[state.structure.urls[url]]?.page;
+        if (!address) return Promise.reject(new Error('no page file for ' + url));
+        if (!client.pages.has(address)) {
+            client.pages.set(address, fetchJson(address).catch(error => {
+                client.pages.delete(address);
+                throw error;
+            }));
+        }
+        return client.pages.get(address);
+    };
+
+    const layerHtml = address => {
+        if (!client.layers.has(address)) {
+            client.layers.set(address, fetchJson(address).then(file => String(file.html ?? '')).catch(error => {
+                client.layers.delete(address);
+                throw error;
+            }));
+        }
+        return client.layers.get(address);
+    };
+
+    /** The same layer in the same place: the same file, or the same empty slot. */
+    const sameLayer = (shown, wanted) => !!shown && shown.children.length === wanted.children.length && (wanted.file
+        ? shown.file === wanted.file
+        : !shown.file && shown.data.method === wanted.data.method && shown.data.viewName === wanted.data.viewName
+            && (shown.html || '') === (wanted.html || ''));
+
+    /**
+     * The commands PHP answers a page request with (the order and the form
+     * are those of a real answer): `reference` is the address the window
+     * shows (null: nothing yet), `target` the one it wants.
+     */
+    async function respond(reference, target) {
+        const wanted = await pageFile(target);
+        const shown = reference && reference !== target ? await pageFile(reference).catch(() => null) : null;
+        const loading = [];
+        const layerOf = (node, old) => {
+            const keep = sameLayer(old, node);
+            const layer = {data: {...node.data, type: keep ? 'keep' : 'new'}, html: node.file ? '' : (node.html || ''), childLayers: []};
+            if (!keep && node.file) loading.push(layerHtml(node.file).then(html => { layer.html = html; }));
+            layer.childLayers = node.children.map((child, index) => layerOf(child, keep ? old.children[index] : null));
+            return layer;
+        };
+        const body = layerOf(wanted.tree, shown ? shown.tree : null);
+        await Promise.all(loading);
+        const rendererOf = file => (file.data || []).find(entry => entry && entry.route === 'singletons.pages.renderer');
+        const data = JSON.parse(JSON.stringify(wanted.data));
+        const renderer = rendererOf({data});
+        if (renderer) {
+            renderer.data.bodyLayer = body;
+            const head = renderer.data.headLayer;
+            const before = shown ? rendererOf(shown)?.data.headLayer : null;
+            if (head && before && JSON.stringify(before) === JSON.stringify(head)) head.data.type = 'keep';
+        }
+        return [
+            {command: 'updateClientData', data},
+            {command: 'requestResult', data: {ok: true}},
+            {command: 'updateDocument'},
+            {command: 'loadJS', scriptFiles: client.lazy},
+        ];
+    }
+
+    /** Answers a request of the client: [status, body]. */
+    async function serve(method, href) {
+        if (method !== 'get') {
+            // an action or a form: nobody is there to carry it out. An empty answer, and a word in the debug tool.
+            say('signage: ' + method.toUpperCase() + ' ' + href + ' has no answer on a signage server');
+            return [200, '[]'];
+        }
+        const raw = String(href).replace(/^https?:\/\/[^/]+/, '');
+        const cut = raw.indexOf('~');
+        const reference = cut === -1 ? null : pageAddress(raw.slice(0, cut));
+        const target = pageAddress(cut === -1 ? raw : raw.slice(cut + 1));
+        if (target === null || !allowed(state.structure.urls[target])) {
+            // a page the version does not hold, or not for this player: stay, and say so (Devices, Overview)
+            lastError = 'link to a page outside the version: ' + (cut === -1 ? raw : raw.slice(cut + 1));
+            say('signage: blocked ' + lastError);
+            sendStatus();
+            return [404, ''];
+        }
+        try {
+            // only what the window really shows is a reference; anything else: the whole page
+            const commands = await respond(reference !== null && reference === client.shown ? reference : null, target);
+            client.shown = target;
+            lastError = null;
+            // after the client has applied the answer
+            setTimeout(() => clientShows(target, true), 0);
+            return [200, JSON.stringify(commands)];
+        } catch (error) {
+            say('signage: no answer for ' + target, String(error));
+            return [503, ''];
+        }
+    }
+
+    /** The window shows a page of the version: for the status, the debug tool and the project. */
+    function clientShows(url, link) {
+        const node = state.structure.urls[url];
+        state.url = url;
+        document.documentElement.classList.remove('signage-loading');
+        if (debug && window.sysdebug) {
+            say('signage: page ' + url + (link ? ' (link)' : ''), {node: Number(node), title: document.title, file: state.structure.pages[node]?.page});
+            pageTree();
+        }
+        document.dispatchEvent(new CustomEvent('signage:page', {detail: {url, node, player: state.player}}));
+    }
+
+    /**
+     * XMLHttpRequest of this window: a request to this host is answered by
+     * serve(), any other goes out as it is. `server.js` uses open,
+     * setRequestHeader, send, readyState, status, responseText,
+     * onreadystatechange, the `loadend` event and `upload`.
+     */
+    function installServer() {
+        const Real = window.XMLHttpRequest;
+        window.XMLHttpRequest = class extends Real {
+            #local = null;
+            #state = 0;
+            #status = 0;
+            #text = '';
+            open(method, url, ...rest) {
+                let target = null;
+                try {
+                    target = new URL(url, location.href);
+                } catch {
+                    // the real one says what is wrong with it
+                }
+                if (!target || target.origin !== location.origin) {
+                    this.#local = null;
+                    return super.open(method, url, ...rest);
+                }
+                this.#local = {method: String(method).toLowerCase(), href: String(url)};
+                this.#state = 1;
+            }
+            setRequestHeader(name, value) {
+                if (!this.#local) super.setRequestHeader(name, value);
+            }
+            get readyState() { return this.#local ? this.#state : super.readyState; }
+            get status() { return this.#local ? this.#status : super.status; }
+            get statusText() { return this.#local ? (this.#status === 200 ? 'OK' : '') : super.statusText; }
+            get responseText() { return this.#local ? this.#text : super.responseText; }
+            get response() { return this.#local ? this.#text : super.response; }
+            getResponseHeader(name) {
+                if (!this.#local) return super.getResponseHeader(name);
+                return String(name).toLowerCase() === 'content-type' ? 'application/json' : null;
+            }
+            getAllResponseHeaders() {
+                return this.#local ? 'content-type: application/json\r\n' : super.getAllResponseHeaders();
+            }
+            abort() {
+                if (!this.#local) super.abort();
+            }
+            send(body) {
+                if (!this.#local) return super.send(body);
+                serve(this.#local.method, this.#local.href).catch(error => {
+                    say('signage: the local server failed', String(error));
+                    return [500, ''];
+                }).then(([status, text]) => {
+                    this.#status = status;
+                    this.#text = text;
+                    this.#state = 4;
+                    this.dispatchEvent(new Event('readystatechange'));
+                    this.dispatchEvent(new ProgressEvent(status >= 200 && status < 400 ? 'load' : 'error'));
+                    this.dispatchEvent(new ProgressEvent('loadend'));
+                });
+            }
+        };
+    }
+
+    const loadScript = src => new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.async = false;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new ContentPending(src + ': not loaded'));
+        document.head.append(script);
+    });
+
+    /**
+     * Starts the client of the website on a page of the version, the way a
+     * page of the website starts it: settings, the scripts in their order,
+     * the client data of the page, then the classes the loader adds - when
+     * they are there the client builds its objects and renders the page.
+     */
+    async function startClient(url) {
+        const recipe = state.structure.client;
+        client.on = true;
+        // the address of the page, as on the website; what the entry address said is kept in the tab
+        history.replaceState(null, '', url + (atEntry ? '' : location.hash));
+        const first = await respond(null, url);
+
+        window.settings = Object.assign({}, recipe.settings, {
+            protocol: location.protocol.replace(':', ''),
+            host: location.host,
+            hostUrl: location.origin,
+            root: '/',
+            rootUrl: location.origin + '/',
+            siteRoot: '/',
+            siteUrl: location.origin + '/',
+            projectRoot: recipe.roots.app,
+            sysRoot: recipe.roots.sys,
+            sysUrl: location.origin + recipe.roots.sys,
+            packageRoots: {...recipe.roots.packages},
+            requestRoot: url,
+            requestUrl: location.origin + url,
+            requestPath: url,
+            PUBLIC_VERSIONAPPENDIX: '',
+            debug: !!(debug && window.sysdebug),
+        });
+        // The loader builds the address of a class from a root and a path. A file of a version
+        // lies in the folder of the version that brought it: every class gets the folder of
+        // its file as a root of its own.
+        client.lazy = (recipe.lazy || []).map(info => {
+            const cut = info.address.lastIndexOf('/') + 1;
+            const folder = 'signage:' + info.address.slice(0, cut);
+            window.settings.packageRoots[folder] = info.address.slice(0, cut);
+            const {address, ...rest} = info;
+            return {...rest, root: folder, src: address.slice(cut)};
+        });
+
+        installServer();
+        (state.structure.assets.meta || []).forEach(addMeta);
+        await Promise.all((state.structure.assets.css || []).map(loadCss));
+        // the title of the loader would stand before the one of the page (the client puts its meta tags last)
+        document.head.querySelector('title:not([data-cms-meta])')?.remove();
+        document.body.className = '';
+        if (recipe.bodyId) document.body.id = recipe.bodyId;
+        // where pagesRenderer.js mounts the body layer (cms site.php prints the same)
+        document.body.innerHTML = '<template id="systemPagesBodyPlaceholder"></template>';
+        for (const src of recipe.scripts) await loadScript(src);
+
+        const sys = window.sys;
+        if (!sys || !sys.lib || !sys.loader) throw new Error('the client of the website did not start');
+        document.addEventListener('cms:loading', event => {
+            if (event.detail === 'error') say('signage: the client could not load all its scripts');
+        });
+        // sys.js waits for DOMContentLoaded, which is long past in this window
+        sys.DOMContentLoaded = true;
+        sys.onloadFuncs.splice(0).forEach(func => func());
+        const rendered = new Promise(resolve => document.addEventListener('cms:rendered', resolve, {once: true}));
+        sys.lib.updateClientData(first[0].data);
+        sys.loader.addScripts(client.lazy);
+        await rendered;
+        client.shown = url;
+        lastError = null;
+        try {
+            sessionStorage.removeItem('signage-tries');
+        } catch {
+            // no storage
+        }
+        clientShows(url, false);
+    }
+
     async function initialPage() {
-        await debugging;
         state.structure = await fetchJson(current?.structure || 'structure.json');
-        say('signage: version ' + (current?.version ?? '?'), {key, current,
-            player: state.structure.players?.[key] ?? null, start: state.structure.start});
+        say('signage: version ' + (current?.version ?? '?'), {key, current, player: state.structure.players?.[key] ?? null, start: state.structure.start});
         if (key) {
             const players = state.structure.players || {};
             state.player = Object.prototype.hasOwnProperty.call(players, key) ? players[key] : null;
@@ -308,9 +654,15 @@
                 return;
             }
         }
-        const wanted = params.get('url');
+        // Which page. At the entry a player with a key shows its page from the CMS, whatever
+        // `url` says (assignedPlayer) - a device starts there, and *Reload* returns there. At
+        // the address of a page (client mode) the address counts: a reload of
+        // `/insel_02/jakob/` shows that page, as on the website - if this player may show it;
+        // else its own page. Without a key (preview): `url`, the address, the start page.
+        const here = atEntry ? null : pageAddress(location.pathname);
+        const wanted = params.get('url') || here;
         let url = state.player?.url;
-        if (!assignedPlayer || suppliedKey === null) {
+        if (!assignedPlayer || here) {
             const node = wanted ? state.structure.urls[wanted] : undefined;
             url = node !== undefined && allowed(node) ? wanted : url || state.structure.start;
         }
@@ -318,18 +670,38 @@
             notice(state.player?.name || 'Player', 'No page assigned.');
             return;
         }
+        if (clientMode()) {
+            await startClient(url);
+            return;
+        }
+        // the hash belongs to the address that was asked for, not to the page shown in its place
         await show(url, wanted && wanted !== url ? '' : location.hash);
     }
 
     async function start(attempt = 0) {
+        if (attempt === 0) await debugging;
         try {
             await initialPage();
         } catch (error) {
+            say('signage: no content' + (attempt ? ' (attempt ' + (attempt + 1) + ')' : ''), String(error), current);
             if (root !== '/' || !(error instanceof ContentPending)) {
                 notice('Content unavailable', 'This server did not return a usable content version.');
                 return;
             }
             notice('Waiting for content', 'The player will try again automatically.');
+            if (client.on) {
+                // the client of the website has begun to load: it starts once per document. A new
+                // document then, and the number of tries with it.
+                let tries = 0;
+                try {
+                    tries = Number(sessionStorage.getItem('signage-tries')) || 0;
+                    sessionStorage.setItem('signage-tries', String(tries + 1));
+                } catch {
+                    // no storage: every try waits a second
+                }
+                setTimeout(() => location.assign(entryAddress(state.url)), Math.min(30000, 1000 * 2 ** tries));
+                return;
+            }
             setTimeout(() => start(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
         }
     }
@@ -359,7 +731,7 @@
     const channel = name => 'signage:' + (current?.channels || '') + name;
 
     function listen(attempt = 0) {
-        if (current?.pollOnly || (root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
+        if ((root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
         const socket = new WebSocket(socketUrl || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
         let id = 0;
         let connected = false;
@@ -375,7 +747,6 @@
                 }
                 if (message.connect) {
                     connected = true;
-                    checkCurrentVersion();
                     say('signage: connected', {socket: socket.url, channels: [channel('all'), ...(key ? [channel('player.' + key)] : [])]});
                     send({subscribe: {channel: channel('all')}});
                     if (key) {
@@ -396,24 +767,6 @@
             if (connected || attempt === 0) say('signage: socket closed, again in ' + wait / 1000 + ' s');
             setTimeout(() => listen(connected ? 0 : attempt + 1), wait);
         };
-    }
-
-    let checkingVersion = false;
-    async function checkCurrentVersion() {
-        if (!assignedPlayer || !current || checkingVersion) return;
-        checkingVersion = true;
-        try {
-            const latest = await fetchJson('current.json');
-            if (Number.isSafeInteger(latest.version) &&
-                (latest.version !== current.version || latest.structure !== current.structure ||
-                    latest.player !== current.player)) {
-                reloadPlayer();
-            }
-        } catch {
-            // Keep playing the last confirmed version while the server is unreachable.
-        } finally {
-            checkingVersion = false;
-        }
     }
 
     // the last script error of the page, until another page is shown
@@ -438,26 +791,15 @@
     }
 
     setInterval(sendStatus, STATUS_SECONDS * 1000);
-    if (assignedPlayer && current) setInterval(checkCurrentVersion, STATUS_SECONDS * 1000);
     document.addEventListener('signage:page', () => sendStatus());
-
-    function reloadPlayer() {
-        if (!assignedPlayer) {
-            location.reload();
-            return;
-        }
-        const entry = new URL(root + 'player/', location.href);
-        entry.searchParams.set('key', key);
-        if (debug) entry.searchParams.set('debug', '1');
-        if (socketUrl) entry.searchParams.set('ws', socketUrl);
-        location.replace(entry);
-    }
 
     function command(data) {
         say('signage: command ' + data.type, data);
         switch (data.type) {
             case 'reload':
-                reloadPlayer();
+                // with the client of the website the address is that of a page, without the key
+                if (client.on) location.assign(entryAddress(state.url));
+                else location.reload();
                 break;
             case 'identify':
                 identify();
@@ -525,7 +867,7 @@
     }
     if (key && screenOff()) setScreen(false);
 
-    window.signagePlayer = {state, show};
+    window.signagePlayer = {state, show, client};
     listen();
     document.documentElement.classList.add('signage-loading');
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(), {once: true});

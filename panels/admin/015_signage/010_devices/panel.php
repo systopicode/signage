@@ -81,10 +81,18 @@ class Panel extends CmsPanel
         }
     }
 
-    /** Show a device in main (and mark it in the tree). */
+    /**
+     * Show a device in main (and mark it in the tree). Another device than
+     * before redraws both: a link of the tree is a GET, and without that the
+     * diff keeps the views of the device shown before.
+     */
     public function select(string $kind, int $id): void
     {
+        $changed = (string) ($this->state->kind ?? '') !== $kind || (int) ($this->state->id ?? 0) !== $id;
         [$this->state->kind, $this->state->id] = [$kind, $id];
+        if ($changed) {
+            $this->redraw();
+        }
     }
 
     public function link(string $kind = '', int $id = 0): string

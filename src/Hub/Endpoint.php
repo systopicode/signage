@@ -100,7 +100,7 @@ final class Endpoint
             Activity::prepare($scope);
             $players = Devices::of($scope)->playersOf($server);
             $open = Activity::openCommandsOf($scope, (int) $server->id);
-            $save = Intake::take($server, $report, $versionOf, $players, $open, $now);
+            ['save' => $save, 'seen' => $seen] = Intake::take($server, $report, $versionOf, $players, $open, $now);
             // what is still open after this report goes out with the answer
             $open = array_values(array_filter($open, static fn(Command $c): bool => $c->done === null));
             // in the order they were given: the agent carries them out one by one
@@ -111,7 +111,10 @@ final class Endpoint
                     $save[] = $command;
                 }
             }
-            $scope->save(...$save);
+            if ($save !== []) {
+                $scope->save(...$save);
+            }
+            Intake::seen($scope, $seen, $now);
             Send::json(self::instructions($server, $versions) + ['commands' => array_map(CommandOperator::forAgent(...), $open)]);
         }
         if ($call === 'status' && $method === 'GET') {

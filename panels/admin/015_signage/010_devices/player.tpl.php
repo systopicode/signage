@@ -9,7 +9,7 @@ use Systopic\Signage\Tables\Players\Model as Player;
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $player = $this->player;
 $server = $player->server;
-[, $status] = Signage::status($player->lastSeen);
+[, $status] = Signage::playerStatus($player);
 $servers = array_map(static fn($s): string => (string) $s->name, $this->serversById());
 $pages = $this->pages;
 $options = Field::pageOptions($pages->pages, null, '— none —');
@@ -22,10 +22,17 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
     $confirm === '' ? 'data-on_click="command"' : 'data-on_click="userConfirm" data-action="command" data-confirm="' . htmlspecialchars($confirm, ENT_QUOTES) . '"',
     $command, htmlspecialchars($label, ENT_QUOTES)
 );
+// The player in a window of this machine, while the DEV server runs: to open and, for another browser, to copy.
+$dev = $server !== null && \Systopic\Signage\Gui\DevServer::applies($server) ? \Systopic\Signage\Gui\DevServer::playerUrl($server, $player) : null;
+$open = static fn(string $url, string $icon, string $label): string => sprintf(
+    '<a class="button icononly" href="%1$s" target="_blank" rel="noopener" title="%3$s" aria-label="%3$s"><i class="cmsIcon %2$s" aria-hidden="true"></i></a>'
+    . '<button type="button" class="button transparent icononly signageCopy" data-copy="%1$s" title="Copy the link: %3$s" aria-label="Copy the link: %3$s"><i class="cmsIcon cmsIcon-copy" aria-hidden="true"></i></button>',
+    htmlspecialchars($url, ENT_QUOTES), $icon, htmlspecialchars($label, ENT_QUOTES)
+);
 ?>
 <header class="signageHead">
     <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><?= $e($player->name) ?></h1>
-    <span class="signageState"><?= Signage::dot($player->lastSeen) ?><?= $e($status) ?></span>
+    <span class="signageState"><?= Signage::playerDot($player) ?><?= $e($status) ?></span>
     <button type="button" data-cms-action class="button icononly" data-kind="player" data-object_id="<?= (int) $player->id ?>"
         data-on_click="userConfirm" data-action="remove" data-confirm="Remove this player?" title="Remove player" aria-label="Remove player"><i class="cmsIcon cmsIcon-trash"></i></button>
 </header>
@@ -39,6 +46,12 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
                 ? $commandButton('screenOn', 'Screen on')
                 : $commandButton('screenOff', 'Screen off', 'Turn this screen black until Screen on?') ?>
         <?php } ?>
+        <?php if ($dev !== null) { ?>
+            <span class="signageOpenPlayer">
+                <?= $open($dev, 'cmsIcon-eye', 'Open the player on the DEV server') ?>
+                <?= $open($dev . '&debug=1', 'cmsIcon-bug', 'Open the player on the DEV server with the debug tool') ?>
+            </span>
+        <?php } ?>
     </header>
     <main class="fieldGrid">
         <?php if ($server?->contentOnly) { ?>
@@ -46,7 +59,7 @@ $commandButton = static fn(string $command, string $label, string $confirm = '')
         <?php } ?>
         <?= Field::readonly('Shows', $seen['url'] ?? '—', '', 'The page the player last reported.') ?>
         <?= Field::readonly('Screen', match ($seen['screen'] ?? '') { 'off' => 'Off (black)', 'on' => 'On', default => '—' }) ?>
-        <?= Field::readonly('Last status', \Systopic\Signage\Gui\Activity::reported($seen['time'] ?? null), '', 'Through its server, every minute and on each page.') ?>
+        <?= Field::readonly('Last status', \Systopic\Signage\Gui\Activity::reported($seen['time'] ?? null), '', 'When the player last said something new: another page, an error, the screen.') ?>
         <?php if (!empty($seen['error'])) { ?><?= Field::readonly('Script error', $seen['error'], 'is-wide') ?><?php } ?>
     </main>
 </section>

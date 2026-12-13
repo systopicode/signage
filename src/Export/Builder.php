@@ -77,6 +77,18 @@ final class Builder
     private ?array $visitorAcls = null;
     private array $readableMedia = [];
 
+    /**
+     * What the pages load of the client of the website (Client::recipe()),
+     * gathered over the pages; false: one page gave none, the version is
+     * written without it (the player swaps the body, as before phase 8).
+     *
+     * @var array{settings: array<string, mixed>, bodyId: string, scripts: array<string, true>, lazy: array<string, array<string, mixed>>}|false|null
+     */
+    private array|false|null $client = null;
+
+    /** @var array<string, string> path in the version => file: the scripts of the client outside public/ */
+    private array $clientFiles = [];
+
     public function __construct(
         private readonly Scope $scope,
         /** `var/signage/` of the project */
@@ -178,6 +190,13 @@ final class Builder
             [$source, $groups] = $this->renderPages($server, $players, $pages);
             $files = $this->collectFiles(array_keys($source['files']), $groups);
             unset($source['files']);
+            foreach ($this->clientFiles as $path => $file) {
+                $files[$path] = ['file' => $file, 'sha256' => $this->hashes->hash($file), 'size' => (int) filesize($file)];
+            }
+            if ($this->clientFiles !== []) {
+                // one folder for all of them: the client names them by one root each (settings.sysRoot)
+                $groups[] = array_keys($this->clientFiles);
+            }
             $this->hashes->save();
             $source['families'] = $this->families;
             $folders = Folders::plan($number, array_map(static fn(array $f): string => $f['sha256'], $files), $groups, $this->families, $before);
@@ -211,7 +230,7 @@ final class Builder
         $number = (int) $latest->number + 1;
         $files = [];
         foreach ($manifest->files as $path => $file) {
-            if ($path === 'structure.json' || str_starts_with($path, 'layers/')) {
+            if ($path === 'structure.json' || str_starts_with($path, 'layers/') || str_starts_with($path, 'pages/')) {
                 continue;   // written again: they carry the addresses
             }
             $at = self::fileOf($server, $manifest, $path, $this->workDir);
@@ -290,6 +309,25 @@ final class Builder
                 $structure['assets'][$kind] = array_values(array_unique(array_map($rebase->address(...), (array) ($structure['assets'][$kind] ?? []))));
             }
             $structure['assets']['meta'] = array_values(array_map($rebase->text(...), (array) ($structure['assets']['meta'] ?? [])));
+            // phase 8: the client of the website, every layer as a file, a page file per address (Client)
+            if (is_array($source['client'] ?? null) && is_array($source['trees'] ?? null) && $source['trees'] !== []) {
+                $structure['client'] = self::clientOf($source['client'], $manifest, $rebase);
+                $pageFiles = Client::write(
+                    $source['trees'],
+                    $structure['pages'],
+                    $rebase,
+                    static function (string $path, string $content) use ($generated, $manifest): string {
+                        $generated($path, $content);
+                        return (string) $manifest->addressOf($path);
+                    },
+                    $this->notes,
+                );
+                foreach ($pageFiles as $node => $address) {
+                    if (isset($structure['pages'][$node])) {
+                        $structure['pages'][$node]['page'] = $address;
+                    }
+                }
+            }
             $generated('structure.json', self::json($structure));
 
             $hash = $manifest->contentHash();
@@ -360,6 +398,8 @@ final class Builder
             'structure' => ['server' => ['id' => (int) $server->id, 'name' => (string) $server->name], 'start' => null, 'pages' => [], 'urls' => [], 'players' => [], 'assets' => ['css' => [], 'js' => [], 'meta' => []]],
             'layers' => [],
             'files' => [],
+            'client' => null,
+            'trees' => [],
         ];
         $groups = [];
         $reachOf = [];
@@ -412,6 +452,10 @@ final class Builder
         $structure['start'] = $structure['pages'][(int) $players[0]->relationId('node')]['url'] ?? $structure['start'];
         $structure['players'] = $this->players($server, $structure['urls'], $pages, $reachOf);
         unset($structure);
+        $source['client'] = $this->clientSource($source);
+        if ($source['client'] === null) {
+            $source['trees'] = [];
+        }
         return [$source, $groups];
     }
 
@@ -447,6 +491,7 @@ final class Builder
             return null;
         }
         $layer = Layer::fromHtml($node, $url, $html, $this->rebase);
+        $this->takeClient($node, $url, $html, $layer->bodyId, $source);
         $links = [];
         $used = Recording::read($recording, $node);
         if ($used === null) {
@@ -509,6 +554,151 @@ final class Builder
             }
         }
         return false;
+    }
+
+    /**
+     * What the page loads of the client of the website, and its layers as
+     * the site answers an ajax request for it (phase 8, Client). One page
+     * without either and the version is written without the client.
+     *
+     * @param array<string, mixed> $source
+     */
+    private function takeClient(int $node, string $url, string $html, string $bodyId, array &$source): void
+    {
+        if ($this->client === false) {
+            return;
+        }
+        $recipe = Client::recipe($html);
+        [$status, $body] = $recipe === null ? [0, ''] : $this->fetch($url, 'X-Requested-With: XMLHttpRequest');
+        $commands = $status === 200 ? Client::commands($body) : null;
+        $page = $commands === null ? null : Client::page($commands);
+        if ($recipe === null || $page === null) {
+            $this->client = false;
+            $this->notes[] = "Without the client of the website (the player swaps the body): $url "
+                . ($recipe === null ? 'does not load it.' : "gave no layers ($status).");
+            return;
+        }
+        $this->client ??= ['settings' => $recipe['settings'], 'bodyId' => $bodyId, 'scripts' => [], 'lazy' => []];
+        foreach ($recipe['scripts'] as $src) {
+            $this->client['scripts'][$src] = true;
+        }
+        foreach ($recipe['lazy'] as $info) {
+            $this->client['lazy'][(string) $info['id']] ??= $info;
+        }
+        $source['trees'][$node] = $page;
+    }
+
+    /**
+     * The client as the source keeps it: the settings without host and
+     * folders, every script as a file of public/ (`own`: its address on the
+     * site) or as a file of the system, a package or the project (`path` in
+     * the version; the file goes into $clientFiles).
+     *
+     * @param array<string, mixed> $source
+     * @return array<string, mixed>|null null: the version has no client
+     */
+    private function clientSource(array &$source): ?array
+    {
+        if (!is_array($this->client)) {
+            return null;
+        }
+        $settings = $this->client['settings'];
+        $site = trim((string) ($settings['sitePath'] ?? 'public/'), '/');
+        $public = rtrim(str_replace('\\', '/', $this->publicDir), '/');
+        $projectDir = $site !== '' && str_ends_with($public, '/' . $site) ? substr($public, 0, -strlen($site) - 1) : dirname($public);
+        $missing = [];
+        $place = function (string $address) use ($settings, $projectDir, &$source, &$missing): ?array {
+            if ($this->rebase->isOwn($address)) {
+                foreach ($this->rebase->paths($address) as $path) {
+                    $source['files'][$path] = true;
+                }
+                return ['own' => $address];
+            }
+            $at = Client::locate($address, $settings, $projectDir);
+            if ($at === null) {
+                return null;   // not ours: the debug tool, another host
+            }
+            if (!is_file($at['file'])) {
+                $missing[] = $address;
+                return null;
+            }
+            $this->clientFiles[$at['path']] = $at['file'];
+            return ['path' => $at['path']];
+        };
+        $scripts = [];
+        foreach (array_keys($this->client['scripts']) as $src) {
+            $at = $place((string) $src);
+            if ($at !== null) {
+                $scripts[] = $at;
+            }
+        }
+        $lazy = [];
+        foreach ($this->client['lazy'] as $info) {
+            $address = Client::lazyAddress($info, $settings);
+            $at = $address === null ? null : $place($address);
+            if ($at === null) {
+                $missing[] = (string) $info['id'];
+                continue;
+            }
+            unset($info['t']);
+            $lazy[] = $info + $at;
+        }
+        if ($missing !== []) {
+            $this->notes[] = 'Scripts of the client not found (' . count($missing) . '): ' . implode(', ', array_slice(array_unique($missing), 0, 5)) . '.';
+        }
+        if ($scripts === []) {
+            $this->notes[] = 'Without the client of the website (the player swaps the body): its scripts were not found.';
+            return null;
+        }
+        return [
+            'format' => Client::FORMAT,
+            'settings' => Client::settings($settings),
+            'bodyId' => (string) $this->client['bodyId'],
+            'packages' => Client::packages($settings),
+            'scripts' => $scripts,
+            'lazy' => $lazy,
+        ];
+    }
+
+    /**
+     * The client as structure.json names it: every script with its address
+     * in the version, and the roots the loader of the client builds
+     * addresses from. The files of the system, the packages and the project
+     * share one folder (a group, build()).
+     *
+     * @param array<string, mixed> $client from clientSource()
+     * @return array<string, mixed>
+     */
+    private static function clientOf(array $client, Manifest $manifest, Rebase $rebase): array
+    {
+        $folder = null;
+        $addressOf = static function (array $entry) use ($manifest, $rebase, &$folder): string {
+            if (isset($entry['own'])) {
+                return $rebase->address((string) $entry['own']);
+            }
+            $folder ??= $manifest->folderOf((string) $entry['path']);
+            return (string) $manifest->addressOf((string) $entry['path']);
+        };
+        $scripts = array_map($addressOf, array_values((array) ($client['scripts'] ?? [])));
+        $lazy = [];
+        foreach ((array) ($client['lazy'] ?? []) as $info) {
+            $address = $addressOf((array) $info);
+            unset($info['own'], $info['path']);
+            $lazy[] = (array) $info + ['address' => $address];
+        }
+        $root = $folder === null ? '/' : "/v$folder/";
+        $packages = [];
+        foreach ((array) ($client['packages'] ?? []) as $name) {
+            $packages[(string) $name] = $root . Client::PKG . $name . '/';
+        }
+        return [
+            'format' => (int) ($client['format'] ?? Client::FORMAT),
+            'settings' => (array) ($client['settings'] ?? []),
+            'bodyId' => (string) ($client['bodyId'] ?? ''),
+            'roots' => ['sys' => $root . Client::SYS, 'app' => $root . Client::APP, 'packages' => $packages],
+            'scripts' => $scripts,
+            'lazy' => $lazy,
+        ];
     }
 
     /**

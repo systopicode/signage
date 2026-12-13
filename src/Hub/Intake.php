@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Systopic\Signage\Hub;
 
 use DateTimeImmutable;
+use Systopic\Db\Schema\Schema;
+use Systopic\Db\Scope;
 use Systopic\Db\TableRow;
 use Systopic\Db\Type\Text;
 use Systopic\Signage\Tables\Commands\Model as Command;
@@ -19,6 +21,11 @@ use Systopic\Signage\Tables\Versions\Model as Version;
  * Takes a report of an agent in (hub protocol v1): the server and its
  * players get what it says, confirmed commands are settled, and what
  * changed since the report before becomes an event.
+ *
+ * An agent reports every few seconds, mostly the same. Only a report that
+ * changes what the CMS shows is saved: a commit tells every window that
+ * shows devices to render again (systopic/relay). A device that was merely
+ * seen again gets the time of its last report, written past the ORM (seen()).
  */
 final class Intake
 {
@@ -30,16 +37,20 @@ final class Intake
      * @param callable(int): ?Version $versionOf
      * @param list<Player> $players the players of the server
      * @param list<Command> $open its commands not confirmed yet
-     * @return list<TableRow> what is to be saved
+     * @return array{save: list<TableRow>, seen: list<Server|Player>} what is to be saved, and the devices only seen again (seen())
      */
     public static function take(Server $server, array $report, callable $versionOf, array $players, array $open, DateTimeImmutable $now): array
     {
         $before = $server->reported;
         $lastSeen = $server->lastSeen;
         ServerOperator::report($server, $report, $versionOf, $now);
-        $save = [$server];
-        $event = static function (string $type, string $message, ?Player $player = null) use (&$save, $server): void {
+        $save = [];
+        $seen = [];
+        // an event of the server, or one of a player, marks that row as changed
+        $told = [];
+        $event = static function (string $type, string $message, ?Player $player = null) use (&$save, &$told, $server): void {
             $save[] = EventOperator::create($type, $message, $server, $player);
+            $told[spl_object_id($player ?? $server)] = true;
         };
 
         if ($lastSeen === null) {
@@ -84,10 +95,16 @@ final class Intake
             $event($ok ? 'done' : 'failed', $command->label . ($target !== '' ? " ($target)" : '') . ($message !== '' ? ": $message" : ''), $command->player);
         }
 
+        if (isset($told[spl_object_id($server)]) || self::shown($before) !== self::shown($server->reported)) {
+            $save[] = $server;
+        } else {
+            $seen[] = $server;
+        }
+
         // the players, as the server sees them
-        $seen = (array) ($report['players'] ?? []);
+        $said = (array) ($report['players'] ?? []);
         foreach ($players as $player) {
-            $info = $seen[(string) $player->key] ?? null;
+            $info = $said[(string) $player->key] ?? null;
             if (!is_array($info)) {
                 continue;
             }
@@ -100,18 +117,86 @@ final class Intake
                 'screen' => in_array($info['screen'] ?? null, ['on', 'off'], true) ? $info['screen'] : null,
             ];
             $was = $player->lastSeen;
-            $player->report = new Text((string) json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            // the time of its last word alone is nothing new: it says the same every minute
+            $old = $player->reported;
+            $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null];
+            $same = $old === array_diff_key($info, ['time' => 0]);
             if (!empty($info['online'])) {
                 if ($was === null) {
                     $event('online', 'Player online for the first time', $player);
                 } elseif ($now->getTimestamp() - $was->getTimestamp() > self::ONLINE_SECONDS) {
                     $event('online', 'Player back after ' . self::duration($now->getTimestamp() - $was->getTimestamp()), $player);
                 }
+            }
+            if ($same && !isset($told[spl_object_id($player)])) {
+                if (!empty($info['online'])) {
+                    $seen[] = $player;
+                }
+                continue;
+            }
+            $player->report = new Text((string) json_encode($info, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            if (!empty($info['online'])) {
                 $player->lastSeen = $now;
             }
             $save[] = $player;
         }
-        return $save;
+        return ['save' => $save, 'seen' => $seen];
+    }
+
+    /**
+     * Seen again with nothing new to show: only the time of the last report,
+     * written past the ORM. A commit would tell every window that shows
+     * devices to render again, every round of every server.
+     *
+     * @param list<Server|Player> $devices
+     */
+    public static function seen(Scope $scope, array $devices, DateTimeImmutable $now): void
+    {
+        foreach ($devices as $device) {
+            if ($device->id === null) {
+                continue;
+            }
+            $table = Schema::of($device::class);
+            $scope->connection->run(
+                "UPDATE {$table->name} SET {$table->propertyToColumn['lastSeen']} = :now WHERE {$table->primary} = :id",
+                ['now' => $now->format('Y-m-d H:i:s'), 'id' => (int) $device->id],
+            );
+        }
+    }
+
+    /**
+     * Is the player online: seen within ONLINE_SECONDS, and its server has
+     * not said since that it is gone (the report after its connection ended).
+     */
+    public static function playerOnline(Player $player, ?int $now = null): bool
+    {
+        $seen = $player->lastSeen;
+        return $seen !== null
+            && ($now ?? time()) - $seen->getTimestamp() <= self::ONLINE_SECONDS
+            && ($player->reported['online'] ?? null) !== false;
+    }
+
+    /**
+     * What the CMS shows of a report of a server: not the time it was sent,
+     * not the commands it confirms (they are settled on their own), the free
+     * disk space in percent, the players without the time of their last word.
+     *
+     * @param array<string, mixed> $report
+     * @return array<string, mixed>
+     */
+    private static function shown(array $report): array
+    {
+        unset($report['time'], $report['done']);
+        if (is_array($report['disk'] ?? null)) {
+            $total = (float) ($report['disk']['total'] ?? 0);
+            $report['disk'] = $total > 0 ? [(int) round((float) ($report['disk']['free'] ?? 0) / $total * 100), $total] : null;
+        }
+        foreach ((array) ($report['players'] ?? []) as $key => $info) {
+            if (is_array($info)) {
+                unset($report['players'][$key]['time']);
+            }
+        }
+        return $report;
     }
 
     private static function text(mixed $value, int $length): ?string

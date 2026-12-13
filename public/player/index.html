@@ -12,41 +12,61 @@
 </style>
 <script>
   // The loader (plan §12.3): current.json says which version plays and where
-  // its player script lies (/v<n>/player/player.js). Same page at / and /player/.
-  async function boot(attempt = 0) {
+  // its player script lies (/v<n>/player/player.js). The same page at /, at
+  // /player/ and at the address of every page of the version (phase 8: the
+  // agent puts a copy there). At the entry /player/ current.json lies one
+  // folder up - also in the preview of the CMS, which plays below a path;
+  // at the address of a page (a server only) it lies at the root.
+  // On a server (root /) content not there yet is waited for, as in player.js:
+  // no network, 404, 408, 429, 5xx → again, slower each time (max. 30 s).
+  const atEntry = /\/player\/$/.test(location.pathname);
+  const base = new URL(atEntry ? '../' : '/', location.href);
+  const onServer = base.pathname === '/';
+  const notice = (title, text) => {
+    const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>' + title + '</strong><span>' + text + '</span></div>'; };
+    document.body ? say() : document.addEventListener('DOMContentLoaded', say, {once: true});
+  };
+  // only a file of a version of this server is run or read: /v<n>/… below the root
+  const ofVersion = (url, name) => url.origin === base.origin && url.pathname.startsWith(base.pathname)
+    && /^v[0-9]+\//.test(url.pathname.slice(base.pathname.length)) && url.pathname.endsWith(name);
+  const again = attempt => {
+    if (!onServer) {
+      notice('No content', 'This server has no active version yet.');
+      return;
+    }
+    notice('Waiting for content', 'The player will try again automatically.');
+    setTimeout(() => load(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+  };
+  const load = async (attempt = 0) => {
+    let pending = true;
     try {
-      const base = new URL('../', location.href);
       const response = await fetch(new URL('current.json', base), {cache: 'no-store'});
+      pending = [404, 408, 429].includes(response.status) || response.status >= 500;
       if (!response.ok) throw new Error(String(response.status));
+      pending = false;
       const current = await response.json();
-      const scriptUrl = new URL(current.player, base);
-      const structureUrl = new URL(current.structure, base);
-      const versionedPath = (url, suffix) => url.origin === base.origin &&
-        url.pathname.startsWith(base.pathname) &&
-        /^v[0-9]+\//.test(url.pathname.slice(base.pathname.length)) &&
-        url.pathname.endsWith(suffix);
-      if (!versionedPath(scriptUrl, '/player/player.js') || !versionedPath(structureUrl, '/structure.json')) {
-        throw new Error('Invalid content addresses');
+      // before the first version the agent may write current.json without one: wait for it too
+      pending = !current || typeof current.player !== 'string';
+      if (pending) throw new Error('no version in current.json');
+      const player = new URL(current.player, base);
+      if (!ofVersion(player, '/player/player.js') || !ofVersion(new URL(String(current.structure), base), '/structure.json')) {
+        throw new Error('current.json names addresses outside the versions');
       }
       window.signageCurrent = current;
       const script = document.createElement('script');
-      script.src = scriptUrl.href;
+      script.src = player.href;
+      // the script did not come (the network, the server): the whole again
       script.onerror = () => {
         script.remove();
-        wait(attempt);
+        again(attempt);
       };
       document.head.append(script);
     } catch (error) {
-      wait(attempt);
+      if (pending) again(attempt);
+      else notice('No content', 'This server has no active version yet.');
     }
-  }
-  function wait(attempt) {
-    const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>Waiting for content</strong><span>The player will try again automatically.</span></div>'; };
-    document.body ? say() : document.addEventListener('DOMContentLoaded', say, {once: true});
-    setTimeout(() => boot(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
-  }
-  boot();
-
+  };
+  load();
 </script>
 </head>
 <body></body>

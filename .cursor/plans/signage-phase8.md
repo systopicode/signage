@@ -1,7 +1,8 @@
 # Signage Phase 8 — Strukturiertes Rendering im Player (Konzept)
 
-Stand 2026-12-11. Nur Konzept, nichts davon gebaut. Kurzfassung im Plan
-[signage.plan.md](signage.plan.md) §12.4; E3 ist dafür wieder offen.
+Stand 2026-12-11. **Gebaut und auf dem DEV-Server getestet am 2026-12-11**
+(§11); Bedienung in [../docs/signage.md](../docs/signage.md). Kurzfassung im
+Plan [signage.plan.md](signage.plan.md) §12.4.
 Betrifft den Client-Kern (`server.js`, `domLayer.js`, `focus.js`, Lead
 Oliver) und `player.js` (auch Lars' Bereich: vor dem Bau abstimmen).
 
@@ -220,6 +221,10 @@ Festgelegt mit dem User am 2026-12-11.
   Adressen ohne Schlüssel.
 - Neuladen einer Seite ohne Schlüssel in der Adresse: aus dem Speicher. Ein
   Schlüssel in der Adresse hat immer Vorrang.
+- An der Adresse einer Seite zählt die Adresse (User 2026-12-13): Ein
+  Neuladen von `/insel_02/jakob_goldschmidt/` zeigt diese Seite, wenn der
+  Player sie zeigen darf, sonst seine eigene. An der Start-Adresse gilt
+  weiter die Seite aus dem CMS (`assignedPlayer`).
 - Der Befehl *Reload* aus dem CMS geht auf `/player/?key=…` zurück (der
   Schlüssel ist im Arbeitsspeicher), nicht auf die aktuelle Adresse.
 - Anmeldung am Centrifugo wie heute: `signage:hello` mit dem Schlüssel,
@@ -271,3 +276,48 @@ Festgelegt mit dem User am 2026-12-11.
   `singletons.users` aus der echten Antwort entfallen vermutlich.
 - Lädt der Player den vollen System-Client oder eine schlanke Teilmenge
   (`domLayer.js`, `server.js`, `focus.js`)?
+
+## 11. Stand der Umsetzung (2026-12-11)
+
+Gebaut wie geplant, mit diesen Abweichungen:
+
+- **Keine Änderung an `server.js`** (§5 entfällt). `player.js` ersetzt in
+  seinem Fenster `XMLHttpRequest`: Der Kern benutzt davon nur `open`,
+  `setRequestHeader`, `send`, `readyState`, `status`, `responseText`,
+  `onreadystatechange`, `loadend` und `upload`. Die Website ist damit
+  unberührt.
+- **Kein Export-Modus im Pages-Stack** (§9 Schritt 1). Der Builder ruft
+  jede Seite ein zweites Mal als Ajax-Aufruf ab; die Antwort ohne Session
+  ist der volle Baum, alles `new`. Startrezept (`settings`, Skripte) liest
+  er aus dem HTML der Seite.
+- **Der Baum steht in `page.json`**, nicht als Verweise in jeder
+  Layer-Datei (§2): je Seite der ganze Baum als Verweise auf die
+  Layer-Dateien, mit den Daten jedes Layers. Der Pseudo-Server muss so
+  keinen Öffner kennen (`openSelected`), er vergleicht zwei Bäume. Eine
+  Layer-Datei enthält nur `node`, `view`, `html`.
+- **Antwortform** abgeschrieben aus einer echten Antwort:
+  `updateClientData`, `requestResult`, `updateDocument`, `loadJS`.
+- **`keep`-Layer ohne HTML**: `pagesRenderer.js` liest es nur, wenn sich
+  die Zahl der Kinder geändert hat; das kann hier nicht vorkommen.
+- **Skripte des Systems** liegen als `_sys/`, `_pkg/<paket>/` in der
+  Version, alle im selben Ordner (eine Gruppe), damit `settings.sysRoot`
+  eine Adresse ist. Nachgeladene Klassen bekommen den Ordner ihrer Datei
+  als eigene Wurzel.
+- **Ohne `systopic/relay`** (2026-12-13): Ist relay im Projekt an, lädt die
+  Website `relay.js` und bekommt `singletons.relay` mit einem Token des
+  CMS-Hubs. Beides lässt `Client` weg — sonst meldet sich der Client der
+  Website am Centrifugo des Servers an und das Token liegt in jeder
+  `page.json` (die sich dann bei jedem Build ändert).
+
+Getestet (DEV-Server, headless Edge): Einstieg mit Schlüssel, Lightbox
+öffnen (2 Abrufe, `main` und Kapitel bleiben dieselben Knoten), zurück (kein
+Abruf), wechseln, Neuladen auf einer Unterseite, gesperrter Link, Link
+außerhalb der Version, zweiter Player, `mode=body`, unbekannter Schlüssel,
+Vorschau ohne Schlüssel, Lightbox-Adresse direkt, Status am Hub, *Identify*,
+*Reload*, *Consolidate*. Nicht getestet: echtes Gerät, Android-App, NanoPi,
+laufendes Video über einen Seitenwechsel, die Vorschau im CMS im Browser
+(nur per CLI: Loader und `player.js` kommen unverändert, Syntax gültig).
+
+Offen aus §10: Varianten für nicht-flache Layer (entschieden: nur melden),
+`updateView`, schlanke Teilmenge des Clients (heute: alles, was die Seite
+lädt, 563 KB), Client-Modus in der Vorschau.

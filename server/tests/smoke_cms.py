@@ -118,7 +118,7 @@ def main():
                     raise AssertionError("The hub accepted a wrong key.")
                 instance = agent.Agent(config)
                 instance.round()
-                assert json.loads(served("/current.json"))["pollOnly"]
+                assert json.loads(served("/current.json"))["version"] == 1
                 assert "First CMS page" in served("/v1/layers/8.json")
                 instructions.update(deliver={"version": 2})
                 instance.round()

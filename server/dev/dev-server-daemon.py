@@ -110,8 +110,13 @@ def hub_config(path):
     missing = []
     if namespace is None:
         missing.append('channel.namespaces: {"name": "signage", "presence": true, "history_size": 20, "history_ttl": "600s",'
+                       ' "join_leave": true, "force_push_join_leave": true,'
                        ' "allow_subscribe_for_anonymous": true, "allow_subscribe_for_client": true,'
                        ' "allow_publish_for_anonymous": true, "allow_publish_for_client": true}')
+    elif not (namespace.get('join_leave') and namespace.get('force_push_join_leave')):
+        # it runs without: a player that comes or goes then shows with the next round of the agent
+        print(f'{path}: the namespace signage has no "join_leave": true, "force_push_join_leave": true -'
+              ' players that connect or are gone are reported with the next round, not at once', flush=True)
     if not client.get('allow_anonymous_connect_without_token'):
         missing.append('client.allow_anonymous_connect_without_token: true (the players have no token)')
     origins = client.get('allowed_origins') or []

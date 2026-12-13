@@ -47,7 +47,7 @@ $versions = Versions::of($this->scope);
                     <tbody>
                     <?php foreach ($servers as $server) {
                         $players = $this->devices->playersOf($server);
-                        $online = count(array_filter($players, static fn($p): bool => Signage::status($p->lastSeen)[0] === 'is-online'));
+                        $online = count(array_filter($players, static fn($p): bool => Signage::playerStatus($p)[0] === 'is-online'));
                         $latest = $versions->latest($server);
                         ?>
                         <tr>

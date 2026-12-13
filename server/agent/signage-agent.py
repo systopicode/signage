@@ -31,6 +31,16 @@ there (unidirectional SSE, a token it signs itself) and reports at once;
 the round every `poll` seconds stays as the fallback. After it carried out
 something it reports at once too, so the CMS shows it within a second.
 
+On the same connection it hears its players: one that connects or is gone
+(join and leave on signage:player.<key>), what one says (signage:status.<key>)
+and a key that says hello. Each of these is reported at once as well, so a
+change of a player does not wait for the round. Join and leave need
+`join_leave` and `force_push_join_leave` in the namespace `signage` of
+Centrifugo; without them a player that comes or goes shows with the next
+round, as before. A connection that ends without a close (a pulled cable,
+a frozen browser) is a leave once Centrifugo misses the answer to its ping
+(25 s).
+
 Without the hub nothing changes: the web server keeps serving `site`.
 
 Layout below `data` (default /var/lib/signage), plan §12.3:
@@ -85,15 +95,19 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.5.2'
+AGENT = '0.7.0'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
 # what a version holds besides the site's files; the agent needs each
 GENERATED = ('structure.json', 'index.html', 'player/index.html', 'player/player.js')
+# names at the root of the site that are not the address of a page (page loaders, phase 8)
+NOT_A_PAGE = re.compile(r'v\d+|player|connection|_debug|current\.json|index\.html', re.IGNORECASE)
 CHUNK = 1024 * 1024
 # report during a transfer at most this often (seconds)
 REPORT_EVERY = 10
+# the agent on Centrifugo: its own subscriptions do not count as a player
+AGENT_USER = 'signage-agent'
 
 
 def log(*parts):
@@ -129,8 +143,10 @@ class Agent:
         self.data = config.get('data', '/var/lib/signage')
         self.centrifugo = config.get('centrifugo') or {}
         self.prefix = str(self.centrifugo.get('prefix') or '')
-        # set by a poke of the hub: the next round starts at once
+        # set by a poke of the hub or by a player: the next round starts at once
         self.wake = threading.Event()
+        # the channels of the connection it listens on (listen())
+        self.listening = []
         self.context = ssl.create_default_context()
         if config.get('ca_file'):
             self.context.load_verify_locations(cafile=config['ca_file'])
@@ -241,6 +257,16 @@ class Agent:
             log(f'centrifugo {method}:', e)
             return None
 
+    def player_keys(self):
+        """The keys of the players of the active version (structure.json); none before the first."""
+        try:
+            structure = self.current().get('structure') or ''
+            safe_address(structure)
+            with open(at(self.site, structure), encoding='utf-8') as source:
+                return set((json.load(source).get('players') or {}).keys())
+        except (OSError, ValueError, HubError):
+            return set()
+
     def players(self):
         """
         The players of the active version as Centrifugo sees them: online
@@ -249,19 +275,14 @@ class Agent:
         but are not in the version: players still to be set up in the CMS.
         """
         out = {}
-        keys = set()
-        try:
-            structure = self.current().get('structure') or ''
-            safe_address(structure)
-            with open(at(self.site, structure), encoding='utf-8') as source:
-                keys = set((json.load(source).get('players') or {}).keys())
-        except (OSError, ValueError, HubError):
-            pass
+        keys = self.player_keys()
         for key in sorted(keys):
-            presence = self.centrifugo_api('presence_stats', {'channel': self.channel(f'player.{key}')})
+            presence = self.centrifugo_api('presence', {'channel': self.channel(f'player.{key}')})
             if presence is None:
                 continue
-            info = {'online': int(presence.get('num_clients') or 0) > 0}
+            # the agent listens on this channel too (listen()): it is no player
+            clients = (presence.get('presence') or {}).values()
+            info = {'online': any(str(client.get('user') or '') != AGENT_USER for client in clients)}
             history = self.centrifugo_api('history', {'channel': self.channel(f'status.{key}'), 'limit': 1, 'reverse': True})
             publications = (history or {}).get('publications') or []
             if publications:
@@ -491,18 +512,68 @@ class Agent:
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copyfile(at(self.site, address_of(files, name)), target + '.new')
             replace(target + '.new', target)
+        self.page_loaders(files)
         current = {
             'version': number,
             'structure': address_of(files, 'structure.json'),
             'player': address_of(files, 'player/player.js'),
         }
-        if self.content_only:
-            current['pollOnly'] = True
         if self.prefix:
             current['channels'] = self.prefix
         write_json(os.path.join(self.site, 'current.json'), current)
         log(f'v{number}: active')
         self.publish({'type': 'reload', 'version': number})
+
+    def page_loaders(self, files):
+        """
+        A version with the client of the website (structure.json `client`,
+        plan signage-phase8.md) shows its pages at their own addresses: a
+        copy of the loader lies at each (`site/insel_02/jakob/index.html`),
+        so a full load of any of them starts the player - on every web
+        server, without a rule. `addresses.json` (next to site/) holds what
+        was put there; what the new version no longer has goes away.
+        """
+        listed = os.path.join(self.data, 'addresses.json')
+        try:
+            with open(listed, encoding='utf-8') as source:
+                before = set(json.load(source))
+        except (OSError, ValueError):
+            before = set()
+        wanted = set()
+        try:
+            with open(at(self.site, address_of(files, 'structure.json')), encoding='utf-8') as source:
+                structure = json.load(source)
+        except (OSError, ValueError):
+            structure = {}
+        if structure.get('client'):
+            for url in structure.get('urls') or {}:
+                parts = [urllib.parse.unquote(part) for part in str(url).split('/') if part]
+                if not parts or NOT_A_PAGE.fullmatch(parts[0]) or any(
+                        part in ('.', '..') or chr(92) in part or ':' in part for part in parts):
+                    continue   # the start page is site/index.html; a name of the server is not a page
+                wanted.add('/'.join(parts))
+        loader = os.path.join(self.site, 'index.html')
+        for path in sorted(wanted):
+            target = os.path.join(self.site, *path.split('/'), 'index.html')
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(loader, target + '.new')
+            replace(target + '.new', target)
+        for path in sorted(before - wanted, key=len, reverse=True):
+            folder = os.path.join(self.site, *path.split('/'))
+            try:
+                os.remove(os.path.join(folder, 'index.html'))
+            except OSError:
+                pass
+            # the folders it leaves empty, up to the site
+            while os.path.realpath(folder) != os.path.realpath(self.site):
+                try:
+                    os.rmdir(folder)
+                except OSError:
+                    break
+                folder = os.path.dirname(folder)
+        write_json(listed, sorted(wanted))
+        if wanted or before:
+            log(f'page loaders: {len(wanted)}' + (f', {len(before - wanted)} removed' if before - wanted else ''))
 
     def channel(self, name):
         """signage:<prefix><name>: the prefix where one Centrifugo serves several servers."""
@@ -616,32 +687,68 @@ class Agent:
 
     # ---- the poke of the hub ----------------------------------------
 
-    def token(self, seconds=43200):
-        """A connection token (HS256) for the Centrifugo it listens on, subscribed to signage:agent."""
+    def channels(self):
+        """
+        What it listens on: the poke of the hub, the keys that say hello, and
+        per player of the active version its channel (join, leave) and what
+        it says.
+        """
+        names = ['agent', 'hello']
+        for key in sorted(self.player_keys()):
+            names += [f'player.{key}', f'status.{key}']
+        return [self.channel(name) for name in names]
+
+    def token(self, channels, seconds=43200):
+        """A connection token (HS256) for the Centrifugo it listens on, subscribed to `channels`."""
         def part(data):
             return base64.urlsafe_b64encode(json.dumps(data, separators=(',', ':')).encode()).rstrip(b'=').decode()
         head = part({'alg': 'HS256', 'typ': 'JWT'}) + '.' + part({
-            'sub': 'signage-agent',
+            'sub': AGENT_USER,
             'exp': int(time.time()) + seconds,
-            'channels': [self.channel('agent')],
+            'channels': channels,
         })
         signature = hmac.new(str(self.centrifugo['secret']).encode(), head.encode(), hashlib.sha256).digest()
         return head + '.' + base64.urlsafe_b64encode(signature).rstrip(b'=').decode()
 
+    def heard(self, message):
+        """
+        Does this message of Centrifugo call for a report? The poke of the
+        hub, a hello, what a player says, and a player that came or is gone.
+        Not what the agent itself sends its players (reload, identify …) and
+        not its own join.
+        """
+        push = message.get('push') or message
+        name = str(push.get('channel') or '')
+        if not name.startswith(self.channel('')):
+            return False
+        name = name[len(self.channel('')):]
+        if name.startswith('player.'):
+            change = push.get('join') or push.get('leave')
+            return bool(change) and str((change.get('info') or {}).get('user') or '') != AGENT_USER
+        return bool(push.get('pub'))
+
     def listen(self):
         """
-        Holds a unidirectional SSE connection to Centrifugo; a publication on
-        signage:agent wakes the loop. Reconnects with a growing pause; a
+        Holds a unidirectional SSE connection to Centrifugo; what it hears
+        there (heard()) wakes the loop. Reconnects with a growing pause; a
         token runs 12 h, then Centrifugo closes and a new one is signed.
+        Another version may have other players: then it connects again, for
+        their channels.
         """
         base = str(self.centrifugo.get('client') or '').rstrip('/')
         wait = 2
         while True:
+            again = False
             try:
-                url = base + '/connection/uni_sse?cf_connect=' + urllib.parse.quote(json.dumps({'token': self.token(), 'name': 'signage-agent'}))
+                self.listening = self.channels()
+                url = base + '/connection/uni_sse?cf_connect=' + urllib.parse.quote(json.dumps({'token': self.token(self.listening), 'name': 'signage-agent'}))
                 # pings come every 25 s: a minute without a line is a dead connection
                 with urllib.request.urlopen(url, timeout=60) as stream:
                     for raw in stream:
+                        # every line, a ping too: at the latest 25 s after another version plays
+                        if self.channels() != self.listening:
+                            again = True
+                            break
                         line = raw.decode('utf-8', 'replace').strip()
                         if not line.startswith('data:'):
                             continue
@@ -650,12 +757,17 @@ class Agent:
                         except ValueError:
                             continue
                         if 'connect' in message:
-                            log('push: listening on', self.channel('agent'))
+                            log(f'push: listening on {self.channel("agent")} and {len(self.listening) - 1} more')
                             wait = 2
-                        elif message.get('pub') or (message.get('push') or {}).get('pub'):
+                            # what happened while it was not listening
+                            self.wake.set()
+                        elif self.heard(message):
                             self.wake.set()
             except (urllib.error.URLError, OSError, ValueError) as e:
                 log(f'push: {e}; again in {wait} s (polling meanwhile)')
+            if again:
+                wait = 2
+                continue
             time.sleep(wait)
             wait = min(60, wait * 2)
 

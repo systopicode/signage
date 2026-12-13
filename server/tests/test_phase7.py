@@ -190,4 +190,4 @@ class Phase7Test(unittest.TestCase):
                 target.write_bytes(body)
             (Path(instance.manifests) / "v1.json").write_text(json.dumps(record))
             instance.activate(1)
-            self.assertTrue(instance.current()["pollOnly"])
+            self.assertEqual(instance.current()["version"], 1)

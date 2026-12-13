@@ -54,7 +54,8 @@ try {
         const heading = title => page.getByRole('heading', { name: title, exact: true }).waitFor();
         await page.goto(origin + '/player/?key=lobby&url=/restricted/');
         await heading('Lobby');
-        assert.equal(new URL(page.url()).searchParams.has('key'), false);
+        // without the client of the website the address of the entry names the player on every page
+        assert.equal(new URL(page.url()).searchParams.get('key'), 'lobby');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         const artifacts = process.env.PLAYER_BROWSER_ARTIFACTS;
         if (artifacts) {
@@ -67,18 +68,22 @@ try {
         await (width < 1000 ? link.tap() : link.click());
         await heading('Details');
         const details = new URL(page.url());
-        assert.equal(details.searchParams.has('key'), false);
+        assert.equal(details.searchParams.get('key'), 'lobby');
+        assert.equal(details.searchParams.get('url'), '/details/');
         assert.ok(layerRequests.every(headers => !headers.referer));
         await page.goBack();
         await heading('Lobby');
         await page.goForward();
         await heading('Details');
+        // a full load of the entry shows the page the CMS assigned, whatever `url` says
         await page.reload();
+        await heading('Lobby');
+        await page.getByRole('link', { name: 'Details' }).click();
         await heading('Details');
         assert.ok(socket);
         socket.send(JSON.stringify({ push: { pub: { data: { type: 'reload' } } } }));
         await heading('Lobby');
-        assert.equal(new URL(page.url()).searchParams.has('key'), false);
+        assert.equal(new URL(page.url()).searchParams.get('url'), '/lobby/');
         const preview = await context.newPage();
         await preview.goto(origin + '/player/');
         await preview.getByRole('heading', { name: 'Details' }).waitFor();

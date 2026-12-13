@@ -144,9 +144,9 @@ def main(lan_client=False):
             (cms_site.parent / "secret.json").write_text("private CMS credentials")
             (cms_site / "index.html").write_text("CMS content")
             assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
-            (cms_site / "current.json").write_text('{"version":7,"pollOnly":true}')
+            (cms_site / "current.json").write_text('{"version":7}')
             assert request("foyer.local", "/").stdout == "CMS content"
-            assert request("foyer.local", "/current.json").stdout == '{"version":7,"pollOnly":true}'
+            assert request("foyer.local", "/current.json").stdout == '{"version":7}'
             assert request("foyer.local", "/status").stdout == device_page.read_text()
             assert request("foyer.local", "/secret.json").returncode != 0
             assert request("foyer.local", "/video-fixture.mp4").returncode != 0

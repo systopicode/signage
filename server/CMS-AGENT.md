@@ -22,8 +22,11 @@
    **Roll back** restores it. Check playback with the hub offline.
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
-serving its last active version during a hub outage. Players poll for a
-new active version once a minute. CMS remote commands and authenticated
+serving its last active version during a hub outage. A Player learns of a
+new active version over its websocket only (the reload the agent sends on
+*Activate*); it does not ask for it. This delivery mode has no relay for
+Players yet: until it has one, a Player shows a new version with its next
+full load. CMS remote commands and authenticated
 Android fleet telemetry remain outside this delivery mode. Use the
 local Player settings or the approved maintenance tools. The separate
 DEV relay below supports browser commands for development.
@@ -95,10 +98,10 @@ features documented below.
    as held. It retains older dependencies and keeps playing the active
    version while downloading.
 3. **Activate** publishes `current.json` and sends a reload over Centrifugo.
-   **Roll back** selects an older available version. A Player that misses
-   the reload checks the active pointer when the socket reconnects and
-   periodically while it plays. If the hub disconnects, local playback
-   continues from the active files.
+   **Roll back** selects an older available version. A Player that was not
+   connected at that moment keeps its version until its next full load;
+   Players do not ask for the active version. If the hub disconnects,
+   local playback continues from the active files.
 4. **Consolidate** makes a new complete version without relying on earlier
    folders. Use it for a self-contained NanoPi import or before retiring
    the old version chain.
@@ -109,10 +112,27 @@ deployment has delivered and activated a verified format 2 version. The
 agent leaves earlier layouts on disk. A format 1 version needs a fresh
 CMS build for Phase 7 delivery.
 
+A version with the client of the website (`client` in structure.json,
+`.cursor/plans/signage-phase8.md`) shows its pages at their own addresses.
+On *Activate* the agent (0.6) puts a copy of the loader at each of them
+(`site/insel_02/jakob/index.html`), so a full load of any page starts the
+player without a rule in the web server, and removes those the new version
+no longer has. The kiosk address stays `/player/?key=…`.
+
+The agent does not have to wait for its next report: it listens on
+`signage:agent` of its Centrifugo (unidirectional SSE, a token it signs
+with `client.token.hmac_secret_key`, both set by `install.sh`). A *poke*
+there makes it report at once; after it carried something out it reports
+at once too. The hub sends the poke over the VPN (with the VPN, plan §10;
+until then the 10 s round). On the DEV machine the Centrifugo of the CMS
+plays both parts (`dev/dev-server-daemon.py`).
+
 ```
 /etc/signage/agent.json         hub and agent credentials
 /etc/signage/centrifugo.json    loopback client and API configuration
-/var/lib/signage/site/          active pointer, loaders and immutable version files
+/var/lib/signage/site/          active pointer, loaders and immutable version files,
+                                <page address>/index.html (copies of the loader)
+/var/lib/signage/addresses.json the page addresses that hold a loader
 /var/lib/signage/manifests/     manifests for held versions
 /var/lib/signage/incoming/      downloads in progress
 ```
@@ -132,7 +152,15 @@ token, and
   know: the agent reports those as `unknown`, the CMS offers *Add as player*.
 
 The agent puts presence and the last status of every player of the active
-version into its report. Commands come with the answer of the hub, each
+version into its report. It also listens on these channels (its SSE
+connection, agent 0.7.0): a player that connects or is gone (`join`,
+`leave` on `signage:player.<key>`), a status and a hello each make it
+report at once. That needs `join_leave` and `force_push_join_leave` in the
+namespace `signage` (`install.sh` sets both); without them a player that
+comes or goes shows with the next round. A connection that ends without a
+close is a leave 25 s later, when Centrifugo misses the answer to its ping.
+The agent is subscribed to the channels of its players itself: for
+*online* it counts the clients that are not `signage-agent`. Commands come with the answer of the hub, each
 with an id, and go back as `done` with the next report; the agent keeps
 what it carried out in `commands.json` and never does one twice.
 

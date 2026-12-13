@@ -53,6 +53,13 @@
 }
 .cms .signageDotCell{ width: 1.5rem; }
 
+/* a player in a window (DEV server): open, and next to it the link to copy */
+.cms .signageOpenPlayer{ display: inline-flex; align-items: center; gap: .125rem; margin-left: .5rem; }
+.cms .signageOpenPlayer .button{ margin: 0; }
+.cms .signageOpenPlayer .signageCopy{ margin-right: .5rem; }
+.cms .signageOpenPlayer .signageCopy:last-child{ margin-right: 0; }
+.cms .signageOpenPlayer .signageCopy.is-copied{ color: var(--cmsSuccess); }
+
 /* The detail scrolls in its window: the sheet wrapper (div.pylonSheetLayout)
    would otherwise grow with its content and the body cuts it off.
    Proposal for 30_layout.css: system/.cursor/team/2026-12-10-pylon-sheet-scroll.md */
