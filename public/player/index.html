@@ -11,10 +11,15 @@
 </style>
 <script>
   // The loader (plan §12.3): current.json says which version plays and where
-  // its player script lies (/v<n>/player/player.js). Same page at / and /player/.
+  // its player script lies (/v<n>/player/player.js). The same page at /, at
+  // /player/ and at the address of every page of the version (phase 8: the
+  // agent puts a copy there). At the entry /player/ current.json lies one
+  // folder up - also in the preview of the CMS, which plays below a path;
+  // at the address of a page (a server only) it lies at the root.
   // On a server (root /) content not there yet is waited for, as in player.js:
   // no network, 404, 408, 429, 5xx → again, slower each time (max. 30 s).
-  const onServer = new URL('../', location.href).pathname === '/';
+  const atEntry = /\/player\/$/.test(location.pathname);
+  const onServer = !atEntry || new URL('../', location.href).pathname.length === 1;
   const notice = (title, text) => {
     const say = () => { document.body.innerHTML = '<div class="signage-notice"><strong>' + title + '</strong><span>' + text + '</span></div>'; };
     document.body ? say() : document.addEventListener('DOMContentLoaded', say, {once: true});
@@ -22,7 +27,7 @@
   const load = async (attempt = 0) => {
     let pending = true;
     try {
-      const response = await fetch(new URL('../current.json', location.href), {cache: 'no-store'});
+      const response = await fetch(atEntry ? '../current.json' : '/current.json', {cache: 'no-store'});
       pending = [404, 408, 429].includes(response.status) || response.status >= 500;
       if (!response.ok) throw new Error(String(response.status));
       pending = false;

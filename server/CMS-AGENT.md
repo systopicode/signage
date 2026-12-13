@@ -61,6 +61,13 @@ features documented below.
    The agent keeps the active version, the wanted ones and one to go back
    to, and removes every file below `site/v<k>/` none of them needs.
 
+A version with the client of the website (`client` in structure.json,
+`.cursor/plans/signage-phase8.md`) shows its pages at their own addresses.
+On *Activate* the agent (0.6) puts a copy of the loader at each of them
+(`site/insel_02/jakob/index.html`), so a full load of any page starts the
+player without a rule in the web server, and removes those the new version
+no longer has. The kiosk address stays `/player/?key=…`.
+
 No store, no links: each file lies once. Versions built before 2026-12-10
 (manifest format 1) are not taken — build again in the CMS. An agent
 before 0.4 left `store/`, `versions/` and `current`; 0.4 removes them on
@@ -81,7 +88,9 @@ is back.
 /etc/signage/agent.json         hub, key, data, insecure, centrifugo api + key
 /etc/signage/centrifugo.json    127.0.0.1:8000 (players via Caddy), API 127.0.0.1:8001
 /var/lib/signage/site/          served at /: v<k>/… (never change, cached),
-                                current.json, index.html, player/index.html
+                                current.json, index.html, player/index.html,
+                                <page address>/index.html (copies of the loader)
+/var/lib/signage/addresses.json the page addresses that hold a loader
 /var/lib/signage/manifests/     v<n>.json: the versions it holds
 /var/lib/signage/incoming/      files being fetched
 ```

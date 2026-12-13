@@ -1,6 +1,6 @@
 # systopic/signage — Stand und Bedienung
 
-Stand 2026-12-10. Aktuell sind fluxo SERVER 0.1.19 und die optionale
+Stand 2026-12-11. Aktuell sind fluxo SERVER 0.1.19 und die optionale
 Android-App fluxo PLAYER 0.1.25 (Lars, 2026-12-09). Konzept, Phasen und
 offene Entscheidungen: [../plans/signage.plan.md](../plans/signage.plan.md).
 
@@ -258,7 +258,9 @@ python vendor/systopic/signage/server/dev/dev-server-daemon.py --hub <hub> --key
 - Player: ein Browser auf demselben Rechner, am besten einer, der nicht
   am CMS angemeldet ist. Adresse unter *Setup* bzw. beim Player (*DEV URL*):
   `http://127.0.0.1:8402/player/?key=<key>`. `--bind 0.0.0.0` lässt auch
-  Geräte im LAN zu.
+  Geräte im LAN zu. Beim Player stehen im Kopf von *Screen* zwei Links
+  dorthin (Auge: Player, Käfer: mit `&debug=1`), je mit einem Knopf, der die
+  Adresse kopiert (für einen anderen Browser).
 - **Debug im Player** (seit 2026-12-10): `…/player/?key=<key>&debug=1`.
   Im CMS setzt PHP das Debug-Tool in die Seite (`frontend::render()`), der
   Player bekommt von dort nur Daten — deshalb liefert `dev-server-daemon.py` das
@@ -311,6 +313,71 @@ python vendor/systopic/signage/server/dev/dev-server-daemon.py --hub <hub> --key
   Wechsel und zurück (Reload), Identify, Reload all, Screen off/on, Status
   und Presence in CMS und Overview; abends v8 aus dem neuen Ordner mit CSS,
   Bildern und gesperrtem Link auf eine Seite außerhalb der Version.
+
+### Der Client der Website im Player (Phase 8, seit 2026-12-11)
+
+Konzept: [../plans/signage-phase8.md](../plans/signage-phase8.md). Der
+Player zeigt eine Seite auf zwei Arten (`public/player/player.js`):
+
+| | body | client |
+|---|---|---|
+| Was läuft | `player.js` tauscht den Body (`layers/<knoten>.json`) | der Client der Website (dieselben Skripte, Layer, Übergänge), `player.js` beantwortet seine Anfragen |
+| Adresse | `/player/?key=…&url=<seite>` | die der Seite: `/insel_02/jakob_goldschmidt/` |
+| Wann | Version ohne `client` in `structure.json`, Vorschau im CMS, `&mode=body` | sonst, auf einem Server (Gerät, DEV-Server) |
+
+- **Was der Build dazulegt** (`src/Export/Client.php`, `Builder`): Er ruft
+  jede Seite ein zweites Mal als Ajax-Aufruf ab und nimmt die Antwort, wie
+  PHP sie dem Browser gibt.
+  - `structure.json` `client`: die Skripte der Seite in ihrer Reihenfolge,
+    die nachgeladenen Klassen, `settings` ohne Host und Ordner.
+  - `_sys/`, `_pkg/<paket>/`: Skripte des Systems und der Pakete (liegen
+    nicht in `public/`), alle im selben Versionsordner.
+  - Nicht in die Version kommt `systopic/relay` (`Client::NOT_KEPT_PACKAGES`,
+    `NOT_KEPT_ROUTES`): weder `relay.js`/`centrifuge.js` noch die Client-Daten
+    `singletons.relay`. Die Seiten einer Version ändern sich mit der nächsten
+    Version, nicht auf ein Signal; die Daten tragen ein Token des CMS-Hubs,
+    und der Client der Website würde sich am Centrifugo des Servers anmelden
+    (`/connection/websocket/`, „transport closed“). Die Leitung zum Server
+    hat der Player selbst.
+  - `pages/<adresse>/<view>.json`: jeder Layer einmal, eigenes HTML ohne
+    Kinder. `pages/<adresse>/page.json`: Client-Daten der Seite und ihr
+    Layer-Baum als Verweise auf diese Dateien.
+  - Hängt das HTML eines Layers an der gezeigten Seite, meldet der Build
+    „Layers whose html differs with the page shown“ und behält die Fassung
+    der eigenen Seite. Dann das Template ändern.
+  - Eine Seite, die den Client nicht lädt oder keine Layer liefert: die
+    Version entsteht ohne `client` (Meldung „Without the client of the
+    website“), der Player bleibt bei body.
+- **Der Pseudo-Server**: `player.js` ersetzt in seinem Fenster
+  `XMLHttpRequest`. `server.js` bleibt unverändert und schickt
+  `GET <gezeigt>~<gewünscht>`; die Antwort entsteht im Browser. Ein Layer
+  ist `keep`, wenn die gezeigte Seite an derselben Stelle dieselbe Datei
+  hat, sonst `new`. Geladen wird nur, was `new` ist: beim Öffnen einer
+  Lightbox `page.json` und `lightbox.json`. PUT und POST bekommen eine
+  leere Antwort. Eine Seite außerhalb der Version oder nicht für diesen
+  Player: 404, der Player bleibt stehen und meldet es als Fehler.
+- **Schlüssel**: Er kommt mit der Start-Adresse `/player/?key=…` und liegt
+  danach im Tab (`sessionStorage`, ebenso `ws` und `debug`). Die Adressen
+  der Seiten tragen ihn nicht.
+- **Welche Seite nach einem vollen Laden**: An der Start-Adresse zeigt ein
+  Player mit Schlüssel seine Seite aus dem CMS, egal was `url` sagt. An der
+  Adresse einer Seite zählt die Adresse: Ein Neuladen von
+  `/insel_02/jakob_goldschmidt/` zeigt wieder diese Seite, wie auf der
+  Website. Darf der Player die Seite nicht zeigen, zeigt er seine eigene.
+  *Reload* aus dem CMS und der neue Versuch bei fehlendem Inhalt gehen auf
+  die Start-Adresse zurück, also auf die Seite aus dem CMS.
+- **Loader je Adresse**: Der Agent (0.6) legt beim Aktivieren an jeder
+  Adresse der Version eine Kopie des Loaders ab
+  (`site/insel_02/jakob_goldschmidt/index.html`) und merkt sie in
+  `addresses.json`; Adressen, die die neue Version nicht mehr hat, räumt er
+  ab. Der DEV-Server liefert sie ohne Änderung aus.
+- **Testen** (DEV-Server): `http://127.0.0.1:8402/player/?key=<key>`; im
+  Netzwerk-Tab sieht man beim Klick auf einen Kasten zwei Abrufe unter
+  `/v<n>/pages/…`. `&mode=body` zeigt dieselbe Version auf die alte Art.
+- **Noch nicht**: die Vorschau im CMS im Client-Modus (sie spielt unter
+  einem Pfad und bleibt bei body); der NanoPi (`fluxo-server`) kennt weder
+  Format 2 noch die Loader-Kopien; `keep`-Layer ohne HTML auch auf der
+  Website.
 
 ### HZD-Altstand (Hotfolder-Import, Plan Anhang A)
 

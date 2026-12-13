@@ -86,12 +86,14 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.5.0'
+AGENT = '0.6.0'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
 # what a version holds besides the site's files; the agent needs each
 GENERATED = ('structure.json', 'index.html', 'player/index.html', 'player/player.js')
+# names at the root of the site that are not the address of a page (page loaders, phase 8)
+NOT_A_PAGE = re.compile(r'v\d+|player|connection|_debug|current\.json|index\.html', re.IGNORECASE)
 # what older agents left in `data`
 OLD_LAYOUT = ('store', 'versions', 'current', 'current.new', 'current.old', 'active')
 CHUNK = 1024 * 1024
@@ -444,6 +446,7 @@ class Agent:
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copyfile(at(self.site, address_of(files, name)), target + '.new')
             replace(target + '.new', target)
+        self.page_loaders(files)
         current = {
             'version': number,
             'structure': address_of(files, 'structure.json'),
@@ -454,6 +457,57 @@ class Agent:
         write_json(os.path.join(self.site, 'current.json'), current)
         log(f'v{number}: active')
         self.publish({'type': 'reload', 'version': number})
+
+    def page_loaders(self, files):
+        """
+        A version with the client of the website (structure.json `client`,
+        plan signage-phase8.md) shows its pages at their own addresses: a
+        copy of the loader lies at each (`site/insel_02/jakob/index.html`),
+        so a full load of any of them starts the player - on every web
+        server, without a rule. `addresses.json` (next to site/) holds what
+        was put there; what the new version no longer has goes away.
+        """
+        listed = os.path.join(self.data, 'addresses.json')
+        try:
+            with open(listed, encoding='utf-8') as source:
+                before = set(json.load(source))
+        except (OSError, ValueError):
+            before = set()
+        wanted = set()
+        try:
+            with open(at(self.site, address_of(files, 'structure.json')), encoding='utf-8') as source:
+                structure = json.load(source)
+        except (OSError, ValueError):
+            structure = {}
+        if structure.get('client'):
+            for url in structure.get('urls') or {}:
+                parts = [urllib.parse.unquote(part) for part in str(url).split('/') if part]
+                if not parts or NOT_A_PAGE.fullmatch(parts[0]) or any(
+                        part in ('.', '..') or chr(92) in part or ':' in part for part in parts):
+                    continue   # the start page is site/index.html; a name of the server is not a page
+                wanted.add('/'.join(parts))
+        loader = os.path.join(self.site, 'index.html')
+        for path in sorted(wanted):
+            target = os.path.join(self.site, *path.split('/'), 'index.html')
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(loader, target + '.new')
+            replace(target + '.new', target)
+        for path in sorted(before - wanted, key=len, reverse=True):
+            folder = os.path.join(self.site, *path.split('/'))
+            try:
+                os.remove(os.path.join(folder, 'index.html'))
+            except OSError:
+                pass
+            # the folders it leaves empty, up to the site
+            while os.path.realpath(folder) != os.path.realpath(self.site):
+                try:
+                    os.rmdir(folder)
+                except OSError:
+                    break
+                folder = os.path.dirname(folder)
+        write_json(listed, sorted(wanted))
+        if wanted or before:
+            log(f'page loaders: {len(wanted)}' + (f', {len(before - wanted)} removed' if before - wanted else ''))
 
     def channel(self, name):
         """signage:<prefix><name>: the prefix where one Centrifugo serves several servers."""
