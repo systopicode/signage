@@ -52,6 +52,7 @@
     const root = atEntry ? new URL('../', location.href).pathname : '/';
     // what the loader read from current.json; without it a version of the old layout
     const current = window.signageCurrent || null;
+    const pollOnly = current?.pollOnly === true;
     const params = new URLSearchParams(location.search);
     // What the entry address says about the player (key, ws, debug) stays in the tab: the
     // addresses of the pages carry none of it, and a reload of one finds it here. The entry
@@ -73,14 +74,14 @@
     };
     const key = kept('key');
     // DEV (server/dev/dev-server-daemon.py): Centrifugo is not on this host, the kiosk URL names it
-    const ws = kept('ws');
+    const ws = pollOnly ? '' : kept('ws');
     const socketUrl = /^wss?:\/\//.test(ws) ? ws : null;
     // on a server (DEV too: the root of its host) a player with a key shows its page from the CMS, not `url`
     const assignedPlayer = root === '/' && key !== '';
     const state = {structure: null, player: null, url: null, assets: null};
 
     // DEV: the debug tool (header comment); without it every say() is nothing
-    const debug = kept('debug') === '1';
+    const debug = !pollOnly && kept('debug') === '1';
     const debugging = !debug ? Promise.resolve(false) : new Promise(resolve => {
         const script = document.createElement('script');
         script.src = '/_debug/sysdebug.js';
@@ -99,11 +100,13 @@
     class ContentPending extends Error {}
 
     // an address of the version (`/v9/layers/2.json`) as it is, a bare name below the root
-    const fetchJson = async path => {
+    const fetchJson = async (path, signal) => {
         let response;
         try {
             // a file in a version folder never changes; anything else may
-            response = await fetch(/^(\/|https?:)/.test(path) ? path : root + path, {cache: /\/v\d+\//.test(path) ? 'default' : 'no-store'});
+            response = await fetch(/^(\/|https?:)/.test(path) ? path : root + path, {
+                cache: /\/v\d+\//.test(path) ? 'default' : 'no-store', signal,
+            });
         } catch (error) {
             throw new ContentPending(`${path}: ${error.message}`);
         }
@@ -371,6 +374,7 @@
         if (key) query.set('key', key);
         if (ws) query.set('ws', ws);
         if (debug) query.set('debug', '1');
+        if (params.get('mode') === 'body') query.set('mode', 'body');
         if (!key && url) query.set('url', url);
         const text = query.toString();
         return root + 'player/' + (text ? '?' + text : '');
@@ -730,12 +734,38 @@
     let publish = null;
     const channel = name => 'signage:' + (current?.channels || '') + name;
 
+    let checkingVersion = false;
+    async function checkCurrentVersion() {
+        if (!assignedPlayer || !current || checkingVersion) return;
+        checkingVersion = true;
+        const request = new AbortController();
+        const timeout = setTimeout(() => request.abort(), 8000);
+        try {
+            const latest = await fetchJson('current.json', request.signal);
+            if (Number.isSafeInteger(latest.version) &&
+                (latest.version !== current.version || latest.structure !== current.structure ||
+                    latest.player !== current.player)) {
+                location.replace(entryAddress());
+            }
+        } catch {
+            // The currently loaded version keeps playing if the server is unreachable.
+        } finally {
+            clearTimeout(timeout);
+            checkingVersion = false;
+        }
+    }
+
     function listen(attempt = 0) {
         if ((root !== '/' && !socketUrl) || !('WebSocket' in window)) return;
         const socket = new WebSocket(socketUrl || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/connection/websocket');
         let id = 0;
         let connected = false;
-        const send = command => socket.send(JSON.stringify({id: ++id, ...command}));
+        let allSubscription = 0;
+        const send = command => {
+            const messageId = ++id;
+            socket.send(JSON.stringify({id: messageId, ...command}));
+            return messageId;
+        };
         socket.onopen = () => send({connect: {name: 'signage-player'}});
         socket.onmessage = event => {
             for (const line of String(event.data).split('\n')) {
@@ -748,7 +778,7 @@
                 if (message.connect) {
                     connected = true;
                     say('signage: connected', {socket: socket.url, channels: [channel('all'), ...(key ? [channel('player.' + key)] : [])]});
-                    send({subscribe: {channel: channel('all')}});
+                    allSubscription = send({subscribe: {channel: channel('all')}});
                     if (key) {
                         send({subscribe: {channel: channel('player.' + key)}});
                         publish = (channel, data) => send({publish: {channel, data}});
@@ -756,6 +786,7 @@
                         sendStatus();
                     }
                 }
+                if (message.subscribe && message.id === allSubscription) checkCurrentVersion();
                 const data = message.push?.pub?.data;
                 if (data) command(data);
             }
@@ -868,7 +899,11 @@
     if (key && screenOff()) setScreen(false);
 
     window.signagePlayer = {state, show, client};
-    listen();
+    if (pollOnly) {
+        if (assignedPlayer) setInterval(checkCurrentVersion, 60000);
+    } else {
+        listen();
+    }
     document.documentElement.classList.add('signage-loading');
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(), {once: true});
     else start();

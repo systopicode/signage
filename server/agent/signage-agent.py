@@ -78,6 +78,7 @@ Config: /etc/signage/agent.json (or --config):
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -95,14 +96,15 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.7.0'
+AGENT = '0.7.1'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
 # what a version holds besides the site's files; the agent needs each
 GENERATED = ('structure.json', 'index.html', 'player/index.html', 'player/player.js')
 # names at the root of the site that are not the address of a page (page loaders, phase 8)
-NOT_A_PAGE = re.compile(r'v\d+|player|connection|_debug|current\.json|index\.html', re.IGNORECASE)
+NOT_A_PAGE = re.compile(r'v\d+|player|connection|_debug|\.well-known|status(?:\.html)?|current\.json|index\.html',
+                        re.IGNORECASE)
 CHUNK = 1024 * 1024
 # report during a transfer at most this often (seconds)
 REPORT_EVERY = 10
@@ -518,6 +520,8 @@ class Agent:
             'structure': address_of(files, 'structure.json'),
             'player': address_of(files, 'player/player.js'),
         }
+        if self.content_only:
+            current['pollOnly'] = True
         if self.prefix:
             current['channels'] = self.prefix
         write_json(os.path.join(self.site, 'current.json'), current)
@@ -534,11 +538,26 @@ class Agent:
         was put there; what the new version no longer has goes away.
         """
         listed = os.path.join(self.data, 'addresses.json')
+        site = os.path.realpath(self.site)
+
+        def page_folder(parts):
+            if not parts or NOT_A_PAGE.fullmatch(parts[0]) or any(
+                    part in ('', '.', '..') or any(char in '/\\:\x00' or ord(char) < 32 for char in part)
+                    for part in parts):
+                return None
+            folder = os.path.join(site, *parts)
+            return folder if os.path.realpath(folder) == folder else None
+
         try:
             with open(listed, encoding='utf-8') as source:
-                before = set(json.load(source))
+                saved = json.load(source)
         except (OSError, ValueError):
-            before = set()
+            saved = []
+        before = set()
+        if isinstance(saved, list):
+            for path in saved:
+                if isinstance(path, str) and (folder := page_folder(path.split('/'))):
+                    before.add(folder)
         wanted = set()
         try:
             with open(at(self.site, address_of(files, 'structure.json')), encoding='utf-8') as source:
@@ -547,31 +566,32 @@ class Agent:
             structure = {}
         if structure.get('client'):
             for url in structure.get('urls') or {}:
-                parts = [urllib.parse.unquote(part) for part in str(url).split('/') if part]
-                if not parts or NOT_A_PAGE.fullmatch(parts[0]) or any(
-                        part in ('.', '..') or chr(92) in part or ':' in part for part in parts):
-                    continue   # the start page is site/index.html; a name of the server is not a page
-                wanted.add('/'.join(parts))
+                if not url.startswith('/') or url.startswith('//'):
+                    continue
+                path = url.split('?', 1)[0].split('#', 1)[0].strip('/')
+                if path and (folder := page_folder([urllib.parse.unquote(part) for part in path.split('/')])):
+                    wanted.add(folder)
         loader = os.path.join(self.site, 'index.html')
-        for path in sorted(wanted):
-            target = os.path.join(self.site, *path.split('/'), 'index.html')
-            os.makedirs(os.path.dirname(target), exist_ok=True)
+        for folder in sorted(wanted):
+            target = os.path.join(folder, 'index.html')
+            os.makedirs(folder, exist_ok=True)
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(target + '.new')
             shutil.copyfile(loader, target + '.new')
             replace(target + '.new', target)
-        for path in sorted(before - wanted, key=len, reverse=True):
-            folder = os.path.join(self.site, *path.split('/'))
+        for folder in sorted(before - wanted, key=len, reverse=True):
             try:
                 os.remove(os.path.join(folder, 'index.html'))
             except OSError:
                 pass
             # the folders it leaves empty, up to the site
-            while os.path.realpath(folder) != os.path.realpath(self.site):
+            while folder != site:
                 try:
                     os.rmdir(folder)
                 except OSError:
                     break
                 folder = os.path.dirname(folder)
-        write_json(listed, sorted(wanted))
+        write_json(listed, sorted(os.path.relpath(folder, site) for folder in wanted))
         if wanted or before:
             log(f'page loaders: {len(wanted)}' + (f', {len(before - wanted)} removed' if before - wanted else ''))
 

@@ -28,6 +28,7 @@ try {
             socket.onMessage(raw => {
                 const message = JSON.parse(raw);
                 if (message.connect) connection.send(JSON.stringify({ id: message.id, connect: {} }));
+                if (message.subscribe) connection.send(JSON.stringify({ id: message.id, subscribe: {} }));
             });
         });
         await context.route(origin + '/**', async route => {
@@ -93,6 +94,49 @@ try {
         await context.close();
         console.log('PASS assigned player, key scope, navigation, reload and unassigned preview at ' + width + 'px');
     }
+
+    const appliance = await browser.newContext();
+    let active = 1;
+    let available = true;
+    let socketCount = 0;
+    await appliance.routeWebSocket(origin.replace('http:', 'ws:') + '/connection/websocket', () => socketCount++);
+    await appliance.route(origin + '/**', async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/player/') return route.fulfill({ contentType: 'text/html', body: loader });
+        if (path === '/current.json') return route.fulfill(available ? { json: {
+            version: active, structure: `/v${active}/structure.json`, player: `/v${active}/player/player.js`, pollOnly: true,
+        } } : { status: 503 });
+        if (/^\/v[12]\/player\/player\.js$/.test(path)) {
+            return route.fulfill({ contentType: 'text/javascript', body: player });
+        }
+        const version = /^\/v([12])\//.exec(path)?.[1];
+        if (version && path.endsWith('/structure.json')) return route.fulfill({ json: {
+            ...structure, pages: { 1: { layer: `/v${version}/lobby.json` } },
+        } });
+        if (version && path.endsWith('/lobby.json')) return route.fulfill({ json: {
+            title: `Version ${version}`, body: `<h1>Version ${version}</h1>`,
+        } });
+        return route.fulfill({ status: 404 });
+    });
+    const kiosk = await appliance.newPage();
+    const kioskErrors = [];
+    kiosk.on('pageerror', error => kioskErrors.push(error.message));
+    await kiosk.clock.install();
+    await kiosk.goto(origin + '/player/?key=lobby');
+    await kiosk.getByRole('heading', { name: 'Version 1' }).waitFor();
+    active = 2;
+    available = false;
+    const offline = kiosk.waitForResponse(response => response.url().endsWith('/current.json') && response.status() === 503);
+    await kiosk.clock.fastForward(61000);
+    await offline;
+    assert.equal(await kiosk.getByRole('heading', { name: 'Version 1' }).isVisible(), true);
+    available = true;
+    await kiosk.clock.fastForward(61000);
+    await kiosk.getByRole('heading', { name: 'Version 2' }).waitFor();
+    assert.equal(socketCount, 0);
+    assert.deepEqual(kioskErrors, []);
+    await appliance.close();
+    console.log('PASS appliance keeps playing offline and loads the newly active version without a relay');
 } finally {
     await browser.close();
 }

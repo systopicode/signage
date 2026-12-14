@@ -191,3 +191,28 @@ class Phase7Test(unittest.TestCase):
             (Path(instance.manifests) / "v1.json").write_text(json.dumps(record))
             instance.activate(1)
             self.assertEqual(instance.current()["version"], 1)
+            self.assertTrue(instance.current()["pollOnly"])
+
+    def test_agent_materializes_only_managed_page_loader_folders(self):
+        with tempfile.TemporaryDirectory() as work:
+            instance = agent.Agent({"hub": "https://localhost/", "key": "fixture", "data": work})
+            root, site = Path(work), Path(instance.site)
+            external = root / "unmanaged"
+            external.mkdir()
+            (external / "index.html").write_text("unmanaged")
+            (site / "linked").symlink_to(external, target_is_directory=True)
+            (site / "v1").mkdir()
+            loader = site / "index.html"
+            loader.write_text("loader")
+            structure = site / "v1/structure.json"
+            structure.write_text(json.dumps({"client": {"scripts": []}, "urls": {
+                "/foyer/erste%20seite/": 1, "/status/": 2, "/linked/": 3,
+            }}))
+            instance.page_loaders({"structure.json": {"v": 1}})
+            self.assertEqual((site / "foyer/erste seite/index.html").read_text(), "loader")
+            self.assertEqual((external / "index.html").read_text(), "unmanaged")
+            self.assertFalse((site / "status").exists())
+            structure.write_text(json.dumps({"client": {"scripts": []}, "urls": {"/foyer/": 1}}))
+            instance.page_loaders({"structure.json": {"v": 1}})
+            self.assertFalse((site / "foyer/erste seite").exists())
+            self.assertEqual((site / "foyer/index.html").read_text(), "loader")

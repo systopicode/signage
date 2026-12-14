@@ -22,11 +22,11 @@
    **Roll back** restores it. Check playback with the hub offline.
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
-serving its last active version during a hub outage. A Player learns of a
-new active version over its websocket only (the reload the agent sends on
-*Activate*); it does not ask for it. This delivery mode has no relay for
-Players yet: until it has one, a Player shows a new version with its next
-full load. CMS remote commands and authenticated
+serving its last active version during a hub outage. An assigned Player on
+the appliance checks its local version pointer every minute and reopens its
+assigned page after activation or rollback. The DEV Player uses its
+websocket and checks the version once after subscribing again so that a
+missed activation is recovered. CMS remote commands and authenticated
 Android fleet telemetry remain outside this delivery mode. Use the
 local Player settings or the approved maintenance tools. The separate
 DEV relay below supports browser commands for development.

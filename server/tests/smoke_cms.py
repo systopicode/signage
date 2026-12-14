@@ -119,6 +119,7 @@ def main():
                 instance = agent.Agent(config)
                 instance.round()
                 assert json.loads(served("/current.json"))["version"] == 1
+                assert json.loads(served("/current.json"))["pollOnly"] is True
                 assert "First CMS page" in served("/v1/layers/8.json")
                 instructions.update(deliver={"version": 2})
                 instance.round()
