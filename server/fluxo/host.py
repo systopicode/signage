@@ -56,6 +56,11 @@ VPN_HTTPS_SOCKET = Path("/etc/systemd/system/fluxo-vpn-https.socket")
 VPN_HTTPS_SERVICE = VPN_HTTPS_SOCKET.with_suffix(".service")
 VPN_SETTINGS_SOCKET = VPN_HTTPS_SOCKET.with_name("fluxo-vpn-player-settings.socket")
 VPN_SETTINGS_SERVICE = VPN_SETTINGS_SOCKET.with_suffix(".service")
+# A WireGuard-bound socket starts after normal services, not during sockets.target.
+VPN_SOCKET_BOOT = """DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+"""
 SETTINGS_FIREWALL = Path("fluxo-firewall.service.d/85-player-settings-https.conf")
 WG_START_POLICY = """[Service]
 Environment=WG_ENDPOINT_RESOLUTION_RETRIES=3
@@ -279,6 +284,7 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	admin off
 	auto_https disable_redirects
 	skip_install_trust
+	renew_interval 30s
 }}
 {names} {{
 	bind {site.lan_ip}
@@ -740,7 +746,7 @@ def vpn_https_units(site, socket=VPN_HTTPS_SOCKET, port=443):
     return {
         socket: f"""[Unit]
 Description=Fluxo HTTPS over WireGuard
-Requires=wg-quick@fluxo.service fluxo-firewall.service
+{VPN_SOCKET_BOOT}Requires=wg-quick@fluxo.service fluxo-firewall.service
 After=wg-quick@fluxo.service fluxo-firewall.service
 PartOf=wg-quick@fluxo.service
 

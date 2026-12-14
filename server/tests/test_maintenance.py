@@ -9,6 +9,7 @@ import tarfile
 import time
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -298,6 +299,16 @@ class MaintenanceTest(unittest.TestCase):
                     ("systemctl", "start", "fluxo-status.service"),
                     ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT),
                 ])
+
+                vpn = replace(site, vpn_https=True, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1",
+                              vpn_public_key="A" * 43 + "=")
+                https_socket = systemd / host.VPN_HTTPS_SOCKET.name
+                https_socket.write_text("existing pilot socket")
+                updater.install_runtime(vpn)
+                self.assertEqual(https_socket.read_text(), "existing pilot socket")
+                boot = https_socket.with_name(https_socket.name + ".d") / "90-fluxo-boot.conf"
+                self.assertIn("DefaultDependencies=no", boot.read_text())
+                run.assert_any_call("systemctl", "start", host.VPN_SETTINGS_SOCKET.name, https_socket.name)
 
     def test_journal_limit_is_installed_once_and_restored_on_restart_failure(self):
         with tempfile.TemporaryDirectory() as work:

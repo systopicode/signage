@@ -76,6 +76,10 @@
 Manuelle Veröffentlichungen und Fluxo-Softwareupdates räumen alte manuelle
 Inhaltsversionen auf. Der CMS-Agent verwaltet seine Versionsdateien separat.
 
+Die HTTPS-Sockets für die Wartung starten nach WireGuard und der Firewall.
+Caddy prüft interne Zertifikate alle 30 Sekunden, damit es nach einem
+Uhrsprung bei der Zeitsynchronisation abgelaufene Zertifikate erneuert.
+
 Die Firewall lässt am isolierten LAN DHCP, DNS, mDNS über UDP 5353,
 HTTPS und Ping zu. Antworten von mDNS bleiben an diesem LAN-Port.
 Am WAN bleibt die Datenverbindung, einschließlich DHCP-Antworten und

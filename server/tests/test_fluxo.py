@@ -382,6 +382,8 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertIn(rule, host.firewall(enabled))
         self.assertNotIn(rule, host.firewall(replace(enabled, vpn_https=False)))
         socket = host.vpn_https_units(enabled)[host.VPN_HTTPS_SOCKET]
+        self.assertIn("DefaultDependencies=no\n", socket)
+        self.assertIn("After=wg-quick@fluxo.service fluxo-firewall.service\n", socket)
         self.assertIn("ListenStream=10.213.67.2:443\nBindToDevice=fluxo", socket)
         with self.assertRaises(ValueError):
             replace(SITE, vpn_https=True).verify()

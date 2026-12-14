@@ -30,12 +30,19 @@ def install_runtime(site):
     page = host.DEVICE_PAGE
     settings_unit = host.SYSTEMD / host.PLAYER_SETTINGS_UNIT
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
+    https_socket = host.SYSTEMD / host.VPN_HTTPS_SOCKET.name
     rendered = {
         **host.settings_access_files(site),
         caddy: host.caddy_config(site),
         page: host.device_page_html(site, PACKAGE / "status.html"),
         settings_unit: (PACKAGE / "systemd" / host.PLAYER_SETTINGS_UNIT).read_bytes(),
     }
+    sockets = [settings_socket.name] if settings_socket in rendered else []
+    if host.vpn_settings_enabled(site) and https_socket.is_file():
+        # A pilot can have a hand-written port 443 socket. Keep its bind address and proxy.
+        dropin = host.SYSTEMD / f"{https_socket.name}.d" / "90-fluxo-boot.conf"
+        rendered[dropin] = "[Unit]\n" + host.VPN_SOCKET_BOOT
+        sockets.append(https_socket.name)
     if site.mdns_names:
         rendered[host.CONFIG / "mdns.env"] = host.mdns_config(site)
         rendered[host.CONFIG / "dnsmasq.conf"] = host.dns_config(site)
@@ -82,8 +89,8 @@ def install_runtime(site):
             host.run("systemctl", "daemon-reload")
             host.run("systemctl", "reload", "fluxo-firewall.service")
             host.run("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, *units)
-            if settings_socket in rendered:
-                host.run("systemctl", "start", settings_socket.name)
+            if sockets:
+                host.run("systemctl", "start", *sockets)
             host.run("systemctl", "start", "fluxo-status.service")
             host.run(str(COMMAND), "check", "--expect-closed-wan")
             enable = [host.PLAYER_SETTINGS_UNIT]
