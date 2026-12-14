@@ -176,8 +176,8 @@ fingerprint registered by the Player setup tool or by an administrator:
 
 The server verifies the registered Player certificate before forwarding
 settings requests. Choose **Open Player Config** in Server Config from
-WireGuard or the isolated Player LAN. The browser keeps the server name
-shown in Config. The entry at
+WireGuard or the isolated Player LAN. The link opens a new tab and uses the
+same server name. The entry at
 `https://fluxo-1001.local/config/1002/` redirects to the HTTPS login on
 port 8443. The LAN alias
 also works. Use the site CA and sign in with the Player setup code or PIN.

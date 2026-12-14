@@ -29,6 +29,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -51,7 +52,7 @@ class PlayerActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var videoLayer: FrameLayout
     private lateinit var panelLayer: FrameLayout
-    private lateinit var demoExit: View
+    private lateinit var demoExit: Button
     private lateinit var panels: PlayerPanels
     private lateinit var settings: PlayerSettings
     private lateinit var kiosk: KioskMode
@@ -284,9 +285,9 @@ class PlayerActivity : Activity() {
                 reply(null)
             }
             "/play", "/reload" -> {
-                if (action == "/play" || screen == Screen.Demo) {
+                if (action == "/play" || screen == Screen.Demo || screen == Screen.Error) {
                     demoFallback = false
-                    reply(if (resumeConfiguredPlayback()) null else getString(playbackStatus))
+                    reply(if (retryConfiguredPlayback()) null else getString(playbackStatus))
                 } else executeCommand(PlayerCommand.Reload) { reply(officeError(it)) }
             }
             "/save" -> {
@@ -1065,7 +1066,11 @@ class PlayerActivity : Activity() {
         playbackMessage = getString(reason, *arguments)
         retryAddress = address
         show(Screen.Error, panels.page(R.string.app_name, playbackMessage, messageColor = R.color.fluxo_status_error) {
-            if (address != null) panels.button(this, R.string.retry, primary = true) { play(address) }
+            if (settings.startAddress != null || webPolicy != null) {
+                panels.button(this, R.string.retry_playback, primary = true) { retryConfiguredPlayback() }.requestFocus()
+            } else if (address != null) {
+                panels.button(this, R.string.retry_playback, primary = true) { play(address) }.requestFocus()
+            }
             if (settings.deviceId == null) panels.button(this, R.string.open_settings) { requestMenu() }
         })
         scheduleRetry()
@@ -1091,14 +1096,24 @@ class PlayerActivity : Activity() {
         if (demo) demoExit.requestFocus() else playback?.requestFocus()
     }
 
-    private fun startDemo() {
+    private fun startDemo(playbackUnavailable: Boolean = false) {
         settingsUnlocked = false
+        demoExit.setText(if (playbackUnavailable) R.string.retry_playback else R.string.exit_demo)
         play(demoAddress)
     }
 
     private fun endDemo() {
         demoFallback = false
-        resumeConfiguredPlayback()
+        retryConfiguredPlayback()
+    }
+
+    private fun retryConfiguredPlayback(): Boolean {
+        if (officeProfile != null) playerContact.refresh()
+        val started = resumeConfiguredPlayback()
+        if (!started && playbackStatus == R.string.state_network_policy) {
+            Toast.makeText(this, R.string.state_checking_website_access, Toast.LENGTH_SHORT).show()
+        }
+        return started
     }
 
     private fun resumeConfiguredPlayback(): Boolean {
@@ -1118,7 +1133,7 @@ class PlayerActivity : Activity() {
             return true
         }
         if (useDemo) {
-            play(demoAddress)
+            startDemo(playbackUnavailable = saved != null || webPolicy != null)
             return true
         }
         detachPlayback()

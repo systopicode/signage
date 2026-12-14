@@ -169,8 +169,8 @@ eingerichtete Ausspielung. **Device settings** und **Maintenance** sind zunächs
 eingeklappt. Die Oberfläche zeigt die Geräte-ID als `fluxo-1002`. Das Eingabefeld
 unter **Device settings** erwartet die vier Ziffern.
 
-Im Player-LAN und über WireGuard führt **Open Player Config** über
-den Server zur Box. Der Link verwendet denselben Servernamen wie die
+Im Player-LAN und über WireGuard öffnet **Open Player Config** die Box
+über den Server in einem neuen Tab. Der Link verwendet denselben Servernamen wie die
 Server-Config und einen Pfad wie `/config/1002/`. Von dort geht es
 zur HTTPS-Anmeldung auf Port 8443. Das funktioniert auch bei abgezogenem
 HDMI-Kabel. Der Einrichtungsrechner benötigt das Standortzertifikat einmal
@@ -278,7 +278,9 @@ Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
    Ausspielung muss jeweils ohne Klick oder PIN erscheinen. Prüfen, dass der
    Bildschirm bei Stromwiederkehr ebenfalls selbständig ein Bild zeigt.
 4. Bei laufender Ausspielung das Player-LAN kurz trennen und wieder verbinden.
-   Die Anzeige muss sich erholen und **Open Player Config** wieder öffnen.
+   Die Anzeige muss sich automatisch erholen. **Retry playback** startet
+   bei unerreichbarer Ausspielung sofort einen weiteren Versuch und
+   prüft die Webseitenfreigabe. **Open Player Config** soll sich wieder öffnen lassen.
    Die Prüfung mit den Versionen und dem tatsächlichen Standortaufbau festhalten.
 
 Der Büroassistent kann vor der Übergabe die aktive Inhaltsversion, den
@@ -291,7 +293,7 @@ python3 setup-player.py --handover-check \
   --status-url https://fluxo-1001.local/config/ --site-ca /pfad/fluxo-1001-ca.crt
 ```
 
-Bei der Abfrage die Server-PIN eingeben. Bei mehreren Playern `--address IP-DER-BOX` ergänzen.
+Bei der Abfrage das Server-Webpasswort eingeben. Bei mehreren Playern `--address IP-DER-BOX` ergänzen.
 
 #### Erster Test am Orbsmart S89L
 

@@ -210,6 +210,8 @@
       mode.className = 'note';
       const link = document.createElement('a');
       link.className = 'action primary';
+      link.target = '_blank';
+      link.rel = 'noopener';
       link.textContent = 'Open Player Config';
       identity.append(name, presence, mode);
       header.append(identity, link);
@@ -271,7 +273,7 @@
         row.link.hidden = !validIPv4(address) || !hasRoute;
         if (!row.link.hidden) {
           row.link.href = './' + settingsId + '/';
-          row.link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address);
+          row.link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address + ' (new tab)');
         }
         const rule = networkRules.players?.[id];
         const canEnable = networkRules.isolated && !row.link.hidden && settingsId === id;

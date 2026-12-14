@@ -69,6 +69,12 @@ internal class PlayerContact(
         worker.shutdownNow()
     }
 
+    fun refresh() {
+        if (endpoint == null) return
+        main.removeCallbacks(send)
+        main.post(send)
+    }
+
     @Suppress("DEPRECATION") // Take a fresh snapshot so isolated LANs work alongside Wi-Fi.
     private fun report(contact: URI, mode: String?, playback: String?) {
         val manager = connectivity ?: return

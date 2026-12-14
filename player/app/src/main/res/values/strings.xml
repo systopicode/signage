@@ -104,7 +104,8 @@
     <string name="state_http">Playback is currently unavailable (HTTP %1$d).</string>
     <string name="state_renderer">Restarting playback.</string>
     <string name="state_timeout">The page took too long to respond.</string>
-    <string name="retry">Reload</string>
+    <string name="retry_playback">Retry playback</string>
+    <string name="state_checking_website_access">Checking website access …</string>
     <string name="menu_hint">During playback, quickly tap the same empty spot seven times. On a remote, press Menu or hold Back for about one second. Then enter the device PIN.</string>
     <string name="setup_saved">Start URL saved.</string>
     <string name="device_details">Device details</string>

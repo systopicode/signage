@@ -265,7 +265,7 @@ installed version in the Player's settings.
    retrieve it with `sudo fluxo-server config-password`. The authenticated page offers
    a copy of the public certificate for another device.
 
-Choose **Open Player Config** in Server Config. The link keeps the
+Choose **Open Player Config** in Server Config. The link opens a new tab and keeps the
 server name used to open that page and starts at a path such as
 `/config/1002/`. That path redirects to the HTTPS login on port 8443.
 The playback origin uses port 443. In the isolated Player LAN, use the device name or its configured .local alias.
