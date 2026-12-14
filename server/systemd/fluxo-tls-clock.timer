@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Fluxo HTTPS after boot and wall-clock jumps
+
+[Timer]
+OnBootSec=15s
+OnClockChange=yes
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

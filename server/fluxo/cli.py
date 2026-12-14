@@ -563,6 +563,7 @@ def check(args):
     results = [(unit, host.service_active(unit)) for unit in active]
     results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
     results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
+    results.append(("HTTPS certificate recovery timer", host.service_active(host.TLS_CLOCK_TIMER)))
     port = host.PLAYER_SETTINGS_HTTPS_PORT
     results.append(("Player settings HTTPS on the Player LAN", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
@@ -702,7 +703,8 @@ def main():
     remove_player = commands.add_parser("remove-player", help="remove a Player link from the status page")
     remove_player.add_argument("address")
     # Interne systemd-Einstiegspunkte werden nicht als Benutzerbefehle angezeigt.
-    internal = {"_lan": lan, "_button": watch_button, "_device_status": write_device_status}
+    internal = {"_lan": lan, "_button": watch_button, "_device_status": write_device_status,
+                "_refresh_web_tls": lambda _: host.refresh_web_tls(host.load_site())}
     if len(sys.argv) == 2 and sys.argv[1] in internal and os.geteuid() == 0:
         return safe(internal[sys.argv[1]], None)
     args = parser.parse_args()

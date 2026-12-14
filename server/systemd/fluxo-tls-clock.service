@@ -1,0 +1,12 @@
+[Unit]
+Description=Check Fluxo HTTPS after a clock change
+After=fluxo-web.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/fluxo-server _refresh_web_tls
+TimeoutStartSec=20s
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes

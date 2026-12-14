@@ -5,11 +5,13 @@ import json
 import os
 import re
 import secrets
+import socket
 import ssl
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 from html import escape
 from pathlib import Path
@@ -36,6 +38,8 @@ PLAYER_SETTINGS_HTTPS_PORT = 8443
 PLAYER_SETTINGS_UNIT = "fluxo-player-settings.service"
 SYSTEMD = Path("/etc/systemd/system")
 STATUS_TIMER = "fluxo-status.timer"
+TLS_CLOCK_SERVICE = "fluxo-tls-clock.service"
+TLS_CLOCK_TIMER = "fluxo-tls-clock.timer"
 WAN_SETUP_TABLE = ("inet", "fluxo_server", "wan_setup_ipv4")
 WAN_SETUP_MINUTES = 30
 CA = DATA / "caddy" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
@@ -138,6 +142,27 @@ def public_ca():
         raise ValueError("Expected one public Caddy root certificate.")
     ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=pem.decode("ascii"))
     return pem
+
+
+def refresh_web_tls(site):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=public_ca().decode("ascii"))
+    root, = context.get_ca_certs()
+    now = time.time()
+    if not ssl.cert_time_to_seconds(root["notBefore"]) <= now <= ssl.cert_time_to_seconds(root["notAfter"]):
+        raise ValueError("The local HTTPS root CA is outside its validity period. Check the system clock.")
+    for name in site.https_names:
+        try:
+            with socket.create_connection((site.lan_ip, 443), timeout=2) as connection:
+                with context.wrap_socket(connection, server_hostname=name):
+                    pass
+        except ssl.SSLCertVerificationError as error:
+            if error.verify_code != 10:  # Certificate expired.
+                raise
+            print(f"HTTPS certificate for {name} expired. Restarting Caddy.", flush=True)
+            run("systemctl", "--no-block", "restart", "fluxo-web.service")
+            return 0
+    return 0
 
 
 def ca_fingerprint():
@@ -855,7 +880,9 @@ def write_runtime(site, previous, static, setup_ssh=""):
         atomic_write(CONFIG / name, body, 0o640)
     run("chgrp", "caddy", str(CONFIG / "Caddyfile"))
     run("chgrp", "fluxo-relay", str(CONFIG / "relay.json"))
-    unit_files = [f"{unit}.service" for unit in UNITS] + ["fluxo-status.service", STATUS_TIMER, PLAYER_SETTINGS_UNIT]
+    unit_files = [f"{unit}.service" for unit in UNITS] + [
+        "fluxo-status.service", STATUS_TIMER, PLAYER_SETTINGS_UNIT, TLS_CLOCK_SERVICE, TLS_CLOCK_TIMER,
+    ]
     for filename in unit_files:
         atomic_write(SYSTEMD / filename,
                      (static / "systemd" / filename).read_bytes(), 0o644)
@@ -875,6 +902,6 @@ def write_runtime(site, previous, static, setup_ssh=""):
         run("systemctl", "restart", unit)
         if unit == "fluxo-firewall" and setup_ssh:
             open_wan_setup(setup_ssh)
-    run("systemctl", "enable", "--now", STATUS_TIMER)
+    run("systemctl", "enable", "--now", STATUS_TIMER, TLS_CLOCK_TIMER)
     run("systemctl", "start", "fluxo-status.service")
     configure_log_retention()

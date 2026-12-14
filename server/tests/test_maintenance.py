@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import shutil
+import ssl
 import subprocess
 import tarfile
 import time
@@ -262,11 +263,16 @@ class MaintenanceTest(unittest.TestCase):
             mdns.write_text("mdns fixture")
             site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
             restart = subprocess.CalledProcessError(1, ["systemctl", "restart"])
+
+            def reject_new_settings_service(*command):
+                if command[:3] == ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT):
+                    raise restart
+
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
                   patch.object(host, "DEVICE_PAGE", page), patch.object(host, "SYSTEMD", systemd),
                   patch.object(host, "validate_caddy"),
                   patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
-                  patch.object(host, "run", side_effect=[None, None, restart, None, None, None, None, None]) as run):
+                  patch.object(host, "run", side_effect=reject_new_settings_service) as run):
                 install_relay.side_effect = ValueError("fixture dependency unavailable")
                 with self.assertRaisesRegex(ValueError, "fixture dependency unavailable"):
                     updater.install_runtime(site)
@@ -280,6 +286,8 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual((install / "old-runtime").read_text(), "old")
                 self.assertEqual(live_caddy.read_text(), "old caddy")
                 self.assertEqual(page.read_text(), "old page")
+                self.assertFalse((systemd / host.TLS_CLOCK_TIMER).exists())
+                run.assert_any_call("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
                 run.side_effect = None
                 run.reset_mock()
                 updater.install_runtime(site)
@@ -296,8 +304,8 @@ class MaintenanceTest(unittest.TestCase):
                     ("systemctl", "reload", "fluxo-firewall.service"),
                     ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, "fluxo-web.service", "fluxo-zert.service",
                      "fluxo-mdns.service", "fluxo-dns.service"),
-                    ("systemctl", "start", "fluxo-status.service"),
-                    ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT),
+                    ("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER),
+                    ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER),
                 ])
 
                 vpn = replace(site, vpn_https=True, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1",
@@ -309,6 +317,39 @@ class MaintenanceTest(unittest.TestCase):
                 boot = https_socket.with_name(https_socket.name + ".d") / "90-fluxo-boot.conf"
                 self.assertIn("DefaultDependencies=no", boot.read_text())
                 run.assert_any_call("systemctl", "start", host.VPN_SETTINGS_SOCKET.name, https_socket.name)
+
+    def test_clock_change_restarts_web_only_for_a_certificate_date_error(self):
+        site = Site("1001", "Fixture", "fixture", "eth0", "eth1", "isoliert", "172.27.73.1/24")
+        with (patch.object(host, "public_ca", return_value=b"fixture CA"),
+              patch.object(host.ssl, "SSLContext") as ssl_context,
+              patch.object(host.socket, "create_connection") as connect,
+              patch.object(host, "run") as run):
+            context = ssl_context.return_value
+            root = {"notBefore": "Jan  1 00:00:00 2020 GMT", "notAfter": "Jan  1 00:00:00 2040 GMT"}
+            context.get_ca_certs.return_value = [root]
+            self.assertEqual(host.refresh_web_tls(site), 0)
+            run.assert_not_called()
+            self.assertEqual(connect.call_count, len(site.https_names))
+
+            error = ssl.SSLCertVerificationError("fixture rejection")
+            context.wrap_socket.side_effect = error
+            for code in (9, 62):  # Not yet valid and hostname mismatch stay verification errors.
+                error.verify_code = code
+                with self.assertRaises(ssl.SSLCertVerificationError):
+                    host.refresh_web_tls(site)
+            run.assert_not_called()
+
+            error.verify_code = 10
+            self.assertEqual(host.refresh_web_tls(site), 0)
+            run.assert_called_once_with("systemctl", "--no-block", "restart", "fluxo-web.service")
+            run.reset_mock()
+
+            root["notAfter"] = "Jan  1 00:00:00 2021 GMT"
+            connect.reset_mock()
+            with self.assertRaisesRegex(ValueError, "root CA is outside its validity"):
+                host.refresh_web_tls(site)
+            connect.assert_not_called()
+            run.assert_not_called()
 
     def test_journal_limit_is_installed_once_and_restored_on_restart_failure(self):
         with tempfile.TemporaryDirectory() as work:

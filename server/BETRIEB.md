@@ -72,13 +72,18 @@
 | `fluxo-firewall`, `fluxo-lan`, `fluxo-dns`, `fluxo-mdns` | Netztrennung, LAN-Adresse, DHCP/DNS und `.local` im isolierten LAN |
 | `fluxo-web`, `fluxo-relay`, `fluxo-zert` | Caddy, Centrifugo und USER-Taster/USB |
 | `fluxo-status.timer` | Schreibt etwa alle 30 Sekunden einen lokalen Betriebsbericht nach `/run/fluxo-status/status.json` |
+| `fluxo-tls-clock.timer` | Prüft die lokale HTTPS-Kette nach dem Start und nach Sprüngen der Systemzeit |
 
 Manuelle Veröffentlichungen und Fluxo-Softwareupdates räumen alte manuelle
 Inhaltsversionen auf. Der CMS-Agent verwaltet seine Versionsdateien separat.
 
 Die HTTPS-Sockets für die Wartung starten nach WireGuard und der Firewall.
-Caddy prüft interne Zertifikate alle 30 Sekunden, damit es nach einem
-Uhrsprung bei der Zeitsynchronisation abgelaufene Zertifikate erneuert.
+Der TLS-Timer prüft nach dem Start und bei einem Uhrsprung die Hostnamen mit
+der vorhandenen Standort-CA. Bei einem abgelaufenen Serverzertifikat
+startet er Caddy neu, damit Caddy es mit der korrigierten Zeit erneuert.
+Caddy prüft zusätzlich seine Zertifikate alle 30 Sekunden. Das Player-LAN
+startet unabhängig vom Internet. Für einen Kaltstart ohne Zeitserver muss
+die batteriegepufferte Echtzeituhr die korrekte Zeit halten.
 
 Die Firewall lässt am isolierten LAN DHCP, DNS, mDNS über UDP 5353,
 HTTPS und Ping zu. Antworten von mDNS bleiben an diesem LAN-Port.

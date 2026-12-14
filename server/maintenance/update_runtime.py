@@ -37,6 +37,9 @@ def install_runtime(site):
         page: host.device_page_html(site, PACKAGE / "status.html"),
         settings_unit: (PACKAGE / "systemd" / host.PLAYER_SETTINGS_UNIT).read_bytes(),
     }
+    for unit in (host.TLS_CLOCK_SERVICE, host.TLS_CLOCK_TIMER):
+        rendered[host.SYSTEMD / unit] = (PACKAGE / "systemd" / unit).read_bytes()
+    clock_timer = host.SYSTEMD / host.TLS_CLOCK_TIMER
     sockets = [settings_socket.name] if settings_socket in rendered else []
     if host.vpn_settings_enabled(site) and https_socket.is_file():
         # A pilot can have a hand-written port 443 socket. Keep its bind address and proxy.
@@ -91,9 +94,9 @@ def install_runtime(site):
             host.run("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, *units)
             if sockets:
                 host.run("systemctl", "start", *sockets)
-            host.run("systemctl", "start", "fluxo-status.service")
+            host.run("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER)
             host.run(str(COMMAND), "check", "--expect-closed-wan")
-            enable = [host.PLAYER_SETTINGS_UNIT]
+            enable = [host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER]
             if settings_socket in rendered:
                 enable.append(settings_socket.name)
             host.run("systemctl", "enable", *enable)
@@ -106,6 +109,9 @@ def install_runtime(site):
                 host.run("systemctl", "disable", "--now", host.PLAYER_SETTINGS_UNIT)
             if settings_socket in rendered and originals[settings_socket] is None:
                 host.run("systemctl", "disable", "--now", settings_socket.name)
+            if originals[clock_timer] is None:
+                host.run("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
+                host.run("systemctl", "stop", host.TLS_CLOCK_SERVICE)
             for path, old in originals.items():
                 if old is None:
                     path.unlink(missing_ok=True)

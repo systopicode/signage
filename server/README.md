@@ -239,6 +239,11 @@ zum aktuellen Debian-Index passt.
 Internet wird für die Paketlisten und gegebenenfalls zusätzliche
 Downloads benötigt.
 
+Der Assistent richtet die automatische HTTPS-Prüfung beim Start und nach
+einer Korrektur der Systemzeit ein. Sie prüft die vorhandene Zertifikatskette
+und lässt Caddy bei einem abgelaufenen Zertifikat neu starten. Die Standort-CA bleibt
+installiert.
+
 ### SSH- und sudo-Zugang
 
 `pi` ist beim Herstellerimage das Konto für den ersten Einstieg.
@@ -483,6 +488,13 @@ disconnect the NanoPi WAN, then verify navigation and a fresh page load.
 Reconnect WAN and verify both HTTPS and SSH over the maintenance tunnel.
 Use the previous approved content to test rollback after a successful
 second content publish.
+
+For a site that must start after a power outage without WAN, perform a cold
+start with the WAN cable disconnected. Open `/status` and play the test
+content over trusted HTTPS before reconnecting WAN. The NanoPi R3S-LTS
+needs its RTC backup battery to retain the correct time while powered off.
+Check that the powered-off interval is included in the clock reading during
+this test. [FriendlyELEC R3S-LTS hardware specifications](https://www.friendlyelec.com/index.php?path=69&product_id=311&route=product%2Fproduct)
 
 For CMS-managed sites, test **Deliver**, **Activate** and **Roll back** on
 the NanoPi using the [CMS delivery guide](CMS-AGENT.md). The optional DEV
