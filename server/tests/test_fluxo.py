@@ -70,7 +70,7 @@ class ConfigTest(unittest.TestCase):
         page = host.device_page_html(replace(SITE, label='Foyer <script>'), template)
         self.assertIn("<h1>Server Config</h1>", page)
         self.assertIn("Foyer &lt;script&gt;", page)
-        self.assertIn("<dd>5873</dd>", page)
+        self.assertIn("Device ID · fluxo-5873", page)
         self.assertIn("led-wand-foyer.local", page)
         self.assertNotIn("Services and connections", page)
 
@@ -560,7 +560,7 @@ class PasswordTest(unittest.TestCase):
         system.initial_site.return_value = None
         system.REBOOT_REQUIRED.is_file.return_value = False
         system.LEGACY_VPN_HTTPS_FIREWALL.is_file.return_value = False
-        system.pending_package_changes.return_value = []
+        system.pending_package_changes.return_value = ["Inst fixture-debian-package"]
         system.config_pin.return_value = "123456789012"
         system.install_dependencies.side_effect = lambda *_, **_options: events.append("APT")
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
@@ -579,13 +579,14 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(cli, "pair_wireguard", return_value=0),
               mock.patch.object(cli, "check", return_value=0) as check,
               mock.patch.object(cli, "handover", side_effect=lambda _: print("Geräteübergabe"))):
-            self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 0)
+            self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 1)
         self.assertEqual(events, ["fluxo-5873", "SSH", "lock", "banner", "APT"])
         self.assertTrue(check.call_args.args[0].expect_vpn)
         message = output.getvalue()
         self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
-        self.assertIn("Server Config password: 123456789012", message)
+        self.assertLess(message.index("Server Config password: 123456789012"),
+                        message.index("PENDING Debian package changes."))
         self.assertIn("The button erases the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 

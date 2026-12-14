@@ -141,8 +141,8 @@ The browser follows the link to the existing maintenance HTTPS port 8443
 and prompts for the Server password. Fresh setups generate a dedicated
 password, as well as a 16-digit Network Admin PIN to authorize changes to
 internet access. A previous 12-digit Server PIN remains valid as the
-password after updating. Interactive setups display both credentials at
-handover. Store them in the team password vault. Authorized administrators
+password after updating. A first interactive setup displays both credentials
+as soon as Config is ready. Store them in the team password vault. Authorized administrators
 retrieve them with `sudo fluxo-server config-password` and
 `sudo fluxo-server config-password --network-admin`. Add `--set` to choose
 a Server Config password interactively or `--rotate` to generate a new
@@ -151,8 +151,10 @@ controls operating system access. The service reads the credentials from
 root-only files. Incorrect attempts are rate limited and sessions expire
 after 15 minutes. Both web interfaces show **Sign out** beside the Config heading.
 The Player uses its own 6–10 digit Device PIN for browser sign-in and for
-unlocking Config with the remote at the display. **Lock Config and resume playback**
+unlocking Config with the remote at the display. **Back to playback**
 ends local access to that Player’s Android Config.
+**Device settings** in Server Config edits the display name. The **Device ID**
+is fixed at installation. It determines the host name and maintenance access.
 The bare server address opens Config
 until a homepage is published. Config shows service checks, WireGuard,
 Player contact and display mode, content delivery and free disk space.

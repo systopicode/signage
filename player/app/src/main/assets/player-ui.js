@@ -1,4 +1,28 @@
 const pending = document.querySelector("#pending");
+const playback = document.querySelector("#playback-state");
+if (playback) {
+  async function refreshPlayback() {
+    try {
+      if (document.hidden || submitting) return;
+      const response = await fetch("./playback-status", {cache: "no-store", signal: AbortSignal.timeout(5000)});
+      if (response.status === 401) {
+        window.location.reload();
+        return;
+      }
+      if (!response.ok) throw new Error("Status unavailable");
+      const status = await response.json();
+      if (!["good", "warning", "error"].includes(status.style)) return;
+      playback.className = "status-badge status-" + status.style;
+      if (playback.textContent !== status.label) playback.textContent = status.label;
+    } catch {
+      playback.className = "status-badge status-warning";
+      if (playback.textContent !== "Status unavailable") playback.textContent = "Status unavailable";
+    } finally {
+      window.setTimeout(refreshPlayback, 15000);
+    }
+  }
+  window.setTimeout(refreshPlayback, 15000);
+}
 if (window.location.hash === "#screenshot") {
   document.querySelector('form[action="./login"]')?.setAttribute("action", "./login#screenshot");
 }

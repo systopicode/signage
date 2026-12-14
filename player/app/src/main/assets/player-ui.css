@@ -62,6 +62,50 @@ p { margin: .55rem 0 1rem; color: var(--muted); }
 .config-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
 .config-heading h1 { margin-bottom: 0; }
 .config-heading p { margin: .2rem 0 0; }
+.device-identity { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.device-identity strong { color: var(--ink); }
+.device-identity > span { display: block; }
+.identity-input {
+  display: flex;
+  align-items: center;
+  margin-top: .25rem;
+  border: 1px solid #819097;
+  border-radius: .25rem;
+  background: white;
+  font-size: 1rem;
+  font-weight: 400;
+}
+.identity-input > span { padding-inline-start: .7rem; color: var(--petrol); }
+.identity-input > input[name=id] { margin-top: 0; padding-inline-start: 0; border: 0; }
+details { margin-top: .75rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; }
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-height: 48px;
+  padding: .55rem .9rem;
+  border-radius: .4rem;
+  color: var(--petrol);
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  flex: 0 0 .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: -.25rem .25rem 0 0;
+}
+details[open] > summary { border-bottom: 1px solid #c6d0d4; border-radius: .4rem .4rem 0 0; }
+details[open] > summary::after { transform: rotate(225deg); margin-top: .25rem; }
+.detail-body { padding: .75rem; }
+.detail-body > :first-child { margin-top: 0; }
+.detail-body > :last-child { margin-bottom: 0; }
 .status-good { --status-ink: #17613a; --status-fill: #e6f4eb; }
 .status-warning { --status-ink: #784b00; --status-fill: #fff0cc; }
 .status-error { --status-ink: #982b22; --status-fill: #fce8e5; }
@@ -160,5 +204,5 @@ p[role=status] {
 #pending { position: fixed; inset: auto 1rem .75rem auto; margin: 0; }
 #screenshot { scroll-margin-block: 1rem; }
 #screenshot-image { display: block; width: 100%; margin-top: .75rem; border-radius: .4rem; }
-:where(button, input, select):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
+:where(button, input, select, summary):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
 footer a:focus-visible { outline: 2px solid white; outline-offset: 3px; }

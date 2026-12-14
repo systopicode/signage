@@ -65,7 +65,9 @@ def main(lan_client=False):
             host.config_pin(replace=password)
             assert host.config_pin(create=True) == password
             assert ((host.CONFIG / "config-pin").stat().st_mode & 0o777) == 0o600
-        admin = SettingsServer(("127.0.0.1", 0), SettingsHandler, ServerConfig(password))
+        name_file = path / "device-name"
+        admin = SettingsServer(("127.0.0.1", 0), SettingsHandler,
+                               ServerConfig(password, display_name=site.label, name_file=name_file))
         Thread(target=admin.serve_forever, daemon=True).start()
         page_file = patch.object(host, "DEVICE_PAGE", device_page)
         status_file = patch.object(host, "DEVICE_STATUS", device_status)
@@ -117,6 +119,7 @@ def main(lan_client=False):
                 login = request(name, "/config/", target_port=admin_port).stdout
                 assert 'name="password"' in login and "Foyer" not in login
                 assert request(name, "/config/status.json", target_port=admin_port).returncode != 0
+                assert request(name, "/config/device-name", target_port=admin_port).returncode != 0
                 cookie = path / ("session-" + name)
                 sign_out = ("--cookie", str(cookie))
                 origin = ("-H", f"Origin: https://{name}:{admin_port}")
@@ -125,6 +128,14 @@ def main(lan_client=False):
                 assert "303" in entered.stdout.splitlines()[0] and "HttpOnly" in entered.stdout
                 assert request(name, "/config/", *sign_out, target_port=admin_port).stdout == device_page.read_text(), name
                 assert request(name, "/config/status.json", *sign_out, target_port=admin_port).stdout == device_status.read_text()
+                name_url = "/config/device-name"
+                assert request(name, name_url, *sign_out, target_port=admin_port).returncode == 0
+                update = ("-H", "Content-Type: application/json", "--data", '{"name":"Foyer & Halle"}')
+                assert request(name, name_url, *sign_out, *update, target_port=admin_port).returncode != 0
+                assert request(name, name_url, *origin, *update, target_port=admin_port).returncode != 0
+                assert request(name, name_url, *sign_out, *origin, *update, target_port=admin_port).returncode == 0
+                assert name_file.read_text() == "Foyer & Halle" and name_file.stat().st_mode & 0o777 == 0o600
+                assert "Foyer & Halle" in request(name, name_url, *sign_out, target_port=admin_port).stdout
                 assert "303" in request(name, "/config/logout", *origin, *sign_out, "-X", "POST", "-i",
                                         target_port=admin_port).stdout.splitlines()[0]
                 assert request(name, "/config/status.json", *sign_out, target_port=admin_port).returncode != 0

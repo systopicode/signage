@@ -19,6 +19,7 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 internal object PlayerBranding {
+    const val DEVICE_PREFIX = "fluxo-"
     private const val DEVICE_NAME = "device_name"
     private const val TAG = "FluxoBranding"
     private const val HOME_SHORTCUT = "fluxo-player"
@@ -48,7 +49,7 @@ internal object PlayerBranding {
 
     fun setDeviceName(context: Context, id: String?) {
         if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
-        val name = if (id == null) "fluxo PLAYER" else "fluxo-$id"
+        val name = if (id == null) context.getString(R.string.app_name) else DEVICE_PREFIX + id
         try {
             val resolver = context.contentResolver
             if (Settings.Global.getString(resolver, DEVICE_NAME) != name &&

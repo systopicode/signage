@@ -92,6 +92,7 @@ class PlayerActivity : Activity() {
             val web = PlayerWeb(
                 profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity),
                 playerWebLogo, playerWebAssets,
+                status = { playbackSummary.let { getString(it.label) to it.style } },
                 capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
             ) { action, fields, reply ->
                 handler.post { officeAction(action, fields, reply) }
@@ -159,6 +160,7 @@ class PlayerActivity : Activity() {
     private var retryAddress: StartAddress? = null
     private var playbackStatus = R.string.state_ready
     private var playbackMessage: String? = null
+    @Volatile private var playbackSummary = PlaybackSummary.Ready
     private var preparingPin = false
     private var captureGeneration = 0L
     private var capturePending = false
@@ -352,7 +354,8 @@ class PlayerActivity : Activity() {
         show(Screen.Setup, panels.page(R.string.setup, footerVersion = DeviceProfile.appVersion(this)) {
             panels.body(this, getString(kioskStatus()))
             val demo = panels.button(this, R.string.open_demo, action = ::startDemo)
-            val id = panels.field(this, R.string.device_id, R.string.device_id_hint, InputType.TYPE_CLASS_NUMBER, 4)
+            val id = panels.field(this, R.string.device_id, R.string.device_id_hint, InputType.TYPE_CLASS_NUMBER,
+                4, prefix = PlayerBranding.DEVICE_PREFIX)
             panels.body(this, getString(R.string.device_id_help))
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
@@ -434,46 +437,54 @@ class PlayerActivity : Activity() {
 
         val profile = DeviceProfile.read(this)
         val deviceId = settings.deviceId.orEmpty()
-        show(Screen.Settings, panels.page(R.string.settings, message, profile.playerVersion, R.color.fluxo_status_warning) {
-            panels.body(this, getString(kioskStatus())).setTextColor(getColor(
-                if (kiosk.locked) R.color.fluxo_status_good else R.color.fluxo_status_warning,
-            ))
-            panels.body(this, getString(R.string.device_id_readonly, deviceId))
-            val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
-            val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
-            panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
-            label.setText(edits?.label ?: settings.label)
-            url.setText((edits?.address ?: settings.startAddress)?.url.orEmpty())
-            panels.button(this, R.string.save_settings, primary = true) save@{
-                val address = addressFrom(url) ?: return@save
-                val deviceLabel = label.text.toString().trim()
-                hideKeyboard(url)
-                if (address == settings.startAddress) {
-                    settings.setConfiguration(deviceId, deviceLabel, address)
-                    refreshPlayerContact()
-                    returnToPlayback()
-                } else {
-                    play(address, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, address)))
-                }
-            }
-            panels.button(this, R.string.save_pin) { changePin() }
-            panels.button(this, R.string.lock_config) { returnToPlayback() }
-            panels.button(this, R.string.exit_playback) { confirmExit() }
+        val startUrl = (edits?.address ?: settings.startAddress)?.url.orEmpty()
+        val summary = if (message == null) PlaybackSummary.Config else PlaybackSummary.Unavailable
+        show(Screen.Settings, panels.page(R.string.settings, footerVersion = profile.playerVersion) {
+            if (settings.label.isNotBlank()) panels.body(this, settings.label)
+            panels.body(this, getString(R.string.device_id_readonly, PlayerBranding.DEVICE_PREFIX + deviceId))
+            panels.section(this, R.string.playback)
+            panels.body(this, message ?: getString(summary.label)).setTextColor(getColor(summary.color))
+            panels.button(this, R.string.lock_config, primary = true, action = ::returnToPlayback)
 
-            val maintenance = LinearLayout(this@PlayerActivity).apply {
+            val device = LinearLayout(this@PlayerActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
-                panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
-                panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
-                panels.button(this, R.string.open_demo, action = ::startDemo)
-                panels.button(this, R.string.display_title, action = ::showLocalDisplay)
+                val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
+                val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
+                panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
+                label.setText(edits?.label ?: settings.label)
+                url.setText(startUrl)
                 addView(CheckBox(this@PlayerActivity).apply {
                     setText(R.string.allow_page_scroll)
                     isChecked = settings.pageScrolling
                     setOnCheckedChangeListener { _, checked -> setPageScrolling(checked) }
                 })
+                panels.button(this, R.string.save_settings, primary = true) save@{
+                    val address = addressFrom(url) ?: return@save
+                    val deviceLabel = label.text.toString().trim()
+                    hideKeyboard(url)
+                    if (address == settings.startAddress) {
+                        settings.setConfiguration(deviceId, deviceLabel, address)
+                        refreshPlayerContact()
+                        returnToPlayback()
+                    } else {
+                        play(address, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, address)))
+                    }
+                }
+                panels.button(this, R.string.display_title, action = ::showLocalDisplay)
+            }
+            panels.disclosure(this, R.string.device_settings, expanded = edits != null, content = device)
+            val maintenance = LinearLayout(this@PlayerActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                panels.button(this, R.string.cert_title) { showCertificateCheck(settings.startAddress?.url.orEmpty()) }
+                panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
+                panels.button(this, R.string.open_demo, action = ::startDemo)
+                panels.button(this, R.string.save_pin, action = ::changePin)
                 if (kiosk.ownsDevice) panels.button(this, R.string.restart_device, action = ::confirmDeviceRestart)
+                panels.button(this, R.string.exit_playback, action = ::confirmExit)
                 panels.section(this, R.string.device_details)
+                panels.body(this, getString(kioskStatus())).setTextColor(getColor(
+                    if (kiosk.locked) R.color.fluxo_status_good else R.color.fluxo_status_warning,
+                ))
                 val browser = listOfNotNull(profile.webViewPackage, profile.webViewVersion).joinToString(" · ")
                 panels.body(this, getString(
                     R.string.device_profile, "${profile.manufacturer} ${profile.model}", profile.androidVersion,
@@ -486,10 +497,7 @@ class PlayerActivity : Activity() {
                     if (kiosk.staysAwakeOnPower) R.string.kiosk_power_active else R.string.kiosk_power_foreground,
                 ))
             }
-            panels.button(this, R.string.maintenance) {
-                maintenance.visibility = if (maintenance.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            }
-            addView(maintenance, LinearLayout.LayoutParams(-1, -2))
+            panels.disclosure(this, R.string.maintenance, content = maintenance)
         })
     }
 
@@ -594,24 +602,32 @@ class PlayerActivity : Activity() {
     private fun showLocalDisplay() {
         val state = officeDisplay.state()
         val active = state.activeMode?.officeLabel() ?: getString(R.string.unknown)
-        val builder = AlertDialog.Builder(this).setTitle(getString(R.string.display_active, active))
+        val keys = listOf(OfficeDisplayControls.AUTO) + state.modes.map { it.officeKey() }
+        val options = listOf(getString(R.string.display_auto)) + state.modes.map { it.officeLabel() }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(panels.dp(24), 0, panels.dp(24), panels.dp(12))
+        }
+        panels.body(fields, getString(R.string.display_active, active)).setTextColor(getColor(
+            if (state.activeMode == null) R.color.fluxo_status_warning else R.color.fluxo_status_good,
+        ))
+        val output = panels.select(fields, R.string.display_output, options,
+            keys.indexOf(state.selectedMode).coerceAtLeast(0))
+        val rotation = state.rotation?.let { current ->
+            panels.select(fields, R.string.display_rotation, OfficeRotation.entries.map { it.label(state.activeMode) },
+                current.ordinal)
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(fields) }
+        openDialog(AlertDialog.Builder(this).setTitle(R.string.display_title).setView(scroll)
             .setNegativeButton(R.string.close_dialog, null)
-        if (state.modes.size < 2) {
-            builder.setMessage(R.string.display_no_alternative)
-        } else {
-            val keys = listOf(OfficeDisplayControls.AUTO) + state.modes.map { it.officeKey() }
-            val options = listOf(getString(R.string.display_auto)) + state.modes.map { it.officeLabel() }
-            var selected = keys.indexOf(state.selectedMode).coerceAtLeast(0)
-            builder.setSingleChoiceItems(options.toTypedArray(), selected) { _, index -> selected = index }
-            builder.setPositiveButton(R.string.display_apply) { _, _ ->
-                officeDisplay.applyOutput(keys[selected]) { error ->
+            .setPositiveButton(R.string.display_apply) { _, _ ->
+                val value = rotation?.let { OfficeRotation.entries[it.selectedItemPosition].rotation.toString() }
+                officeDisplay.apply(keys[output.selectedItemPosition], value) { error ->
                     if (!isDestroyed) {
                         Toast.makeText(this, error ?: getString(R.string.display_applied), Toast.LENGTH_LONG).show()
                     }
                 }
-            }
-        }
-        openDialog(builder.create())
+            }.create())
     }
 
     private fun showCertificateCheck(input: String) {
@@ -1123,6 +1139,16 @@ class PlayerActivity : Activity() {
             gatewayDiscovery.stop()
         }
         screen = next
+        playbackSummary = when (next) {
+            Screen.Setup -> PlaybackSummary.Ready
+            Screen.Checking -> PlaybackSummary.Loading
+            Screen.Demo -> PlaybackSummary.Demo
+            Screen.Playback -> if (playback?.address?.let(::isLocalPlayback) == true) {
+                PlaybackSummary.Playing
+            } else PlaybackSummary.External
+            Screen.Settings -> PlaybackSummary.Config
+            Screen.Error -> PlaybackSummary.Unavailable
+        }
         demoExit.visibility = if (next == Screen.Demo) View.VISIBLE else View.GONE
         panelLayer.removeAllViews()
         panelLayer.visibility = if (panel == null) View.GONE else View.VISIBLE
@@ -1441,4 +1467,14 @@ class PlayerActivity : Activity() {
         private const val SERVICE_TAP_INTERVAL_MS = 650L
         private const val URL_INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
     }
+}
+
+internal enum class PlaybackSummary(val label: Int, val color: Int, val style: String) {
+    Ready(R.string.state_ready, R.color.fluxo_status_warning, "warning"),
+    Loading(R.string.state_loading, R.color.fluxo_status_warning, "warning"),
+    Demo(R.string.state_demo, R.color.fluxo_status_warning, "warning"),
+    Playing(R.string.state_playing, R.color.fluxo_status_good, "good"),
+    External(R.string.state_external, R.color.fluxo_status_good, "good"),
+    Config(R.string.state_config, R.color.fluxo_status_warning, "warning"),
+    Unavailable(R.string.state_playback_unavailable, R.color.fluxo_status_error, "error"),
 }

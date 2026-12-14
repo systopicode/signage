@@ -203,6 +203,18 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
     return 0
 
 
+def config_access_handover(site, *, first_setup):
+    print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
+    print("Server Config uses its own password. SSH and sudo use the device account password.")
+    if first_setup and sys.stdin.isatty() and sys.stdout.isatty():
+        print(f"Server Config password: {host.config_pin()}")
+        print(f"Network Admin PIN: {host.config_pin(network_admin=True)}")
+        print("Save both Config credentials in the team's password vault for the site.")
+    else:
+        print("Retrieve the web password with sudo fluxo-server config-password.")
+        print("Retrieve the Network Admin PIN with sudo fluxo-server config-password --network-admin.")
+
+
 def configure(args, *, release_key=None):
     with locked(SETUP_LOCK):
         host.verify_host()
@@ -296,8 +308,7 @@ def configure(args, *, release_key=None):
         if site.vpn_https or (previous and previous.vpn_https):
             host.configure_vpn_https(site, previous)
             host.run("systemctl", "start", "fluxo-status.service")
-        print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
-        print("To retrieve the Server Config password, run sudo fluxo-server config-password.")
+        config_access_handover(site, first_setup=previous is None)
         if site.mdns_names:
             print("Offline names on the Player LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
         print("System check: sudo fluxo-server check")
@@ -340,10 +351,6 @@ def configure(args, *, release_key=None):
         if not pending:
             host.clear_package_cache()
         handover(None)
-        if result == 0 and previous is None and sys.stdin.isatty() and sys.stdout.isatty():
-            print(f"\nServer Config password: {host.config_pin()}")
-            print(f"Network admin PIN: {host.config_pin(network_admin=True)}")
-            print("Save both Config credentials in the team's password vault for the site.")
         print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with a disposable USB drive inserted. "
               f"The button erases the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
               "on the Player or test computer.")

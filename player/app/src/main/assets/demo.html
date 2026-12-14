@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>fluxo PLAYER · Playback demo</title>
     <style>
-        :root { --frame: #fcb60c }
+        :root { --frame: #fcb60c; --frame-width: clamp(3px, .55vmin, 8px) }
         * { box-sizing: border-box }
         body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; overflow: hidden;
             background: #1f3a45; color: #f0f3f4; font-family: system-ui, sans-serif }
@@ -15,7 +15,7 @@
         .diagnostics { margin-top: .9em; font-variant-numeric: tabular-nums }
         .fit-guide { display: flex; align-items: center; justify-content: center; gap: .55em; margin-top: .75em }
         .square { flex: 0 0 auto; width: clamp(14px, 5vmin, 42px); height: clamp(14px, 5vmin, 42px);
-            border: 2px solid var(--frame) }
+            border: var(--frame-width) solid var(--frame) }
         .fit-guide p { text-align: left; font-size: clamp(.72rem, 2.2vmin, 1.15rem) }
         @media (max-height: 320px) {
             main { margin-top: 42px }
@@ -23,7 +23,7 @@
             .diagnostics, .fit-guide { margin-top: .35em }
         }
         .edge { position: fixed; z-index: 2; pointer-events: none; inset: 0;
-            border: clamp(3px, .55vmin, 8px) solid var(--frame); box-shadow: inset 0 0 0 2px #161c1f }
+            border: var(--frame-width) solid var(--frame); box-shadow: inset 0 0 0 2px #161c1f }
         video, canvas { position: absolute; width: 100%; height: 100%; inset: 0 }
         video { object-fit: cover; opacity: .8 }
     </style>

@@ -297,13 +297,15 @@ Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 | WireGuard peer | Register the device public key on the hub and test the tunnel. |
 | Allow HTTPS from the WireGuard hub | Choose **yes** if the hub is configured for maintenance HTTPS. The default on a new server is **no**. |
 
-The first successful interactive setup displays a generated Config password
-and the 16-digit Network Admin PIN. Save both in the team password vault
-under the server ID. Authorized administrators can retrieve them over
+The first interactive setup displays a generated Config password and the
+16-digit Network Admin PIN as soon as the web service is set up. Save both
+in the team password vault under the server ID. Authorized administrators can retrieve them over
 SSH with `sudo fluxo-server config-password` and
 `sudo fluxo-server config-password --network-admin`. Use the Config password to
 sign in to the browser. Internet access changes also require the Network
 Admin PIN. The device account controls SSH and system access.
+You can change the name shown in Server Config under **Device settings**.
+The installed Device ID and the existing network names also appear in Config.
 
 Setup changes the FriendlyELEC package mirror in `/etc/apt/sources.list`
 to `deb.debian.org` and keeps the original as

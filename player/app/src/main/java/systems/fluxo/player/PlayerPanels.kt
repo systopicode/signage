@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.text.InputFilter
 import android.text.InputType
 import android.text.SpannableString
@@ -17,12 +18,14 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -115,7 +118,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
         container.addView(text(context.getString(label), 17f, emphasized = true), spaced(20))
     }
 
-    fun field(container: LinearLayout, label: Int, hint: Int, type: Int, limit: Int? = null): EditText {
+    fun field(container: LinearLayout, label: Int, hint: Int, type: Int, limit: Int? = null, prefix: String? = null): EditText {
         val input = EditText(context).apply {
             id = View.generateViewId()
             setSingleLine()
@@ -131,8 +134,46 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
         }
         val caption = text(context.getString(label), 14f, emphasized = true).apply { labelFor = input.id }
         container.addView(caption, spaced(15))
-        container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (prefix == null) {
+            container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            container.addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(text(prefix, 16f))
+                addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
         return input
+    }
+
+    fun disclosure(container: LinearLayout, label: Int, expanded: Boolean = false, content: LinearLayout) {
+        fun update(button: Button, open: Boolean) {
+            content.visibility = if (open) View.VISIBLE else View.GONE
+            button.text = context.getString(label) + if (open) "  ▾" else "  ▸"
+            button.contentDescription = context.getString(label)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                button.stateDescription = context.getString(if (open) R.string.expanded else R.string.collapsed)
+            }
+        }
+        val button = actionButton(label, primary = false) {}
+        button.setOnClickListener { update(button, content.visibility != View.VISIBLE) }
+        update(button, expanded)
+        container.addView(button, spaced(8))
+        container.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    fun select(container: LinearLayout, label: Int, options: List<String>, selected: Int): Spinner {
+        val spinner = Spinner(context).apply {
+            id = View.generateViewId()
+            minimumHeight = dp(48)
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, options).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            setSelection(selected)
+        }
+        container.addView(text(context.getString(label), 14f, emphasized = true).apply { labelFor = spinner.id }, spaced(12))
+        container.addView(spinner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return spinner
     }
 
     fun pinEntry(): EditText = EditText(context).apply {

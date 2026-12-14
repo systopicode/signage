@@ -20,21 +20,10 @@
     #player-contacts > li { padding: .85rem 1rem; border: 1px solid #c6d0d4; border-radius: .5rem; background: white; }
     .player-header { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: .55rem; }
     .player-header p { margin: .2rem 0 0; }
-    .action, summary { min-height: 48px; padding: .55rem .9rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; color: var(--petrol); font-weight: 650; cursor: pointer; }
-    .action { display: inline-flex; align-items: center; text-decoration: none; }
+    .action { display: inline-flex; align-items: center; text-decoration: none; min-height: 48px; padding: .55rem .9rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; color: var(--petrol); font-weight: 650; cursor: pointer; }
     .action.primary { background: var(--mango); border-color: var(--mango); color: var(--ink); }
-    .action:hover, summary:hover { border-color: var(--petrol); }
-    :where(.action, summary):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
-    details { margin-top: .75rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; }
-    summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; list-style: none; }
-    summary, summary:hover { border: 0; }
-    details[open] > summary { border-bottom: 1px solid #c6d0d4; border-radius: .4rem .4rem 0 0; }
-    summary::-webkit-details-marker { display: none; }
-    summary::after { content: ""; flex: 0 0 .45rem; height: .45rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -.25rem .25rem 0 0; }
-    details[open] > summary::after { transform: rotate(225deg); margin-top: .25rem; }
-    .detail-body { padding: .75rem; }
-    .detail-body > :first-child { margin-top: 0; }
-    .detail-body > :last-child { margin-bottom: 0; }
+    .action:hover { border-color: var(--petrol); }
+    .action:focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
     .network-rules .check { margin: .55rem 0 0; }
     .network-rules .pin-help { margin-top: -.6rem; }
     textarea, input[type=url] { font: inherit; }
@@ -48,12 +37,26 @@
   </header>
   <main>
     <div class="config-heading">
-      <div><h1>Server Config</h1><p class="note">$label</p></div>
+      <div>
+        <h1>Server Config</h1>
+        <p class="device-identity"><strong id="server-name">$label</strong> <span>Device ID · fluxo-$device_id</span></p>
+      </div>
       <form method="post" action="./logout"><button>Sign out</button></form>
     </div>
     <p class="note" id="updated" role="status">Reading server status …</p>
     <p class="status-warning" id="maintenance" role="status" hidden></p>
     <p class="status-error" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
+    <details>
+      <summary>Device settings</summary>
+      <div class="detail-body">
+        <form id="device-name-form" method="post" action="./device-name">
+          <label>Device name<input name="name" maxlength="80" placeholder="fluxo-$device_id" disabled></label>
+          <p class="note">Device ID <strong>fluxo-$device_id</strong> determines the host name and maintenance access.</p>
+          <button class="primary" disabled>Save device name</button>
+          <p role="status" hidden></p>
+        </form>
+      </div>
+    </details>
     <section aria-labelledby="players">
       <h2 id="players">Players</h2>
       <p class="note" id="player-summary">Loading Players …</p>
@@ -105,7 +108,6 @@
       <summary>Server and diagnostics</summary>
       <div class="detail-body">
       <dl>
-        <div><dt>Device ID</dt><dd>$device_id</dd></div>
         <div><dt>Hostname</dt><dd>$hostname</dd></div>
         <div><dt>Local alias</dt><dd>$alias</dd></div>
         <div><dt>Offline names on the LAN</dt><dd>$mdns_names</dd></div>
@@ -150,6 +152,7 @@
     const feedForm = document.querySelector('[data-operation=feed]');
     let networkRules = {};
     let lastReport = null;
+    const nameForm = document.getElementById('device-name-form');
 
     function badge(text, state) {
       const label = document.createElement('span');
@@ -157,6 +160,46 @@
       label.textContent = text;
       return label;
     }
+
+    async function deviceName(method = 'GET') {
+      const field = nameForm.elements.name;
+      const button = nameForm.querySelector('button');
+      const message = nameForm.querySelector('[role=status]');
+      field.disabled = button.disabled = true;
+      message.hidden = true;
+      try {
+        const options = {method, cache: 'no-store', signal: AbortSignal.timeout(5000)};
+        if (method === 'POST') {
+          options.headers = {'Content-Type': 'application/json'};
+          options.body = JSON.stringify({name: field.value});
+        }
+        const response = await fetch('./device-name', options);
+        if (response.status === 401) {
+          window.location.replace('./');
+          return;
+        }
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        field.value = result.name;
+        const heading = document.getElementById('server-name');
+        heading.textContent = result.name;
+        heading.hidden = !result.name;
+        message.className = 'status-good';
+        message.textContent = 'Saved.';
+        message.hidden = method === 'GET';
+      } catch {
+        message.className = 'status-error';
+        message.textContent = method === 'GET' ? 'Device name is unavailable.' : 'Could not save the device name.';
+        message.hidden = false;
+      } finally {
+        field.disabled = button.disabled = false;
+      }
+    }
+
+    nameForm.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!nameForm.elements.name.disabled) deviceName('POST');
+    });
 
     function playerRow(key) {
       if (playerRows.has(key)) return playerRows.get(key);
@@ -209,7 +252,7 @@
         visible.add(key);
         const row = playerRow(key);
         const label = player.id
-          ? [player.label, 'Device ID ' + player.id].filter(Boolean).join(' · ')
+          ? [player.label, 'fluxo-' + player.id].filter(Boolean).join(' · ')
           : 'Player awaiting setup';
         row.name.textContent = label;
         const reachable = validIPv4(address);
@@ -467,6 +510,7 @@
     }
     refreshStatus();
     readRules();
+    deviceName();
   </script>
 </body>
 </html>

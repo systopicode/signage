@@ -164,8 +164,10 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
 
 Im Browser beendet **Sign out** oben in der Player Config die Sitzung.
-Direkt am Display sperrt **Lock Config and resume playback** die Config
-und startet die eingerichtete Ausspielung.
+Direkt am Display sperrt **Back to playback** die Config und startet die
+eingerichtete Ausspielung. **Device settings** und **Maintenance** sind zunächst
+eingeklappt. Die Oberfläche zeigt die Geräte-ID als `fluxo-1002`. Das Eingabefeld
+unter **Device settings** erwartet die vier Ziffern.
 
 Im Player-LAN und über WireGuard führt **Open Player Config** über
 den Server zur Box. Der Link verwendet denselben Servernamen wie die

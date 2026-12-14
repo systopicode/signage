@@ -26,6 +26,7 @@ internal class PlayerWeb(
     private val version: String,
     private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
+    private val status: () -> Pair<String, String>,
     private val capture: ((PlayerCommandResult) -> Unit) -> Unit,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
 ) : NanoHTTPD(profile.address, PlayerOfficeProfile.PORT) {
@@ -113,6 +114,12 @@ internal class PlayerWeb(
         val path = request.uri.removePrefix("/config")
         val cookies = request.headers["cookie"].orEmpty()
         if (request.method == Method.GET) {
+            if (path == "/playback-status") {
+                if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
+                val (label, style) = status()
+                return response(Response.Status.OK, "application/json",
+                    JSONObject().put("label", label).put("style", style).toString())
+            }
             if (isHome) {
                 val (signedIn, message) = synchronized(this) {
                     val signedIn = authenticated(cookies)
@@ -278,8 +285,24 @@ internal class PlayerWeb(
     private fun page(authenticated: Boolean, notice: Notice? = null): Response {
         val token = submissionField(authenticated)
         val current = settings.deviceId
+        val prefix = PlayerBranding.DEVICE_PREFIX
+        val (playbackLabel, playbackStyle) = status()
         val loginInput = if (current == null) "maxlength=\"64\"" else "inputmode=\"numeric\" maxlength=\"10\""
         val feedback = notice?.let { "<p class=\"status-${it.style}\" role=\"status\">${escape(it.message)}</p>" }.orEmpty()
+        val deviceForm = if (!authenticated) "" else """
+            <form method="post" action="./save">
+              $token
+              <label>Device ID<span class="identity-input"><span>$prefix</span><input name="id"
+                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="${escape(current.orEmpty())}" required></span></label>
+              <label>Device name<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
+              <label>Start URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}" required></label>
+              <input type="hidden" name="web_page" value="1">
+              <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>
+              <label>${if (current == null) "Device PIN" else "New device PIN (optional)"}<input name="pin" type="password"
+                inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password" ${if (current == null) "required" else ""}></label>
+              <button class="primary">${if (current == null) "Save and start" else "Save"}</button>
+            </form>
+        """
         val content = if (!authenticated) """
             <h1>Sign in to Player</h1>
             $feedback
@@ -291,29 +314,23 @@ internal class PlayerWeb(
             </form>
         """ else """
             <div class="config-heading">
-              <h1>${if (current == null) "Set up Player" else "Player Config"}</h1>
+              <div><h1>${if (current == null) "Set up Player" else "Player Config"}</h1>
+              ${if (current == null) "" else """<p class="device-identity"><strong>${escape(settings.label)}</strong> <span>Device ID · $prefix${escape(current)}</span></p>"""}
+              </div>
               <form method="post" action="./logout">$token<button>Sign out</button></form>
             </div>
             $feedback
-            <form method="post" action="./save">
-              $token
-              <label>Device ID<input name="id" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
-                value="${escape(current.orEmpty())}" required></label>
-              <label>Device name<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
-              <label>Start URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}" required></label>
-              <input type="hidden" name="web_page" value="1">
-              <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>
-              <label>${if (current == null) "Device PIN" else "New device PIN (optional)"}<input name="pin" type="password"
-                inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password" ${if (current == null) "required" else ""}></label>
-              <button class="primary">${if (current == null) "Save and start" else "Save"}</button>
-            </form>
+            ${if (current == null) deviceForm else """
             <section><h2>Playback</h2>
-            <form class="actions" method="post" action="./demo">
+            <p><span id="playback-state" class="status-badge status-$playbackStyle" role="status">${escape(playbackLabel)}</span></p>
+            <form class="actions" method="post" action="./play">
               $token
-              <button>Show test pattern</button>
-              ${if (current == null) "" else """<button formaction="./play">Start playback</button><button formaction="./reload">Reload page</button>"""}
+              <button class="primary">Start playback</button>
+              <button formaction="./reload">Reload page</button>
             </form>
             </section>
+            <details><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>"""}
+            ${displaySettings(display(), token)}
             <section id="screenshot" aria-labelledby="screenshot-heading">
               <h2 id="screenshot-heading">Screenshot</h2>
               <form id="take-screenshot" method="post" action="./screenshot">
@@ -323,7 +340,9 @@ internal class PlayerWeb(
               <p id="screenshot-status" role="status" hidden></p>
               <img id="screenshot-image" alt="Current Player output" hidden>
             </section>
-            ${displaySettings(display(), token)}
+            <details><summary>Maintenance</summary><div class="detail-body">
+              <form method="post" action="./demo">$token<button>Show test pattern</button></form>
+            </div></details>
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -368,7 +387,7 @@ internal class PlayerWeb(
             "<optgroup label=\"$resolution\">$rates</optgroup>"
         }
         return """
-            <section><h2>Display</h2>
+            <details><summary>Display</summary><div class="detail-body">
             <p class="display-signal"><strong>Display signal</strong>
               <span class="status-badge status-${if (state.activeMode == null) "warning" else "good"}">$active</span>
             </p>
@@ -384,7 +403,7 @@ internal class PlayerWeb(
               $rotation
               <button class="primary">Apply</button>
             </form>
-            </section>
+            </div></details>
         """
     }
 

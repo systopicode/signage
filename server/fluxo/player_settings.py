@@ -20,6 +20,7 @@ ASSETS = {"/player-ui.css": "text/css", "/player-ui.js": "application/javascript
 ACTIONS = {"/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
 SCREENSHOT = "/screenshot"
+PLAYBACK_STATUS = "/playback-status"
 PATH = re.compile(r"(/config/([0-9.]{4,15}))(/[^/]*)?")
 ATTR = re.compile(rb'\b(href|src|action|formaction)="(/[a-z.-]+)"')
 NOTICE = re.compile(r"notice=[a-zA-Z0-9_-]{22}")
@@ -113,7 +114,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 return self.reply(400, b"Incomplete form data.")
             headers.update({"Origin": f"https://{route['address']}:{player_admin.PORT}", "Content-Type": media_type})
         elif not ((path == "/" and (not url.query or NOTICE.fullmatch(url.query)))
-                  or (path in ASSETS and not url.query)):
+                  or ((path in ASSETS or path == PLAYBACK_STATUS) and not url.query)):
             return self.reply(404, b"Unknown Player settings page.")
         if self.command == "GET" and path in ASSETS:
             asset = self.server.assets.get(path.lstrip("/"))
@@ -125,7 +126,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return self.reply(400, b"Invalid session data.")
         if COOKIE in cookies and SESSION.fullmatch(cookies[COOKIE].value):
             headers["Cookie"] = f"{PLAYER_COOKIE}={cookies[COOKIE].value}"
-        if path == SCREENSHOT and "Cookie" not in headers:
+        if path in {SCREENSHOT, PLAYBACK_STATUS} and "Cookie" not in headers:
             return self.reply(401, b"Sign in to Player Config.")
         upstream = player_admin.pinned_connection(route["address"], timeout=32 if body is not None else 4)
         try:
@@ -213,6 +214,7 @@ if __name__ == "__main__":
         egress = EgressServer((site.lan_ip, host.PLAYER_EGRESS_PORT), policy)
         threading.Thread(target=egress.serve_forever, daemon=True).start()
     with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler,
-                        ServerConfig(password, network_pin, policy), policy,
+                        ServerConfig(password, network_pin, policy, display_name=site.label,
+                                     name_file=policy.directory / "device-name"), policy,
                         assets=player_config_assets()) as server:
         server.serve_forever()

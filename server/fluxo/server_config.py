@@ -9,6 +9,7 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
 from . import host
+from .media import atomic_write
 
 COOKIE = "__Secure-fluxo-server-config"
 LIFETIME = 900
@@ -18,8 +19,23 @@ HEADERS = {
 }
 
 
+def json_reply(request, status, body):
+    return request.reply(status, json.dumps(body).encode(), HEADERS, "application/json")
+
+
+def json_input(request):
+    length = request.headers.get("Content-Length", "")
+    if (request.headers.get("Transfer-Encoding") or request.headers.get_content_type() != "application/json"
+            or not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096):
+        raise ValueError("Invalid request data.")
+    body = request.rfile.read(int(length))
+    if len(body) != int(length):
+        raise ValueError("Incomplete request data.")
+    return json.loads(body)
+
+
 class ServerConfig:
-    def __init__(self, password, network_pin=None, network=None):
+    def __init__(self, password, network_pin=None, network=None, *, display_name=None, name_file=None):
         self.password = password.encode()
         self.lock = threading.Lock()
         self.sessions = {}
@@ -27,6 +43,8 @@ class ServerConfig:
         self.next_admin_attempt = 0
         self.network_pin = network_pin
         self.network = network
+        self.display_name = display_name
+        self.name_file = name_file
 
     def serve(self, request, url):
         action = url.path.removeprefix(host.CONFIG_URL_PATH)
@@ -45,6 +63,10 @@ class ServerConfig:
             if not signed_in:
                 return request.reply(401, b"Sign in to Server Config.", HEADERS)
             return self.network_settings(request)
+        if action == "device-name" and self.name_file is not None:
+            if not signed_in:
+                return request.reply(401, b"Sign in to Server Config.", HEADERS)
+            return self.device_name(request)
 
         if request.command == "GET":
             if action == "":
@@ -96,9 +118,37 @@ class ServerConfig:
                              "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
         return request.reply(404, b"Page not found.", HEADERS)
 
+    def device_name(self, request):
+        if request.command == "GET":
+            try:
+                name = self.name_file.read_text()
+            except FileNotFoundError:
+                name = self.display_name
+            except (OSError, UnicodeError):
+                return json_reply(request, 503, {"error": "Device name is unavailable."})
+            return json_reply(request, 200, {"name": name})
+        if request.command != "POST":
+            return json_reply(request, 405, {"error": "Unsupported method."})
+        if request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
+            return json_reply(request, 403, {"error": "Invalid request origin."})
+        try:
+            values = json_input(request)
+        except (ValueError, RecursionError):
+            return json_reply(request, 400, {"error": "Invalid request data."})
+        name = values.get("name") if isinstance(values, dict) else None
+        if (not isinstance(name, str) or len(name) > 80
+                or (name and not name.isprintable())):
+            return json_reply(request, 400, {"error": "Use up to 80 printable characters."})
+        name = name.strip()
+        try:
+            atomic_write(self.name_file, name)
+        except OSError:
+            return json_reply(request, 503, {"error": "Could not save the device name."})
+        return json_reply(request, 200, {"name": name})
+
     def network_settings(self, request):
         def result(status, body):
-            return request.reply(status, json.dumps(body).encode(), HEADERS, "application/json")
+            return json_reply(request, status, body)
 
         if request.command == "GET":
             return result(200, self.network.snapshot())
@@ -106,12 +156,8 @@ class ServerConfig:
             return result(405, {"error": "Unsupported method."})
         if request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
             return result(403, {"error": "Invalid request origin."})
-        length = request.headers.get("Content-Length", "")
-        if (request.headers.get("Transfer-Encoding") or request.headers.get_content_type() != "application/json"
-                or not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096):
-            return result(400, {"error": "Invalid settings request."})
         try:
-            supplied = json.loads(request.rfile.read(int(length)))
+            supplied = json_input(request)
         except (ValueError, RecursionError):
             return result(400, {"error": "Invalid settings request."})
         if not isinstance(supplied, dict) or not re.fullmatch(r"[0-9]{16}", str(supplied.get("pin", ""))):
