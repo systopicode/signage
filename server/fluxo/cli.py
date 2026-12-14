@@ -538,7 +538,7 @@ def write_device_status(_args):
                          "prefix": player.pop("prefix", "")}
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
-    report.update(wireguard=diagnostics.wireguard_state(site, now),
+    report.update(device_id=site.device_id, wireguard=diagnostics.wireguard_state(site, now),
                   storage=diagnostics.storage(),
                   lan_devices=player_admin.lan_devices(site, now, neighbors),
                   player_contacts=diagnostics.player_contacts(now),

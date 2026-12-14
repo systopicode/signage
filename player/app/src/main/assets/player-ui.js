@@ -1,6 +1,9 @@
 const pending = document.querySelector("#pending");
+if (window.location.hash === "#screenshot") {
+  document.querySelector('form[action="./login"]')?.setAttribute("action", "./login#screenshot");
+}
 if (/^\?notice=[a-zA-Z0-9_-]{22}$/.test(window.location.search)) {
-  window.history.replaceState(null, "", window.location.pathname);
+  window.history.replaceState(null, "", window.location.pathname + window.location.hash);
 }
 const buttons = [...document.querySelectorAll("form button:not(:disabled)")];
 let submitting = false;
@@ -31,6 +34,67 @@ window.addEventListener("pageshow", () => {
   buttons.forEach((button) => { button.disabled = false; });
   document.querySelectorAll("form[aria-busy]").forEach((form) => form.removeAttribute("aria-busy"));
 });
+
+const screenshotForm = document.querySelector("#take-screenshot");
+if (screenshotForm) {
+  const image = document.querySelector("#screenshot-image");
+  const status = document.querySelector("#screenshot-status");
+  const button = screenshotForm.querySelector("button");
+  let previewUrl;
+  let request;
+
+  function clearPreview() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+    image.removeAttribute("src");
+    image.hidden = true;
+  }
+
+  window.addEventListener("pagehide", () => {
+    request?.abort();
+    clearPreview();
+    status.hidden = true;
+  });
+
+  screenshotForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (submitting || request) return;
+    request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 12_000);
+    clearPreview();
+    button.disabled = true;
+    status.hidden = false;
+    status.textContent = "Taking screenshot …";
+    try {
+      const response = await fetch(screenshotForm.action, {
+        method: "POST",
+        body: new URLSearchParams(new FormData(screenshotForm)),
+        cache: "no-store",
+        redirect: "error",
+        signal: request.signal,
+      });
+      if (response.status === 401) {
+        window.location.reload();
+        return;
+      }
+      if (!response.ok || response.headers.get("Content-Type") !== "image/jpeg") {
+        throw new Error("No playback image is available.");
+      }
+      const frame = await response.blob();
+      if (!frame.size || frame.size > 768 * 1024) throw new Error("Invalid screenshot.");
+      previewUrl = URL.createObjectURL(frame);
+      image.src = previewUrl;
+      image.hidden = false;
+      status.textContent = "Screenshot captured.";
+    } catch {
+      if (!status.hidden) status.textContent = "No playback image is available. Try again.";
+    } finally {
+      clearTimeout(timeout);
+      request = undefined;
+      if (!submitting) button.disabled = false;
+    }
+  });
+}
 
 const displayMode = document.querySelector("#display-mode");
 if (displayMode) {

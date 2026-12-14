@@ -96,7 +96,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.7.2'
+AGENT = '0.7.3'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -110,6 +110,7 @@ CHUNK = 1024 * 1024
 REPORT_EVERY = 10
 # the agent on Centrifugo: its own subscriptions do not count as a player
 AGENT_USER = 'signage-agent'
+DEVICE_REPORT = '/run/fluxo-status/status.json'
 
 
 def log(*parts):
@@ -232,6 +233,8 @@ class Agent:
             'time': datetime.now(timezone.utc).isoformat(timespec='seconds'),
             **self.report_extra(),
         }
+        if self.content_only:
+            body['screenshotRoutes'] = self.screenshot_routes()
         # short: without the hub the round ends quickly, the players play on
         with self.request('status', body, timeout=20) as response:
             answer = json.load(response)
@@ -268,6 +271,36 @@ class Agent:
                 return set((json.load(source).get('players') or {}).keys())
         except (OSError, ValueError, HubError):
             return set()
+
+    def screenshot_routes(self):
+        """Publish the maintenance paths of uniquely paired Android Players in the active CMS version."""
+        try:
+            with open(DEVICE_REPORT, 'rb') as source:
+                report = json.loads(source.read(65_537))
+            if (not isinstance(report, dict) or report.get('lan_mode') != 'isoliert'
+                    or not 0 <= time.time() - report['updated_at'] <= 95):
+                return None
+            server = report['device_id']
+            players = report['player_admin']
+            if not isinstance(server, str) or not re.fullmatch(r'[0-9]{4}', server) or not isinstance(players, list):
+                return None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        active = {hashlib.sha256(key.encode()).hexdigest() for key in self.player_keys()}
+        routes, ambiguous = {}, set()
+        for player in players:
+            if not isinstance(player, dict):
+                continue
+            digest = player.get('screenshot_key_hash')
+            number = player.get('id')
+            if not isinstance(digest, str) or digest not in active:
+                continue
+            if (digest in routes or not isinstance(number, str) or
+                    not re.fullmatch(r'[0-9]{4}', number) or player.get('settings_id') != number):
+                ambiguous.add(digest)
+            else:
+                routes[digest] = number
+        return {'server': server, 'players': {key: value for key, value in routes.items() if key not in ambiguous}}
 
     def players(self):
         """

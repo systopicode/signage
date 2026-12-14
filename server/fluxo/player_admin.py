@@ -66,6 +66,10 @@ def probe(address, fingerprint):
         player = {"address": address, "id": number, "label": label}
         if state.get("config") == "/config/":
             player["prefix"] = "/config"
+        cms_key_hash = state.get("cmsKeyHash")
+        if (state.get("config") == "/config/" and state.get("screenshot") is True
+                and isinstance(cms_key_hash, str) and re.fullmatch(r"[a-f0-9]{64}", cms_key_hash)):
+            player["screenshot_key_hash"] = cms_key_hash
         return player
     except (OSError, ValueError, http.client.HTTPException):
         return None

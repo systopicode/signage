@@ -1,2 +1,2 @@
 """fluxo SERVER für Debian auf dem NanoPi."""
-__version__ = "0.1.40"
+__version__ = "0.1.41"

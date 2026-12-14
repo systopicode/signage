@@ -44,6 +44,13 @@ class Player(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         self.server.received.append((self.path, self.headers["Origin"]))
+        if self.path == "/screenshot":
+            assert self.headers.get("Cookie") == "__Host-fluxo=" + "a" * 43
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.end_headers()
+            self.wfile.write(self.server.screenshot)
+            return
         self.send_response(303)
         self.send_header("Location", "/")
         self.send_header("Set-Cookie", "__Host-fluxo=" + "a"*43 + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900")
@@ -72,6 +79,7 @@ def main():
         peer.load_cert_chain(cert, key)
         player.socket = peer.wrap_socket(player.socket, server_side=True)
         player.received = []
+        player.screenshot = b"\xff\xd8fixture\xff\xd9"
         pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
         registered = {"address": "127.0.0.1", "fingerprint": pin}
         content_port, settings_port = free_port(), free_port()
@@ -94,7 +102,7 @@ def main():
         def request(name, path, *args, port=settings_port):
             return subprocess.run(["curl", "--noproxy", "*", "-sS", "-i", "--max-time", "4", "--cacert", str(ca),
                                    "--resolve", f"{name}:{port}:127.0.0.1", *args, f"https://{name}:{port}{path}"],
-                                  text=True, capture_output=True, check=True).stdout
+                                  text=True, errors="replace", capture_output=True, check=True).stdout
 
         for server in (player, relay):
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -159,9 +167,17 @@ def main():
                     assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login
                     session = "__Secure-fluxo-player=" + "a" * 43
                     assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
+                    screenshot = prefix + "screenshot"
+                    same_origin = ("-H", f"Origin: https://{name}:{settings_port}")
+                    assert re.match(r"HTTP/[\d.]+ 404\b", request(name, screenshot))
+                    assert re.match(r"HTTP/[\d.]+ 401\b", request(name, screenshot, *same_origin, "-d", "_submission=fixture"))
+                    assert re.match(r"HTTP/[\d.]+ 403\b", request(name, screenshot, "-d", "_submission=fixture", "--cookie", session))
+                    image = request(name, screenshot, *same_origin, "-d", "_submission=fixture", "--cookie", session)
+                    assert re.match(r"HTTP/[\d.]+ 200\b", image), image
+                    assert "content-type: image/jpeg" in image.lower() and "cache-control: no-store" in image.lower()
                     not_registered = request(name, "/config/9999/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
-                assert len(player.received) == 2
+                assert len(player.received) == 4
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
                 routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
                                               "routes": {"1002": registered | {"fingerprint": "0" * 64}}}))
@@ -171,7 +187,7 @@ def main():
             caddy.wait(timeout=10)
             player.shutdown()
             relay.shutdown()
-    print("PASS Player HTTPS settings: both device names, playback isolation by port, pinned TLS, login and path-scoped sessions.")
+    print("PASS Player HTTPS settings: both names, pinned TLS, path-scoped sessions and authenticated screenshot requests.")
 
 
 if __name__ == "__main__":

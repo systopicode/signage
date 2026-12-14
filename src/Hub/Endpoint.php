@@ -167,6 +167,9 @@ final class Endpoint
                 $fields[$name] = array_filter($report[$name], $type);
             }
         }
+        if (($fields['contentOnly'] ?? false) && ($routes = ScreenshotRoutes::validate($report['screenshotRoutes'] ?? null)) !== null) {
+            $fields['screenshotRoutes'] = $routes;
+        }
         return $fields;
     }
 

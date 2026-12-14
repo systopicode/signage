@@ -19,6 +19,7 @@ from .theme import player_config_assets
 ASSETS = {"/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
 ACTIONS = {"/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
+SCREENSHOT = "/screenshot"
 PATH = re.compile(r"(/config/([0-9.]{4,15}))(/[^/]*)?")
 ATTR = re.compile(rb'\b(href|src|action|formaction)="(/[a-z.-]+)"')
 NOTICE = re.compile(r"notice=[a-zA-Z0-9_-]{22}")
@@ -26,6 +27,7 @@ SESSION = re.compile(r"[a-zA-Z0-9_-]{43}")
 COOKIE = "__Secure-fluxo-player"
 PLAYER_COOKIE = "__Host-fluxo"
 MAX_BODY = 256 * 1024
+MAX_SCREENSHOT = 768 * 1024
 MAX_FORM = 4096
 
 
@@ -104,7 +106,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             if (self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[1-9][0-9]{0,3}", length)
                     or int(length) > MAX_FORM or media_type != "application/x-www-form-urlencoded"):
                 return self.reply(400, b"Invalid form data.")
-            if path not in ACTIONS or url.query:
+            if (path not in ACTIONS and path != SCREENSHOT) or url.query:
                 return self.reply(404, b"Unknown Player action.")
             body = self.rfile.read(int(length))
             if len(body) != int(length):
@@ -123,6 +125,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return self.reply(400, b"Invalid session data.")
         if COOKIE in cookies and SESSION.fullmatch(cookies[COOKIE].value):
             headers["Cookie"] = f"{PLAYER_COOKIE}={cookies[COOKIE].value}"
+        if path == SCREENSHOT and "Cookie" not in headers:
+            return self.reply(401, b"Sign in to Player Config.")
         upstream = player_admin.pinned_connection(route["address"], timeout=32 if body is not None else 4)
         try:
             if not player_admin.connect_verified(upstream, route["fingerprint"]):
@@ -131,9 +135,14 @@ class SettingsHandler(BaseHTTPRequestHandler):
             upstream.request(self.command, upstream_prefix + path + (f"?{url.query}" if url.query else ""),
                              body=body, headers=headers)
             response = upstream.getresponse()
-            content = response.read(MAX_BODY + 1)
-            if len(content) > MAX_BODY:
+            screenshot = path == SCREENSHOT and response.status == 200
+            limit = MAX_SCREENSHOT if screenshot else MAX_BODY
+            content = response.read(limit + 1)
+            if len(content) > limit:
                 return self.reply(502, b"The Player response exceeds the settings page size limit.")
+            if screenshot and (response.headers.get_content_type() != "image/jpeg" or
+                               not content.startswith(b"\xff\xd8") or not content.endswith(b"\xff\xd9")):
+                return self.reply(502, b"The Player returned an invalid screenshot.")
             return self.from_player(response, content, prefix, upstream_prefix)
         except (OSError, http.client.HTTPException):
             return self.reply(502, b"The Player settings could not be reached.")
@@ -183,7 +192,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
         # Safari needs an explicit same-origin policy to send Origin on form POSTs.
         self.send_header("Referrer-Policy", "same-origin")
         resources = ("style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';"
-                     if server_page else "style-src 'self'; script-src 'self'; img-src 'self';")
+                     if server_page else "style-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self';")
         self.send_header("Content-Security-Policy", "default-src 'none'; " + resources
                          + " frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
         for name, value in (headers or {}).items():

@@ -72,7 +72,27 @@ einem älteren Server bleibt die bisherige Kontaktanzeige verfügbar.
 
 Die App meldet unterstützte Aktionen. Das CMS zeigt sie entsprechend der Benutzerrolle an. Jeder Auftrag ist an Installation, Player-ID, eine eindeutige Auftrags-ID, eine feste Aktion und eine Gültigkeit gebunden. Der Player quittiert die Annahme und meldet anschließend das Ergebnis. Doppelte und abgelaufene Aufträge führen zu keiner zweiten Ausführung. Ein Neustart wird erst mit der Wiederanmeldung als bestätigt angezeigt. Screenshots erhalten eine eigene CMS-Berechtigung, eine kurze Aufbewahrung und einen Audit-Eintrag.
 
-Die Screenshot-Aufnahme steht in der App als interner Befehl für die spätere Anzeige im CMS bereit. Das Zertifikatsvertrauen und die CMS-Zuordnung werden beim Koppeln festgelegt. Eine lokal geänderte Player-ID muss bei einer späteren Kopplung mit dem Geräteverzeichnis übereinstimmen.
+**Screenshot in der Player-Config.** Nach der Anmeldung mit der Geräte-PIN
+liefert **Take screenshot** ein Einzelbild der aktuellen App-Ausgabe als
+JPEG (längste Seite 1600 px). Die Vorschau wird beim Neuladen oder Verlassen
+der Seite entfernt. App, Standortserver und CMS speichern das Bild nicht.
+Die Aufnahme setzt eine sichtbare Ausspielung oder ein sichtbares Testbild
+voraus. Der Android-Framebuffer kann die tatsächliche HDMI-Ausgabe am
+angeschlossenen Monitor nicht bestätigen.
+
+**Einstieg über das CMS.** Ist die Start-URL des Android-Players die
+Kiosk-URL eines Players der aktiven CMS-Ausgabe und ist seine Geräte-ID am
+Standortserver eindeutig registriert, zeigt **Devices → Player → Screen**
+den Link **Take screenshot on Player**. Der Standortagent meldet dafür nur
+die verifizierte Gerätezuordnung. Der Link öffnet die geschützte Vorschau
+auf dem Standortserver. Der Browser braucht Zugang zum Player-LAN oder zum
+freigegebenen Wartungszugang. Die Anmeldung und das Bild bleiben in der
+Player-Config.
+
+Für einen späteren Auftrag mit Ergebnis im CMS ist die gemeinsame
+App-Aktion `PlayerCommand.Screenshot` die Aufnahmegrenze. Sie gibt ein
+begrenztes JPEG oder eine Fehlermeldung zurück. Der CMS-Hub speichert für
+den aktuellen Link ausschließlich die Standort- und Gerätezuordnung.
 
 Centrifugo signalisiert neue Aufträge. Der Player holt sie authentifiziert beim fluxo SERVER ab und kann nach einer Unterbrechung noch gültige Aufträge nachholen. Die Kanäle für Gerätesteuerung und Status sind getrennt von den Webkanälen für die Interaktion zwischen Wand und Touch. Für Inhaltsupdates bleibt die bestätigte Release-Version die maßgebliche Anzeige.
 

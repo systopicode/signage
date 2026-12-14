@@ -1,7 +1,5 @@
 package systems.fluxo.player
 
-import android.graphics.Bitmap
-
 internal sealed interface PlayerCommand {
     data object ReadSettings : PlayerCommand
     data class SetLabel(val label: String) : PlayerCommand
@@ -16,5 +14,7 @@ internal sealed interface PlayerCommandResult {
     data object Accepted : PlayerCommandResult
     data class Rejected(val message: Int, val arguments: List<Any> = emptyList()) : PlayerCommandResult
     data class Settings(val deviceId: String?, val label: String, val startUrl: String?) : PlayerCommandResult
-    data class Captured(val bitmap: Bitmap) : PlayerCommandResult
+    class Captured(val jpeg: ByteArray) : PlayerCommandResult
 }
+
+internal const val MAX_SCREENSHOT_BYTES = 768 * 1024

@@ -40,8 +40,10 @@ import android.window.OnBackInvokedDispatcher
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -90,6 +92,7 @@ class PlayerActivity : Activity() {
             val web = PlayerWeb(
                 profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity),
                 playerWebLogo, playerWebAssets,
+                capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
             ) { action, fields, reply ->
                 handler.post { officeAction(action, fields, reply) }
             }
@@ -157,6 +160,9 @@ class PlayerActivity : Activity() {
     private var playbackStatus = R.string.state_ready
     private var playbackMessage: String? = null
     private var preparingPin = false
+    private var captureGeneration = 0L
+    private var capturePending = false
+    private var nextCaptureAt = 0L
     private var demoFallback = true
     private var settingsUnlocked = false
     private var pending: PendingStart? = null
@@ -693,27 +699,52 @@ class PlayerActivity : Activity() {
 
     private fun captureScreenshot(reply: (PlayerCommandResult) -> Unit) {
         val source = playback
+        val generation = captureGeneration
         val rejected = PlayerCommandResult.Rejected(R.string.screenshot_failed)
-        if (!foreground || screen != Screen.Playback || dialog != null || source == null ||
-            root.width <= 0 || root.height <= 0) {
+        fun canCapture() = foreground && !isDestroyed && !isFinishing && source != null && playback === source &&
+            (screen == Screen.Playback || screen == Screen.Demo) && dialog == null && captureGeneration == generation
+        if (!canCapture() || root.width <= 0 || root.height <= 0 || capturePending ||
+            SystemClock.elapsedRealtime() < nextCaptureAt) {
             reply(rejected)
             return
+        }
+        capturePending = true
+        nextCaptureAt = SystemClock.elapsedRealtime() + 1_000
+        fun complete(result: PlayerCommandResult) {
+            capturePending = false
+            reply(if (canCapture()) result else rejected)
         }
         val scale = minOf(1f, 1600f / maxOf(root.width, root.height))
         val bitmap = Bitmap.createBitmap((root.width * scale).roundToInt().coerceAtLeast(1),
             (root.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(window, bitmap, { status ->
-                if (status == PixelCopy.SUCCESS && foreground && screen == Screen.Playback &&
-                    dialog == null && source === playback) reply(PlayerCommandResult.Captured(bitmap))
-                else {
+                if (status != PixelCopy.SUCCESS || !canCapture()) {
                     bitmap.recycle()
-                    reply(rejected)
+                    complete(rejected)
+                } else {
+                    try {
+                        maintenanceWorker.execute {
+                            val jpeg = try {
+                                val bytes = ByteArrayOutputStream()
+                                if (bitmap.compress(Bitmap.CompressFormat.JPEG, 82, bytes) &&
+                                    bytes.size() in 1..MAX_SCREENSHOT_BYTES) bytes.toByteArray() else null
+                            } catch (_: RuntimeException) {
+                                null
+                            } finally {
+                                bitmap.recycle()
+                            }
+                            handler.post { complete(jpeg?.let { PlayerCommandResult.Captured(it) } ?: rejected) }
+                        }
+                    } catch (_: RejectedExecutionException) {
+                        bitmap.recycle()
+                        complete(rejected)
+                    }
                 }
             }, handler)
         } catch (_: IllegalArgumentException) {
             bitmap.recycle()
-            reply(rejected)
+            complete(rejected)
         }
     }
 
@@ -1076,6 +1107,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun show(next: Screen, panel: View? = null) {
+        captureGeneration++
         if (screen == Screen.Setup && next != Screen.Setup) {
             offerSetupAddress = null
             gatewayDiscovery.stop()
@@ -1229,6 +1261,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun openDialog(prompt: AlertDialog, onDismiss: () -> Unit = {}) {
+        captureGeneration++
         dialog = prompt
         prompt.setOnKeyListener { _, key, _ -> consumesKioskVolumeKey(key) }
         prompt.setOnDismissListener {
@@ -1326,6 +1359,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onPause() {
+        captureGeneration++
         foreground = false
         playerContact.update(null, null)
         gatewayDiscovery.stop()

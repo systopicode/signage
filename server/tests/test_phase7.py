@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import tempfile
+import time
 from unittest.mock import patch
 import unittest
 from pathlib import Path
@@ -42,6 +43,23 @@ def manifest(version, files):
 
 
 class Phase7Test(unittest.TestCase):
+    def test_screenshot_routes_require_an_active_key_and_a_unique_verified_player(self):
+        digest = hashlib.sha256(b"lobby").hexdigest()
+        player = {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest}
+        report = {"lan_mode": "isoliert", "device_id": "1001", "updated_at": time.time(),
+                  "player_admin": [player, {"id": "1003", "settings_id": "1003", "screenshot_key_hash": "0"*64}]}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "device.json"
+            instance = agent.Agent({"hub": "https://127.0.0.1/", "key": "fixture",
+                                    "data": work, "content_only": True})
+            with patch.object(agent, "DEVICE_REPORT", path), patch.object(instance, "player_keys", return_value={"lobby"}):
+                path.write_text(json.dumps(report))
+                self.assertEqual(instance.screenshot_routes(), {"server": "1001", "players": {digest: "1002"}})
+                path.write_text(json.dumps(report | {"player_admin": [player, player | {"id": "1003", "settings_id": "1003"}]}))
+                self.assertEqual(instance.screenshot_routes(), {"server": "1001", "players": {}})
+                path.write_text(json.dumps(report | {"updated_at": time.time() - 150}))
+                self.assertIsNone(instance.screenshot_routes())
+
     def test_complete_export_activates_and_bad_export_preserves_active_version(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

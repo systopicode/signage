@@ -26,6 +26,7 @@ internal class PlayerWeb(
     private val version: String,
     private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
+    private val capture: ((PlayerCommandResult) -> Unit) -> Unit,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
 ) : NanoHTTPD(profile.address, PlayerOfficeProfile.PORT) {
     private val authority = "${profile.address}:${PlayerOfficeProfile.PORT}"
@@ -101,7 +102,11 @@ internal class PlayerWeb(
         if (request.method == Method.GET && request.uri == "/health") {
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
-                .put("config", "/config/")
+                .put("config", "/config/").put("screenshot", true)
+            settings.startAddress?.cmsPlayerKey()?.let { key ->
+                val digest = MessageDigest.getInstance("SHA-256").digest(key.encodeToByteArray())
+                state.put("cmsKeyHash", digest.joinToString("") { "%02x".format(it.toInt() and 0xff) })
+            }
             return response(Response.Status.OK, "application/json", state.toString())
         }
         if (!request.uri.startsWith("/config/")) return reply(Response.Status.NOT_FOUND, "Page not found.")
@@ -131,6 +136,7 @@ internal class PlayerWeb(
         if (request.headers["origin"] != origin) return reply(Response.Status.FORBIDDEN, "Invalid request origin.")
         val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Invalid form data.")
         if (path == "/login") return login(fields["code"].orEmpty(), fields["_submission"], cookies)
+        if (path == "/screenshot") return screenshot(fields["_submission"], cookies)
         if (path !in ACTIONS && path != "/logout") {
             return reply(Response.Status.NOT_FOUND, "Action not found.")
         }
@@ -179,6 +185,30 @@ internal class PlayerWeb(
             Thread.currentThread().interrupt()
             reply(Response.Status.SERVICE_UNAVAILABLE, "Player unreachable.")
         }
+    }
+
+    private fun screenshot(token: String?, cookies: String): Response {
+        synchronized(this) {
+            if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
+            if (token !in formTokens) return reply(Response.Status.FORBIDDEN, "Reload Config and try again.")
+            if (actionInProgress) return reply(Response.Status.CONFLICT, "The Player is applying another change.")
+        }
+        val result = CompletableFuture<PlayerCommandResult>()
+        capture { result.complete(it) }
+        val frame = try {
+            result.get(8, TimeUnit.SECONDS) as? PlayerCommandResult.Captured
+        } catch (_: TimeoutException) {
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        }
+        synchronized(this) {
+            if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
+        }
+        if (frame == null) return reply(Response.Status.SERVICE_UNAVAILABLE, "No playback image is available. Try again.")
+        return newFixedLengthResponse(Response.Status.OK, "image/jpeg", frame.jpeg.inputStream(),
+            frame.jpeg.size.toLong()).withSecurityHeaders()
     }
 
     private fun form(request: IHTTPSession): Map<String, String>? {
@@ -282,6 +312,15 @@ internal class PlayerWeb(
               <button formaction="./logout">Sign out</button>
             </form>
             </section>
+            <section id="screenshot" aria-labelledby="screenshot-heading">
+              <h2 id="screenshot-heading">Screenshot</h2>
+              <form id="take-screenshot" method="post" action="./screenshot">
+                $token
+                <button>Take screenshot</button>
+              </form>
+              <p id="screenshot-status" role="status" hidden></p>
+              <img id="screenshot-image" alt="Current Player output" hidden>
+            </section>
             ${displaySettings(display(), token)}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
@@ -356,7 +395,8 @@ internal class PlayerWeb(
         closeConnection(true)
         addHeader("Cache-Control", "no-store")
         addHeader("X-Content-Type-Options", "nosniff")
-        addHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+        addHeader("Referrer-Policy", "same-origin")
+        addHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     }
 
     companion object {

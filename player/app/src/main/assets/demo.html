@@ -21,9 +21,8 @@
             p { margin: .15em 0 }
             .diagnostics, .fit-guide { margin-top: .35em }
         }
-        .edge, .inset { position: fixed; z-index: 2; pointer-events: none }
-        .edge { inset: 0; border: clamp(3px, .55vmin, 8px) solid #fff; box-shadow: inset 0 0 0 2px #161c1f }
-        .inset { inset: 5%; border: 1px dashed #fcb60c }
+        .edge { position: fixed; z-index: 2; pointer-events: none; inset: 0;
+            border: clamp(3px, .55vmin, 8px) solid #fcb60c; box-shadow: inset 0 0 0 2px #161c1f }
         video, canvas { position: absolute; width: 100%; height: 100%; inset: 0 }
         video { object-fit: cover; opacity: .8 }
     </style>
@@ -32,7 +31,6 @@
 <video autoplay loop muted playsinline aria-hidden="true" src="data:video/mp4;base64,__FLUXO_DEMO_MP4__"></video>
 <canvas aria-hidden="true"></canvas>
 <div class="edge" aria-hidden="true"></div>
-<div class="inset" aria-hidden="true"></div>
 <main>
     <h1>fluxo PLAYER</h1>
     <p>Playback demo</p>
@@ -42,7 +40,7 @@
     </div>
     <div class="fit-guide">
         <div class="square" aria-hidden="true"></div>
-        <p>The entire white border should be visible. If an edge is missing, turn off zoom on the display. The dashed line marks a 5% margin.</p>
+        <p>The entire orange border should be visible. If an edge is missing, turn off zoom on the display.</p>
     </div>
 </main>
 <script>

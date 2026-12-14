@@ -2,6 +2,7 @@
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Devices\Panel $this */
 
 use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Hub\ScreenshotRoutes;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Queries\PageChoice\PageChoice;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -16,6 +17,7 @@ $options = Field::pageOptions($pages->pages, null, '— none —');
 $node = $player->relationId('node');
 $link = $node !== null ? PageChoice::link($this->scope, $node) : null;
 $seen = $player->reported;
+$screenshot = ScreenshotRoutes::forPlayer($player);
 $commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
     '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s">%s</button>',
     (int) $player->id,
@@ -39,6 +41,9 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 <section class="widget">
     <header>
         <h2>Screen</h2>
+        <?php if ($screenshot !== null) { ?>
+            <a class="button" href="<?= $e($screenshot) ?>" target="_blank" rel="noopener">Take screenshot on Player</a>
+        <?php } ?>
         <?php if (!$server?->contentOnly) { ?>
             <?= $commandButton('identify', 'Identify') ?>
             <?= $commandButton('reload', 'Reload') ?>

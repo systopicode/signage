@@ -318,7 +318,7 @@ class WireGuardSetupTest(unittest.TestCase):
                   mock.patch.object(cli.time, "time", return_value=1000), mock.patch.object(cli, "atomic_write") as write):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
-                                 {"wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
+                    {"device_id": SITE.device_id, "wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
                                   "storage": {"total": 1024, "free": 512},
                                   "player_contacts": [], "player_admin": [], "lan_devices": [],
                                   "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})

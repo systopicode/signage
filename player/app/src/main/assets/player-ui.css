@@ -137,5 +137,7 @@ button:disabled, .submitting button { opacity: .65; cursor: progress; }
 .check input { width: 1.2rem; height: 1.2rem; accent-color: var(--petrol); }
 p[role=status] { border-left: .25rem solid var(--mango); padding: .45rem .65rem; background: white; }
 #pending { position: fixed; inset: auto 1rem .75rem auto; margin: 0; }
+#screenshot { scroll-margin-block: 1rem; }
+#screenshot-image { display: block; width: 100%; margin-top: .75rem; border-radius: .4rem; }
 :where(button, input, select):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
 footer a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
