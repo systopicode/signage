@@ -321,6 +321,10 @@ class MaintenanceTest(unittest.TestCase):
             site_json = config / "site.json"
             live_caddy.write_text("old caddy")
             site_json.write_text("old site")
+            password_file = config / "config-pin"
+            password_file.write_text("Fixture Server password\n")
+            old_network_pin = config / "network-pin"
+            old_network_pin.write_text("2367789628493057\n")
             page.write_text("old page")
             (install / "old-runtime").write_text("old")
             relay = install / "bin" / "centrifugo"
@@ -339,7 +343,7 @@ class MaintenanceTest(unittest.TestCase):
 
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
                   patch.object(host, "DEVICE_PAGE", page), patch.object(host, "SYSTEMD", systemd),
-                  patch.object(host, "validate_caddy"), patch.object(host, "config_pin", return_value="123456789012"),
+                  patch.object(host, "validate_caddy"),
                   patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
                   patch.object(host, "run", side_effect=reject_new_settings_service) as run):
                 install_relay.side_effect = ValueError("fixture dependency unavailable")
@@ -347,6 +351,7 @@ class MaintenanceTest(unittest.TestCase):
                     updater.install_runtime(site)
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(page.read_text(), "old page")
+                self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.PLAYER_SETTINGS_UNIT).exists())
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
                 def replace_relay(candidate):
@@ -362,6 +367,7 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(live_caddy.read_text(), "old caddy")
                 self.assertEqual(page.read_text(), "old page")
+                self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.TLS_CLOCK_TIMER).exists())
                 run.assert_any_call("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
                 install_relay.side_effect = None
@@ -372,6 +378,8 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertIn("Fixture", page.read_text())
                 self.assertIn("fluxo-1001", live_caddy.read_text())
                 self.assertEqual(site_json.read_text(), "old site")
+                self.assertEqual(password_file.read_text(), "Fixture Server password\n")
+                self.assertFalse(old_network_pin.exists())
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(relay.stat().st_ino, relay_inode)
                 self.assertEqual(mdns.read_text(), "mdns fixture")

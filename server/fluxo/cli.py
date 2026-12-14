@@ -205,14 +205,13 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
 
 def config_access_handover(site, *, first_setup):
     print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
-    print("Server Config uses its own password. SSH and sudo use the device account password.")
+    print("SSH uses your key. sudo and the device console use the device account password.")
+    print("The Server Config sign-in also authorizes changes to internet access.")
     if first_setup and sys.stdin.isatty() and sys.stdout.isatty():
-        print(f"Server Config password: {host.config_pin()}")
-        print(f"Network Admin PIN: {host.config_pin(network_admin=True)}")
-        print("Save both Config credentials in the team's password vault for the site.")
+        print(f"Server Config password: {host.config_password()}")
+        print("Save the Server Config password in the team's password vault for the site.")
     else:
-        print("Retrieve the web password with sudo fluxo-server config-password.")
-        print("Retrieve the Network Admin PIN with sudo fluxo-server config-password --network-admin.")
+        print("Retrieve the Server Config password with sudo fluxo-server config-password.")
 
 
 def configure(args, *, release_key=None):
@@ -336,8 +335,10 @@ def configure(args, *, release_key=None):
         elif setup_ssh:
             print("WAN SSH closes automatically when it expires or the device restarts. "
                   "Continue pairing in this terminal before then, or use the local console later.")
-        result = max(result, check(argparse.Namespace(expect_vpn=True,
-                                                       expect_closed_wan=True, from_vpn=False)))
+        checks = check(argparse.Namespace(expect_vpn=True, expect_closed_wan=True, from_vpn=False))
+        if checks == 0:
+            host.remove_legacy_network_pin()
+        result = max(result, checks)
         if pending:
             print("PENDING Debian package changes. Review them with apt-get --simulate dist-upgrade before handover.")
             for change in pending:
@@ -631,9 +632,10 @@ def check_config_access(site, port):
             "--resolve", f"{site.name}:{port}:{site.lan_ip}", "--output", "/dev/null",
             "--write-out", "%{http_code}")
     url = f"https://{site.name}:{port}{host.CONFIG_URL_PATH}"
-    login = 'data = "' + urlencode({"password": host.config_pin()}) + '"\n'
-    anonymous = host.run(*curl, url + "status.json", capture=True, check=False)
-    if anonymous.returncode or anonymous.stdout != "401":
+    login = 'data = "' + urlencode({"password": host.config_password()}) + '"\n'
+    protected = (url + "status.json", url + "network")
+    anonymous = [host.run(*curl, path, capture=True, check=False) for path in protected]
+    if any(response.returncode or response.stdout != "401" for response in anonymous):
         return False
     origin = f"https://{site.name}:{port}"
     with tempfile.TemporaryDirectory(prefix="fluxo-config-check-") as directory:
@@ -642,16 +644,16 @@ def check_config_access(site, port):
                              url + "login", capture=True, check=False, input_text=login)
         if signed_in.returncode or signed_in.stdout != "303":
             return False
-        paths = (url, url + "status.json")
+        paths = (url, *protected)
         status = [host.run(*curl, "--cookie", cookie, path, capture=True, check=False) for path in paths]
         host.run(*curl, "--cookie", cookie, "-H", f"Origin: {origin}", "-X", "POST", url + "logout",
                  capture=True, check=False)
         return all(not response.returncode and response.stdout == "200" for response in status)
 
 
-def show_config_pin(args):
+def show_config_password(args):
     if args.set_password:
-        if args.network_admin or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
             raise ValueError("Set the Server password from an interactive terminal.")
         password = getpass.getpass("New Server Config password: ")
         if not host.valid_config_password(password):
@@ -659,16 +661,16 @@ def show_config_pin(args):
         if password != getpass.getpass("Repeat the new Server Config password: "):
             raise ValueError("The passwords did not match.")
         with locked(SETUP_LOCK):
-            host.rotate_config_pin(False, password)
+            host.rotate_config_password(password)
         print("Server Config password saved. Existing sessions have ended.")
         return
     if args.rotate:
         if not sys.stdout.isatty():
             raise ValueError("Rotate Config credentials from an interactive terminal.")
         with locked(SETUP_LOCK):
-            print(host.rotate_config_pin(args.network_admin))
+            print(host.rotate_config_password())
     else:
-        print(host.config_pin(network_admin=args.network_admin))
+        print(host.config_password())
 
 
 def ping(_args):
@@ -738,9 +740,8 @@ def main():
     check_parser.add_argument("--lan-only", action="store_true",
                               help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
-    config_pin_parser = commands.add_parser("config-password", aliases=["config-pin"], help="manage Config credentials")
-    config_pin_parser.add_argument("--network-admin", action="store_true", help="show the PIN for changing network rules")
-    credential_action = config_pin_parser.add_mutually_exclusive_group()
+    password_parser = commands.add_parser("config-password", aliases=["config-pin"], help="manage the Server Config password")
+    credential_action = password_parser.add_mutually_exclusive_group()
     credential_action.add_argument("--rotate", action="store_true", help="generate a new credential and end Config sessions")
     credential_action.add_argument("--set", dest="set_password", action="store_true", help="choose the Server Config password interactively")
     commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
@@ -782,7 +783,7 @@ def main():
         parser.error("Run this command with sudo on the NanoPi.")
     handlers = {"install": lambda args: configure(args, release_key=args.release_key),
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
-                "config-password": show_config_pin, "config-pin": show_config_pin, "recovery": recovery,
+                "config-password": show_config_password, "config-pin": show_config_password, "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,

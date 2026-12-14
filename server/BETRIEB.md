@@ -119,11 +119,12 @@ Netzen ist per Paketfilter gesperrt.
    ausbleibender Richtlinie kehrt der Player zum lokal zugewiesenen
    Inhalt zurück. Ohne lokale Zuweisung zeigt er die integrierte Demo.
 
-Die 16-stellige Netzwerk-Admin-PIN berechtigt dazu, Live-Datenquellen
-hinzuzufügen, zu ändern oder abzuschalten und den HTTPS-Zugriff
-einzelner Player freizugeben oder zu widerrufen. Änderungen werden im Journal von
-`fluxo-player-settings.service` protokolliert. Die abgesicherte Verbindung
-bleibt erforderlich. Beide Funktionen prüfen öffentliche IPv4-Ziele.
+Die Anmeldung in der Server Config berechtigt dazu, Live-Datenquellen
+hinzuzufügen, zu ändern oder abzuschalten und den HTTPS-Zugriff einzelner
+Player freizugeben oder zu widerrufen. Der Server speichert die Regeln
+auch bei einem ausgeschalteten Player. Die Änderungen werden im Journal
+von `fluxo-player-settings.service` protokolliert. Beide Funktionen prüfen
+öffentliche IPv4-Ziele.
 Der Live-Datenabruf folgt keinen HTTP-Weiterleitungen und begrenzt
 Antwortgröße und Laufzeit.
 
@@ -138,21 +139,23 @@ vorgesehene Hosts. Im Kundennetz regelt die Kunden-IT die Netzzugriffe.
 
 Open `https://fluxo-1001.local/config/` or use the site's local alias.
 The browser follows the link to the existing maintenance HTTPS port 8443
-and prompts for the Server password. Fresh setups generate a dedicated
-password, as well as a 16-digit Network Admin PIN to authorize changes to
-internet access. A previous 12-digit Server PIN remains valid as the
-password after updating. A first interactive setup displays both credentials
-as soon as Config is ready. Store them in the team password vault. Authorized administrators
-retrieve them with `sudo fluxo-server config-password` and
-`sudo fluxo-server config-password --network-admin`. Add `--set` to choose
-a Server Config password interactively or `--rotate` to generate a new
-credential. Both end existing Config sessions. The separate SSH password
-controls operating system access. The service reads the credentials from
-root-only files. Incorrect attempts are rate limited and sessions expire
-after 15 minutes. Both web interfaces show **Sign out** beside the Config heading.
-The Player uses its own 6–10 digit Device PIN for browser sign-in and for
-unlocking Config with the remote at the display. **Back to playback**
-ends local access to that Player’s Android Config.
+and prompts for the **Server Config password**. The first interactive
+setup displays it as soon as Config is ready. Save it in the team
+password vault. Authorized administrators retrieve it with
+`sudo fluxo-server config-password`. Add `--set` to choose it
+interactively or `--rotate` to generate a new password. Both end existing
+Server Config sessions.
+
+The **NanoPi device password** is used by `sudo` and the local console.
+SSH sign-in uses an SSH key. Each **Player PIN** has 6–10 digits and
+unlocks that Player’s Config in the browser or at the display. **Back to
+playback** locks the local Android Config again.
+
+Server and Player browser sessions expire after 15 minutes. **Sign out**
+ends the respective session. Config changes require a same-origin HTTPS
+POST with a valid session for the corresponding interface. GET requests
+read data or redirect to Config. The authenticated Server Config session
+also authorizes edits to network rules.
 **Device settings** in Server Config edits the display name. The **Device ID**
 is fixed at installation. It determines the host name and maintenance access.
 The bare server address opens Config

@@ -290,20 +290,20 @@ Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 |---|---|
 | Four-digit device ID from the label | `5873` becomes `fluxo-5873`. Re-running setup keeps the current ID. |
 | Display name | A name such as “Lobby display” suggests `lobby-display` as a local alias. Both server names lead to the same device. |
-| Account | Choose a device password and add your public SSH key. Test a new SSH session with `sudo`. |
+| Account | Choose the device password for `sudo` and the local console. Add your public SSH key for SSH sign-in. Test a new SSH session with `sudo`. |
 | Configure network settings manually | Press Enter for **no** to use the detected ports, the **isolated** LAN, `172.27.73.1/24` and DHCP `172.27.73.50–172.27.73.199`. For a managed customer network, choose **yes** and enter the values issued by site IT. |
 | WireGuard endpoint | Accept `vpn.fluxo.systems:51820` or enter the correct endpoint. |
 | Start setup | Confirm the cable assignments and settings before applying them. |
 | WireGuard peer | Register the device public key on the hub and test the tunnel. |
 | Allow HTTPS from the WireGuard hub | Choose **yes** if the hub is configured for maintenance HTTPS. The default on a new server is **no**. |
 
-The first interactive setup displays a generated Config password and the
-16-digit Network Admin PIN as soon as the web service is set up. Save both
-in the team password vault under the server ID. Authorized administrators can retrieve them over
-SSH with `sudo fluxo-server config-password` and
-`sudo fluxo-server config-password --network-admin`. Use the Config password to
-sign in to the browser. Internet access changes also require the Network
-Admin PIN. The device account controls SSH and system access.
+The first interactive setup displays the generated **Server Config
+password** as soon as the web service is ready. Save it in the team
+password vault under the server ID. Authorized administrators can
+retrieve it with `sudo fluxo-server config-password`. The Server Config
+session authorizes device name changes, external website rules and live data
+sources. The **Player PIN** unlocks the individual Player’s Config, which
+is also accessible from the Server Config.
 You can change the name shown in Server Config under **Device settings**.
 The installed Device ID and the existing network names also appear in Config.
 

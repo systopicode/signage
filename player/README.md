@@ -182,6 +182,10 @@ Ausspielung starten und Seite neu laden zur Verfügung.
 [Apple-Anleitung zum Zertifikatsvertrauen](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
 
 Während das Webinterface eine Aktion verarbeitet, sind die Formulare kurz gesperrt.
+Die Player-Config prüft bei jedem Schreibzugriff die Player-Sitzung und die
+Herkunft des HTTPS-Formulars. Die Anmeldung an der Server-Config gilt für
+Server-Einstellungen wie Webseitenfreigaben und Live-Datenquellen. Geräteoptionen
+speicherst du in der Player-Config nach der Anmeldung mit der Geräte-PIN.
 Wenn ein Browser dieselbe Anfrage wiederholt, führt der Player die Aktion nur einmal aus.
 Nach dem Absenden lädt der Browser die Einstellungen neu. Die Rückmeldung erscheint einmalig.
 Beim Aktualisieren der Browserseite wird das Formular nicht erneut gesendet.

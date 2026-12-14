@@ -32,8 +32,7 @@ def install_runtime(site):
     settings_unit = host.SYSTEMD / host.PLAYER_SETTINGS_UNIT
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
     https_socket = host.SYSTEMD / host.VPN_HTTPS_SOCKET.name
-    host.config_pin(create=True)
-    host.config_pin(create=True, network_admin=True)
+    host.config_password(create=True)
     rendered = {
         **host.settings_access_files(site),
         caddy: host.caddy_config(site),
@@ -147,6 +146,7 @@ def install_runtime(site):
             print(f"Recovery files kept at {staging}. Check service logs from an admin shell.", file=sys.stderr)
         else:
             shutil.rmtree(staging)
+    host.remove_legacy_network_pin()
 
 
 def main():

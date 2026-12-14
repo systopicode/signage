@@ -128,6 +128,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
             headers["Cookie"] = f"{PLAYER_COOKIE}={cookies[COOKIE].value}"
         if path in {SCREENSHOT, PLAYBACK_STATUS} and "Cookie" not in headers:
             return self.reply(401, b"Sign in to Player Config.")
+        if self.command == "POST" and path != "/login" and "Cookie" not in headers:
+            return self.reply(303, b"", {"Location": prefix + "/"})
         upstream = player_admin.pinned_connection(route["address"], timeout=32 if body is not None else 4)
         try:
             if not player_admin.connect_verified(upstream, route["fingerprint"]):
@@ -205,8 +207,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
-    password = (credentials / "config-pin").read_text().removesuffix("\n")
-    network_pin = (credentials / "network-pin").read_text().strip()
+    password = (credentials / "config-password").read_text().removesuffix("\n")
     site = host.Site(**json.loads((credentials / "site").read_text())).verify()
     policy = network_policy.NetworkPolicy(os.environ["STATE_DIRECTORY"], site.lan_ip, site.mode == "isoliert")
     threading.Thread(target=policy.refresh, daemon=True).start()
@@ -214,7 +215,7 @@ if __name__ == "__main__":
         egress = EgressServer((site.lan_ip, host.PLAYER_EGRESS_PORT), policy)
         threading.Thread(target=egress.serve_forever, daemon=True).start()
     with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler,
-                        ServerConfig(password, network_pin, policy, display_name=site.label,
+                        ServerConfig(password, policy, display_name=site.label,
                                      name_file=policy.directory / "device-name"), policy,
                         assets=player_config_assets()) as server:
         server.serve_forever()

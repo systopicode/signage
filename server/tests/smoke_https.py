@@ -1,4 +1,5 @@
 """Echter TLS-Test mit Caddy, temporären Dateien und einem lokalen Relay-Ersatz."""
+import json
 import os
 import shutil
 import socket
@@ -15,6 +16,7 @@ from fluxo.config import Site
 from fluxo.diagnostics import player_contacts
 from fluxo.host import PLAYER_CONTACT_PATH, caddy_config, device_page_html
 from fluxo.media import publish
+from fluxo.network_policy import NetworkPolicy
 from fluxo.player_settings import SettingsHandler, SettingsServer
 from fluxo.server_config import ServerConfig
 
@@ -59,15 +61,16 @@ def main(lan_client=False):
         contact_log = path / "player-contact.jsonl"
         cms_site = path / "cms" / "site"
         with patch.object(host, "CONFIG", path / "access"):
-            generated = host.config_pin(create=True)
-            assert len(generated) == 24 and host.config_pin(create=True) == generated
+            generated = host.config_password(create=True)
+            assert len(generated) == 24 and host.config_password(create=True) == generated
             password = "Fixture: Lübeck & + % display"
-            host.config_pin(replace=password)
-            assert host.config_pin(create=True) == password
+            host.config_password(replace=password)
+            assert host.config_password(create=True) == password
             assert ((host.CONFIG / "config-pin").stat().st_mode & 0o777) == 0o600
         name_file = path / "device-name"
+        network = NetworkPolicy(path / "network-policy", site.lan_ip, True)
         admin = SettingsServer(("127.0.0.1", 0), SettingsHandler,
-                               ServerConfig(password, display_name=site.label, name_file=name_file))
+                               ServerConfig(password, network, display_name=site.label, name_file=name_file))
         Thread(target=admin.serve_forever, daemon=True).start()
         page_file = patch.object(host, "DEVICE_PAGE", device_page)
         status_file = patch.object(host, "DEVICE_STATUS", device_status)
@@ -90,12 +93,17 @@ def main(lan_client=False):
                  f"https://{name}:{target_port}{url}"],
                 capture_output=True, text=True)
         try:
+            endpoints = [(name, port, "/.well-known/fluxo-health") for name in site.https_names]
+            endpoints += [(name, admin_port, "/.well-known/fluxo-player-settings-health") for name in site.https_names]
             for _ in range(40):
                 if process.poll() is not None:
                     raise RuntimeError(log.read_text())
-                if ca.is_file() and request("fluxo-5873", "/.well-known/fluxo-health").returncode == 0:
+                if ca.is_file() and all(request(name, route, target_port=target).returncode == 0
+                                        for name, target, route in endpoints):
                     break
                 time.sleep(0.1)
+            else:
+                raise RuntimeError("Caddy did not finish preparing the HTTPS names.\n" + log.read_text())
             public = device_status.with_name("public-root.crt")
             mixed = path / "mixed.crt"
             mixed.write_bytes(ca.read_bytes() + b"-----BEGIN PRIVATE KEY-----\nfixture\n")
@@ -120,6 +128,7 @@ def main(lan_client=False):
                 assert 'name="password"' in login and "Foyer" not in login
                 assert request(name, "/config/status.json", target_port=admin_port).returncode != 0
                 assert request(name, "/config/device-name", target_port=admin_port).returncode != 0
+                assert request(name, "/config/network", "-w", "%{http_code}", target_port=admin_port).stdout == "401"
                 cookie = path / ("session-" + name)
                 sign_out = ("--cookie", str(cookie))
                 origin = ("-H", f"Origin: https://{name}:{admin_port}")
@@ -136,9 +145,32 @@ def main(lan_client=False):
                 assert request(name, name_url, *sign_out, *origin, *update, target_port=admin_port).returncode == 0
                 assert name_file.read_text() == "Foyer & Halle" and name_file.stat().st_mode & 0o777 == 0o600
                 assert "Foyer & Halle" in request(name, name_url, *sign_out, target_port=admin_port).stdout
+                network_url = "/config/network"
+                change = {"operation": "feed", "enabled": True, "name": "weather",
+                          "url": "https://data.example.com/weather.json", "interval": 600}
+                update = ("-H", "Content-Type: application/json", "--data", json.dumps(change))
+                code = ("-w", "%{http_code}")
+                assert request(name, network_url, *origin, *update, *code, target_port=admin_port).stdout == "401"
+                assert request(name, network_url, *sign_out, *update, *code, target_port=admin_port).stdout == "403"
+                other_origin = ("-H", f"Origin: https://{name}:{port}")
+                assert request(name, network_url, *other_origin, *sign_out, *update, *code,
+                               target_port=admin_port).stdout == "403"
+                status = request(name, network_url, *sign_out, *origin, *update, "-X", "GET", target_port=admin_port)
+                assert status.returncode == 0 and json.loads(status.stdout)["feeds"] == {}
+                assert network.policy()["feeds"] == {}
+                saved = request(name, network_url, *sign_out, *origin, *update, target_port=admin_port)
+                assert saved.returncode == 0 and json.loads(saved.stdout)["feeds"]["weather"]["url"] == change["url"]
+                disable = ("-H", "Content-Type: application/json", "--data", json.dumps(change | {"enabled": False}))
+                removed = request(name, network_url, *sign_out, *origin, *disable, target_port=admin_port)
+                assert removed.returncode == 0 and json.loads(removed.stdout)["feeds"] == {}
+                assert request(name, "/config/logout", *sign_out, target_port=admin_port).returncode != 0
+                assert request(name, network_url, *sign_out, target_port=admin_port).returncode == 0
                 assert "303" in request(name, "/config/logout", *origin, *sign_out, "-X", "POST", "-i",
                                         target_port=admin_port).stdout.splitlines()[0]
                 assert request(name, "/config/status.json", *sign_out, target_port=admin_port).returncode != 0
+                assert request(name, network_url, *origin, *sign_out, *update, *code,
+                               target_port=admin_port).stdout == "401"
+                assert network.policy()["feeds"] == {}
                 for retired in ("/status", "/status/", "/status.html", "/.well-known/fluxo-device-status",
                                 "/.well-known/fluxo-device", "/1002/settings/"):
                     for target in (port, admin_port):

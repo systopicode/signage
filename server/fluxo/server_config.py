@@ -35,13 +35,11 @@ def json_input(request):
 
 
 class ServerConfig:
-    def __init__(self, password, network_pin=None, network=None, *, display_name=None, name_file=None):
+    def __init__(self, password, network=None, *, display_name=None, name_file=None):
         self.password = password.encode()
         self.lock = threading.Lock()
         self.sessions = {}
         self.next_attempt = 0
-        self.next_admin_attempt = 0
-        self.network_pin = network_pin
         self.network = network
         self.display_name = display_name
         self.name_file = name_file
@@ -50,6 +48,8 @@ class ServerConfig:
         action = url.path.removeprefix(host.CONFIG_URL_PATH)
         if url.query or url.fragment:
             return request.reply(404, b"Page not found.")
+        if request.command == "POST" and request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
+            return request.reply(403, b"Invalid request origin.", HEADERS)
         try:
             cookies = SimpleCookie(request.headers.get("Cookie", ""))
         except CookieError:
@@ -80,9 +80,9 @@ class ServerConfig:
                     return request.reply(503, b"Server status is unavailable.", HEADERS)
                 return request.reply(200, data, HEADERS, "application/json")
         if request.command == "POST" and action in {"login", "logout"}:
-            if request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
-                return request.reply(403, b"Invalid request origin.", HEADERS)
             if action == "logout":
+                if not signed_in:
+                    return request.reply(401, b"Sign in to Server Config.", HEADERS)
                 with self.lock:
                     self.sessions.pop(session, None)
                 return self.redirect(request, "", 0)
@@ -129,8 +129,6 @@ class ServerConfig:
             return json_reply(request, 200, {"name": name})
         if request.command != "POST":
             return json_reply(request, 405, {"error": "Unsupported method."})
-        if request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
-            return json_reply(request, 403, {"error": "Invalid request origin."})
         try:
             values = json_input(request)
         except (ValueError, RecursionError):
@@ -147,35 +145,21 @@ class ServerConfig:
         return json_reply(request, 200, {"name": name})
 
     def network_settings(self, request):
-        def result(status, body):
-            return json_reply(request, status, body)
-
         if request.command == "GET":
-            return result(200, self.network.snapshot())
+            return json_reply(request, 200, self.network.snapshot())
         if request.command != "POST":
-            return result(405, {"error": "Unsupported method."})
-        if request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
-            return result(403, {"error": "Invalid request origin."})
+            return json_reply(request, 405, {"error": "Unsupported method."})
         try:
             supplied = json_input(request)
         except (ValueError, RecursionError):
-            return result(400, {"error": "Invalid settings request."})
-        if not isinstance(supplied, dict) or not re.fullmatch(r"[0-9]{16}", str(supplied.get("pin", ""))):
-            return result(400, {"error": "Enter the 16-digit network admin PIN."})
-        with self.lock:
-            now = time.monotonic()
-            wait = now < self.next_admin_attempt
-            approved = hmac.compare_digest(str(supplied.pop("pin")), self.network_pin or "") and not wait
-            if not approved and not wait:
-                self.next_admin_attempt = now + 3
-        if not approved:
-            return result(429 if wait else 403, {"error": "Try again in a moment." if wait else
-                                                  "Incorrect network admin PIN."})
+            return json_reply(request, 400, {"error": "Invalid settings request."})
+        if not isinstance(supplied, dict) or type(supplied.get("enabled")) is not bool:
+            return json_reply(request, 400, {"error": "Invalid settings request."})
         try:
             self.network.update(supplied.get("operation"), supplied)
         except (ValueError, TypeError, AttributeError) as error:
-            return result(400, {"error": str(error)})
-        return result(200, self.network.snapshot())
+            return json_reply(request, 400, {"error": str(error)})
+        return json_reply(request, 200, self.network.snapshot())
 
     @staticmethod
     def redirect(request, session, max_age):

@@ -25,7 +25,6 @@
     .action:hover { border-color: var(--petrol); }
     .action:focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
     .network-rules .check { margin: .55rem 0 0; }
-    .network-rules .pin-help { margin-top: -.6rem; }
     textarea, input[type=url] { font: inherit; }
     .network-rules label { margin-top: .75rem; }
     .network-rules textarea { display: block; width: 100%; padding: .5rem .7rem; border: 1px solid #819097; border-radius: .25rem; }
@@ -97,8 +96,6 @@
           <label class="check"><input type="checkbox" name="enabled">Enable this feed</label>
           <label>Public JSON source<input type="url" name="url" placeholder="https://example.com/weather.json"></label>
           <label>Refresh interval in minutes<input type="number" name="interval" min="5" max="1440" value="10"></label>
-          <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" maxlength="16" aria-describedby="feed-pin-help" required></label>
-          <p class="note pin-help" id="feed-pin-help">Authorizes adding, changing or disabling the internet sources this server can fetch.</p>
           <button class="primary">Save feed</button>
           <p role="status" hidden></p>
         </form>
@@ -131,8 +128,6 @@
             <p class="note status-warning blocked-host" role="status" hidden></p>
             <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
             <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
-            <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" maxlength="16" required></label>
-            <p class="note pin-help">Authorizes changes to this Player’s internet access.</p>
             <button class="primary">Save website access</button>
             <p role="status" hidden></p>
           </div>
@@ -329,7 +324,7 @@
           feedForm.elements.enabled.checked = true;
           feedForm.elements.url.value = feed.url;
           feedForm.elements.interval.value = feed.interval / 60;
-          feedForm.elements.pin.focus();
+          feedForm.elements.name.focus();
         };
         const status = document.createElement('p');
         status.className = 'note';
@@ -383,7 +378,6 @@
         values.operation = form.dataset.operation;
         values.enabled = form.elements.enabled.checked;
         if (values.interval !== undefined) values.interval = Number(values.interval) * 60;
-        form.elements.pin.value = '';
         message.className = 'status-warning';
         message.textContent = 'Saving …';
         message.hidden = false;

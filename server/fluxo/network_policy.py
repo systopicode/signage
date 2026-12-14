@@ -171,7 +171,7 @@ class NetworkPolicy:
             else:
                 raise ValueError("Unknown network setting.")
             atomic_write(self.path, json.dumps(policy) + "\n")
-        LOG.info("Network admin updated %s %s", operation, name)
+        LOG.info("Server Config updated %s %s", operation, name)
 
     def player_policy(self, player_id, source):
         if not self.isolated or self.players().get(player_id) != source:

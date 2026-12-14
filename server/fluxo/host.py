@@ -308,36 +308,40 @@ def valid_config_password(value):
     return 12 <= len(value) <= 128 and value == value.strip() and value.isprintable()
 
 
-def new_config_credential(network_admin):
-    return f"{secrets.randbelow(10**16):016d}" if network_admin else secrets.token_urlsafe(18)
-
-
-def config_pin(create=False, *, network_admin=False, replace=None):
-    path = CONFIG / ("network-pin" if network_admin else "config-pin")
-    valid = (lambda value: re.fullmatch(r"[0-9]{16}", value)) if network_admin else valid_config_password
+def config_password(create=False, *, replace=None):
+    # Keep the existing file so upgrades preserve the Server Config password.
+    path = CONFIG / "config-pin"
     if replace is not None:
-        if not valid(replace):
-            raise ValueError("Invalid Config credential.")
+        if not valid_config_password(replace):
+            raise ValueError("Invalid Server Config password.")
         atomic_write(path, replace + "\n")
     if create and not path.exists():
-        atomic_write(path, new_config_credential(network_admin) + "\n")
+        atomic_write(path, secrets.token_urlsafe(18) + "\n")
     credential = path.read_text().removesuffix("\n")
-    if not valid(credential):
-        raise ValueError("Invalid Config credential.")
+    if not valid_config_password(credential):
+        raise ValueError("Invalid Server Config password.")
     return credential
 
 
-def rotate_config_pin(network_admin, replacement=None):
-    previous = config_pin(network_admin=network_admin)
-    credential = new_config_credential(network_admin) if replacement is None else replacement
-    config_pin(network_admin=network_admin, replace=credential)
+def rotate_config_password(replacement=None):
+    previous = config_password()
+    credential = secrets.token_urlsafe(18) if replacement is None else replacement
+    config_password(replace=credential)
     try:
         run("systemctl", "restart", PLAYER_SETTINGS_UNIT)
     except (OSError, subprocess.SubprocessError):
-        config_pin(network_admin=network_admin, replace=previous)
+        config_password(replace=previous)
         run("systemctl", "restart", PLAYER_SETTINGS_UNIT, check=False)
         raise
     return credential
+
+
+def remove_legacy_network_pin():
+    # Run after the new Config service has passed its checks. Rollback needs the old file.
+    try:
+        (CONFIG / "network-pin").unlink(missing_ok=True)
+    except OSError as error:
+        print(f"Legacy credential cleanup deferred: {error}", file=sys.stderr)
 
 
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
@@ -907,8 +911,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
         run("chown", "fluxo-dns:fluxo-dns", str(dhcp_home))
     stage = CONFIG / "staging"
     stage.mkdir(exist_ok=True, mode=0o700)
-    config_pin(create=True)
-    config_pin(create=True, network_admin=True)
+    config_password(create=True)
     artifacts = {
         "Caddyfile": caddy_config(site),
         "relay.json": relay_config(site, relay_keys()),
@@ -942,7 +945,8 @@ def write_runtime(site, previous, static, setup_ssh=""):
     atomic_write(CONFIG / "site.json", site.json())
     set_hostname(site.name)
     run("systemctl", "daemon-reload")
-    run("systemctl", "enable", "--now", PLAYER_SETTINGS_UNIT)
+    run("systemctl", "enable", PLAYER_SETTINGS_UNIT)
+    run("systemctl", "restart", PLAYER_SETTINGS_UNIT)
     for unit in UNITS:
         if unit in ISOLATED_UNITS and site.mode == "kundennetz":
             if previous and previous.mode == "isoliert":

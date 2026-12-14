@@ -214,7 +214,7 @@ class ConfigTest(unittest.TestCase):
                   mock.patch.object(host, "CONTENT", data / "content"),
                   mock.patch.object(host, "atomic_write") as write,
                   mock.patch.object(host, "relay_keys", return_value={"token": "test", "api": "test"}),
-                  mock.patch.object(host, "config_pin", return_value="123456789012"),
+                  mock.patch.object(host, "config_password", return_value="123456789012"),
                   mock.patch.object(host, "prepare_lan"),
                   mock.patch.object(host, "set_hostname"),
                   mock.patch.object(host, "run", side_effect=system)):
@@ -561,7 +561,7 @@ class PasswordTest(unittest.TestCase):
         system.REBOOT_REQUIRED.is_file.return_value = False
         system.LEGACY_VPN_HTTPS_FIREWALL.is_file.return_value = False
         system.pending_package_changes.return_value = ["Inst fixture-debian-package"]
-        system.config_pin.return_value = "123456789012"
+        system.config_password.return_value = "123456789012"
         system.install_dependencies.side_effect = lambda *_, **_options: events.append("APT")
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
               mock.patch.object(output, "isatty", return_value=True),
@@ -587,6 +587,8 @@ class PasswordTest(unittest.TestCase):
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
         self.assertLess(message.index("Server Config password: 123456789012"),
                         message.index("PENDING Debian package changes."))
+        system.config_password.assert_called_once_with()
+        self.assertIn("The Server Config sign-in also authorizes changes to internet access.", message)
         self.assertIn("The button erases the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 

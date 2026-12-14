@@ -147,7 +147,9 @@ def main():
                     assert "referrer-policy: same-origin" in page.lower(), page
                     assert 'action="./login"' in page and 'href="./player-ui.css"' in page, page
                     posts = len(player.received)
-                    for action in ("login", "save"):
+                    commands = ("save", "demo", "play", "reload", "display-output", "display-rotation",
+                                "playback-scroll", "logout")
+                    for action in ("login", *commands):
                         from_history = request(name, prefix + action)
                         assert re.match(r"HTTP/[\d.]+ 303\b", from_history), from_history
                         assert f"location: {prefix}" in from_history.lower(), from_history
@@ -175,9 +177,19 @@ def main():
                     image = request(name, screenshot, *same_origin, "-d", "_submission=fixture", "--cookie", session)
                     assert re.match(r"HTTP/[\d.]+ 200\b", image), image
                     assert "content-type: image/jpeg" in image.lower() and "cache-control: no-store" in image.lower()
+                    posts = len(player.received)
+                    server_cookie = "__Secure-fluxo-server-config=" + "a" * 43
+                    for action in commands:
+                        not_signed_in = request(name, prefix + action, *same_origin, "-d", "_submission=fixture",
+                                                "--cookie", server_cookie)
+                        assert re.match(r"HTTP/[\d.]+ 303\b", not_signed_in), not_signed_in
+                        assert f"location: {prefix}" in not_signed_in.lower(), not_signed_in
+                    assert len(player.received) == posts
+                    saved = request(name, prefix + "save", *same_origin, "-d", "_submission=fixture", "--cookie", session)
+                    assert re.match(r"HTTP/[\d.]+ 303\b", saved) and len(player.received) == posts + 1
                     not_registered = request(name, "/config/9999/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
-                assert len(player.received) == 4
+                assert len(player.received) == 6
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
                 routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
                                               "routes": {"1002": registered | {"fingerprint": "0" * 64}}}))
@@ -187,7 +199,7 @@ def main():
             caddy.wait(timeout=10)
             player.shutdown()
             relay.shutdown()
-    print("PASS Player HTTPS settings: both names, pinned TLS, path-scoped sessions and authenticated screenshot requests.")
+    print("PASS Player HTTPS settings: both names, pinned TLS, read-only GET, scoped sign-in and protected actions.")
 
 
 if __name__ == "__main__":

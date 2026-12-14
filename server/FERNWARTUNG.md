@@ -138,6 +138,11 @@ after the update. Retrieve the Server Config password with
 the Player resumes the assigned content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
 
+After updating from a release with a separate network PIN, the Server
+Config session authorizes website rules and live data sources. The updater
+removes the previous PIN file after the health check. The Server Config
+password, existing network rules and Player PINs carry over.
+
 Debian package updates use the existing SSH session. Review them with
 `sudo apt-get update` and `apt-get -s upgrade` before applying them in the
 maintenance window. The Fluxo installer and updater disable translated package
