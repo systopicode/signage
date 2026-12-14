@@ -29,7 +29,10 @@ for source in "$source_dir"/systemd/fluxo-*.service "$source_dir"/systemd/fluxo-
     install -m 644 "$source" "$install_dir/systemd/"
 done
 install -m 644 "$source_dir/agent/signage-agent.py" "$install_dir/agent/signage-agent.py"
-install -m 644 "$source_dir/status.html" "$install_dir/status.html"
+(
+    cd "$source_dir"
+    /usr/bin/python3 -BEs -c 'import sys; from pathlib import Path; from fluxo.media import atomic_write; from fluxo.theme import config_template; atomic_write(sys.argv[1], config_template(Path("status.html")), 0o644)' "$install_dir/status.html"
+)
 if ! getent hosts "$(hostname)" >/dev/null; then
     (
         cd "$install_dir"

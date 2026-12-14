@@ -91,17 +91,17 @@ class ServerConfig:
             return request.reply(503, b"Server Config is unavailable.", HEADERS)
         if not signed_in:
             # The fixed header contains the shared CSS and logo. The protected body stays on the server.
+            feedback = f'<p class="fault" role="status">{error}</p>' if error else ""
             html = html.partition(b"<main>")[0] + f"""
   <main>
-    <h1>Config</h1>
-    <p class="note">Enter the 12-digit Server PIN.</p>
-    <p class="fault" role="status">{error}</p>
-    <form method="post" action="./login" class="sign-in">
-      <label for="pin">Server PIN</label>
-      <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{{12}}"
-             maxlength="12" required autofocus autocomplete="current-password">
-      <button class="action">Sign in</button>
+    <h1>Sign in to Server</h1>
+    {feedback}
+    <form method="post" action="./login">
+      <label>Server PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{{12}}"
+                             maxlength="12" required autofocus autocomplete="current-password"></label>
+      <button class="primary">Sign in</button>
     </form>
   </main>
+  <footer>fluxo SERVER</footer>
 </body></html>""".encode()
         return request.reply(status, html, HEADERS, "text/html", server_page=True)

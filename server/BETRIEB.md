@@ -120,7 +120,8 @@ die Server-Config. Beide starten deaktiviert.
 Open `https://fluxo-1001.local/config/` or use the site's local alias.
 The browser follows the link to the existing maintenance HTTPS port 8443
 and prompts for the Server PIN. Setup or the first update generates a
-12-digit PIN once per Server. Authorized technicians can retrieve it with
+12-digit PIN once per Server. Fresh interactive setups display it at handover.
+Authorized technicians can retrieve it with
 `sudo fluxo-server config-pin` and store it in the team password vault.
 The systemd service reads the PIN from a root-only file at start.
 Wrong PIN attempts are limited and sessions expire after 15 minutes.

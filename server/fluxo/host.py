@@ -20,6 +20,7 @@ from string import Template
 from . import __version__
 from .config import Site
 from .media import atomic_write
+from .theme import config_template
 
 CONFIG = Path("/etc/fluxo-server")
 DATA = Path("/var/lib/fluxo-server")
@@ -447,7 +448,7 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 
 
 def device_page_html(site, template):
-    return Template(template.read_text()).substitute(
+    return Template(config_template(template)).substitute(
         label=escape(site.label or site.name),
         device_id=escape(site.device_id),
         hostname=escape(site.name),

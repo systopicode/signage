@@ -2,6 +2,7 @@
 """Firmware auf dem Einrichtungsrechner vorbereiten und den Fluxo-Assistenten starten."""
 import argparse
 import hashlib
+import io
 import ipaddress
 import platform
 import re
@@ -17,6 +18,8 @@ import urllib.request
 import uuid
 import zipfile
 from pathlib import Path
+
+from fluxo.theme import config_template
 
 
 ROOT = Path(__file__).resolve().parent
@@ -391,7 +394,12 @@ def clean_downloads(cache, supplied_archive):
 def make_server_archive(destination):
     options = {"name": destination} if isinstance(destination, Path) else {"fileobj": destination}
     with tarfile.open(mode="w:gz", **options) as bundle:
-        for source in [ROOT / "bootstrap.sh", ROOT / "status.html", ROOT / "maintenance/update_runtime.py",
+        template = ROOT / "status.html"
+        html = config_template(template).encode("utf-8")
+        entry = bundle.gettarinfo(str(template), arcname=template.name)
+        entry.size = len(html)
+        bundle.addfile(entry, io.BytesIO(html))
+        for source in [ROOT / "bootstrap.sh", ROOT / "maintenance/update_runtime.py",
                        ROOT / "agent/signage-agent.py", *sorted((ROOT / "fluxo").glob("*.py")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.service")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.timer"))]:

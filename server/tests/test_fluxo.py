@@ -561,8 +561,11 @@ class PasswordTest(unittest.TestCase):
         system.REBOOT_REQUIRED.is_file.return_value = False
         system.LEGACY_VPN_HTTPS_FIREWALL.is_file.return_value = False
         system.pending_package_changes.return_value = []
+        system.config_pin.return_value = "123456789012"
         system.install_dependencies.side_effect = lambda *_, **_options: events.append("APT")
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(output),
+              mock.patch.object(output, "isatty", return_value=True),
+              mock.patch.object(cli.sys.stdin, "isatty", return_value=True),
               mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
               mock.patch.object(cli, "host", system),
               mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
@@ -582,6 +585,7 @@ class PasswordTest(unittest.TestCase):
         message = output.getvalue()
         self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
+        self.assertIn("Server Config PIN: 123456789012", message)
         self.assertIn("The button erases the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 

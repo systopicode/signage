@@ -293,6 +293,12 @@ Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 | WireGuard peer | Register the device public key on the hub and test the tunnel. |
 | Allow HTTPS from the WireGuard hub | Choose **yes** if the hub is configured for maintenance HTTPS. The default on a new server is **no**. |
 
+The first successful interactive setup displays the server's 12-digit
+Config PIN during handover. Save it in the team password vault under
+the server ID. Authorized administrators can retrieve it over SSH with
+`sudo fluxo-server config-pin`. Sign in to SSH with the device account
+and use the Config PIN in the browser.
+
 Setup changes the FriendlyELEC package mirror in `/etc/apt/sources.list`
 to `deb.debian.org` and keeps the original as
 `/etc/apt/sources.list.friendlyelec`. It preserves other package sources.

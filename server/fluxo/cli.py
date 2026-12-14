@@ -338,7 +338,10 @@ def configure(args, *, release_key=None):
         if not pending:
             host.clear_package_cache()
         handover(None)
-        print(f"\nFor Player HTTPS, download the root certificate from the status page or press USER/CRT with a disposable USB drive inserted. "
+        if result == 0 and previous is None and sys.stdin.isatty() and sys.stdout.isatty():
+            print(f"\nServer Config PIN: {host.config_pin()}")
+            print("Save this PIN in the team password vault for the site.")
+        print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with a disposable USB drive inserted. "
               f"The button erases the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
               "on the Player or test computer.")
         if ask("Show recovery instructions now (yes/no)", "nein", choice("ja", "nein")) == "ja":
