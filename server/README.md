@@ -299,11 +299,12 @@ to `deb.debian.org` and keeps the original as
 
 An isolated Player LAN advertises `https://fluxo-5873.local/` and any
 site alias such as `https://lobby-display.local/` through mDNS. The
-short names are also available through dnsmasq. The Player LAN can
-continue playing local content with WAN disconnected. DHCP does not
-advertise a default route and the server does not forward between
-LAN and WAN. In customer-network mode, site IT supplies DNS and the
-box disables its DHCP and mDNS services.
+short names are also available through dnsmasq. Android DHCP clients
+receive the NanoPi as a router so their mDNS resolver can reach the
+multicast address. Other DHCP clients receive no default route. The
+NanoPi blocks forwarding between LAN, WAN and WireGuard, and local
+playback works with WAN disconnected. In customer-network mode, site IT
+supplies DNS and the box disables its DHCP and mDNS services.
 
 ## 3. Pair WireGuard with the hub
 

@@ -288,6 +288,9 @@ def dns_config(site):
         "user=fluxo-dns", "group=fluxo-dns",
         f"host-record={','.join(site.names)},{site.lan_ip}",
         f"dhcp-range={site.pool_first},{site.pool_last},{site.subnet.netmask},12h",
+        # Android's network-bound mDNS queries need a route to the multicast group.
+        "dhcp-vendorclass=set:fluxo-android,android-dhcp-",
+        f"dhcp-option=tag:fluxo-android,option:router,{site.lan_ip}",
         "dhcp-option=option:router", f"dhcp-option=option:dns-server,{site.lan_ip}",
         f"dhcp-leasefile={DHCP_LEASES}", "",
     ))
