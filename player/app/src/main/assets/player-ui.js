@@ -23,13 +23,18 @@ if (playback) {
   }
   window.setTimeout(refreshPlayback, 15000);
 }
-const configSection = window.location.hash;
-if (["#screenshot", "#maintenance", "#display", "#device-settings"].includes(configSection)) {
-  document.querySelector('form[action="./login"]')?.setAttribute("action", "./login" + configSection);
-  const section = document.querySelector(configSection);
+const loginForm = document.querySelector('form[action="./login"]');
+function showConfigSection() {
+  const hash = window.location.hash;
+  const sectionId = ["#screenshot", "#maintenance", "#display", "#device-settings"].includes(hash) ? hash : "";
+  loginForm?.setAttribute("action", "./login" + sectionId);
+  if (!sectionId) return;
+  const section = document.querySelector(sectionId);
   if (section instanceof HTMLDetailsElement) section.open = true;
   section?.scrollIntoView();
 }
+window.addEventListener("hashchange", showConfigSection);
+showConfigSection();
 if (/^\?notice=[a-zA-Z0-9_-]{22}$/.test(window.location.search)) {
   window.history.replaceState(null, "", window.location.pathname + window.location.hash);
 }
