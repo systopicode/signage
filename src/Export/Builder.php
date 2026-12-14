@@ -43,7 +43,8 @@ use Systopic\System\Tables\Users\Model as User;
  * What goes in comes from the players of the server: the page of each, the
  * pages below it and - unless the player stays below its page - every page
  * they link to, again and again. Each page is rendered by the site itself,
- * over HTTP and without a session: what a visitor sees is what the version
+ * in a PHP process of its own, without a user and a session (SiteProcess,
+ * no network): what a visitor sees is what the version
  * holds — unpublished pages answer 404 and stay out. While it renders, the
  * page records which files and pages the system made addresses for
  * (Recording); what its HTML holds besides is taken too and reported as
@@ -57,6 +58,7 @@ final class Builder
 
     private Rebase $rebase;
     private Files $hashes;
+    private ?SiteProcess $site = null;
 
     /** @var array<int, array{layer: Layer, links: list<int>}|null> node => rendered page, null: left out */
     private array $rendered = [];
@@ -97,7 +99,7 @@ final class Builder
         private readonly string $publicDir,
         /** the application root, e.g. `/projects/x/public/` */
         string $root,
-        /** the same, absolute: where the pages are fetched from */
+        /** the same, absolute: where the site is on the web (the pages render as if asked there) */
         private readonly string $siteUrl,
     ) {
         $this->rebase = new Rebase($root, $siteUrl);
@@ -115,7 +117,7 @@ final class Builder
         return rtrim($workDir ?? self::workDir(), '/\\') . '/hub';
     }
 
-    /** A builder for this project; the pages are fetched from `$siteUrl`, its path is the application root. */
+    /** A builder for this project; the pages render as if asked at `$siteUrl`, its path is the application root. */
     public static function forProject(Scope $scope, string $siteUrl): self
     {
         $siteUrl = rtrim($siteUrl, '/') . '/';
@@ -882,58 +884,16 @@ final class Builder
     }
 
     /**
-     * Follow only the CMS's HTTP-to-HTTPS upgrade for the same address.
-     * The recording header belongs to the CMS's own renderer.
+     * A request of the site, rendered in a process of its own (SiteProcess):
+     * as an anonymous visitor, without the network. The recording header
+     * belongs to the CMS's own renderer. A redirect answers without a body.
      *
      * @return array{0: int, 1: string} status, body
      */
     private function fetch(string $url, ?string $header = null): array
     {
-        $address = rtrim($this->siteUrl, '/') . '/' . ltrim($url, '/');
-        if (!in_array(parse_url($address, PHP_URL_SCHEME), ['http', 'https'], true)) {
-            throw new RuntimeException('The CMS address must use HTTP or HTTPS.');
-        }
-        $curl = curl_init($address);
-        curl_setopt_array($curl, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 120,
-            // the site renders project scripts only for a browser
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 FluxoSignage/1',
-            CURLOPT_HTTPHEADER => $header !== null ? [$header] : [],
-        ]);
-        $ca = getenv('SIGNAGE_CMS_CA_FILE');
-        if ($ca !== false && $ca !== '') {
-            curl_setopt($curl, CURLOPT_CAINFO, $ca);
-        }
-        while (true) {
-            $body = curl_exec($curl);
-            if ($body === false) {
-                throw new RuntimeException("Cannot fetch $url: " . curl_error($curl));
-            }
-            $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-            if ($status < 300 || $status >= 400) {
-                return [$status, (string) $body];
-            }
-            $redirect = (string) curl_getinfo($curl, CURLINFO_REDIRECT_URL);
-            if (!self::httpsUpgrade($address, $redirect)) {
-                return [$status, ''];
-            }
-            $address = $redirect;
-            curl_setopt($curl, CURLOPT_URL, $address);
-        }
-    }
-
-    private static function httpsUpgrade(string $from, string $to): bool
-    {
-        $source = parse_url($from);
-        $target = parse_url($to);
-        return ($source['scheme'] ?? null) === 'http'
-            && ($target['scheme'] ?? null) === 'https'
-            && ($source['port'] ?? 80) === 80 && ($target['port'] ?? 443) === 443
-            && isset($source['host'], $target['host'])
-            && strcasecmp($source['host'], $target['host']) === 0
-            && !isset($target['user']) && !isset($target['pass']) && !isset($target['fragment'])
-            && ($source['path'] ?? '/') === ($target['path'] ?? '/')
-            && ($source['query'] ?? null) === ($target['query'] ?? null);
+        $this->site ??= new SiteProcess($this->publicDir, $this->siteUrl);
+        [$status, $body] = $this->site->get($url, $header !== null ? [$header] : []);
+        return $status >= 300 && $status < 400 ? [$status, ''] : [$status, $body];
     }
 }

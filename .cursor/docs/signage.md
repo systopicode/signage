@@ -45,7 +45,8 @@ Stand 2026-12-13. Konzept, Phasen und offene Entscheidungen:
     die Version, `page` nur Seite und Unterseiten — andere Links sperrt der
     Player dann (`structure.json` `players[key].pages`, `player.js`
     `allowed()`); ein gesperrter Klick landet als Fehler beim Player.
-- Export (`src/Export/`, Plan §3, §12): Seiten per HTTP rendern, nach
+- Export (`src/Export/`, Plan §3, §12): Seiten rendern (je Abruf ein
+  eigener PHP-Prozess über die CLI-Strecke, `SiteProcess`), nach
   `var/signage/hub/servers/<server>/v<n>/` schreiben (dazu `changes.txt`,
   nicht im Manifest). Ein Versionsordner enthält nur, was mit ihr neu kam;
   die Version adressiert jede Datei in ihrem Ordner (`/v<k>/<pfad>`,
@@ -189,8 +190,19 @@ Versionsordner ist seit 2026-12-10 nicht mehr für sich spielbar.
   `versions` mit, der Agent wirft gehaltene Versionen weg, die dort fehlen.
   *Roll back* bietet nur Versionen an, die der Hub noch hat.
 
-Die Site-URL ist die, unter der die Seiten anonym abrufbar sind; ihr Pfad
-ist die Wurzel, die beim Export nach `/` wandert.
+Die Site-URL ist die, unter der die Seiten im Web liegen; ihr Pfad
+ist die Wurzel, die beim Export nach `/` wandert. Abgerufen wird dort nichts
+mehr (seit 2026-12-14): `SiteProcess` startet je Seite
+`php public/index.php -` und gibt der Anfrage Host, Schema, Port und Wurzel
+der Site-URL mit. So schreibt die Seite ihre Adressen wie im Web, ohne Netz,
+Zertifikat und Umleitung durch Apache. Der Prozess läuft ohne Benutzer und
+Session (anonymer Besucher) und ohne Debug-Panel
+(`site-process.prepend.php` setzt `DEBUG` auf false und meldet den Status,
+den die CLI sonst nirgends hinschickt). Das PHP für die Kommandozeile kommt
+aus `SIGNAGE_PHP_CLI`, sonst das neben dem PHP der Anfrage
+(`Setup\Scripts::php()`: unter fcgid `php.exe` neben `php-cgi.exe`, unter
+FPM `…/bin/php`). Kosten: der Start eines PHP-Prozesses, auf DEV (Windows,
+Laragon) etwa 0,2 s je Abruf; ein Server mit 19 Seiten baut in 13 s.
 
 ### Server anbinden (Hub `local`)
 
@@ -233,9 +245,11 @@ python vendor/systopic/signage/server/dev/dev-server-daemon.py --hub <hub> --key
   --data var/signage/dev/<server> --channels <projekt>.<server>. [--ca-file <PEM>]
 ```
 
-- **HTTPS:** Export und DEV-Daemon prüfen Zertifikat und Hostnamen des
-  CMS. Bei einer internen CA `SIGNAGE_CMS_CA_FILE` in der Umgebung des
-  CMS setzen. Die Datei enthält das CA-Zertifikat im PEM-Format.
+- **HTTPS:** Der DEV-Daemon prüft Zertifikat und Hostnamen des CMS
+  (Hub-Protokoll). Bei einer internen CA `SIGNAGE_CMS_CA_FILE` in der
+  Umgebung des CMS setzen (auf DEV in `fcgid.conf`, siehe Fallen). Die
+  Datei enthält das CA-Zertifikat im PEM-Format. Der Export braucht sie
+  nicht mehr, er rendert ohne Netz.
   Das Daemon-Protokoll hat zwei rotierte Dateien neben der aktuellen
   Datei bei jeweils ungefähr 1 MiB.
 
@@ -471,6 +485,9 @@ php vendor/systopic/signage/bin/import-hotfolder.php <altstand>/var/media <site>
 | Build schreibt nach `V:\V\www\…` | `\fs::$projectRoot`/`$siteRoot` sind unter Windows in der internen Form `/V/www/…` | `\fs::toNative()` vor jedem Dateizugriff (`Builder::native`) |
 | Player bleibt weiß, Bilder fehlen | Bildformate (`var/formats/`) entstehen erst beim ersten Abruf | Builder holt fehlende Formate per HTTP |
 | Datei mit Leerzeichen im Namen fehlt (`Missing (403)`) | Adresse endete am Leerzeichen | `Rebase::paths` prüft zusätzlich bis zum schließenden Anführungszeichen |
+| *Build*: `Cannot fetch /…/: SSL certificate OpenSSL verify result: self-signed certificate (18)` | bis 2026-12-14 holte der Builder die Seiten per HTTPS vom CMS selbst; auf DEV (Laragon) ist das Zertifikat selbstsigniert | erledigt: der Builder rendert über die CLI-Strecke (`SiteProcess`). Für den DEV-Daemon steht `SIGNAGE_CMS_CA_FILE` = `C:/laragon/etc/ssl/laragon.crt` als `FcgidInitialEnv` in `C:/laragon/etc/apache2/fcgid.conf` (das Zertifikat nennt `192.168.10.157` im SAN) |
+| *Build*: `Cannot render /…/: the request ended without a status` oder `No PHP for the command line` | der PHP-Prozess der Seite startet nicht oder bricht vor dem Ende ab (falsches PHP, fehlendes `proc_open`) | Meldung nennt das Programm und den Anfang von STDERR; `SIGNAGE_PHP_CLI` auf das PHP der Kommandozeile setzen, Version wie die Site |
+| Build über die CLI-Strecke langsamer als über HTTP (19 Seiten: 13 s) | je Abruf (Seite, Ajax-Baum, fehlendes Bildformat) startet ein PHP; unter Windows kostet der Start mit allen Erweiterungen ~0,2 s (`php -n`: 0,04 s) | hinnehmen; schneller ginge es mit parallelen Prozessen |
 | Build aus der CLI-Anfrage: alle Seiten `Left out (301)` | Site-URL der CLI ist `http://`, Apache leitet auf https um | Builder folgt Umleitungen auf denselben Pfad |
 | *Open* einer frühen Version bleibt schwarz, `/player/player.js` 404 | vor 2026-12-08 (Phase 3) lud der Player sich absolut von `/` | Version neu bauen |
 | Projekt-JS in der Vorschau kaputt, auf dem Server nicht | `Readdress` hält ein Regex-Literal wie `.test(/js/)` für eine Adresse (`js` ist ein Name an der Wurzel der Version) | Regex anders schreiben (`new RegExp('js')`); mit `php -S` gegenprüfen |
