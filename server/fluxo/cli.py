@@ -205,6 +205,7 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
 
 def config_access_handover(site, *, first_setup):
     print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
+    print("Open this address from the Player LAN before pairing this server with the CMS.")
     print("SSH uses your key. sudo and the device console use the device account password.")
     print("The Server Config sign-in also authorizes changes to internet access.")
     if first_setup and sys.stdin.isatty() and sys.stdout.isatty():

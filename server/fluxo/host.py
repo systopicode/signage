@@ -850,11 +850,12 @@ def pending_package_changes():
     return [line for line in plan.splitlines() if line.startswith(("Inst ", "Remv "))]
 
 
-def validate_caddy(site, stage):
+def validate_caddy(site, stage, *, relay_secret=None):
     with tempfile.TemporaryDirectory(prefix="caddy-validate-", dir=stage) as directory:
         scratch = Path(directory)
         validation = scratch / "Caddyfile"
-        atomic_write(validation, caddy_config(site, player_contact_log=scratch / "player-contact.jsonl"))
+        atomic_write(validation, caddy_config(site, player_contact_log=scratch / "player-contact.jsonl",
+                                             relay_secret=relay_secret))
         result = run("caddy", "validate", "--adapter", "caddyfile", "--config", str(validation),
                      capture=True, env=os.environ | {"XDG_DATA_HOME": str(scratch)})
         for line in result.stderr.splitlines():
@@ -1010,7 +1011,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
     for name, body in artifacts.items():
         atomic_write(stage / name, body)
     run("nft", "-c", "-f", str(stage / "firewall.nft"))
-    validate_caddy(site, stage)
+    validate_caddy(site, stage, relay_secret=keys["token"])
     run(str(CENTRIFUGO), "checkconfig", "-c", str(stage / "relay.json"))
     if site.mode == "isoliert":
         run("dnsmasq", "--test", f"--conf-file={stage / 'dnsmasq.conf'}")

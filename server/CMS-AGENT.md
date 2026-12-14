@@ -2,7 +2,12 @@
 
 ## Set up a Fluxo appliance before shipping
 
-1. Set up the NanoPi and verify [Server Config](FERNWARTUNG.md#open-server-config-over-wireguard).
+1. Set up the NanoPi. The setup shows the Server Config address and its
+   password. From a computer on the Player LAN, open that HTTPS address,
+   for example `https://fluxo-1001.local/config/`, and sign in. The page is
+   available before CMS pairing. Use the site CA and verify its fingerprint
+   from the setup handover. For remote access, use the site's configured
+   [WireGuard maintenance route](FERNWARTUNG.md#open-server-config-over-wireguard).
 2. In your HTTPS CMS, open **Signage → Devices**. Choose **Add server** in
    the overview to use this CMS as the hub, or open a hub and add the server
    there. Name the server, choose **Get connection link**, then **Copy connection link**.
@@ -17,7 +22,8 @@
    the assigned pages for the whole server. A provisioned Player with no manual
    Start URL uses its CMS assignment automatically. The device tree shows
    **Hub → Server → Player**. Expand the hub and server to find the assigned
-   player again later.
+   player again later. The Player uses its local network connection to the
+   NanoPi and does not need a CMS connection link of its own.
 5. In the CMS, wait for **Playing**. Under **Screen**, compare **Active on server**
    with the page and version under **On screen**. **Last contact** shows when the
    player was reachable. If playback is waiting, the player’s last reported

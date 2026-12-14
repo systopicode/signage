@@ -2,6 +2,7 @@
 """Refresh the appliance software without changing its network or access policy."""
 import argparse
 import filecmp
+import json
 import os
 import shutil
 import signal
@@ -28,6 +29,16 @@ def install_runtime(site):
     if (host.CMS_CONFIG.is_file() or host.CMS_PAIRED_CONFIG.is_file()) and host.service_active(host.CMS_UNIT):
         units += (host.CMS_UNIT,)
     caddy = host.CONFIG / "Caddyfile"
+    relay_config = host.CONFIG / "relay.json"
+    relay_settings = json.loads(relay_config.read_text())
+    relay_token = relay_settings.get("client", {}).get("token", {}).get("hmac_secret_key")
+    relay_api_key = relay_settings.get("http_api", {}).get("key")
+    if not relay_token or not relay_api_key:
+        raise ValueError("The installed relay configuration is missing its credentials.")
+    content_events_key = host.CONFIG / "content-events-key"
+    sse_settings = relay_settings.setdefault("uni_sse", {})
+    enable_sse = sse_settings.get("enabled") is not True
+    sse_settings["enabled"] = True
     page = host.DEVICE_PAGE
     settings_unit = host.SYSTEMD / host.PLAYER_SETTINGS_UNIT
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
@@ -37,10 +48,13 @@ def install_runtime(site):
     rendered = {
         **host.settings_access_files(site),
         **host.cms_pairing_units(),
-        caddy: host.caddy_config(site),
+        caddy: host.caddy_config(site, relay_secret=relay_token),
+        content_events_key: relay_api_key,
         page: host.device_page_html(site, PACKAGE / "status.html"),
         settings_unit: (PACKAGE / "systemd" / host.PLAYER_SETTINGS_UNIT).read_bytes(),
     }
+    if enable_sse:
+        rendered[relay_config] = json.dumps(relay_settings, indent=2) + "\n"
     for unit in (host.TLS_CLOCK_SERVICE, host.TLS_CLOCK_TIMER, host.CMS_UNIT):
         rendered[host.SYSTEMD / unit] = (PACKAGE / "systemd" / unit).read_bytes()
     clock_timer = host.SYSTEMD / host.TLS_CLOCK_TIMER
@@ -59,7 +73,7 @@ def install_runtime(site):
 
     def replace_file(path, content, metadata):
         if metadata is None:
-            atomic_write(path, content, 0o644)
+            atomic_write(path, content, 0o600 if path == content_events_key else 0o644)
         else:
             atomic_write(path, content, stat.S_IMODE(metadata.st_mode))
             os.chown(path, metadata.st_uid, metadata.st_gid)
@@ -92,16 +106,18 @@ def install_runtime(site):
         relay = candidate / "bin" / host.CENTRIFUGO.name
         host.install_relay(relay)
         current_relay = INSTALL / "bin" / relay.name
-        if not current_relay.is_file() or (
+        if enable_sse or not current_relay.is_file() or (
                 not current_relay.samefile(relay) and not filecmp.cmp(current_relay, relay, shallow=False)):
-            host.run(str(relay), "checkconfig", "-c", str(host.CONFIG / "relay.json"))
+            staged_relay_config = staging / "relay.json"
+            atomic_write(staged_relay_config, json.dumps(relay_settings))
+            host.run(str(relay), "checkconfig", "-c", str(staged_relay_config))
             units += ("fluxo-relay.service",)
         if site.mdns_names:
             host.install_mdns(candidate / host.ZEROCONF_LIBRARY.name)
         for path, old in originals.items():
             if old is not None:
                 atomic_write(staging / f"previous-{path.name}", old[0])
-        host.validate_caddy(site, staging)
+        host.validate_caddy(site, staging, relay_secret=relay_token)
 
         INSTALL.rename(previous)
         try:

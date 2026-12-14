@@ -360,6 +360,14 @@ class MaintenanceTest(unittest.TestCase):
             config.mkdir()
             live_caddy = config / "Caddyfile"
             site_json = config / "site.json"
+            relay_config = config / "relay.json"
+            content_key = config / "content-events-key"
+            previous_relay = {
+                "client": {"token": {"hmac_secret_key": "jwt-fixture"}},
+                "http_api": {"key": "api-fixture"},
+                "health": {"enabled": True},
+            }
+            relay_config.write_text(json.dumps(previous_relay))
             live_caddy.write_text("old caddy")
             site_json.write_text("old site")
             password_file = config / "config-pin"
@@ -380,6 +388,9 @@ class MaintenanceTest(unittest.TestCase):
 
             def reject_new_settings_service(*command, **_options):
                 if command[:3] == ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT):
+                    if content_key.is_file():
+                        self.assertEqual(content_key.read_text(), "api-fixture")
+                        self.assertTrue(json.loads(relay_config.read_text())["uni_sse"]["enabled"])
                     raise restart
 
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
@@ -392,6 +403,8 @@ class MaintenanceTest(unittest.TestCase):
                     updater.install_runtime(site)
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(page.read_text(), "old page")
+                self.assertEqual(json.loads(relay_config.read_text()), previous_relay)
+                self.assertFalse(content_key.exists())
                 self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.PLAYER_SETTINGS_UNIT).exists())
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
@@ -408,6 +421,8 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(live_caddy.read_text(), "old caddy")
                 self.assertEqual(page.read_text(), "old page")
+                self.assertEqual(json.loads(relay_config.read_text()), previous_relay)
+                self.assertFalse(content_key.exists())
                 self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.TLS_CLOCK_TIMER).exists())
                 run.assert_any_call("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
@@ -422,6 +437,10 @@ class MaintenanceTest(unittest.TestCase):
                     self.assertTrue((systemd / unit).is_file())
                 self.assertIn("Fixture", page.read_text())
                 self.assertIn("fluxo-1001", live_caddy.read_text())
+                self.assertIn("/.well-known/fluxo-content-events", live_caddy.read_text())
+                self.assertEqual(content_key.read_text(), "api-fixture")
+                self.assertEqual(content_key.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(json.loads(relay_config.read_text()), previous_relay | {"uni_sse": {"enabled": True}})
                 self.assertEqual(site_json.read_text(), "old site")
                 self.assertEqual(password_file.read_text(), "Fixture Server password\n")
                 self.assertFalse(old_network_pin.exists())
@@ -435,7 +454,7 @@ class MaintenanceTest(unittest.TestCase):
                     ("systemctl", "reload", "fluxo-firewall.service"),
                     ("systemctl", "start", host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2]),
                     ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, "fluxo-web.service", "fluxo-zert.service",
-                     "fluxo-mdns.service", "fluxo-dns.service"),
+                     "fluxo-mdns.service", "fluxo-dns.service", "fluxo-relay.service"),
                     ("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER),
                     ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER,
                      host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2]),

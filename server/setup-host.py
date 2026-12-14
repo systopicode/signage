@@ -482,7 +482,8 @@ def maintenance_ssh(args):
 
 def connect_cms(args):
     ssh = maintenance_ssh(args)
-    print("In the CMS, open Signage → Devices → your server → Setup and copy the Fluxo Server connection.", flush=True)
+    print("In the CMS, open Signage → Devices → your server → Advanced → Manual setup.")
+    print("Open Connect a server using the terminal and copy the connection settings.", flush=True)
     print("Enter the NanoPi device password when sudo asks for it. Paste the CMS connection at the next prompt.", flush=True)
     subprocess.run(["ssh", *ssh, "-t", args.target, "sudo /usr/local/bin/fluxo-server cms-connect"], check=True)
 

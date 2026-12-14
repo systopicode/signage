@@ -70,7 +70,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <main class="fieldGrid is-stack">
         <?= Field::text('Server name', 'name', $server->name) ?>
         <?php if ($this->pairingLink === null) { ?>
-            <p class="tagsHint">Get a one-time link here, then paste it into Server Config on the device.</p>
+            <p class="tagsHint">Open the Server Config address from the NanoPi setup on its local network. Get a one-time link here to connect it to the CMS.</p>
             <div class="cmsBoxActions is-start">
                 <button type="button" class="button submit" data-cms-action data-on_click="createPairingLink"><i class="cmsIcon cmsIcon-link" aria-hidden="true"></i><span>Get connection link</span></button>
                 <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check connection</span></button>
