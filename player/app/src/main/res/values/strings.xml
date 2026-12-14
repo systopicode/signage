@@ -90,6 +90,7 @@
     <string name="state_invalid_start">Could not load the start URL. The saved settings are still in use.</string>
     <string name="state_tls">Could not verify the HTTPS certificate. Check the server name and installed root certificate.</string>
     <string name="state_unreachable">Playback is currently unreachable. The Player will retry.</string>
+    <string name="state_network_policy">Set up external website access in Server Config.</string>
     <string name="state_http">Playback is currently unavailable (HTTP %1$d).</string>
     <string name="state_renderer">Restarting playback.</string>
     <string name="state_timeout">The page took too long to respond.</string>

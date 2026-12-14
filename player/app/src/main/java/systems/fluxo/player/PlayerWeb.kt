@@ -44,6 +44,13 @@ internal class PlayerWeb(
 
     init {
         makeSecure(profile.tls.serverSocketFactory, arrayOf("TLSv1.2", "TLSv1.3"))
+        setTempFileManagerFactory {
+            object : TempFileManager {
+                override fun clear() = Unit
+                override fun createTempFile(filenameHint: String?): TempFile =
+                    throw IOException("The Player Config accepts forms in memory only.")
+            }
+        }
         setAsyncRunner(object : AsyncRunner {
             private val active = CopyOnWriteArrayList<ClientHandler>()
 

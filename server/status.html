@@ -24,6 +24,9 @@
     details { margin-top: .75rem; }
     .healthy { color: #17613a; }
     .fault { color: #9c2c22; font-weight: 650; }
+    textarea, input[type=url] { font: inherit; }
+    .network-rules label { margin-top: .75rem; }
+    .network-rules textarea { display: block; width: 100%; padding: .5rem .7rem; border: 1px solid #819097; border-radius: .25rem; }
   </style>
 </head>
 <body>
@@ -60,6 +63,37 @@
       <a class="action" href="/$ca_filename" download>Download root certificate</a>
       <p class="note">Before trusting this certificate on a new device, compare its SHA-256 fingerprint with the setup handover. Use the server's USER/CRT button and an empty USB stick if you cannot open this page. The export erases the stick.</p>
     </section>
+    <section class="network-rules" aria-labelledby="internet-access">
+      <h2 id="internet-access">Internet access</h2>
+      <p class="note">Network admin PIN required to change these settings.</p>
+      <details>
+        <summary>External websites</summary>
+        <p id="website-policy" class="note">Available on the isolated Player LAN.</p>
+        <p id="website-blocked" class="note"></p>
+        <form data-operation="player">
+          <label>Player<select name="name" aria-label="Player" required id="website-player"></select></label>
+          <label class="check"><input type="checkbox" name="enabled">Allow external playback</label>
+          <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
+          <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
+          <label>Network admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
+          <button class="primary">Save website access</button>
+          <p role="status" hidden></p>
+        </form>
+      </details>
+      <details>
+        <summary>Live data feeds</summary>
+        <ul class="contacts" id="feeds"></ul>
+        <form data-operation="feed">
+          <label>Feed name<input name="name" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="weather" required></label>
+          <label class="check"><input type="checkbox" name="enabled">Enable this feed</label>
+          <label>Public JSON source<input type="url" name="url" placeholder="https://example.com/weather.json"></label>
+          <label>Refresh interval in minutes<input type="number" name="interval" min="5" max="1440" value="10"></label>
+          <label>Network admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
+          <button class="primary">Save feed</button>
+          <p role="status" hidden></p>
+        </form>
+      </details>
+    </section>
     <section aria-labelledby="device">
       <h2 id="device">Device</h2>
       <dl>
@@ -89,6 +123,8 @@
       const summary = document.getElementById('player-summary');
       const players = Array.isArray(status?.player_contacts) ? status.player_contacts : [];
       const verified = Array.isArray(status?.player_admin) ? status.player_admin : [];
+      eligiblePlayers = verified.filter(player => /^[0-9]{4}$$/.test(player.settings_id));
+      showWebsitePlayers();
       contacts.replaceChildren();
       summary.textContent = !status ? 'Player information is unavailable.'
         : verified.length ? verified.length + (verified.length === 1 ? ' verified Player' : ' verified Players')
@@ -115,6 +151,8 @@
         if (contact?.last_seen) {
           details.append(' · Last seen ' + new Date(contact.last_seen * 1000).toLocaleTimeString('en'));
         }
+        if (contact?.playback === 'local') details.append(' · Local playback');
+        if (contact?.playback === 'website') details.append(' · External website');
         row.append(details);
         const settingsId = player.settings_id;
         const hasRoute = typeof settingsId === 'string' &&
@@ -137,6 +175,100 @@
         }
         contacts.append(row);
       }
+    }
+    const website = document.querySelector('[data-operation=player]');
+    let networkRules = {};
+    let eligiblePlayers = [];
+    function showWebsitePlayers() {
+      const chooser = website.elements.name;
+      const selected = chooser.value;
+      const choices = new Map(eligiblePlayers.map(player =>
+        [player.settings_id, [player.settings_id, player.label].filter(Boolean).join(' · ')]));
+      for (const id of Object.keys(networkRules.players || {})) {
+        if (!choices.has(id)) choices.set(id, id + ' · Offline');
+      }
+      chooser.replaceChildren(new Option('Choose a Player', ''),
+        ...Array.from(choices, ([id, label]) => new Option(label, id)));
+      if (choices.has(selected)) chooser.value = selected;
+    }
+    function showWebsite() {
+      const rule = networkRules.players?.[website.elements.name.value];
+      const blocked = networkRules.blocked?.[website.elements.name.value];
+      website.elements.enabled.checked = Boolean(rule);
+      website.elements.url.value = rule?.url || '';
+      website.elements.hosts.value = rule?.hosts?.join('\n') || '';
+      document.getElementById('website-blocked').textContent = blocked
+        ? 'Last blocked host: ' + blocked.host + ' · ' + new Date(blocked.time * 1000).toLocaleString()
+        : '';
+    }
+    function showRules(rules) {
+      networkRules = rules;
+      showWebsitePlayers();
+      document.getElementById('website-policy').textContent = rules.isolated
+        ? 'Only the approved HTTPS hosts can use the Player proxy. Local playback stays available.'
+        : 'External playback is available on an isolated Player LAN.';
+      website.querySelector('button').disabled = !rules.isolated;
+      const list = document.getElementById('feeds');
+      list.replaceChildren();
+      for (const [name, feed] of Object.entries(rules.feeds || {})) {
+        const row = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = name;
+        button.onclick = () => {
+          const form = document.querySelector('[data-operation=feed]');
+          form.elements.name.value = name;
+          form.elements.enabled.checked = true;
+          form.elements.url.value = feed.url;
+          form.elements.interval.value = feed.interval / 60;
+          form.elements.pin.focus();
+        };
+        const status = document.createElement('p');
+        status.className = 'note';
+        const last = feed.updated_at ? new Date(feed.updated_at * 1000).toLocaleString() : 'No successful fetch yet';
+        const valid = feed.updated_at
+          ? ' · Cached until ' + new Date((feed.updated_at + feed.max_age) * 1000).toLocaleString()
+          : '';
+        status.textContent = '/.well-known/fluxo-live/' + name + ' · ' + last + valid + (feed.failed ? ' · Last fetch failed' : '');
+        row.append(button, status);
+        list.append(row);
+      }
+    }
+    website.elements.name.addEventListener('change', showWebsite);
+    async function readRules() {
+      try {
+        const response = await fetch('./network', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+        if (response.ok) showRules(await response.json());
+      } catch {
+        document.getElementById('website-policy').textContent = 'Network settings are unavailable.';
+      } finally {
+        setTimeout(readRules, 30000);
+      }
+    }
+    for (const form of document.querySelectorAll('[data-operation]')) {
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const message = form.querySelector('[role=status]');
+        const values = Object.fromEntries(new FormData(form));
+        values.operation = form.dataset.operation;
+        values.enabled = form.elements.enabled.checked;
+        if (values.interval !== undefined) values.interval = Number(values.interval) * 60;
+        form.elements.pin.value = '';
+        try {
+          const response = await fetch('./network', {method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(values), signal: AbortSignal.timeout(5000)});
+          if (response.status === 401) {
+            window.location.replace('./');
+            return;
+          }
+          const result = await response.json();
+          message.textContent = response.ok ? 'Saved.' : result.error || 'Could not save.';
+          if (response.ok) showRules(result);
+        } catch {
+          message.textContent = 'Could not save network settings.';
+        }
+        message.hidden = false;
+      });
     }
     function showLanDevices(status) {
       const list = document.getElementById('lan-devices');
@@ -230,6 +362,7 @@
       setTimeout(refreshStatus, 30000);
     }
     refreshStatus();
+    readRules();
   </script>
 </body>
 </html>

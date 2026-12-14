@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Refresh the appliance software without changing its network or access policy."""
 import argparse
+import filecmp
 import os
 import shutil
 import signal
@@ -32,6 +33,7 @@ def install_runtime(site):
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
     https_socket = host.SYSTEMD / host.VPN_HTTPS_SOCKET.name
     host.config_pin(create=True)
+    host.config_pin(create=True, network_admin=True)
     rendered = {
         **host.settings_access_files(site),
         caddy: host.caddy_config(site),
@@ -76,7 +78,12 @@ def install_runtime(site):
             if source.is_dir():
                 shutil.copytree(source, candidate / dependency.name,
                                 ignore=shutil.ignore_patterns("__pycache__"))
-        host.install_relay(candidate / "bin" / host.CENTRIFUGO.name)
+        relay = candidate / "bin" / host.CENTRIFUGO.name
+        host.install_relay(relay)
+        current_relay = INSTALL / "bin" / relay.name
+        if not current_relay.is_file() or not filecmp.cmp(current_relay, relay, shallow=False):
+            host.run(str(relay), "checkconfig", "-c", str(host.CONFIG / "relay.json"))
+            units += ("fluxo-relay.service",)
         if site.mdns_names:
             host.install_mdns(candidate / host.ZEROCONF_LIBRARY.name)
         for path, old in originals.items():

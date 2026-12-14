@@ -340,7 +340,8 @@ def configure(args, *, release_key=None):
         handover(None)
         if result == 0 and previous is None and sys.stdin.isatty() and sys.stdout.isatty():
             print(f"\nServer Config PIN: {host.config_pin()}")
-            print("Save this PIN in the team password vault for the site.")
+            print(f"Network admin PIN: {host.config_pin(network_admin=True)}")
+            print("Save the Config and network admin PINs in the team password vault for the site.")
         print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with a disposable USB drive inserted. "
               f"The button erases the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
               "on the Player or test computer.")
@@ -640,8 +641,14 @@ def check_config_access(site, port):
         return all(not response.returncode and response.stdout == "200" for response in status)
 
 
-def show_config_pin(_args):
-    print(host.config_pin())
+def show_config_pin(args):
+    if args.rotate:
+        if not sys.stdout.isatty():
+            raise ValueError("Rotate a Config PIN from an interactive terminal.")
+        with locked(SETUP_LOCK):
+            print(host.rotate_config_pin(args.network_admin))
+    else:
+        print(host.config_pin(network_admin=args.network_admin))
 
 
 def ping(_args):
@@ -711,7 +718,9 @@ def main():
     check_parser.add_argument("--lan-only", action="store_true",
                               help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
-    commands.add_parser("config-pin", help="show the dedicated PIN for Server Config")
+    config_pin_parser = commands.add_parser("config-pin", help="show the dedicated PIN for Server Config")
+    config_pin_parser.add_argument("--network-admin", action="store_true", help="show the PIN for changing network rules")
+    config_pin_parser.add_argument("--rotate", action="store_true", help="generate a new PIN and end Config sessions")
     commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
     commands.add_parser("wireguard", help="configure the VPN peer")
     commands.add_parser("recovery", help="show USB recovery instructions")

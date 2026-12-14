@@ -6,7 +6,7 @@
 # their secrets.
 #
 #   bash install.sh --hub <hub url> --key <server key> [--insecure | --verify-tls]
-#                   [--bind IPv4] [--centrifugo 6.9.7] [--prefix DIR]
+#                   [--bind IPv4] [--centrifugo 6.10.5] [--prefix DIR]
 #
 #   --hub        from the CMS: Signage → Devices → the server → Setup
 #   --insecure   the hub has a certificate of its own (DEV)
@@ -23,7 +23,7 @@ HUB=""
 KEY=""
 INSECURE=""
 BIND=""
-CF_VERSION=6.9.7
+CF_VERSION=6.10.5
 PREFIX=""
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -107,8 +107,16 @@ else
 	FILE="centrifugo_${CF_VERSION}_${ARCH}.tar.gz"
 	URL="https://github.com/centrifugal/centrifugo/releases/download/v$CF_VERSION"
 	curl -fsSL -o "$TMP/$FILE" "$URL/$FILE"
-	curl -fsSL -o "$TMP/checksums.txt" "$URL/centrifugo_${CF_VERSION}_checksums.txt"
-	(cd "$TMP" && grep " $FILE\$" checksums.txt | sha256sum -c - >/dev/null) || die "checksum mismatch for $FILE"
+	if [ "$CF_VERSION" = 6.10.5 ]; then
+		case "$ARCH" in
+			linux_amd64) CHECKSUM=5b6faa33973807f6f1703295c59d80f5bce728fb4586dcad686103eb10e778b2 ;;
+			linux_arm64) CHECKSUM=9a0efd2e1dc152c696faf0d57635a42730891bf71e6934b817b3e0d09a5b6817 ;;
+		esac
+		(cd "$TMP" && printf '%s  %s\n' "$CHECKSUM" "$FILE" | sha256sum -c - >/dev/null) || die "checksum mismatch for $FILE"
+	else
+		curl -fsSL -o "$TMP/checksums.txt" "$URL/centrifugo_${CF_VERSION}_checksums.txt"
+		(cd "$TMP" && grep " $FILE\$" checksums.txt | sha256sum -c - >/dev/null) || die "checksum mismatch for $FILE"
+	fi
 	tar -xzf "$TMP/$FILE" -C "$TMP" centrifugo
 	install -m 755 "$TMP/centrifugo" "$BIN/centrifugo"
 	echo "installed: $BIN/centrifugo"

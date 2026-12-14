@@ -254,7 +254,7 @@ def office_ca(directory):
     return key, cert
 
 
-def profile(address, ca_key, ca_cert):
+def profile(address, ca_key, ca_cert, server_url):
     password, code = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     with tempfile.TemporaryDirectory(prefix=".player-", dir=ca_key.parent) as work:
         folder = Path(work)
@@ -271,7 +271,7 @@ def profile(address, ca_key, ca_cert):
             input_data=(password + "\n").encode())
         fingerprint = hashlib.sha256(run("openssl", "x509", "-in", str(leaf), "-outform", "DER")).hexdigest()
         payload = json.dumps({"address": address, "keystore": base64.b64encode(bundle.read_bytes()).decode(),
-                              "password": password, "code": code}).encode()
+                              "password": password, "code": code, "server": server_url}).encode()
     return base64.b64encode(payload).decode(), fingerprint, code
 
 
@@ -532,7 +532,7 @@ def main():
     ca_key, ca_cert = office_ca(office)
     if new_ca:
         print(f"For direct access on a customer-managed LAN, trust the verified office CA once: {ca_cert}", flush=True)
-    payload, fingerprint, code = profile(address, ca_key, ca_cert)
+    payload, fingerprint, code = profile(address, ca_key, ca_cert, status_url)
     install_profile(args.adb, serial, payload)
     run(*adb, "shell", "am", "start", "-W", "-f", "0x10008000", "-n", PACKAGE + "/.PlayerActivity")
     print("On a new box, accept Add to Home screen if Android asks.", flush=True)

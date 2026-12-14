@@ -1,6 +1,7 @@
 """Serve registered Player settings on the appliance's dedicated HTTPS origin."""
 import http.client
 import json
+import logging
 import os
 import re
 import threading
@@ -10,7 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import host, player_admin
+from . import host, network_policy, player_admin
+from .egress import EgressServer
 from .server_config import ServerConfig
 
 ASSETS = {"/player-ui.css", "/player-ui.js"}
@@ -29,10 +31,11 @@ MAX_FORM = 4096
 class SettingsServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, handler, config=None):
+    def __init__(self, address, handler, config=None, network=None):
         super().__init__(address, handler)
         self.slots = threading.BoundedSemaphore(12)
         self.config = config
+        self.network = network
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -71,6 +74,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
         if not match:
             if url.path.startswith(host.CONFIG_URL_PATH) and self.server.config is not None:
                 return self.server.config.serve(self, url)
+            if self.server.network is not None and self.command == "GET" and not url.query:
+                return self.network_resource(url.path)
             return self.reply(404, b"Page not found.")
         prefix, player, path = match.groups()
         try:
@@ -129,6 +134,20 @@ class SettingsHandler(BaseHTTPRequestHandler):
         finally:
             upstream.close()
 
+    def network_resource(self, path):
+        prefix, _, name = path.rpartition("/")
+        policy = self.server.network
+        if prefix == "/.well-known/fluxo-live" and network_policy.FEED_NAME.fullmatch(name):
+            payload = policy.payload(name)
+            if payload is not None:
+                return self.reply(200, payload, kind="application/json") if payload else self.reply(503, b"Feed unavailable.")
+        if prefix == "/.well-known/fluxo-playback-policy" and network_policy.PLAYER_ID.fullmatch(name):
+            entry = policy.player_policy(name, self.headers.get("X-Fluxo-LAN-Peer"))
+            if entry is not None:
+                data = json.dumps(entry | {"proxy_port": host.PLAYER_EGRESS_PORT}).encode()
+                return self.reply(200, data, kind="application/json")
+        return self.reply(404, b"Page not found.")
+
     def from_player(self, response, content, prefix, upstream_prefix):
         headers = {}
         if response.status == 303:
@@ -168,6 +187,16 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    pin = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "config-pin").read_text().strip()
-    with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler, ServerConfig(pin)) as server:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
+    pin = (credentials / "config-pin").read_text().strip()
+    network_pin = (credentials / "network-pin").read_text().strip()
+    site = host.Site(**json.loads((credentials / "site").read_text())).verify()
+    policy = network_policy.NetworkPolicy(os.environ["STATE_DIRECTORY"], site.lan_ip, site.mode == "isoliert")
+    threading.Thread(target=policy.refresh, daemon=True).start()
+    if policy.isolated:
+        egress = EgressServer((site.lan_ip, host.PLAYER_EGRESS_PORT), policy)
+        threading.Thread(target=egress.serve_forever, daemon=True).start()
+    with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler,
+                        ServerConfig(pin, network_pin, policy), policy) as server:
         server.serve_forever()

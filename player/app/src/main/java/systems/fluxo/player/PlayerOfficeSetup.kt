@@ -21,6 +21,7 @@ internal class PlayerOfficeProfile(
     val address: String,
     val accessCode: String,
     val tls: SSLContext,
+    val server: StartAddress?,
 ) {
     companion object {
         const val PORT = 8765
@@ -66,7 +67,8 @@ internal class PlayerOfficeProfile(
                 keys.init(store, password)
                 val tls = SSLContext.getInstance("TLS")
                 tls.init(keys.keyManagers, null, null)
-                return PlayerOfficeProfile(address, code, tls)
+                val server = StartAddress.parse(profile.optString("server"))
+                return PlayerOfficeProfile(address, code, tls, server)
             } finally {
                 password.fill('\u0000')
             }

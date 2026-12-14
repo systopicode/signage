@@ -1,12 +1,17 @@
 [Unit]
 Description=Fluxo Server and Player Config
-After=fluxo-status.service
+After=fluxo-status.service fluxo-lan.service
+Wants=fluxo-lan.service
 
 [Service]
 WorkingDirectory=/usr/local/lib/fluxo-server
 ExecStart=/usr/bin/python3 -BEs -m fluxo.player_settings
 DynamicUser=yes
 LoadCredential=config-pin:/etc/fluxo-server/config-pin
+LoadCredential=network-pin:/etc/fluxo-server/network-pin
+LoadCredential=site:/etc/fluxo-server/site.json
+StateDirectory=fluxo-network
+StateDirectoryMode=0700
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

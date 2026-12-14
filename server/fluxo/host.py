@@ -36,6 +36,7 @@ PLAYER_CONTACT_LOG = Path("/run/fluxo-web/player-contact.jsonl")
 PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
 PLAYER_SETTINGS_PORT = 8766
 PLAYER_SETTINGS_HTTPS_PORT = 8443
+PLAYER_EGRESS_PORT = 8444
 PLAYER_SETTINGS_UNIT = "fluxo-player-settings.service"
 CONFIG_URL_PATH = "/config/"
 SYSTEMD = Path("/etc/systemd/system")
@@ -46,8 +47,8 @@ WAN_SETUP_TABLE = ("inet", "fluxo_server", "wan_setup_ipv4")
 WAN_SETUP_MINUTES = 30
 CA = DATA / "caddy" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
 CENTRIFUGO = Path("/usr/local/lib/fluxo-server/bin/centrifugo")
-CENTRIFUGO_VERSION = "6.9.7"
-CENTRIFUGO_SHA256 = "3f8fcb0022b5a793be5569f681df7a9936bfa65bfdfe86445fdc217e32fe06a4"
+CENTRIFUGO_VERSION = "6.10.5"
+CENTRIFUGO_SHA256 = "9a0efd2e1dc152c696faf0d57635a42730891bf71e6934b817b3e0d09a5b6817"
 ZEROCONF_VERSION = "0.154.1"
 ZEROCONF_LIBRARY = Path("/usr/local/lib/fluxo-server") / f"zeroconf-{ZEROCONF_VERSION}"
 ZEROCONF_WHEEL = ("https://files.pythonhosted.org/packages/b5/6c/"
@@ -303,13 +304,30 @@ def mdns_config(site):
     return f'PYTHONPATH={ZEROCONF_LIBRARY}\nFLUXO_MDNS_ADDRESS={site.lan_ip}\nFLUXO_MDNS_NAMES="{names}"\n'
 
 
-def config_pin(create=False):
-    path = CONFIG / "config-pin"
+def config_pin(create=False, *, network_admin=False, replace=None):
+    length = 16 if network_admin else 12
+    path = CONFIG / ("network-pin" if network_admin else "config-pin")
+    if replace is not None:
+        atomic_write(path, replace + "\n")
     if create and not path.exists():
-        atomic_write(path, f"{secrets.randbelow(10**12):012d}\n")
+        atomic_write(path, f"{secrets.randbelow(10**length):0{length}d}\n")
     pin = path.read_text().strip()
-    if not re.fullmatch(r"[0-9]{12}", pin):
+    if not re.fullmatch(f"[0-9]{{{length}}}", pin):
         raise ValueError("Invalid Server Config PIN.")
+    return pin
+
+
+def rotate_config_pin(network_admin):
+    length = 16 if network_admin else 12
+    previous = config_pin(network_admin=network_admin)
+    pin = f"{secrets.randbelow(10**length):0{length}d}"
+    config_pin(network_admin=network_admin, replace=pin)
+    try:
+        run("systemctl", "restart", PLAYER_SETTINGS_UNIT)
+    except (OSError, subprocess.SubprocessError):
+        config_pin(network_admin=network_admin, replace=previous)
+        run("systemctl", "restart", PLAYER_SETTINGS_UNIT, check=False)
+        raise
     return pin
 
 
@@ -378,6 +396,14 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		header X-Fluxo-Player-Contact 1
 		header X-Fluxo-Player-Display 1
 		respond "ok" 200
+	}}
+	handle /.well-known/fluxo-live/* {{
+		reverse_proxy 127.0.0.1:{settings_port}
+	}}
+	handle /.well-known/fluxo-playback-policy/* {{
+		reverse_proxy 127.0.0.1:{settings_port} {{
+			header_up X-Fluxo-LAN-Peer {{http.request.remote.host}}
+		}}
 	}}
 	@config_entry path /config /config/
 	handle @config_entry {{
@@ -815,6 +841,8 @@ def vpn_settings_enabled(site):
 def settings_access_files(site):
     port = PLAYER_SETTINGS_HTTPS_PORT
     rules = [f"iifname {site.lan} ip saddr {site.subnet} ip daddr {site.lan_ip} tcp dport {port} accept"]
+    if site.mode == "isoliert":
+        rules.append(f"iifname {site.lan} ip saddr {site.subnet} ip daddr {site.lan_ip} tcp dport {PLAYER_EGRESS_PORT} accept")
     vpn_access = vpn_settings_enabled(site)
     if vpn_access:
         rules.append(f"iifname fluxo ip saddr {site.vpn_gateway} ip daddr {site.vpn_address} tcp dport {port} accept")
@@ -871,6 +899,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
     stage = CONFIG / "staging"
     stage.mkdir(exist_ok=True, mode=0o700)
     config_pin(create=True)
+    config_pin(create=True, network_admin=True)
     artifacts = {
         "Caddyfile": caddy_config(site),
         "relay.json": relay_config(site, relay_keys()),

@@ -37,6 +37,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
+import java.net.URI
 import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -100,7 +104,18 @@ class PlayerActivity : Activity() {
         }
     }
     private val gatewayDiscovery by lazy { GatewayDiscovery(this, handler) }
-    private val playerContact by lazy { PlayerContact(this, handler) { DeviceProfile.displayMode(this) } }
+    private val playerContact by lazy {
+        PlayerContact(this, handler, { DeviceProfile.displayMode(this) }, {
+            if (screen == Screen.Playback || screen == Screen.Demo) {
+                if (activeWeb == null) "local" else "website"
+            } else null
+        }, ::applyWebPolicy)
+    }
+    private var webPolicy: PlayerWebPolicy? = null
+    private var activeWeb: PlayerWebPolicy? = null
+    private var webRetry = 0L
+    private var proxyActive = false
+    private var proxyRequest = 0
     private var offerSetupAddress: ((StartAddress?) -> Unit)? = null
     private val pinWorker = Executors.newSingleThreadExecutor()
     private val maintenanceWorker = Executors.newSingleThreadExecutor()
@@ -792,7 +807,56 @@ class PlayerActivity : Activity() {
         openDialog(prompt)
     }
 
-    private fun play(address: StartAddress, draft: PendingStart? = null, reconnecting: Boolean = false) {
+    private fun play(address: StartAddress, draft: PendingStart? = null, reconnecting: Boolean = false,
+                     external: PlayerWebPolicy? = null) {
+        if (officeProfile != null && external == null && !isLocalPlayback(address)) {
+            if (draft != null) {
+                draft.result?.invoke(PlayerCommandResult.Rejected(R.string.state_network_policy))
+                Toast.makeText(this, R.string.state_network_policy, Toast.LENGTH_LONG).show()
+                if (draft.result == null) return
+            }
+            playFallback()
+            return
+        }
+        val ticket = ++proxyRequest
+        val managedLocal = external == null && officeProfile != null
+        if (external == null && !managedLocal && !proxyActive) {
+            beginPlayback(address, draft, reconnecting, null)
+            return
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            if (external != null) {
+                webRetry = SystemClock.elapsedRealtime() + 60_000
+                playFallback()
+            } else beginPlayback(address, draft, reconnecting, null)
+            return
+        }
+        detachPlayback()
+        val proxy = ProxyController.getInstance()
+        proxyActive = external != null || managedLocal
+        val ready = Runnable {
+            if (ticket == proxyRequest && !isDestroyed) beginPlayback(address, draft, reconnecting, external)
+        }
+        if (!proxyActive) {
+            proxy.clearProxyOverride(mainExecutor, ready)
+        } else {
+            val rules = ProxyConfig.Builder().removeImplicitRules()
+            if (external != null) {
+                rules.addProxyRule("http://${external.serverHost}:${external.proxyPort}")
+            } else {
+                // Allow the single local playback origin. Other connections have no usable proxy.
+                val origin = URI(address.url)
+                val port = if (origin.port < 0) 443 else origin.port
+                rules.addProxyRule("http://127.0.0.1:9")
+                if (address != demoAddress) rules.addBypassRule("https://${origin.host}:$port")
+            }
+            proxy.setProxyOverride(rules.build(), mainExecutor, ready)
+        }
+    }
+
+    private fun beginPlayback(address: StartAddress, draft: PendingStart?, reconnecting: Boolean,
+                              external: PlayerWebPolicy?) {
+        activeWeb = external
         detachPlayback()
         handler.removeCallbacks(retry)
         pending = draft
@@ -808,10 +872,14 @@ class PlayerActivity : Activity() {
                 panels.button(this, R.string.cancel) { cancelLoading(address) }
             }
         })
-        val view = createPlaybackView(address, playbackCallbacks) ?: run {
+        val view = createPlaybackView(address, playbackCallbacks, externalHosts = external?.hosts,
+                                      restrictToOrigin = officeProfile != null && external == null) ?: run {
             pending = null
             draft?.result?.invoke(PlayerCommandResult.Rejected(R.string.loss_of_browser))
-            if (address == demoAddress) {
+            if (external != null) {
+                webRetry = SystemClock.elapsedRealtime() + 60_000
+                playFallback()
+            } else if (address == demoAddress) {
                 Toast.makeText(this, R.string.loss_of_browser, Toast.LENGTH_LONG).show()
                 endDemo()
             } else if (draft?.local != null) {
@@ -832,8 +900,10 @@ class PlayerActivity : Activity() {
         address: StartAddress,
         callbacks: PlaybackView.Callbacks,
         lockViewport: Boolean = true,
+        externalHosts: Set<String>? = null,
+        restrictToOrigin: Boolean = false,
     ): PlaybackView? = try {
-        PlaybackView(this, address, callbacks, lockViewport)
+        PlaybackView(this, address, callbacks, lockViewport, externalHosts, restrictToOrigin)
     } catch (_: RuntimeException) {
         null
     }
@@ -870,6 +940,11 @@ class PlayerActivity : Activity() {
             val address = view.address
             pending = null
             detachPlayback()
+            if (activeWeb != null) {
+                webRetry = SystemClock.elapsedRealtime() + 60_000
+                playFallback()
+                return
+            }
             if (address == demoAddress) {
                 Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
                 endDemo()
@@ -1241,7 +1316,39 @@ class PlayerActivity : Activity() {
     }
 
     private fun refreshPlayerContact() {
-        if (foreground) playerContact.update(settings.deviceId, settings.startAddress)
+        if (foreground) {
+            val managed = officeProfile != null
+            val site = if (managed) managementServer() ?: settings.startAddress?.takeIf(::isLocalPlayback)
+                else settings.startAddress
+            playerContact.update(settings.deviceId, site, managed)
+        }
+    }
+
+    private fun managementServer(): StartAddress? = officeProfile?.server
+        ?: getString(R.string.configured_site_host).takeIf { it.isNotBlank() }
+            ?.let { StartAddress.parse("https://$it/") }
+
+    private fun isLocalPlayback(address: StartAddress): Boolean {
+        if (address == demoAddress || managementServer()?.allows(address.url) == true) return true
+        val host = URI(address.url).host.lowercase()
+        return host.endsWith(".local") || host.matches(Regex("[a-z][a-z0-9-]{0,62}")) ||
+            host.matches(Regex("(10|127)\\.[0-9.]+|192\\.168\\.[0-9.]+|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9.]+"))
+    }
+
+    private fun applyWebPolicy(policy: PlayerWebPolicy?) {
+        if (policy != webPolicy) webRetry = 0
+        webPolicy = policy
+        if (!foreground || settingsUnlocked || pending != null || officeProfile == null) return
+        if (screen !in setOf(Screen.Playback, Screen.Demo, Screen.Error, Screen.Checking)) return
+        when {
+            policy == null && activeWeb != null -> playFallback()
+            policy != null && policy != activeWeb && SystemClock.elapsedRealtime() >= webRetry ->
+                play(policy.address, external = policy)
+        }
+    }
+
+    private fun playFallback() {
+        play(settings.startAddress?.takeIf(::isLocalPlayback) ?: demoAddress)
     }
 
     companion object {

@@ -1,5 +1,7 @@
 """PIN-protected Server Config on the maintenance HTTPS origin."""
 import hmac
+import json
+import re
 import secrets
 import threading
 import time
@@ -16,11 +18,14 @@ HEADERS = {
 
 
 class ServerConfig:
-    def __init__(self, pin):
+    def __init__(self, pin, network_pin=None, network=None):
         self.pin = pin
         self.lock = threading.Lock()
         self.sessions = {}
         self.next_attempt = 0
+        self.next_admin_attempt = 0
+        self.network_pin = network_pin
+        self.network = network
 
     def serve(self, request, url):
         action = url.path.removeprefix(host.CONFIG_URL_PATH)
@@ -35,6 +40,10 @@ class ServerConfig:
             now = time.monotonic()
             self.sessions = {key: expiry for key, expiry in self.sessions.items() if expiry > now}
             signed_in = session in self.sessions
+        if action == "network" and self.network is not None:
+            if not signed_in:
+                return request.reply(401, b"Enter the Server PIN.", HEADERS)
+            return self.network_settings(request)
 
         if request.command == "GET":
             if action == "":
@@ -76,6 +85,41 @@ class ServerConfig:
             return self.page(request, False, result,
                              "Wait a moment and try again." if result == 429 else "Incorrect Server PIN.")
         return request.reply(404, b"Page not found.", HEADERS)
+
+    def network_settings(self, request):
+        def result(status, body):
+            return request.reply(status, json.dumps(body).encode(), HEADERS, "application/json")
+
+        if request.command == "GET":
+            return result(200, self.network.snapshot())
+        if request.command != "POST":
+            return result(405, {"error": "Unsupported method."})
+        if request.headers.get("Origin") != "https://" + request.headers.get("Host", ""):
+            return result(403, {"error": "Invalid request origin."})
+        length = request.headers.get("Content-Length", "")
+        if (request.headers.get("Transfer-Encoding") or request.headers.get_content_type() != "application/json"
+                or not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096):
+            return result(400, {"error": "Invalid settings request."})
+        try:
+            supplied = json.loads(request.rfile.read(int(length)))
+        except (ValueError, RecursionError):
+            return result(400, {"error": "Invalid settings request."})
+        if not isinstance(supplied, dict) or not re.fullmatch(r"[0-9]{16}", str(supplied.get("pin", ""))):
+            return result(400, {"error": "Enter the 16-digit network admin PIN."})
+        with self.lock:
+            now = time.monotonic()
+            wait = now < self.next_admin_attempt
+            approved = hmac.compare_digest(str(supplied.pop("pin")), self.network_pin or "") and not wait
+            if not approved and not wait:
+                self.next_admin_attempt = now + 3
+        if not approved:
+            return result(429 if wait else 403, {"error": "Try again in a moment." if wait else
+                                                  "Incorrect network admin PIN."})
+        try:
+            self.network.update(supplied.get("operation"), supplied)
+        except (ValueError, TypeError, AttributeError) as error:
+            return result(400, {"error": str(error)})
+        return result(200, self.network.snapshot())
 
     @staticmethod
     def redirect(request, session, max_age):

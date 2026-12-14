@@ -96,34 +96,55 @@ WireGuard-Tunnel sind SSH und Ping erlaubt.
 Die Schnittstellen werden nicht gebrückt, und IP-Weiterleitung zwischen
 Netzen ist per Paketfilter gesperrt.
 
-### Geplanter Zugriff auf Live-Daten und externe Webseiten
+### Live-Daten und externe Webseiten
 
-Live-Datenquellen und Webseitenfreigaben sind zwei eigene Funktionen für
-die Server-Config. Beide starten deaktiviert.
+Öffne **Config → Internet access**. Beide Funktionen starten deaktiviert.
 
-- Für Wetter und vergleichbare Daten ruft der Server genehmigte HTTPS-Quellen
-  ab und speichert das letzte gültige Ergebnis lokal samt Abrufzeitpunkt.
-  Begrenzte Antwortgrößen und Zeitlimits schützen den Betrieb. Der Abruf
-  prüft Zieladresse und Zertifikat und blockiert interne Ziele und
-  ungeprüfte Weiterleitungen. Die Ausspielung verwendet lokal verfügbare
-  Inhalte, auch wenn WAN oder Datenquelle ausfallen.
-- Externe Webseiten verwenden eine Freigabeliste aus konkreten HTTPS-Hosts
-  pro Player. Ein Proxy auf dem Server setzt sie durch, während die
-  Paketweiterleitung im Player-LAN gesperrt bleibt. Eine nicht erreichbare
-  Webseite fällt auf einen hinterlegten lokalen Inhalt zurück.
-- Geänderte Internetfreigaben brauchen eine eigene Admin-Berechtigung
-  und werden protokolliert. Die Config zeigt Aktualität der Daten,
-  blockierte Hosts und den aktiven Ersatzinhalt.
+1. Unter **Live data feeds** vergibst du einen Namen, trägst die öffentliche
+   HTTPS-URL einer JSON-Quelle und das Abrufintervall ein und aktivierst den
+   Eintrag. Der Server zeigt den letzten erfolgreichen Abruf, Fehler und
+   die fertige lokale URL an. Die Ausspielseite liest die Daten über
+   `/.well-known/fluxo-live/<name>`. Bei einem Ausfall liefert der Server
+   den letzten gültigen Wert bis zur angezeigten Gültigkeitsgrenze, danach
+   HTTP 503. Die Ausspielseite kann dann ihren lokalen Ersatz anzeigen.
+   Verwende öffentliche Feeds ohne Zugangsdaten. Die freigegebenen
+   JSON-Inhalte sind innerhalb des Player-LANs abrufbar.
+2. Unter **External websites** wählst du einen registrierten Player,
+   trägst die öffentliche HTTPS-Startseite ein und ergänzt bei Bedarf die
+   exakten Hostnamen für deren Ressourcen, etwa für ein CDN. Dann
+   aktivierst du den Eintrag. Der Player wechselt nach dem nächsten
+   Kontakt auf die Webseite. Der Server zeigt den Wiedergabemodus und den
+   zuletzt blockierten Host an. Bei Widerruf, Verbindungsfehlern oder
+   ausbleibender Richtlinie kehrt der Player zum lokal zugewiesenen
+   Inhalt zurück. Ohne lokale Zuweisung zeigt er die integrierte Demo.
+
+Zum Speichern und Deaktivieren brauchst du zusätzlich die
+16-stellige Netzwerk-Admin-PIN. Änderungen werden im Journal von
+`fluxo-player-settings.service` protokolliert. Die abgesicherte Verbindung
+bleibt erforderlich. Beide Funktionen prüfen öffentliche IPv4-Ziele.
+Der Live-Datenabruf folgt keinen HTTP-Weiterleitungen und begrenzt
+Antwortgröße und Laufzeit.
+
+Webseitenfreigaben stehen nur im isolierten Player-LAN zur Verfügung.
+Der HTTPS-Proxy prüft freigegebene Hosts und die zuletzt verifizierte
+LAN-Adresse des registrierten Players. Die Zuordnung setzt voraus, dass
+das Player-LAN physisch kontrolliert ist. Die Freigabe gilt für den
+ganzen Host auf HTTPS-Port 443. Verwende für die Ausspielung nur dafür
+vorgesehene Hosts. Im Kundennetz regelt die Kunden-IT die Netzzugriffe.
 
 ### Server Config
 
 Open `https://fluxo-1001.local/config/` or use the site's local alias.
 The browser follows the link to the existing maintenance HTTPS port 8443
 and prompts for the Server PIN. Setup or the first update generates a
-12-digit PIN once per Server. Fresh interactive setups display it at handover.
-Authorized technicians can retrieve it with
-`sudo fluxo-server config-pin` and store it in the team password vault.
-The systemd service reads the PIN from a root-only file at start.
+12-digit Config PIN and a separate 16-digit Network Admin PIN once per
+Server. Fresh interactive setups display both at handover. Store both
+in the team password vault. Authorized administrators can retrieve them
+with `sudo fluxo-server config-pin` and
+`sudo fluxo-server config-pin --network-admin`. Add `--rotate` to replace
+the selected PIN and end existing sessions. Keep the SSH password
+separate because it controls access to the operating system.
+The systemd service reads the PINs from root-only files at start.
 Wrong PIN attempts are limited and sessions expire after 15 minutes.
 The bare server address opens Config
 until a homepage is published. Config shows service checks, WireGuard,

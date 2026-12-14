@@ -25,6 +25,8 @@ internal class PlaybackView(
     val address: StartAddress,
     private val callbacks: Callbacks,
     private val lockViewport: Boolean,
+    private val externalHosts: Set<String>? = null,
+    private val restrictToOrigin: Boolean = false,
 ) : WebView(context) {
     interface Callbacks {
         fun loaded(view: PlaybackView)
@@ -50,6 +52,10 @@ internal class PlaybackView(
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
+                if (!permits(request)) {
+                    if (!loaded) reportFailure(R.string.state_origin)
+                    return true
+                }
                 val url = request.url.toString()
                 if (navigationAddress.allows(url)) return false
                 if (!loaded && !failed && request.isRedirect && address.url != DEMO_URL) {
@@ -67,6 +73,10 @@ internal class PlaybackView(
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (!permits(request)) {
+                    return WebResourceResponse("text/plain", "utf-8", 403, "Host not allowed",
+                        emptyMap(), "".byteInputStream())
+                }
                 if (address.url != DEMO_URL || request.url.toString() != DEMO_URL) return null
                 val html = context.assets.open("demo.html").bufferedReader().use { it.readText() }
                 val video = context.assets.open("demo.mp4").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
@@ -120,6 +130,13 @@ internal class PlaybackView(
                 closeVideo()
             }
         }
+    }
+
+    private fun permits(request: WebResourceRequest): Boolean {
+        val hosts = externalHosts ?: return !restrictToOrigin || address.allows(request.url.toString())
+        val uri = request.url
+        return uri.scheme == "https" && uri.port in listOf(-1, 443) &&
+            uri.host?.lowercase()?.let(hosts::contains) == true
     }
 
     @SuppressLint("SetJavaScriptEnabled")

@@ -10,7 +10,8 @@ from .media import active_version
 
 CERT_BUTTON_READY = Path("/run/fluxo-zert/ready")
 CONTACT = re.compile(re.escape(host.PLAYER_CONTACT_PATH) +
-                     r"([0-9]{4})(?:\?display=([0-9]{1,5})x([0-9]{1,5})@([0-9]{4,7}))?")
+                     r"([0-9]{4})(?:\?display=([0-9]{1,5})x([0-9]{1,5})@([0-9]{4,7}))?"
+                     r"(?:(?:\?|&)playback=(local|website))?")
 
 
 def command(*args):
@@ -107,7 +108,7 @@ def player_contacts(now, log_path=None):
                 seen = int(entry["ts"])
                 match = CONTACT.fullmatch(entry["request"]["uri"])
                 if match and entry["status"] == 204 and 0 <= now - seen <= 120:
-                    number, width, height, refresh = match.groups()
+                    number, width, height, refresh, playback = match.groups()
                     if width is not None:
                         width, height, refresh = int(width), int(height), int(refresh)
                         if not (1 <= width <= 16384 and 1 <= height <= 16384 and 1000 <= refresh <= 1000000):
@@ -116,6 +117,8 @@ def player_contacts(now, log_path=None):
                         contact = {"id": number, "last_seen": seen}
                         if width is not None:
                             contact["display"] = {"width": width, "height": height, "refresh_millihertz": refresh}
+                        if playback is not None:
+                            contact["playback"] = playback
                         latest[number] = contact
             except (ValueError, KeyError, TypeError, OverflowError):
                 continue
