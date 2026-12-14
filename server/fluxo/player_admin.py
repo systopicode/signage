@@ -63,7 +63,10 @@ def probe(address, fingerprint):
             return None
         if not isinstance(label, str) or len(label) > 80:
             return None
-        return {"address": address, "id": number, "label": label}
+        player = {"address": address, "id": number, "label": label}
+        if state.get("config") == "/config/":
+            player["prefix"] = "/config"
+        return player
     except (OSError, ValueError, http.client.HTTPException):
         return None
     finally:

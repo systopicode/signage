@@ -31,6 +31,7 @@ def install_runtime(site):
     settings_unit = host.SYSTEMD / host.PLAYER_SETTINGS_UNIT
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
     https_socket = host.SYSTEMD / host.VPN_HTTPS_SOCKET.name
+    host.config_pin(create=True)
     rendered = {
         **host.settings_access_files(site),
         caddy: host.caddy_config(site),
@@ -160,6 +161,7 @@ def main():
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Debian package cache cleanup deferred: {error}", file=sys.stderr)
         print(f"PASS fluxo SERVER {__version__} installed and checked")
+        print("Open the Server Config at /config/. To retrieve its PIN, run sudo fluxo-server config-pin.")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -293,7 +294,8 @@ def configure(args, *, release_key=None):
         if site.vpn_https or (previous and previous.vpn_https):
             host.configure_vpn_https(site, previous)
             host.run("systemctl", "start", "fluxo-status.service")
-        print("\nLocal addresses: " + ", ".join(f"https://{name}/" for name in site.names))
+        print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
+        print("To retrieve the Server PIN, run sudo fluxo-server config-pin.")
         if site.mdns_names:
             print("Offline names on the Player LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
         print("System check: sudo fluxo-server check")
@@ -393,7 +395,8 @@ def handover(_args):
         ("Name", " ".join(site.label.split())),
         ("DNS-Alias", site.alias),
         ("Hostname", site.name),
-        ("Status page", f"https://{web_host}/status"),
+        ("Server Config", f"https://{web_host}/config/"),
+        ("Config sign-in", "Server PIN from sudo fluxo-server config-pin"),
         ("LAN", f"{site.lan_address} ({CHOICE_LABELS[site.mode]})"),
         ("DHCP range", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Customer network"),
         ("VPN-Peer", site.name if site.vpn_enabled else "not paired"),
@@ -525,10 +528,12 @@ def write_device_status(_args):
     for player, fingerprint in verified:
         route = player["id"] if player["id"] and ids.count(player["id"]) == 1 else player["address"]
         player["settings_id"] = route
-        routes[route] = {"address": player["address"], "fingerprint": fingerprint}
+        routes[route] = {"address": player["address"], "fingerprint": fingerprint,
+                         "prefix": player.pop("prefix", "")}
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
     report.update(wireguard=diagnostics.wireguard_state(site, now),
+                  storage=diagnostics.storage(),
                   lan_devices=player_admin.lan_devices(site, now, neighbors),
                   player_contacts=diagnostics.player_contacts(now),
                   player_admin=[player for player, _ in verified], updated_at=now,
@@ -574,14 +579,7 @@ def check(args):
         results.append(("Player settings socket on WireGuard", host.service_active(host.VPN_SETTINGS_SOCKET.name)))
     for name in site.https_names:
         results.append((f"HTTPS {name} with the root certificate", host.CA.is_file() and diagnostics.https_health(site, name)))
-    results.append(("Status data reachable", host.CA.is_file() and probe(
-        "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
-        "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
-        f"https://{site.name}/.well-known/fluxo-device-status")))
-    results.append(("Status page /status reachable", host.CA.is_file() and probe(
-        "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
-        "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
-        f"https://{site.name}/status")))
+    results.append(("Server Config and status data require HTTPS sign-in", check_config_access(site, port)))
     results.append(("Public HTTPS root certificate download", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
@@ -611,6 +609,36 @@ def check(args):
         print(f"{'PASS' if ok else 'FAIL'} {item}")
     print("Check DHCP, DNS and .local names from a Player on the isolated LAN. Check USB export and LED flashes on the server.")
     return 0 if all(ok for _, ok in results) else 1
+
+
+def check_config_access(site, port):
+    if not host.CA.is_file():
+        return False
+    pin = host.config_pin()
+    curl = ("curl", "--noproxy", "*", "--silent", "--max-time", "5", "--cacert", str(host.CA),
+            "--resolve", f"{site.name}:{port}:{site.lan_ip}", "--output", "/dev/null",
+            "--write-out", "%{http_code}")
+    url = f"https://{site.name}:{port}{host.CONFIG_URL_PATH}"
+    login = f'data = "pin={pin}"\n'
+    anonymous = host.run(*curl, url + "status.json", capture=True, check=False)
+    if anonymous.returncode or anonymous.stdout != "401":
+        return False
+    origin = f"https://{site.name}:{port}"
+    with tempfile.TemporaryDirectory(prefix="fluxo-config-check-") as directory:
+        cookie = str(Path(directory) / "cookie")
+        signed_in = host.run(*curl, "--cookie-jar", cookie, "-H", f"Origin: {origin}", "--config", "-",
+                             url + "login", capture=True, check=False, input_text=login)
+        if signed_in.returncode or signed_in.stdout != "303":
+            return False
+        paths = (url, url + "status.json")
+        status = [host.run(*curl, "--cookie", cookie, path, capture=True, check=False) for path in paths]
+        host.run(*curl, "--cookie", cookie, "-H", f"Origin: {origin}", "-X", "POST", url + "logout",
+                 capture=True, check=False)
+        return all(not response.returncode and response.stdout == "200" for response in status)
+
+
+def show_config_pin(_args):
+    print(host.config_pin())
 
 
 def ping(_args):
@@ -680,6 +708,7 @@ def main():
     check_parser.add_argument("--lan-only", action="store_true",
                               help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
+    commands.add_parser("config-pin", help="show the dedicated PIN for Server Config")
     commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
     commands.add_parser("wireguard", help="configure the VPN peer")
     commands.add_parser("recovery", help="show USB recovery instructions")
@@ -719,7 +748,7 @@ def main():
         parser.error("Run this command with sudo on the NanoPi.")
     handlers = {"install": lambda args: configure(args, release_key=args.release_key),
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
-                "recovery": recovery,
+                "config-pin": show_config_pin, "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,

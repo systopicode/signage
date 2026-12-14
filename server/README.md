@@ -352,14 +352,14 @@ to test the actual SSH and HTTPS paths before closing temporary WAN SSH.
 Run `sudo fluxo-server handover` to record the device, tunnel addresses,
 status URL, public certificate filename and SHA-256 fingerprint.
 
-On the Player LAN, open the status page and choose **Download the server
+On the Player LAN, open Server Config and choose **Download the server
 root certificate**. For first-time trust, use the USB export or obtain the
-public certificate over verified SSH. See [Device status page](BETRIEB.md#device-status-page)
+public certificate over verified SSH. See [Server Config](BETRIEB.md#server-config)
 for Player detection, adding another Player and certificate verification.
 
 
 - Die Geräteseite mit ID, Namen, aktiver Inhaltsversion und Betriebsprüfungen
-  ist im isolierten LAN unter `https://fluxo-5873.local/status` erreichbar. Der Assistent
+  ist im isolierten LAN unter `https://fluxo-5873.local/config/` erreichbar. Der Assistent
   speichert sie außerhalb der Inhaltsversionen. Die Startadresse `/` ist
   für den jeweils aktiven Export vorgesehen.
 - Unter **fluxo PLAYER im LAN** stehen Geräte-IDs aus aktuellen
@@ -385,7 +385,7 @@ zeigt die Schritte an. Der USB-Modus wird am NanoPi mit MASK gestartet.
   vertrauenswürdig installieren. Bestehende Geräte können dieselbe CA
   nach dem Update weiterverwenden. Danach im isolierten LAN
   `https://fluxo-5873.local/` oder `https://led-wand-foyer.local/` öffnen.
-  Vor der ersten Veröffentlichung die Adresse mit `/status` prüfen.
+  Vor der ersten Veröffentlichung die Adresse mit `/config/` prüfen.
 - Für die erste Abnahme den Browser verwenden, der die importierte CA
   als vertrauenswürdig anzeigt. Für die signierte Android-App mit privater
   CA den [Standort-Build](../player/README.md#build-a-release-for-a-site-with-a-private-ca)
@@ -482,7 +482,7 @@ before pairing it with a real project for the first acceptance test.
 
 Use one approved test version, one Server and one Player before adding
 more devices. Check the prepared kiosk URL and the assigned page on the
-Android app. Verify navigation, display settings and contact on `/status`.
+Android app. Verify navigation, display settings and contact under `/config/`.
 
 For unattended handover, disconnect WAN and remove power from both devices.
 Test starting the NanoPi first and the Player first. Verify the previously

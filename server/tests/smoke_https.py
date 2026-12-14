@@ -15,6 +15,8 @@ from fluxo.config import Site
 from fluxo.diagnostics import player_contacts
 from fluxo.host import PLAYER_CONTACT_PATH, caddy_config, device_page_html
 from fluxo.media import publish
+from fluxo.player_settings import SettingsHandler, SettingsServer
+from fluxo.server_config import ServerConfig
 
 
 class Relay(BaseHTTPRequestHandler):
@@ -46,7 +48,7 @@ def main(lan_client=False):
         (export / "index.html").write_text("Fluxo static content")
         media = bytes(range(256)) * 4096
         (export / "video-fixture.mp4").write_bytes(media)
-        port = free_port()
+        port, admin_port = free_port(), free_port()
         lan = "127.0.0.2/24" if lan_client else "127.0.0.1/24"
         site = Site("5873", "Foyer", "foyer", "eth0", "eth1", "isoliert", lan)
         device_page = path / "device" / "status.html"
@@ -56,8 +58,18 @@ def main(lan_client=False):
         device_status.write_text('{"wireguard":"connected","updated_at":1}\n')
         contact_log = path / "player-contact.jsonl"
         cms_site = path / "cms" / "site"
+        with patch.object(host, "CONFIG", path / "access"):
+            pin = host.config_pin(create=True)
+            assert host.config_pin(create=True) == pin
+            assert ((host.CONFIG / "config-pin").stat().st_mode & 0o777) == 0o600
+        admin = SettingsServer(("127.0.0.1", 0), SettingsHandler, ServerConfig(pin))
+        Thread(target=admin.serve_forever, daemon=True).start()
+        page_file = patch.object(host, "DEVICE_PAGE", device_page)
+        status_file = patch.object(host, "DEVICE_STATUS", device_status)
+        page_file.start()
+        status_file.start()
         settings.write_text(caddy_config(site, content, device_page, device_status, contact_log, cms_site,
-                                         https_port=port, settings_https_port=free_port())
+                                         settings_port=admin.server_port, https_port=port, settings_https_port=admin_port)
                             .replace(f"bind {site.lan_ip}", "bind 127.0.0.1")
                             .replace("127.0.0.1:8100", f"127.0.0.1:{relay.server_port}"))
         env = os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")}
@@ -66,10 +78,11 @@ def main(lan_client=False):
             process = subprocess.Popen([caddy, "run", "--adapter", "caddyfile", "--config", str(settings)],
                                        env=env, stdout=file, stderr=file)
         ca = path / "data/caddy/pki/authorities/local/root.crt"
-        def request(name, url, *options):
+        def request(name, url, *options, target_port=port):
             return subprocess.run(
                 ["curl", "--noproxy", "*", "-fsS", "--max-time", "2", "--cacert", str(ca),
-                 "--resolve", f"{name}:{port}:127.0.0.1", *options, f"https://{name}:{port}{url}"],
+                 "--resolve", f"{name}:{target_port}:127.0.0.1", *options,
+                 f"https://{name}:{target_port}{url}"],
                 capture_output=True, text=True)
         try:
             for _ in range(40):
@@ -96,9 +109,37 @@ def main(lan_client=False):
             for name in site.https_names:
                 root = request(name, "/", "-i")
                 assert root.returncode == 0 and "302" in root.stdout.splitlines()[0], root
-                assert "location: /status" in root.stdout.lower(), root.stdout
+                assert f"location: https://{name}:{admin_port}/config/" in root.stdout.lower(), root.stdout
                 assert "cache-control: no-store" in root.stdout.lower(), root.stdout
-                assert request(name, "/", "-L").stdout == device_page.read_text(), name
+                login = request(name, "/config/", target_port=admin_port).stdout
+                assert 'name="pin"' in login and "Foyer" not in login
+                assert request(name, "/config/status.json", target_port=admin_port).returncode != 0
+                cookie = path / ("session-" + name)
+                sign_out = ("--cookie", str(cookie))
+                origin = ("-H", f"Origin: https://{name}:{admin_port}")
+                entered = request(name, "/config/login", *origin, "--data", "pin=" + pin,
+                                  "--cookie-jar", str(cookie), "-i", target_port=admin_port)
+                assert "303" in entered.stdout.splitlines()[0] and "HttpOnly" in entered.stdout
+                assert request(name, "/config/", *sign_out, target_port=admin_port).stdout == device_page.read_text(), name
+                assert request(name, "/config/status.json", *sign_out, target_port=admin_port).stdout == device_status.read_text()
+                assert "303" in request(name, "/config/logout", *origin, *sign_out, "-X", "POST", "-i",
+                                        target_port=admin_port).stdout.splitlines()[0]
+                assert request(name, "/config/status.json", *sign_out, target_port=admin_port).returncode != 0
+                for retired in ("/status", "/status/", "/status.html", "/.well-known/fluxo-device-status",
+                                "/.well-known/fluxo-device", "/1002/settings/"):
+                    for target in (port, admin_port):
+                        assert request(name, retired, target_port=target).returncode != 0
+                assert request(name, "/config/status.json").returncode != 0
+            name = site.https_names[0]
+            outside = request(name, "/config/login", "-H", f"Origin: https://{name}:{port}",
+                              "--data", "pin=" + pin, "-w", "%{http_code}", target_port=admin_port)
+            assert outside.stdout == "403", outside
+            forced = ("-H", f"Origin: https://{name}:{admin_port}", "-w", "%{http_code}")
+            wrong_pin = "0" * 12 if pin != "0" * 12 else "1" * 12
+            assert request(name, "/config/login", *forced, "--data", "pin=" + wrong_pin,
+                           target_port=admin_port).stdout == "401"
+            assert request(name, "/config/login", *forced, "--data", "pin=" + pin,
+                           target_port=admin_port).stdout == "429"
             publish(content, export, "smoke")
             for name in site.https_names:
                 certificate = request(name, f"/{site.ca_filename}", "-i")
@@ -109,9 +150,6 @@ def main(lan_client=False):
                     assert request(name, private_path).returncode != 0, private_path
                 for url, expected in (("/", "Fluxo static content"),
                                       ("/.well-known/fluxo-health", "ok"),
-                                      ("/status", device_page.read_text()),
-                                      ("/.well-known/fluxo-device", device_page.read_text()),
-                                      ("/.well-known/fluxo-device-status", device_status.read_text()),
                                       ("/connection/websocket/", "relay-path-ok")):
                     result = request(name, url)
                     assert result.returncode == 0 and result.stdout == expected, (name, url, result.stderr, log.read_text())
@@ -136,10 +174,8 @@ def main(lan_client=False):
             (export / "status.html").write_text("Statusdatei aus dem Export")
             publish(content, export, "smoke-next")
             assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
-            assert request("foyer.local", "/status").stdout == device_page.read_text()
-            legacy = request("foyer.local", "/status.html", "-i")
-            assert "308" in legacy.stdout.splitlines()[0], legacy.stdout[:300]
-            assert "location: /status" in legacy.stdout.lower(), legacy.stdout[:300]
+            assert 'name="pin"' in request("foyer.local", "/config/", target_port=admin_port).stdout
+            assert request("foyer.local", "/status.html").stdout == "Statusdatei aus dem Export"
             cms_site.mkdir(parents=True)
             (cms_site.parent / "secret.json").write_text("private CMS credentials")
             (cms_site / "index.html").write_text("CMS content")
@@ -147,7 +183,7 @@ def main(lan_client=False):
             (cms_site / "current.json").write_text('{"version":7}')
             assert request("foyer.local", "/").stdout == "CMS content"
             assert request("foyer.local", "/current.json").stdout == '{"version":7}'
-            assert request("foyer.local", "/status").stdout == device_page.read_text()
+            assert 'name="pin"' in request("foyer.local", "/config/", target_port=admin_port).stdout
             assert request("foyer.local", "/secret.json").returncode != 0
             assert request("foyer.local", "/video-fixture.mp4").returncode != 0
             print("PASS Caddy HTTPS: byte ranges, relay, status, contact and separate CMS content root.")
@@ -155,6 +191,10 @@ def main(lan_client=False):
             process.terminate()
             process.wait(timeout=10)
             relay.shutdown()
+            admin.shutdown()
+            admin.server_close()
+            status_file.stop()
+            page_file.stop()
 
 
 if __name__ == "__main__":

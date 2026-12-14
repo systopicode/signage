@@ -61,28 +61,28 @@ class MaintenanceTest(unittest.TestCase):
                                     "label": "Office", "settings_id": "1002"}]}
         for name in ("fluxo-1001.local", "dekarium.local"):
             with self.subTest(name=name):
-                status_url = f"https://{name}/status"
-                expected = f"https://{name}:8443/1002/settings/"
+                status_url = f"https://{name}/config/"
+                expected = f"https://{name}:8443/config/1002/"
                 with patch.object(setup, "request_site", side_effect=[
-                    ({}, json.dumps(report).encode()), ({"Location": expected}, b""),
+                    ({"Location": expected}, b""),
                     ({}, b'<form method="post" action="./login">'),
                     ({}, b"body {}"),
                 ]) as requests:
-                    url = setup.verify_settings(status_url, None, "172.27.73.194")
+                    url = setup.verify_settings(status_url, None, "172.27.73.194", report)
                 self.assertEqual(url, expected)
                 self.assertEqual([call.args[0] for call in requests.call_args_list],
-                                 [f"https://{name}/.well-known/fluxo-device-status", f"https://{name}/1002/settings",
+                                 [f"https://{name}/config/1002",
                                   expected, expected + "player-ui.css"])
         with patch.object(setup, "request_site", side_effect=[
-            ({}, json.dumps(report).encode()), ({"Location": "https://fluxo-1001.local:8443/1002/settings/"}, b""),
+            ({"Location": "https://fluxo-1001.local:8443/config/1002/"}, b""),
             ({}, b"Something other than the Player login"),
         ]):
             with self.assertRaisesRegex(ValueError, "--verify-only"):
-                setup.verify_settings("https://fluxo-1001.local/status", None, "172.27.73.194")
+                setup.verify_settings("https://fluxo-1001.local/config/", None, "172.27.73.194", report)
 
     def test_handover_requires_offline_access_active_content_and_recent_player_contact(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
-        status_url = "https://fluxo-1001.local/status"
+        status_url = "https://fluxo-1001.local/config/"
         address = "172.27.73.194"
         now = time.time()
         report = {"updated_at": now, "wireguard": "disconnected", "content_version": "CMS v2",
@@ -97,7 +97,7 @@ class MaintenanceTest(unittest.TestCase):
                     setup.verify_handover(status_url, None, address)
             verify.assert_not_called()
             setup.verify_handover(status_url, None, address)
-            verify.assert_called_once_with(status_url, None, address)
+            verify.assert_called_once_with(status_url, None, address, report)
 
     def test_second_player_reuses_the_approved_apk_and_registers_in_one_ssh_call(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
@@ -108,11 +108,12 @@ class MaintenanceTest(unittest.TestCase):
             digest = hashlib.sha256(apk.read_bytes()).hexdigest()
             defaults = {"server": "fluxo-1001", "apk": str(apk.resolve()), "apk_sha256": digest}
             (folder / "setup.json").write_text(json.dumps(defaults))
-            status_url = "https://fluxo-1001.local/status"
+            status_url = "https://fluxo-1001.local/config/"
             with patch.object(setup.sys, "argv", ["setup-player.py", "--ca-directory", work,
                                                   "--apk", str(apk), "--adb", "adb"]), \
                     patch.object(setup, "site_identity", return_value=("fluxo-1001", None)), \
                     patch.object(setup, "select_status_url", return_value=status_url), \
+                    patch.object(setup, "read_remote", return_value='{"player_settings_port":8443}'), \
                     patch.object(setup, "settings_report", return_value=({}, "https://fluxo-1001.local:8443")), \
                     patch.object(setup, "request_site"), patch.object(setup, "prepare_office"), patch.object(setup, "ensure_host_tools"), \
                     patch.object(setup, "authorized_devices", return_value=["orbsmart"]), \
@@ -305,7 +306,7 @@ class MaintenanceTest(unittest.TestCase):
 
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
                   patch.object(host, "DEVICE_PAGE", page), patch.object(host, "SYSTEMD", systemd),
-                  patch.object(host, "validate_caddy"),
+                  patch.object(host, "validate_caddy"), patch.object(host, "config_pin", return_value="123456789012"),
                   patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
                   patch.object(host, "run", side_effect=reject_new_settings_service) as run):
                 install_relay.side_effect = ValueError("fixture dependency unavailable")

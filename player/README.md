@@ -155,21 +155,21 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    einmal am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
-   Auf der vom Assistenten geöffneten Statusseite beim Eintrag
-   **Player awaiting setup** auf **Open Player settings** klicken. Zugangscode aus dem
+   Die vom Assistenten geöffnete Server-Config mit der Server-PIN entsperren.
+   Beim Eintrag **Player awaiting setup** auf **Open Player Config** klicken. Zugangscode aus dem
    Assistenten für die erste Anmeldung verwenden. Im Browser ID, Label,
    Start-URL und PIN eingeben und **Save and start** drücken. Nach
    erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
 
-Im Player-LAN und über WireGuard führt **Open Player settings** über
+Im Player-LAN und über WireGuard führt **Open Player Config** über
 den Server zur Box. Der Link verwendet denselben Servernamen wie die
-Statusseite und einen Pfad wie `/1002/settings`. Von dort geht es
+Server-Config und einen Pfad wie `/config/1002/`. Von dort geht es
 zur HTTPS-Anmeldung auf Port 8443. Das funktioniert auch bei abgezogenem
 HDMI-Kabel. Der Einrichtungsrechner benötigt das Standortzertifikat einmal
 pro Server. Auf dem Mac den
-[Wartungszugang mit Safari einrichten](../server/FERNWARTUNG.md#open-the-status-page-over-wireguard).
+[Wartungszugang mit Safari einrichten](../server/FERNWARTUNG.md#open-server-config-over-wireguard).
 Für den manuellen Direktzugriff auf die Player-IP wird die geprüfte
 Büro-CA `office-ca.crt` benötigt. Im Webinterface stehen Testbild,
 Ausspielung starten und Seite neu laden zur Verfügung.
@@ -268,7 +268,7 @@ Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
    Ausspielung muss jeweils ohne Klick oder PIN erscheinen. Prüfen, dass der
    Bildschirm bei Stromwiederkehr ebenfalls selbständig ein Bild zeigt.
 4. Bei laufender Ausspielung das Player-LAN kurz trennen und wieder verbinden.
-   Die Anzeige muss sich erholen und **Open Player settings** wieder öffnen.
+   Die Anzeige muss sich erholen und **Open Player Config** wieder öffnen.
    Die Prüfung mit den Versionen und dem tatsächlichen Standortaufbau festhalten.
 
 Der Büroassistent kann vor der Übergabe die aktive Inhaltsversion, den
@@ -278,10 +278,10 @@ verifizierten Standort-CA und abgezogenem WAN:
 
 ```sh
 python3 setup-player.py --handover-check \
-  --status-url https://fluxo-1001.local/status --site-ca /pfad/fluxo-1001-ca.crt
+  --status-url https://fluxo-1001.local/config/ --site-ca /pfad/fluxo-1001-ca.crt
 ```
 
-Bei mehreren Playern `--address IP-DER-BOX` ergänzen.
+Bei der Abfrage die Server-PIN eingeben. Bei mehreren Playern `--address IP-DER-BOX` ergänzen.
 
 #### Erster Test am Orbsmart S89L
 

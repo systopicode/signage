@@ -86,7 +86,7 @@ internal class PlayerWeb(
 
     override fun serve(request: IHTTPSession): Response {
         val query = request.queryParameterString.orEmpty()
-        val isHome = request.method == Method.GET && request.uri == "/"
+        val isHome = request.method == Method.GET && request.uri == "/config/"
         val noticeToken = if (isHome) NOTICE_QUERY.matchEntire(query)?.groupValues?.get(1) else null
         if (request.headers["host"] != authority || (query.isNotEmpty() && noticeToken == null)) {
             return reply(Response.Status.BAD_REQUEST, "Invalid address.")
@@ -94,8 +94,11 @@ internal class PlayerWeb(
         if (request.method == Method.GET && request.uri == "/health") {
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
+                .put("config", "/config/")
             return response(Response.Status.OK, "application/json", state.toString())
         }
+        if (!request.uri.startsWith("/config/")) return reply(Response.Status.NOT_FOUND, "Page not found.")
+        val path = request.uri.removePrefix("/config")
         val cookies = request.headers["cookie"].orEmpty()
         if (request.method == Method.GET) {
             if (isHome) {
@@ -110,8 +113,8 @@ internal class PlayerWeb(
                 }
                 return page(signedIn, message)
             }
-            val type = ASSET_TYPES[request.uri]
-            val asset = assets[request.uri]
+            val type = ASSET_TYPES[path]
+            val asset = assets[path]
             if (type != null && asset != null) {
                 return newFixedLengthResponse(Response.Status.OK, type, asset.inputStream(), asset.size.toLong())
                     .withSecurityHeaders()
@@ -120,13 +123,13 @@ internal class PlayerWeb(
         if (request.method != Method.POST) return reply(Response.Status.NOT_FOUND, "Page not found.")
         if (request.headers["origin"] != origin) return reply(Response.Status.FORBIDDEN, "Invalid request origin.")
         val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Invalid form data.")
-        if (request.uri == "/login") return login(fields["code"].orEmpty(), fields["_submission"], cookies)
-        if (request.uri !in ACTIONS && request.uri != "/logout") {
+        if (path == "/login") return login(fields["code"].orEmpty(), fields["_submission"], cookies)
+        if (path !in ACTIONS && path != "/logout") {
             return reply(Response.Status.NOT_FOUND, "Action not found.")
         }
         val rejection = synchronized(this) {
             if (!authenticated(cookies)) return redirect("Sign in again.")
-            if (request.uri == "/logout" && !actionInProgress && formTokens.remove(fields["_submission"])) {
+            if (path == "/logout" && !actionInProgress && formTokens.remove(fields["_submission"])) {
                 expiresAt = 0
                 formTokens.clear()
                 return redirect().apply {
@@ -147,7 +150,7 @@ internal class PlayerWeb(
         val result = CompletableFuture<String?>()
         return try {
             try {
-                action(request.uri, fields - "_submission") { error ->
+                action(path, fields - "_submission") { error ->
                     synchronized(this) {
                         if (result.complete(error)) actionInProgress = false
                     }
@@ -216,13 +219,13 @@ internal class PlayerWeb(
 
     @Synchronized
     private fun redirect(message: String? = null, cookies: String = ""): Response {
-        val target = if (message == null) "/" else {
+        val target = if (message == null) "/config/" else {
             val now = SystemClock.elapsedRealtime()
             notices.entries.removeAll { it.value.expiresAt <= now }
             if (notices.size >= 24) notices.remove(notices.keys.first())
             val token = randomToken(16)
             notices[token] = Notice(message, session.takeIf { authenticated(cookies) }, now + 60_000)
-            "/?notice=$token"
+            "/config/?notice=$token"
         }
         return reply(Response.Status.REDIRECT_SEE_OTHER, "").apply { addHeader("Location", target) }
     }
@@ -243,7 +246,7 @@ internal class PlayerWeb(
         val content = if (!authenticated) """
             <h1>Sign in to Player</h1>
             $feedback
-            <form method="post" action="/login">
+            <form method="post" action="./login">
               $token
               <label>${if (current == null) "Setup code" else "Device PIN"}<input name="code" type="password"
               $loginInput required autofocus></label>
@@ -252,7 +255,7 @@ internal class PlayerWeb(
         """ else """
             <h1>${if (current == null) "Set up Player" else "Config"}</h1>
             $feedback
-            <form method="post" action="/save">
+            <form method="post" action="./save">
               $token
               <label>Device ID<input name="id" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
                 value="${escape(current.orEmpty())}" required></label>
@@ -263,11 +266,11 @@ internal class PlayerWeb(
               <button class="primary">Save and start</button>
             </form>
             <section><h2>Playback</h2>
-            <form class="actions" method="post" action="/demo">
+            <form class="actions" method="post" action="./demo">
               $token
               <button>Show test pattern</button>
-              ${if (current == null) "" else """<button formaction="/play">Start playback</button><button formaction="/reload">Reload page</button>"""}
-              <button formaction="/logout">Sign out</button>
+              ${if (current == null) "" else """<button formaction="./play">Start playback</button><button formaction="./reload">Reload page</button>"""}
+              <button formaction="./logout">Sign out</button>
             </form>
             </section>
             ${displaySettings(display(), token)}
@@ -275,8 +278,8 @@ internal class PlayerWeb(
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>Config · fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css">
-            <script src="/player-ui.js" defer></script></head>
+            <title>Config · fluxo PLAYER</title><link rel="stylesheet" href="./player-ui.css">
+            <script src="./player-ui.js" defer></script></head>
             <body><header aria-label="fluxo PLAYER">$logoSvg</header>
             <main>$content<p id="pending" role="status" hidden>Applying changes …</p></main>
             <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/player-app">fluxo.systems</a> · ${escape(version)}</footer>
@@ -304,7 +307,7 @@ internal class PlayerWeb(
             val options = OfficeRotation.entries.joinToString("") {
                 "<option value=\"${it.rotation}\"${if (it == current) " selected" else ""}>${it.label(state.activeMode)}</option>"
             }
-            """<form method="post" action="/display-rotation">
+            """<form method="post" action="./display-rotation">
               $token
               <label>System rotation<select name="rotation">$options</select></label>
               <button>Apply rotation</button>
@@ -321,7 +324,7 @@ internal class PlayerWeb(
         return """
             <section><h2>Display</h2>
             <p class="display-signal"><strong>Active signal</strong> $active</p>
-            <form method="post" action="/display-output">
+            <form method="post" action="./display-output">
               $token
               <label>Output mode<select id="display-mode" name="mode">
                 <option value="auto">Automatic</option>$options
@@ -335,7 +338,7 @@ internal class PlayerWeb(
             $rotation
             </section>
             <section><h2>Web page</h2>
-            <form method="post" action="/playback-scroll">
+            <form method="post" action="./playback-scroll">
               $token
               <div class="setting-row">
                 <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>

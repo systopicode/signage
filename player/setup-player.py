@@ -4,6 +4,7 @@ import argparse
 import base64
 import contextlib
 import csv
+import getpass
 import hashlib
 import http.client
 import ipaddress
@@ -26,6 +27,7 @@ from urllib.parse import urlsplit
 
 PACKAGE = "systems.fluxo.player"
 PORT = 8765
+CONFIG_PORT = 8443
 ADB_RELEASE = "37.0.3"
 ADB_DOWNLOADS = {
     "darwin": ("darwin", "df21339b9371fef9b19264404338dc686f59a88a1dce634b963da344909001d6"),
@@ -50,15 +52,25 @@ def site_identity(ssh):
     return name, ssl.create_default_context(cadata=certificate)
 
 
-def request_site(url, tls, *, status=200):
+def request_site(url, tls, *, status=200, cookie=None, form=None):
     parsed = urlsplit(url)
     connection = http.client.HTTPSConnection(parsed.hostname, parsed.port, context=tls, timeout=4)
     try:
-        connection.request("GET", parsed.path, headers={"Cache-Control": "no-cache"})
+        headers = {"Cache-Control": "no-cache"}
+        if cookie is not None:
+            headers["Cookie"] = cookie
+        if form is None:
+            connection.request("GET", parsed.path, headers=headers)
+        else:
+            headers["Origin"] = f"https://{parsed.netloc}"
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            connection.request("POST", parsed.path, form, headers)
         response = connection.getresponse()
         data = response.read(256 * 1024 + 1)
-        if response.status != status or len(data) > 256 * 1024:
+        if response.status != status:
             raise OSError(f"{parsed.hostname}{parsed.path} returned HTTP {response.status}.")
+        if len(data) > 256 * 1024:
+            raise OSError(f"{parsed.hostname}{parsed.path} returned too much data.")
         return response.headers, data
     finally:
         connection.close()
@@ -66,26 +78,31 @@ def request_site(url, tls, *, status=200):
 
 def validate_status_url(value):
     parsed = urlsplit(value)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.path not in {"/status", "/status.html", "/status/"}
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.path not in
+            {"/config", "/config/"}
+            or parsed.port not in {None, 443, CONFIG_PORT}
             or parsed.username is not None or parsed.query or parsed.fragment):
-        raise ValueError("Enter the full HTTPS URL ending in /status.")
+        raise ValueError("Enter the full HTTPS URL ending in /config/.")
     return parsed
 
 
 def select_status_url(name, tls, override=None, last_url=None):
     if override is not None:
         validate_status_url(override)
-    candidates = [override] if override else [f"https://{name}.local/status",
-                                               last_url, f"https://{name}/status"]
+    previous = urlsplit(last_url)._replace(path="/config/").geturl() if last_url else None
+    candidates = [override] if override else [f"https://{name}.local/config/", previous, f"https://{name}/config/"]
     for url in dict.fromkeys(filter(None, candidates)):
         try:
             parsed = validate_status_url(url)
-            canonical = parsed._replace(path="/status").geturl()
-            request_site(canonical, tls)
-            return canonical
+            origin = f"https://{parsed.hostname}"
+            request_site(origin + "/.well-known/fluxo-health", tls)
+            admin = f"{origin}:{CONFIG_PORT}"
+            _, page = request_site(admin + "/config/", tls)
+            if b'name="pin"' in page:
+                return origin + "/config/"
         except (ValueError, OSError, http.client.HTTPException):
             pass
-    raise ValueError("The setup computer could not reach the server status page over verified HTTPS. "
+    raise ValueError("The setup computer could not reach the Server Config over verified HTTPS. "
                      "Connect to the Player LAN or activate the site's maintenance tunnel.")
 
 
@@ -101,36 +118,52 @@ def wait_for_player_report(ssh, address):
     # The status timer may need another cycle if Android is still starting its HTTPS service.
     for attempt in range(16):
         report = json.loads(read_remote(ssh, "cat /run/fluxo-status/status.json"))
-        if player := status_player(report, address):
-            return player
+        if status_player(report, address):
+            return report
         if attempt < 15:
             time.sleep(3)
     raise ValueError(f"The server did not verify Player HTTPS at {address}:{PORT}. "
                      "Check the Player LAN address, the saved certificate and the app before handover.")
 
 
-def settings_report(status_url, tls):
+def settings_report(status_url, tls, report=None):
     server = urlsplit(status_url)
-    _, data = request_site(f"https://{server.netloc}/.well-known/fluxo-device-status", tls)
-    report = json.loads(data)
-    port = report.get("player_settings_port")
-    if port != 8443:
+    origin = f"https://{server.hostname}:{CONFIG_PORT}"
+    if report is None:
+        request_site(origin + "/config/", tls)
+        if not sys.stdin.isatty():
+            raise ValueError("Run the LAN handover check in a terminal to enter the Server PIN.")
+        pin = getpass.getpass("12-digit Server PIN: ")
+        if not re.fullmatch(r"[0-9]{12}", pin):
+            raise ValueError("The Server PIN must have twelve digits.")
+        headers, _ = request_site(origin + "/config/login", tls, status=303, form="pin=" + pin)
+        cookie = headers.get("Set-Cookie", "").partition(";")[0]
+        if not re.fullmatch(r"__Secure-fluxo-server-config=[A-Za-z0-9_-]{43}", cookie):
+            raise ValueError("Server Config did not start a valid session.")
+        try:
+            _, data = request_site(origin + "/config/status.json", tls, cookie=cookie)
+            report = json.loads(data)
+        finally:
+            # The session expires automatically if the LAN connection is interrupted.
+            with contextlib.suppress(OSError, http.client.HTTPException):
+                request_site(origin + "/config/logout", tls, status=303, cookie=cookie, form="")
+    if report.get("player_settings_port") != CONFIG_PORT:
         raise ValueError("Update the server to enable Player settings under its existing HTTPS hostname.")
-    return report, f"https://{server.hostname}:{port}"
+    return report, origin
 
 
-def verify_settings(status_url, tls, address):
-    report, origin = settings_report(status_url, tls)
+def verify_settings(status_url, tls, address, report=None):
+    report, origin = settings_report(status_url, tls, report)
     player = status_player(report, address)
     if player is None:
-        raise ValueError("The current status page does not contain this verified Player. "
+        raise ValueError("The current Server Config does not contain this verified Player. "
                          "If the site has more than one Player, select one with --address.")
     route = player.get("settings_id")
     if not isinstance(route, str) or not (re.fullmatch(r"[0-9]{4}", route)
                                          or route == str(ipaddress.IPv4Address(player["address"]))):
         raise ValueError("The site returned an invalid Player route.")
-    entry_path = f"/{route}/settings"
-    status_host = urlsplit(status_url).netloc
+    entry_path = f"/config/{route}"
+    status_host = urlsplit(status_url).hostname
     settings_url = origin + entry_path + "/"
     try:
         redirect, _ = request_site(f"https://{status_host}{entry_path}", tls, status=302)
@@ -145,7 +178,7 @@ def verify_settings(status_url, tls, address):
                          "Check the hosts and certificates on the setup computer. "
                          "Use --verify-only to recheck without changing the box.") from error
     name = player["label"] or (f"Player {player['id']}" if player["id"] else "Player awaiting setup")
-    print(f"PASS {name}: the status page, Player login and stylesheet are reachable over verified HTTPS.")
+    print(f"PASS {name}: Server Config, Player login and stylesheet are reachable over verified HTTPS.")
     print(settings_url)
     return settings_url
 
@@ -163,7 +196,7 @@ def verify_handover(status_url, tls, address):
     if not any(contact.get("id") == player["id"] and 0 <= now - contact.get("last_seen", 0) <= 120
                for contact in report.get("player_contacts", [])):
         raise ValueError("The Player has not checked in recently. Verify its saved HTTPS start URL and wait for contact.")
-    verify_settings(status_url, tls, player["address"])
+    verify_settings(status_url, tls, player["address"], report)
     print(f"PASS Local handover: active content {report['content_version']} and recent contact from Player {player['id']}.")
     print("Confirm on the screen that the assigned content plays after a cold start with WAN disconnected.")
 
@@ -368,7 +401,7 @@ def main():
     parser.add_argument("--address")
     parser.add_argument("--server", help="fluxo SERVER SSH target")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
-    parser.add_argument("--status-url", help="override the automatically selected status page URL")
+    parser.add_argument("--status-url", help="override the automatically selected Server Config URL")
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
     operation.add_argument("--handover-check", action="store_true", help="check the configured Player over LAN without SSH")
@@ -383,7 +416,8 @@ def main():
         if not args.status_url or args.site_ca is None:
             parser.error("--handover-check requires --status-url and the verified --site-ca.")
         address = str(ipaddress.IPv4Address(args.address)) if args.address else None
-        status_url = validate_status_url(args.status_url)._replace(path="/status").geturl()
+        validate_status_url(args.status_url)
+        status_url = args.status_url
         tls = ssl.create_default_context(cafile=args.site_ca.expanduser())
         verify_handover(status_url, tls, address)
         return
@@ -411,11 +445,12 @@ def main():
     site_name, tls = site_identity(read_ssh)
     status_url = select_status_url(site_name, tls, args.status_url, saved.get("status_url") if same_site else None)
     office_certificate = office / "office-ca.crt"
+    report = json.loads(read_remote(read_ssh, "cat /run/fluxo-status/status.json"))
     if args.verify_only:
         address = str(ipaddress.IPv4Address(args.address)) if args.address else None
-        verify_settings(status_url, tls, address)
+        verify_settings(status_url, tls, address, report)
         return
-    _, settings_origin = settings_report(status_url, tls)
+    _, settings_origin = settings_report(status_url, tls, report)
     try:
         request_site(settings_origin + "/.well-known/fluxo-player-settings-health", tls)
     except (OSError, http.client.HTTPException) as error:
@@ -504,9 +539,9 @@ def main():
     print(f"Setup code for a device without a PIN: {code}", flush=True)
     register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
-    wait_for_player_report(read_ssh, address)
-    verify_settings(status_url, tls, address)
-    print("On the status page, choose Open Player settings.", flush=True)
+    report = wait_for_player_report(read_ssh, address)
+    verify_settings(status_url, tls, address, report)
+    print("In Server Config, choose Open Player Config.", flush=True)
     print("Before delivery, complete the offline cold-start acceptance in the Player README.", flush=True)
     open_status(status_url)
 

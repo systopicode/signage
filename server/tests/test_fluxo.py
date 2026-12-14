@@ -71,7 +71,7 @@ class ConfigTest(unittest.TestCase):
         self.assertIn("<h1>Config</h1>", page)
         self.assertIn("Foyer &lt;script&gt;", page)
         self.assertIn("<dd>5873</dd>", page)
-        self.assertNotIn("led-wand-foyer", page)
+        self.assertIn("led-wand-foyer.local", page)
         self.assertNotIn("Services and connections", page)
 
     def test_debian_mirror_migrates_factory_sources_with_one_backup(self):
@@ -163,6 +163,7 @@ class ConfigTest(unittest.TestCase):
               mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
               mock.patch.object(diagnostics, "https_health", return_value=True),
               mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(cli, "check_config_access", return_value=True),
               mock.patch.object(cli, "probe", return_value=True), mock.patch("builtins.print")):
             for wan, filter_loaded, forwards, listener, result in (
                 (False, True, False, "127.0.0.1", 0), (False, True, False, "[::1]", 0),
@@ -190,6 +191,7 @@ class ConfigTest(unittest.TestCase):
               mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
               mock.patch.object(diagnostics, "https_health", return_value=True),
               mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(cli, "check_config_access", return_value=True),
               mock.patch.object(cli, "probe", return_value=True),
               mock.patch.object(cli, "vpn_ping") as vpn, mock.patch("builtins.print")):
             self.assertEqual(cli.check(args), 0)
@@ -212,6 +214,7 @@ class ConfigTest(unittest.TestCase):
                   mock.patch.object(host, "CONTENT", data / "content"),
                   mock.patch.object(host, "atomic_write") as write,
                   mock.patch.object(host, "relay_keys", return_value={"token": "test", "api": "test"}),
+                  mock.patch.object(host, "config_pin", return_value="123456789012"),
                   mock.patch.object(host, "prepare_lan"),
                   mock.patch.object(host, "set_hostname"),
                   mock.patch.object(host, "run", side_effect=system)):
@@ -310,11 +313,13 @@ class WireGuardSetupTest(unittest.TestCase):
             with (self.subTest(route=route, link=link, handshake=handshake),
                   mock.patch.object(host, "load_site", return_value=site),
                   mock.patch.object(diagnostics, "collect", return_value={"checks": {"lan": "ok"}}),
+                  mock.patch.object(diagnostics, "storage", return_value={"total": 1024, "free": 512}),
                   mock.patch.object(diagnostics, "command", side_effect=execute),
                   mock.patch.object(cli.time, "time", return_value=1000), mock.patch.object(cli, "atomic_write") as write):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                                  {"wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
+                                  "storage": {"total": 1024, "free": 512},
                                   "player_contacts": [], "player_admin": [], "lan_devices": [],
                                   "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})
 
@@ -659,7 +664,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(host, "wan_setup_open", return_value=False)):
             cli.handover(None)
         summary = output.getvalue()
-        self.assertIn("Status page: https://led-wand-foyer.local/status", summary)
+        self.assertIn("Server Config: https://led-wand-foyer.local/config/", summary)
         self.assertIn("Device VPN IP: 10.213.67.2", summary)
         self.assertIn("SSH account: fluxo-5873", summary)
         self.assertNotIn("peer-public-key", summary)

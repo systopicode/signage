@@ -3,7 +3,7 @@
 ## Set up a Fluxo appliance before shipping
 
 1. Set up the NanoPi and verify maintenance SSH and the [site status
-   page](FERNWARTUNG.md#open-the-status-page-over-wireguard).
+   page](FERNWARTUNG.md#open-server-config-over-wireguard).
 2. In your HTTPS CMS, open **Signage → Devices → your server → Setup**.
    Copy the single line under **Fluxo Server connection**.
 3. On the NanoPi, run `sudo fluxo-server cms-connect`. Paste that line
@@ -15,7 +15,7 @@
    as held, choose **Activate**. Open the Player’s kiosk URL to see it.
    Assign at least one Player before building. Players still awaiting
    an assignment display a notice and the assigned Players can play.
-5. On `/status`, check **CMS delivery** and **Active content version**. A
+5. In Server Config at `/config/`, check **CMS delivery** and **Active content version**. A
    running service can still be waiting for its first activation. Verify
    the selected version on the Player screen. Make a second test version. Confirm that
    **Deliver** leaves playback alone, **Activate** switches the page and

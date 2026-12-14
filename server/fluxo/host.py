@@ -36,6 +36,7 @@ PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
 PLAYER_SETTINGS_PORT = 8766
 PLAYER_SETTINGS_HTTPS_PORT = 8443
 PLAYER_SETTINGS_UNIT = "fluxo-player-settings.service"
+CONFIG_URL_PATH = "/config/"
 SYSTEMD = Path("/etc/systemd/system")
 STATUS_TIMER = "fluxo-status.timer"
 TLS_CLOCK_SERVICE = "fluxo-tls-clock.service"
@@ -301,6 +302,16 @@ def mdns_config(site):
     return f'PYTHONPATH={ZEROCONF_LIBRARY}\nFLUXO_MDNS_ADDRESS={site.lan_ip}\nFLUXO_MDNS_NAMES="{names}"\n'
 
 
+def config_pin(create=False):
+    path = CONFIG / "config-pin"
+    if create and not path.exists():
+        atomic_write(path, f"{secrets.randbelow(10**12):012d}\n")
+    pin = path.read_text().strip()
+    if not re.fullmatch(r"[0-9]{12}", pin):
+        raise ValueError("Invalid Server Config PIN.")
+    return pin
+
+
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
                  player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE, settings_port=PLAYER_SETTINGS_PORT,
                  *, https_port=443, settings_https_port=PLAYER_SETTINGS_HTTPS_PORT):
@@ -308,6 +319,15 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
     names = ", ".join(f"https://{name}{suffix}" for name in site.https_names)
     settings_names = ", ".join(f"https://{name}:{settings_https_port}" for name in site.https_names)
     contact_pattern = "^/" + re.escape(PLAYER_CONTACT_PATH.lstrip("/")) + "[0-9]{4}$"
+    config_url = f"https://{{http.request.host}}:{settings_https_port}{CONFIG_URL_PATH}"
+    public_certificate = f"""handle /{site.ca_filename} {{
+		root * {device_status.parent}
+		rewrite * /public-root.crt
+		header Content-Type "application/x-x509-ca-cert"
+		header Content-Disposition "attachment; filename={site.ca_filename}"
+		header Cache-Control "no-store"
+		file_server
+	}}"""
     return f"""{{
 	admin off
 	auto_https disable_redirects
@@ -358,39 +378,23 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		header X-Fluxo-Player-Display 1
 		respond "ok" 200
 	}}
-	@old_status path /status.html /status/
-	handle @old_status {{
-		redir * /status 308
-	}}
-	@device_page path /status /.well-known/fluxo-device
-	handle @device_page {{
-		root * {device_page.parent}
-		rewrite * /{device_page.name}
+	@config_entry path /config /config/
+	handle @config_entry {{
 		header Cache-Control "no-store"
-		file_server
+		redir * {config_url} 302
 	}}
-	handle /.well-known/fluxo-device-status {{
-		root * {device_status.parent}
-		rewrite * /status.json
-		header Cache-Control "no-store"
-		file_server
-	}}
-	@player_settings_entry {{
+	@player_config_entry {{
 		method GET HEAD
-		path_regexp settings_entry ^/([0-9]{{4}}|[0-9]{{1,3}}(?:[.][0-9]{{1,3}}){{3}})/settings/?$
+		path_regexp config_entry ^/config/([0-9]{{4}}|[0-9]{{1,3}}(?:[.][0-9]{{1,3}}){{3}})/?$
 	}}
-	handle @player_settings_entry {{
+	handle @player_config_entry {{
 		header Cache-Control "no-store"
-		redir https://{{http.request.host}}:{settings_https_port}/{{re.settings_entry.1}}/settings/ 302
+		redir https://{{http.request.host}}:{settings_https_port}/config/{{re.config_entry.1}}/ 302
 	}}
-	handle /{site.ca_filename} {{
-		root * {device_status.parent}
-		rewrite * /public-root.crt
-		header Content-Type "application/x-x509-ca-cert"
-		header Content-Disposition "attachment; filename={site.ca_filename}"
-		header Cache-Control "no-store"
-		file_server
+	handle /config/* {{
+		respond 404
 	}}
+	{public_certificate}
 	@relay path /connection/websocket /connection/websocket/
 	handle @relay {{
 		rewrite * /connection/websocket
@@ -416,7 +420,7 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	}}
 	handle @empty_home {{
 		header Cache-Control "no-store"
-		redir * /status 302
+		redir * {config_url} 302
 	}}
 	handle {{
 		root * {content / 'current'}
@@ -426,15 +430,15 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 {settings_names} {{
 	bind {site.lan_ip}
 	tls internal
-	@status_link {{
-		method GET HEAD
-		path / /status /status/ /status.html
+	@config_alias path / /config
+	handle @config_alias {{
+		header Cache-Control "no-store"
+		redir * {CONFIG_URL_PATH} 302
 	}}
-	header @status_link Cache-Control "no-store"
-	redir @status_link https://{{http.request.host}}{suffix}/status 302
+	{public_certificate}
+	respond /favicon.ico 204
 	respond /.well-known/fluxo-player-settings-health "ok" 200
-	@player_settings path_regexp settings ^/[0-9.]{{4,15}}/settings(/.*)?$
-	handle @player_settings {{
+	handle {CONFIG_URL_PATH}* {{
 		reverse_proxy 127.0.0.1:{settings_port}
 	}}
 	respond 404
@@ -449,6 +453,10 @@ def device_page_html(site, template):
         hostname=escape(site.name),
         software_version=escape(__version__),
         ca_filename=site.ca_filename,
+        alias=escape(site.alias or "–"),
+        mdns_names=escape(", ".join(site.mdns_names) or "–"),
+        lan_address=escape(site.lan_address),
+        dhcp_range=escape(f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Managed by the customer network"),
     )
 
 
@@ -861,6 +869,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
         run("chown", "fluxo-dns:fluxo-dns", str(dhcp_home))
     stage = CONFIG / "staging"
     stage.mkdir(exist_ok=True, mode=0o700)
+    config_pin(create=True)
     artifacts = {
         "Caddyfile": caddy_config(site),
         "relay.json": relay_config(site, relay_keys()),

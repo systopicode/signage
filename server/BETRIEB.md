@@ -68,7 +68,7 @@
 | `/var/lib/fluxo-server/caddy` | Persistente CA samt Schlüsseln und Server-Zertifikaten |
 | `/var/lib/fluxo-server/content/releases` | Aktive manuelle Inhaltsversion und bis zu eine Rückfallversion |
 | `/var/lib/fluxo-server/content/current` | Atomar ausgetauschter Zeiger auf die aktive Version |
-| `/var/lib/fluxo-server/device/status.html` | Gerätedaten unter `/status`, unabhängig von der aktiven Inhaltsversion |
+| `/var/lib/fluxo-server/device/status.html` | Server-Config unter `/config/`, unabhängig von der aktiven Inhaltsversion |
 | `fluxo-firewall`, `fluxo-lan`, `fluxo-dns`, `fluxo-mdns` | Netztrennung, LAN-Adresse, DHCP/DNS und `.local` im isolierten LAN |
 | `fluxo-web`, `fluxo-relay`, `fluxo-zert` | Caddy, Centrifugo und USER-Taster/USB |
 | `fluxo-status.timer` | Schreibt etwa alle 30 Sekunden einen lokalen Betriebsbericht nach `/run/fluxo-status/status.json` |
@@ -96,13 +96,19 @@ WireGuard-Tunnel sind SSH und Ping erlaubt.
 Die Schnittstellen werden nicht gebrückt, und IP-Weiterleitung zwischen
 Netzen ist per Paketfilter gesperrt.
 
-### Device status page
+### Server Config
 
-Open `/status` on the server's standard HTTPS port. Before a homepage is
-published, the bare server address opens this page as well. A status link
-using the Player settings port 8443 returns to the standard port.
-The status page shows local service checks, WireGuard
-state and the current content version. The report refreshes automatically.
+Open `https://fluxo-1001.local/config/` or use the site's local alias.
+The browser follows the link to the existing maintenance HTTPS port 8443
+and prompts for the Server PIN. Setup or the first update generates a
+12-digit PIN once per Server. Authorized technicians can retrieve it with
+`sudo fluxo-server config-pin` and store it in the team password vault.
+The systemd service reads the PIN from a root-only file at start.
+Wrong PIN attempts are limited and sessions expire after 15 minutes.
+The bare server address opens Config
+until a homepage is published. Config shows service checks, WireGuard,
+Player contact and display mode, content delivery and free disk space.
+The report refreshes automatically.
 On the isolated Player LAN it also shows devices from dnsmasq leases and
 the system's IPv4 neighbor table. Names come from DHCP and may be absent.
 The server does not scan the network or publish MAC addresses. A lease
@@ -116,10 +122,10 @@ fingerprint registered by the Player setup tool or by an administrator:
     sudo fluxo-server register-player PLAYER_IP PLAYER_CERTIFICATE_SHA256
 
 The server verifies the registered Player certificate before forwarding
-settings requests. Open **Open Player settings** on the status page from
+settings requests. Choose **Open Player Config** in Server Config from
 WireGuard or the isolated Player LAN. The browser keeps the server name
-shown on the status page. The entry at
-`https://fluxo-1001.local/1002/settings` redirects to the HTTPS login on
+shown in Config. The entry at
+`https://fluxo-1001.local/config/1002/` redirects to the HTTPS login on
 port 8443. The LAN alias
 also works. Use the site CA and sign in with the Player setup code or PIN.
 The settings port is limited to the Player LAN and the approved WireGuard
@@ -250,7 +256,7 @@ Mit `sudo fluxo-server status` die aktive Version und mit
 `sudo fluxo-server check --expect-vpn` HTTPS, Centrifugo und WireGuard
 prüfen. Anschließend eine kleine HTML-Datei als eigenes Paket über
 `sudo fluxo-server publish` einspielen und im Browser am Player-LAN öffnen.
-Die separate Seite `/status` zeigt weiterhin die Gerätedaten und Betriebsprüfungen. Für
+Die separate Seite `/config/` zeigt die Gerätedaten und Betriebsprüfungen. Für
 Centrifugo lassen sich Anmeldung, Abonnement und eine
 Testnachricht über einen eigenen Testkanal prüfen. Der Token- und
 Freigabeablauf des CMS wird bei der späteren Integration abgenommen.

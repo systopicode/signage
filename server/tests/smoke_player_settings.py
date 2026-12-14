@@ -32,7 +32,7 @@ class Player(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript")
             self.end_headers()
-            self.wfile.write(b'window.history.replaceState(null, "", "/");')
+            self.wfile.write(b'window.history.replaceState(null, "", window.location.pathname);')
         else:
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
@@ -103,7 +103,7 @@ def main():
                                      env=os.environ | {"XDG_DATA_HOME": str(folder), "XDG_CONFIG_HOME": str(folder)},
                                      stdout=log, stderr=log)
         playback_route = "/players/1002/settings/"
-        entry = "/1002/settings"
+        entry = "/config/1002"
         prefix = entry + "/"
         try:
             for _ in range(60):
@@ -122,13 +122,13 @@ def main():
                 for name in names:
                     assert "Independent playback URL" in request(name, playback_route, port=content_port)
                     assert "Playback homepage" in request(name, "/", port=content_port)
-                    for alias in ("/", "/status", "/status/", "/status.html"):
+                    for alias in ("/", "/config"):
                         status_link = request(name, alias)
                         assert re.match(r"HTTP/[\d.]+ 302\b", status_link), status_link
-                        assert f"location: https://{name}:{content_port}/status" in status_link.lower(), status_link
+                        assert "location: /config/" in status_link.lower(), status_link
                         assert "cache-control: no-store" in status_link.lower(), status_link
-                    redirected = request(name, "/", "-L", "--resolve", f"{name}:{content_port}:127.0.0.1")
-                    assert status_page.read_text() in redirected, redirected
+                    redirected = request(name, "/", "-L")
+                    assert "404" in redirected and status_page.read_text() not in redirected, redirected
                     link = request(name, entry, port=content_port)
                     assert re.match(r"HTTP/[\d.]+ 302\b", link), link
                     assert f"location: https://{name}:{settings_port}{prefix}" in link.lower(), link
@@ -159,7 +159,7 @@ def main():
                     assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login
                     session = "__Secure-fluxo-player=" + "a" * 43
                     assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
-                    not_registered = request(name, "/9999/settings/")
+                    not_registered = request(name, "/config/9999/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
                 assert len(player.received) == 2
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)

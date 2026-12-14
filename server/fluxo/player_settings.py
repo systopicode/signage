@@ -1,19 +1,22 @@
 """Serve registered Player settings on the appliance's dedicated HTTPS origin."""
 import http.client
 import json
+import os
 import re
 import threading
 import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import host, player_admin
+from .server_config import ServerConfig
 
-ASSETS = {"/fluxo-logo.png", "/player-ui.css", "/player-ui.js"}
+ASSETS = {"/player-ui.css", "/player-ui.js"}
 ACTIONS = {"/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
-PATH = re.compile(r"(/([0-9.]{4,15})/settings)(/[^/]*)?")
+PATH = re.compile(r"(/config/([0-9.]{4,15}))(/[^/]*)?")
 ATTR = re.compile(rb'\b(href|src|action|formaction)="(/[a-z.-]+)"')
 NOTICE = re.compile(r"notice=[a-zA-Z0-9_-]{22}")
 SESSION = re.compile(r"[a-zA-Z0-9_-]{43}")
@@ -26,9 +29,10 @@ MAX_FORM = 4096
 class SettingsServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, handler):
+    def __init__(self, address, handler, config=None):
         super().__init__(address, handler)
         self.slots = threading.BoundedSemaphore(12)
+        self.config = config
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -62,8 +66,12 @@ class SettingsHandler(BaseHTTPRequestHandler):
     def serve(self):
         url = urlsplit(self.path)
         match = PATH.fullmatch(url.path)
-        if not match or url.netloc or url.scheme or url.fragment:
-            return self.reply(404, b"Unknown Player settings page.")
+        if url.netloc or url.scheme or url.fragment:
+            return self.reply(404, b"Page not found.")
+        if not match:
+            if url.path.startswith(host.CONFIG_URL_PATH) and self.server.config is not None:
+                return self.server.config.serve(self, url)
+            return self.reply(404, b"Page not found.")
         prefix, player, path = match.groups()
         try:
             registry = json.loads(host.PLAYER_SETTINGS_ROUTES.read_text())
@@ -108,21 +116,23 @@ class SettingsHandler(BaseHTTPRequestHandler):
         try:
             if not player_admin.connect_verified(upstream, route["fingerprint"]):
                 return self.reply(502, b"The Player certificate could not be verified.")
-            upstream.request(self.command, path + (f"?{url.query}" if url.query else ""), body=body, headers=headers)
+            upstream_prefix = route.get("prefix", "")
+            upstream.request(self.command, upstream_prefix + path + (f"?{url.query}" if url.query else ""),
+                             body=body, headers=headers)
             response = upstream.getresponse()
             content = response.read(MAX_BODY + 1)
             if len(content) > MAX_BODY:
                 return self.reply(502, b"The Player response exceeds the settings page size limit.")
-            return self.from_player(response, content, prefix, path)
+            return self.from_player(response, content, prefix, upstream_prefix)
         except (OSError, http.client.HTTPException):
             return self.reply(502, b"The Player settings could not be reached.")
         finally:
             upstream.close()
 
-    def from_player(self, response, content, prefix, path):
+    def from_player(self, response, content, prefix, upstream_prefix):
         headers = {}
         if response.status == 303:
-            location = response.getheader("Location", "")
+            location = response.getheader("Location", "").removeprefix(upstream_prefix)
             if location != "/" and not (location.startswith("/?") and NOTICE.fullmatch(location[2:])):
                 return self.reply(502, b"Unexpected Player redirect.")
             headers["Location"] = prefix + location
@@ -132,18 +142,14 @@ class SettingsHandler(BaseHTTPRequestHandler):
             headers["Set-Cookie"] = (f"{COOKIE}={session[1]}; Path={prefix}/; Secure; HttpOnly; "
                                      f"SameSite=Strict; Max-Age={session[2]}")
         kind = response.headers.get_content_type()
-        if kind == "text/html":
+        if kind == "text/html" and not upstream_prefix:
             def relative(match):
                 path = match[2].decode()
                 return match[1] + b'=".' + match[2] + b'"' if path in ASSETS or path in ACTIONS else match[0]
             content = ATTR.sub(relative, content)
-        elif path == "/player-ui.js":
-            # Deployed Players may still clear a notice by navigating to their direct UI root.
-            content = content.replace(b'window.history.replaceState(null, "", "/");',
-                                      b'window.history.replaceState(null, "", window.location.pathname);')
         return self.reply(response.status, content, headers, kind)
 
-    def reply(self, status, content, headers=None, kind="text/plain"):
+    def reply(self, status, content, headers=None, kind="text/plain", *, server_page=False):
         self.send_response(status)
         self.send_header("Content-Type", kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
         self.send_header("Content-Length", str(len(content)))
@@ -151,8 +157,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         # Safari needs an explicit same-origin policy to send Origin on form POSTs.
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; "
-                         "img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+        resources = ("style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';"
+                     if server_page else "style-src 'self'; script-src 'self'; img-src 'self';")
+        self.send_header("Content-Security-Policy", "default-src 'none'; " + resources
+                         + " frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
@@ -160,5 +168,6 @@ class SettingsHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler) as server:
+    pin = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "config-pin").read_text().strip()
+    with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler, ServerConfig(pin)) as server:
         server.serve_forever()

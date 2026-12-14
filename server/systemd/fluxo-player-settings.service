@@ -1,11 +1,12 @@
 [Unit]
-Description=Fluxo HTTPS relay for registered Player settings
+Description=Fluxo Server and Player Config
 After=fluxo-status.service
 
 [Service]
 WorkingDirectory=/usr/local/lib/fluxo-server
 ExecStart=/usr/bin/python3 -BEs -m fluxo.player_settings
 DynamicUser=yes
+LoadCredential=config-pin:/etc/fluxo-server/config-pin
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

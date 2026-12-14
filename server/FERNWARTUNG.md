@@ -7,8 +7,8 @@ only the ports that the maintenance role needs.
 | Maintenance endpoint | Hub relay target |
 | --- | --- |
 | `10.213.67.1:21001` | `fluxo-1001` at `10.213.67.2:22` |
-| `https://fluxo-1001.local/status` | `fluxo-1001` at `10.213.67.2:443` |
-| `https://fluxo-1001.local:8443/1002/settings/` | Player settings on `fluxo-1001` at `10.213.67.2:8443` |
+| `https://fluxo-1001.local/config/` | `fluxo-1001` at `10.213.67.2:443`, then port 8443 |
+| `https://fluxo-1001.local:8443/config/1002/` | Player settings on `fluxo-1001` at `10.213.67.2:8443` |
 
 The SSH client authenticates to the box itself. The hub forwards encrypted
 SSH and HTTPS. It keeps IPv4 and IPv6 forwarding disabled in the WireGuard
@@ -118,13 +118,13 @@ device password when sudo prompts. The NanoPi verifies the signature
 using its installed Ed25519 public key before unpacking or running the
 release. It rejects older releases. The updater validates the new Caddy
 configuration and refreshes the appliance code, web configuration and
-status page. It preserves the site configuration, content, certificate
+Server Config. It preserves the site configuration, content, certificate
 store and active maintenance access. It restarts the web and Player settings
 services, the certificate button service, and DNS and mDNS on the isolated
 LAN. It reloads the firewall to add the Player settings port to the approved
 interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
-Verify a second maintenance SSH connection and the browser status page
+Verify a second maintenance SSH connection and Server Config in the browser
 after the update. Check **Software version**, then **CMS delivery** if the
 site uses CMS content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
@@ -226,7 +226,7 @@ available through a browser on the site's network. An isolated Player LAN
 may have no route to a public download. When playback resumes, check the
 installed version in the Player's settings.
 
-## Open the status page over WireGuard
+## Open Server Config over WireGuard
 
 1. Map `fluxo-1001.local` to `10.213.67.1` on the maintenance computer.
    The LAN alias resolves locally through mDNS.
@@ -246,15 +246,14 @@ installed version in the Player's settings.
    approved trust store. If Firefox uses a separate trust store, ask
    your administrator to apply the browser's trust policy. Keep TLS
    validation enabled.
-4. Open [the maintenance status page](https://fluxo-1001.local/status).
-   Older bookmarks ending in `/status.html` redirect to `/status`.
-   It should return HTTP 200. The root path `/` can return 404 until a
-   content package is installed. Once HTTPS works, the status page
-   offers a copy of the public certificate for another device.
+4. Open [Server Config](https://fluxo-1001.local/config/) and enter the
+   12-digit Server PIN from the team vault. An authorized technician can
+   retrieve it with `sudo fluxo-server config-pin`. The authenticated page offers
+   a copy of the public certificate for another device.
 
-Open **Open Player settings** from the status page. The link keeps the
+Choose **Open Player Config** in Server Config. The link keeps the
 server name used to open that page and starts at a path such as
-`/1002/settings`. That path redirects to the HTTPS login on port 8443.
+`/config/1002/`. That path redirects to the HTTPS login on port 8443.
 The playback origin uses port 443. In the isolated Player LAN, use the device name or its configured .local alias.
 Through WireGuard, use the device name configured on the maintenance
 computer. The macOS helper configures hostname-scoped SSL trust. Use
@@ -331,8 +330,8 @@ checks pass.
 1. Set up the Player on the assigned Server's isolated LAN with its
    intended address, approved signed app and HTTPS profile. Finish the
    Player setup on the bench. It waits for the Server's status report to
-   confirm the Player certificate and opens the status page.
-2. On the Player LAN, open **Open Player settings** on the status page.
+   confirm the Player certificate and opens Server Config.
+2. On the Player LAN, choose **Open Player Config** in Server Config.
    Verify the trusted HTTPS sign-in screen and confirm that the assigned
    content plays after a restart. Record the Player ID and address in
    the handover.

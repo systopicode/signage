@@ -11,7 +11,7 @@
     .brand::after { content: ""; position: absolute; inset: auto auto 0; width: 44px; height: 3px; background: #fcb60c; }
     main { max-width: 42rem; margin: 0 auto; padding: clamp(1rem, 5vw, 2rem); }
     h1 { margin: 0; line-height: 1.2; font-size: clamp(1.5rem, 4vw, 2rem); overflow-wrap: anywhere; }
-    section { margin-top: 1.75rem; }
+    section { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #ccd5d9; }
     h2 { margin: 0; font-size: 1.25rem; }
     dl { margin: 0.4rem 0 0; }
     dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid #ccd5d9; }
@@ -22,11 +22,19 @@
     .contacts { margin: 0.4rem 0 0; padding: 0; list-style: none; }
     .contacts li { overflow-wrap: anywhere; padding: 0.55rem 0; border-bottom: 1px solid #ccd5d9; }
     .contact-name { display: block; font-weight: 650; }
-    .action { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; margin: 0.4rem 0; padding: 0.45rem 0.9rem; border: 1px solid #1f3a45; border-radius: 0.45rem; color: #1f3a45; background: #fff; font-weight: 650; text-decoration: none; }
+    .action, summary { box-sizing: border-box; min-height: 44px; padding: 0.55rem 0.9rem; border: 1px solid #c1ccd1; border-radius: 0.45rem; color: #1f3a45; background: #fff; font-weight: 650; }
+    .action { display: inline-flex; align-items: center; margin: 0.4rem 0; text-decoration: none; }
+    details { margin-top: 0.7rem; }
+    summary { cursor: pointer; }
     .action:hover { border-color: #1f3a45; }
     .contacts .action { background: #fcb60c; border-color: #fcb60c; color: #161c1f; }
     .contacts .action:hover { border-color: #1f3a45; }
-    .action:focus-visible { outline: 3px solid #835900; outline-offset: 3px; }
+    :is(.action, summary):focus-visible { outline: 3px solid #835900; outline-offset: 3px; }
+    .healthy { color: #17613a; }
+    .fault { color: #9c2c22; font-weight: 650; }
+    .sign-in { display: grid; gap: 0.4rem; max-width: 20rem; }
+    .sign-in input { min-height: 44px; padding: 0 0.7rem; border: 1px solid #83949d; border-radius: 0.45rem; font: inherit; }
+    .sign-in button { justify-self: start; font: inherit; font-weight: 650; }
   </style>
 </head>
 <body>
@@ -47,6 +55,8 @@
   <main>
     <h1>Config</h1>
     <p class="note">$label</p>
+    <form method="post" action="./logout"><button class="action">Sign out</button></form>
+    <p class="note" id="updated" role="status">Reading server status …</p>
     <p class="warning" id="maintenance" role="status" hidden></p>
     <section aria-labelledby="players">
       <h2 id="players">Players</h2>
@@ -54,9 +64,18 @@
       <ul class="contacts" id="player-contacts"></ul>
     </section>
     <section aria-labelledby="network">
-      <h2 id="network">Other devices on the Player LAN</h2>
-      <p class="note" id="lan-summary">Loading network information …</p>
-      <ul class="contacts" id="lan-devices"></ul>
+      <h2 id="network">Network</h2>
+      <dl>
+        <div><dt>Player LAN</dt><dd id="lan-mode">–</dd></div>
+        <div><dt>Server address</dt><dd>$lan_address</dd></div>
+        <div><dt>DHCP range</dt><dd>$dhcp_range</dd></div>
+        <div><dt>WireGuard</dt><dd id="wireguard">–</dd></div>
+      </dl>
+      <details>
+        <summary>Other devices on the Player LAN</summary>
+        <p class="note" id="lan-summary">Loading network information …</p>
+        <ul class="contacts" id="lan-devices"></ul>
+      </details>
     </section>
     <section aria-labelledby="certificate">
       <h2 id="certificate">HTTPS certificate</h2>
@@ -68,10 +87,17 @@
       <dl>
         <div><dt>Device ID</dt><dd>$device_id</dd></div>
         <div><dt>Hostname</dt><dd>$hostname</dd></div>
+        <div><dt>Local alias</dt><dd>$alias</dd></div>
+        <div><dt>Offline names on the LAN</dt><dd>$mdns_names</dd></div>
         <div><dt>Software version</dt><dd>$software_version</dd></div>
         <div><dt>Active content version</dt><dd id="content-version">–</dd></div>
         <div><dt>CMS delivery</dt><dd id="cms-delivery">–</dd></div>
+        <div><dt>Storage available</dt><dd id="storage">–</dd></div>
       </dl>
+    </section>
+    <section aria-labelledby="checks">
+      <h2 id="checks">Service checks</h2>
+      <dl id="service-checks"><div><dt>Server</dt><dd>–</dd></div></dl>
     </section>
   </main>
   <script>
@@ -86,7 +112,7 @@
       const verified = Array.isArray(status?.player_admin) ? status.player_admin : [];
       contacts.replaceChildren();
       summary.textContent = !status ? 'Player information is unavailable.'
-        : verified.length ? ''
+        : verified.length ? verified.length + (verified.length === 1 ? ' verified Player' : ' verified Players')
         : players.length ? 'No Player settings are available yet.'
         : 'No Players registered and no recent app check-ins.';
       const registeredIds = new Set(verified.map(player => player.id));
@@ -117,9 +143,9 @@
         if (hasSettings && hasRoute) {
           const link = document.createElement('a');
           link.className = 'action';
-          link.href = '/' + settingsId + '/settings';
-          link.textContent = 'Open Player settings';
-          link.setAttribute('aria-label', 'Open Player settings for ' + label + ' at ' + address);
+          link.href = './' + settingsId + '/';
+          link.textContent = 'Open Player Config';
+          link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address);
           row.append(link);
         }
         if (contact?.display) {
@@ -151,7 +177,29 @@
         : list.childElementCount ? 'From DHCP leases and recent network activity. Register a Player to enable its settings link.'
         : 'No other devices observed on the Player LAN.';
     }
+    function showChecks(status) {
+      const list = document.getElementById('service-checks');
+      const labels = {lan: 'Player LAN', https: 'HTTPS · TCP 443', relay: 'Centrifugo · local', firewall: 'Firewall',
+        certificate_button: 'USB certificate export button', dhcp: 'DHCP · UDP 67', dns: 'DNS · TCP/UDP 53', mdns: 'mDNS · UDP 5353'};
+      list.replaceChildren();
+      for (const [key, label] of Object.entries(labels)) {
+        const result = status?.checks?.[key];
+        const external = ['dhcp', 'dns', 'mdns'].includes(key) && status?.lan_mode === 'kundennetz';
+        const row = document.createElement('div');
+        const name = document.createElement('dt');
+        const value = document.createElement('dd');
+        name.textContent = label;
+        value.textContent = external ? 'Managed by the customer network'
+          : result === 'ok' ? 'OK' : result === 'fault' ? 'Check required' : 'Unavailable';
+        value.className = result === 'ok' ? 'healthy' : result === 'fault' ? 'fault' : '';
+        row.append(name, value);
+        list.append(row);
+      }
+    }
     function showReport(status) {
+      document.getElementById('updated').textContent = status
+        ? 'Last checked ' + new Date(status.updated_at * 1000).toLocaleTimeString()
+        : 'Live server status is unavailable. The page will retry automatically.';
       const maintenance = document.getElementById('maintenance');
       const wan = status?.wan_maintenance;
       maintenance.hidden = wan !== true && wan !== null;
@@ -163,15 +211,29 @@
       const delivery = status?.cms_delivery;
       document.getElementById('cms-delivery').textContent = delivery === 'unconfigured' ? 'Not configured'
         : delivery === 'running' ? 'Service running' : delivery === 'stopped' ? 'Service stopped' : 'Unavailable';
+      document.getElementById('lan-mode').textContent = status?.lan_mode === 'isoliert' ? 'Isolated'
+        : status?.lan_mode === 'kundennetz' ? 'Customer network' : 'Unavailable';
+      const vpn = status?.wireguard;
+      document.getElementById('wireguard').textContent = vpn === 'connected' ? 'Connected'
+        : vpn === 'disconnected' ? 'Disconnected' : vpn === 'inactive' ? 'Not configured' : 'Unavailable';
+      const storage = status?.storage;
+      const gib = bytes => (bytes / (1024 ** 3)).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' GiB';
+      document.getElementById('storage').textContent = storage
+        ? gib(storage.free) + ' free of ' + gib(storage.total) : 'Unavailable';
       showPlayers(status);
       showLanDevices(status);
+      showChecks(status);
     }
     async function refreshStatus() {
       let report = null;
       const request = new AbortController();
       const timeout = setTimeout(() => request.abort(), 5000);
       try {
-        const response = await fetch('/.well-known/fluxo-device-status', { cache: 'no-store', signal: request.signal });
+        const response = await fetch('./status.json', { cache: 'no-store', signal: request.signal });
+        if (response.status === 401) {
+          window.location.replace('./');
+          return;
+        }
         if (response.ok) {
           const status = await response.json();
           const serverDate = Date.parse(response.headers.get('Date'));
