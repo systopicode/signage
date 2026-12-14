@@ -304,6 +304,8 @@ retrieve it with `sudo fluxo-server config-password`. The Server Config
 session authorizes device name changes, external website rules and live data
 sources. The **Player PIN** unlocks the individual Player’s Config, which
 is also accessible from the Server Config.
+The [CMS connection step](CMS-AGENT.md) uses the setup line from
+the CMS and the local device password for sudo.
 You can change the name shown in Server Config under **Device settings**.
 The installed Device ID and the existing network names also appear in Config.
 

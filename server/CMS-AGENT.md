@@ -6,20 +6,28 @@
    [Server Config](FERNWARTUNG.md#open-server-config-over-wireguard).
 2. In your HTTPS CMS, open **Signage → Devices → your server → Setup**.
    Copy the single line under **Fluxo Server connection**.
-3. On the NanoPi, run `sudo fluxo-server cms-connect`. Paste that line
-   and press Enter. The installer checks the CMS certificate, the hub
-   address and the server key. The key stays out of shell history and
-   is stored for the restricted delivery service.
-4. In the CMS, assign a page to the Player. Choose **Build** and preview
-   the result using **Open**. Choose **Deliver**. Once the version appears
-   as held, choose **Activate**. Open the Player’s kiosk URL to see it.
-   Assign at least one Player before building. Players still awaiting
-   an assignment display a notice and the assigned Players can play.
-5. In Server Config at `/config/`, check **CMS delivery** and **Active content version**. A
-   running service can still be waiting for its first activation. Verify
-   the selected version on the Player screen. Make a second test version. Confirm that
-   **Deliver** leaves playback alone, **Activate** switches the page and
-   **Roll back** restores it. Check playback with the hub offline.
+3. On the maintenance computer run `python3 server/setup-host.py cms-connect fluxo-1001`
+   with the installed server's SSH alias. At the NanoPi console you can run
+   `sudo fluxo-server cms-connect`. Enter the device password at the sudo
+   prompt and paste the CMS connection at the hidden prompt that follows.
+   The command verifies the CMS certificate, the final hub address and the
+   server key. The key is stored for the restricted delivery service.
+4. In the CMS, assign a page to at least one Player. For separate delivery
+   and activation, turn off automatic activation on the CMS server. Choose **Build** and use
+   **Open** to preview it. Choose **Deliver**, wait until the version is held,
+   then choose **Activate**.
+5. In Server Config, sign in with the Server Config password and choose
+   **Open Player Config**. In the new tab enter that Player's PIN or its
+   initial setup code. Copy **Kiosk URL** from the Player in the CMS and
+   replace `<server>` with the NanoPi's local host name, for example
+   `fluxo-1001.local`. Enter it as **Start URL** under **Device settings**
+   and choose **Save and start**. See the
+   [Player setup guide](../player/README.md).
+6. Under **CMS delivery** and **Active content version** in Server Config,
+   verify that the delivery service is running and the expected version is
+   active. Check the actual Player output. In a separate test assignment
+   confirm **Deliver** leaves playback alone, **Activate** switches the page
+   and **Roll back** restores it. Disconnect WAN for a cold-start check.
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
 serving its last active version during a hub outage and after a restart.
@@ -33,7 +41,8 @@ Android fleet telemetry remain outside this delivery mode. Use the
 local Player settings or the approved maintenance tools. The separate
 DEV relay below supports browser commands for development.
 
-The appliance keeps enough verified content for its active version, a
+The appliance verifies the CMS manifest checksum and each asset before
+activating a version. It keeps enough verified content for its active version, a
 pending delivery and its previous held version. Downloads are bounded by
 the manifest size. Before activation the agent verifies file checksums and
 repairs missing or damaged assets while the current version keeps playing. Old

@@ -2,10 +2,9 @@
 
 Fluxo Signage: public screens, touch terminals and presentation walls fed
 from Fluxo CMS. The CMS builds an immutable content version for each server
-from its assigned Players. A separate DEV server can fetch and activate those
-versions through the CMS hub. For the Debian 13 NanoPi appliance, see the
-installation and content delivery notes below. WireGuard provides remote
-maintenance.
+from its assigned Players. The Debian 13 NanoPi appliance fetches and verifies
+these versions over HTTPS. Its active version remains available without the
+CMS or Internet. WireGuard provides remote maintenance.
 
 Playback runs in a regular browser. Open the published HTTPS kiosk URL on
 the player device to show the page assigned in the CMS. The optional
@@ -37,12 +36,12 @@ The package includes the following components.
   `bin/build.php` does the same from the command line. *Open* plays a
   version in the browser on the isolated preview host (`signage/preview/<server id>/<number>/`,
   `src/Preview/`).
-- On DEV, *Deliver*, *Activate* and *Roll back* use the CMS hub protocol
-  (`signage/hub/v1/`, `src/Hub/Endpoint.php`). On the R3S-LTS appliance,
-  transfer a complete Phase 7 export and run `fluxo-server publish --cms-export`.
-  CMS push and remote commands on the appliance still need their own integration.
-- [CMS delivery agent](server/CMS-AGENT.md) — Debian development setup
-  for CMS deliveries, the browser player and the hub protocol.
+- On the appliance and on DEV, *Deliver*, *Activate* and *Roll back* use the
+  CMS hub protocol (`signage/hub/v1/`, `src/Hub/Endpoint.php`). For a manual
+  delivery to an appliance without active CMS content, use
+  `fluxo-server publish --cms-export` with a complete export.
+- [Connect the appliance to the CMS](server/CMS-AGENT.md) and follow the
+  delivery and offline acceptance steps. The same guide covers separate DEV servers.
 - `bin/import-hotfolder.php` — takes a legacy hotfolder (`4x2A_Title.pdf`,
   `Welcome.txt`, `config.txt`, `screensaver_*`) over into a site as pages
   and media.
@@ -59,9 +58,9 @@ php vendor/systopic/signage/bin/build.php <server id or name> <site url>
 
 ```
 
-Use **Open** on the version in the CMS to preview it. For the versioned
-rollout through an agent, use a separate DEV environment as described in
-[CMS delivery agent](server/CMS-AGENT.md). The CMS and System checkouts
+Use **Open** on the version in the CMS to preview it. To deliver and activate
+the version on a paired server, follow the [CMS delivery guide](server/CMS-AGENT.md).
+The CMS and System checkouts
 must include `Sources::page()` and `Http\Sources` respectively.
 
 ## Local publishing on Plesk

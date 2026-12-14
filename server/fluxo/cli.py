@@ -418,6 +418,8 @@ def handover(_args):
         ("Hub VPN IP", site.vpn_gateway or "–"),
         ("VPN endpoint", site.vpn_endpoint),
         ("Software version", __version__),
+        ("CMS delivery", {"running": "service running", "stopped": "service stopped",
+                          "unconfigured": "not configured"}[diagnostics.cms_delivery_state()]),
         ("SSH account", site.name),
         ("SSH-Port", "22 over WireGuard"),
         ("Temporary WAN SSH", {True: "open", False: "closed", None: "unknown"}[wan]),
@@ -437,6 +439,9 @@ def handover(_args):
         print(f"SSH host public key: {public_key}")
         print(f"SSH host key fingerprint: {fingerprint}")
     print("Update the vault reference if you stored the password under a different name.")
+    if not host.CMS_CONFIG.is_file():
+        print("For CMS playback, copy the connection from Signage → Devices → your server → Setup.")
+        print("Connect from the maintenance computer with setup-host.py cms-connect or run sudo fluxo-server cms-connect here.")
     return 0
 
 

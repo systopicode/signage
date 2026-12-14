@@ -471,16 +471,28 @@ def install(args):
                              "Read the last message above. Debian is already installed.")
 
 
-def update(args):
+def maintenance_ssh(args):
     if re.fullmatch(r"fluxo-[0-9]{4}", args.target) is None:
         raise ValueError("Use a configured Fluxo SSH alias, for example fluxo-1001.")
+    ssh = ["-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes"]
+    if args.ssh_config:
+        ssh += ["-F", str(args.ssh_config.expanduser().resolve(strict=True))]
+    return ssh
+
+
+def connect_cms(args):
+    ssh = maintenance_ssh(args)
+    print("In the CMS, open Signage → Devices → your server → Setup and copy the Fluxo Server connection.", flush=True)
+    print("Enter the NanoPi device password when sudo asks for it. Paste the CMS connection at the next prompt.", flush=True)
+    subprocess.run(["ssh", *ssh, "-t", args.target, "sudo /usr/local/bin/fluxo-server cms-connect"], check=True)
+
+
+def update(args):
+    ssh = maintenance_ssh(args)
     if args.from_checkout and args.signature:
         raise ValueError("Use a signature with --release.")
     if args.release and not args.signature:
         raise ValueError("Provide the release signature with --signature.")
-    ssh = ["-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes"]
-    if args.ssh_config:
-        ssh += ["-F", str(args.ssh_config.expanduser().resolve(strict=True))]
     remote = ".fluxo-update-" + uuid.uuid4().hex
     target = args.target
     with tempfile.TemporaryDirectory(prefix="fluxo-update-") as work:
@@ -557,6 +569,9 @@ def main():
     upgrade.add_argument("--signature", type=Path, help="detached Ed25519 signature for --release")
     upgrade.add_argument("--player-apk", type=Path, help="approved signed APK to install after the Server check")
     upgrade.add_argument("--player-id", help="four-digit ID of the registered Player to update")
+    connection = commands.add_parser("cms-connect", help="connect a NanoPi to its CMS using the maintenance SSH alias")
+    connection.add_argument("target", help="configured Fluxo SSH alias, for example fluxo-1001")
+    connection.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")
     packaging.add_argument("archive", type=Path)
     args = parser.parse_args()
@@ -571,7 +586,7 @@ def main():
         args.cache = args.cache.expanduser().resolve()
     try:
         {"setup": setup, "prepare": prepare, "probe": probe, "install": install,
-         "update": update_site, "pack-release": pack_release}[args.command](args)
+         "update": update_site, "cms-connect": connect_cms, "pack-release": pack_release}[args.command](args)
     except (EOFError, ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"fluxo Setup: {exc}\n")
 

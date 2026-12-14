@@ -45,9 +45,11 @@ def verify_hub(config):
             report = json.loads(response.read(65536))
     except (OSError, ValueError) as error:
         raise ValueError(f"Cannot verify the CMS connection ({error}). Check the address and server key.") from None
-    if not isinstance(report, dict) or report.get("protocol") != 1 or not isinstance(report.get("server"), dict):
+    server = report.get("server") if isinstance(report, dict) else None
+    if (not isinstance(server, dict) or report.get("protocol") != 1
+            or type(server.get("id")) is not int or server["id"] < 1):
         raise ValueError("The CMS did not return server information. Check the hub address.")
-    return report["server"]
+    return server
 
 
 def connect(static):

@@ -17,6 +17,7 @@ MAX_DATA = 64 * 1024
 HOSTNAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}")
 FEED_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
 PLAYER_ID = re.compile(r"[0-9]{4}")
+FINGERPRINT = re.compile(r"[a-f0-9]{64}")
 LOG = logging.getLogger(__name__)
 
 
@@ -125,7 +126,9 @@ class NetworkPolicy:
         try:
             report = json.loads(host.PLAYER_SETTINGS_ROUTES.read_text())
             if abs(time.time() - report["updated_at"]) <= 95:
-                return {key: item["address"] for key, item in report["routes"].items() if PLAYER_ID.fullmatch(key)}
+                return {key: (item["address"], item["fingerprint"])
+                        for key, item in report["routes"].items()
+                        if PLAYER_ID.fullmatch(key) and FINGERPRINT.fullmatch(item["fingerprint"])}
         except (OSError, ValueError, KeyError, TypeError):
             pass
         return {}
@@ -158,31 +161,40 @@ class NetworkPolicy:
                     raise ValueError("Select a currently verified Player.")
                 if supplied.get("enabled") is False:
                     policy["players"].pop(name, None)
-                elif name not in self.players():
-                    raise ValueError("Select a currently verified Player.")
-                elif self.isolated:
+                else:
+                    player = self.players().get(name)
+                    if player is None:
+                        raise ValueError("Select a currently verified Player.")
+                    if not self.isolated:
+                        raise ValueError("External Player playback requires the isolated Player LAN.")
                     website = https_url(supplied.get("url", ""))
                     hosts = sorted({website.hostname, *(hostname(item) for item in supplied.get("hosts", "").split())})
                     if len(hosts) > 20:
                         raise ValueError("Use up to 20 exact DNS names per Player.")
-                    policy["players"][name] = {"url": website.geturl(), "hosts": hosts}
-                else:
-                    raise ValueError("External Player playback requires the isolated Player LAN.")
+                    policy["players"][name] = {
+                        "url": website.geturl(), "hosts": hosts, "fingerprint": player[1],
+                    }
             else:
                 raise ValueError("Unknown network setting.")
             atomic_write(self.path, json.dumps(policy) + "\n")
         LOG.info("Server Config updated %s %s", operation, name)
 
     def player_policy(self, player_id, source):
-        if not self.isolated or self.players().get(player_id) != source:
+        player = self.players().get(player_id)
+        if not self.isolated or player is None or player[0] != source:
             return None
-        return self.policy()["players"].get(player_id)
+        rule = self.policy()["players"].get(player_id)
+        if rule is not None and rule.get("fingerprint") == player[1]:
+            return {"url": rule["url"], "hosts": rule["hosts"]}
+        return None
 
     def allows(self, source, name):
-        for player_id, address in self.players().items():
-            if self.isolated and address == source:
+        if not self.isolated:
+            return False
+        for player_id, (address, fingerprint) in self.players().items():
+            if address == source:
                 settings = self.policy()["players"].get(player_id)
-                if settings is not None and name in settings["hosts"]:
+                if settings is not None and settings.get("fingerprint") == fingerprint and name in settings["hosts"]:
                     return True
                 with self.lock:
                     if len(self.blocked) >= 64 and player_id not in self.blocked:
@@ -196,12 +208,17 @@ class NetworkPolicy:
 
     def snapshot(self):
         data = self.policy()
+        players = self.players()
         with self.lock:
             failed = self.failures.copy()
             blocked = self.blocked.copy()
         return {
             "isolated": self.isolated, "proxy_port": host.PLAYER_EGRESS_PORT,
-            "players": data["players"],
+            "players": {player_id: {
+                "url": rule["url"], "hosts": rule["hosts"],
+                "needs_approval": not rule.get("fingerprint") or (
+                    player_id in players and players[player_id][1] != rule["fingerprint"]),
+            } for player_id, rule in data["players"].items()},
             "blocked": blocked,
             "feeds": {name: {
                 **feed, "updated_at": self.updated(name), "failed": name in failed,

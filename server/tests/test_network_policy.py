@@ -15,11 +15,15 @@ class NetworkPolicyTest(unittest.TestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.folder = Path(directory)
         self.policy = NetworkPolicy(self.folder, "172.27.73.1", True)
-        routes = self.folder / "players.json"
-        routes.write_text(json.dumps({"updated_at": time.time(), "routes": {
-            "1002": {"address": "172.27.73.194"}, "1003": {"address": "172.27.73.195"},
+        self.routes = self.folder / "players.json"
+        self.write_players("a")
+        self.enterContext(patch.object(host, "PLAYER_SETTINGS_ROUTES", self.routes))
+
+    def write_players(self, identity):
+        self.routes.write_text(json.dumps({"updated_at": time.time(), "routes": {
+            "1002": {"address": "172.27.73.194", "fingerprint": identity * 64},
+            "1003": {"address": "172.27.73.195", "fingerprint": "b" * 64},
         }}))
-        self.enterContext(patch.object(host, "PLAYER_SETTINGS_ROUTES", routes))
 
     def test_explicit_website_scope_and_revocation(self):
         self.assertFalse(self.policy.allows("172.27.73.194", "site.example.org"))
@@ -37,6 +41,28 @@ class NetworkPolicyTest(unittest.TestCase):
         self.policy.isolated = False
         with self.assertRaisesRegex(ValueError, "isolated"):
             self.policy.update("player", {"name": "1002", "enabled": True, "url": "https://site.example.org"})
+
+    def test_existing_rules_require_approval_and_never_transfer_to_a_replacement(self):
+        url = "https://site.example.org/start"
+        options = {"name": "1002", "enabled": True, "url": url}
+        address = "172.27.73.194"
+        self.policy.path.write_text(json.dumps({"feeds": {}, "players": {
+            "1002": {"url": url, "hosts": ["site.example.org"]},
+        }}))
+        for approve in (False, True):
+            with self.subTest(approved_before_replacement=approve):
+                if approve:
+                    self.policy.update("player", options)
+                    self.assertTrue(self.policy.allows(address, "site.example.org"))
+                    self.write_players("c")
+                self.assertFalse(self.policy.allows(address, "site.example.org"))
+                self.assertIsNone(self.policy.player_policy("1002", address))
+                self.assertEqual(self.policy.snapshot()["players"]["1002"], {
+                    "url": url, "hosts": ["site.example.org"], "needs_approval": True,
+                })
+        self.policy.update("player", options)
+        self.assertTrue(self.policy.allows(address, "site.example.org"))
+        self.assertFalse(self.policy.snapshot()["players"]["1002"]["needs_approval"])
 
     def test_feed_state_is_local_and_expires(self):
         self.policy.update("feed", {"name": "weather", "enabled": True,

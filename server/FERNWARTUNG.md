@@ -141,7 +141,12 @@ VPN HTTPS policy during this routine update.
 After updating from a release with a separate network PIN, the Server
 Config session authorizes website rules and live data sources. The updater
 removes the previous PIN file after the health check. The Server Config
-password, existing network rules and Player PINs carry over.
+password and Player PINs carry over. Existing website rules from before
+0.1.46 appear under the relevant Player with **Approval required**. The rule
+can be enabled and saved once the correct Player is verified. From then on
+the approval is tied to that Player’s certificate. A replaced or
+reprovisioned Player needs its own approval, even with the same device ID.
+Local CMS playback continues while a website rule awaits approval.
 
 Debian package updates use the existing SSH session. Review them with
 `sudo apt-get update` and `apt-get -s upgrade` before applying them in the

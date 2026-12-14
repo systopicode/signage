@@ -144,7 +144,7 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    zeigt er die Schritte für Maus und HDMI an. Nach der Freigabe mit Enter
    erneut nach der Box suchen.
    Beim ersten Durchlauf das SSH-Ziel und den freigegebenen SHA-256-Wert
-   der signierten APK angeben. Der Assistent findet die Statusseite selbst
+   der signierten APK angeben. Der Assistent findet die Server-Config selbst
    und speichert das SSH-Ziel und den Hash der geprüften APK. Für weitere
    Boxen denselben Starter öffnen und die gewünschte Box auswählen, falls
    mehrere angeschlossen sind. Der Assistent registriert den Player und
@@ -155,13 +155,18 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    einmal am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
-   Die vom Assistenten geöffnete Server-Config mit der Server-PIN entsperren.
+   Die vom Assistenten geöffnete Server-Config mit dem Server-Config-Passwort entsperren.
    Beim Eintrag **Player awaiting setup** auf **Open Player Config** klicken. Zugangscode aus dem
    Assistenten für die erste Anmeldung verwenden. Im Browser ID, Label,
    Start-URL und PIN eingeben und **Save and start** drücken. Nach
    erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
+
+Für CMS-Inhalte **Kiosk URL** aus der Player-Zuweisung kopieren und
+`<server>` durch den lokalen NanoPi-Namen ersetzen, etwa `fluxo-1001.local`.
+Diese Adresse als **Start URL** eintragen. Die Ausspielung braucht eine aktive
+CMS-Version auf dem NanoPi. [CMS-Verbindung und erste Auslieferung](../server/CMS-AGENT.md)
 
 Im Browser beendet **Sign out** oben in der Player Config die Sitzung.
 Direkt am Display sperrt **Back to playback** die Config und startet die

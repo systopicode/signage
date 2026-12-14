@@ -121,6 +121,7 @@
       <form class="network-rules" data-operation="player">
         <input type="hidden" name="name">
         <label class="check"><input type="checkbox" name="enabled">Allow external website</label>
+        <p class="note status-warning website-approval" hidden></p>
         <details>
           <summary>Website access</summary>
           <div class="detail-body">
@@ -290,13 +291,18 @@
     function showWebsite(form, id, rule, canEnable) {
       const blocked = networkRules.blocked?.[id];
       form.querySelector('.website-info').hidden = canEnable;
+      const approval = form.querySelector('.website-approval');
+      approval.hidden = !rule?.needs_approval;
+      approval.textContent = canEnable
+        ? 'Approval required. Enable and save to approve website access for this Player.'
+        : 'Approval required. Connect the verified Player to enable website access.';
       const blockedHost = form.querySelector('.blocked-host');
       blockedHost.hidden = !blocked;
       blockedHost.textContent = blocked ? 'Last blocked host: ' + blocked.host + ' · ' + new Date(blocked.time * 1000).toLocaleString() : '';
       form.elements.name.value = id;
       form.dataset.canEnable = canEnable ? 'yes' : 'no';
       if (!form.hasAttribute('data-edited')) {
-        form.elements.enabled.checked = Boolean(rule);
+        form.elements.enabled.checked = Boolean(rule && !rule.needs_approval);
         form.elements.url.value = rule?.url || '';
         form.elements.hosts.value = rule?.hosts?.join('\n') || '';
       }

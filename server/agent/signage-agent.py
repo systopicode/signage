@@ -96,7 +96,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.7.3'
+AGENT = '0.7.4'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -426,6 +426,8 @@ class Agent:
         files = manifest.get('files')
         if not isinstance(files, dict) or not all(name in files for name in GENERATED):
             raise HubError(f'manifest v{number}: missing file list or player files')
+        if (self.content_only or expected) and manifest.get('contentHash') != content_hash(files):
+            raise HubError(f'manifest v{number}: file list checksum differs')
         # A newer manifest can reuse a held file, but cannot change its contents.
         held_files = {}
         for held in self.held():
@@ -920,6 +922,14 @@ def safe_path(path):
     parts = path.split('/')
     if path.startswith('/') or any(part in ('', '.', '..') for part in parts) or '\\' in path:
         raise HubError(f'manifest: bad path {path!r}')
+
+
+def content_hash(files):
+    """Match the CMS Manifest::contentHash encoding, sorting only file paths."""
+    ordered = dict(sorted(files.items()))
+    encoded = json.dumps(ordered, ensure_ascii=False, separators=(',', ':'))
+    escaped = re.sub(r'[^\x00-\x7f]', lambda match: json.dumps(match[0])[1:-1], encoded)
+    return hashlib.sha256(escaped.encode('ascii')).hexdigest()
 
 
 def safe_address(address):

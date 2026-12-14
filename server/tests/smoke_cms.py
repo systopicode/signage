@@ -18,14 +18,29 @@ from test_phase7 import agent, assets, manifest
 
 def main():
     first = assets(1, "First CMS page")
+    first["media/Grüße 🖥.txt"] = b"Portable CMS filenames"
     second = assets(2, "Second CMS page")
     versions = {1: manifest(1, first), 2: manifest(2, second)}
     versions[2]["files"]["player/player.js"]["v"] = 1
+    manifest_class = Path(__file__).resolve().parents[2] / "src/Export/Manifest.php"
+    for version in versions.values():
+        version["contentHash"] = subprocess.check_output(
+            ["php", "-r", r'require $argv[1]; $m = new Systopic\Signage\Export\Manifest();'
+             r'foreach (json_decode(stream_get_contents(STDIN), true) as $path => $file) {'
+             r'$m->add($path,$file["sha256"],$file["size"],$file["v"]); }'
+             r'echo $m->contentHash(); echo "\n"; $m->meta = json_decode($argv[2], true); echo $m->toJson();',
+             str(manifest_class), json.dumps({key: value for key, value in version.items() if key != "files"})],
+            input=json.dumps(version["files"]), text=True,
+        )
+        checksum, document = version["contentHash"].split("\n", 1)
+        version["files"] = json.loads(document)["files"]
+        version["contentHash"] = checksum
     blobs = {versions[i]["files"][name]["sha256"]: content
              for i, files in ((1, first), (2, second)) for name, content in files.items()}
     key = "1234567890abcdefabcdef1234567890"
     instructions = {"protocol": 1, "server": {"id": 73, "name": "Fixture server"},
-                    "deliver": {"version": 1}, "activate": 1, "versions": [1, 2]}
+                    "deliver": {"version": 1, "contentHash": versions[1]["contentHash"]},
+                    "activate": 1, "versions": [1, 2]}
     reports = []
     online = True
 
@@ -126,7 +141,17 @@ def main():
                 assert json.loads(served("/current.json"))["version"] == 1
                 assert json.loads(served("/current.json"))["pollOnly"] is True
                 assert "First CMS page" in served("/v1/layers/8.json")
-                instructions.update(deliver={"version": 2})
+                instructions.update(deliver={"version": 2, "contentHash": versions[2]["contentHash"]})
+                original = versions[2]["files"]["index.html"]["size"]
+                versions[2]["files"]["index.html"]["size"] = original + 1
+                try:
+                    instance.round()
+                except agent.HubError as error:
+                    assert "file list checksum differs" in str(error)
+                else:
+                    raise AssertionError("The agent accepted a damaged CMS manifest.")
+                assert json.loads(served("/current.json"))["version"] == 1
+                versions[2]["files"]["index.html"]["size"] = original
                 instance.round()
                 assert json.loads(served("/current.json"))["version"] == 1
                 assert 2 in reports[-1]["versions"]
