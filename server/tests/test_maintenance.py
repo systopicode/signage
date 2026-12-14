@@ -213,6 +213,16 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(update.verify_site_trust("aapt2", generic, site, ([], "fluxo-1001", "fixture"))[0],
                                  "fluxo-1001.local")
 
+    def test_player_update_waits_for_existing_cms_playback(self):
+        update = load("update_player", PLAYER / "update-player.py")
+        contact = {"id": "1002", "last_seen": 120}
+        pending = {"player_contacts": [contact], "player_admin": [{"id": "1002"}]}
+        playing = {"player_contacts": [contact], "player_admin": [{"id": "1002", "cms_page": "/island/"}]}
+        with (patch.object(update, "output", side_effect=[json.dumps(pending), json.dumps(playing)]) as status,
+              patch.object(update.time, "sleep")):
+            update.wait_for_player_contact(([], "fluxo-1001", "fixture"), "1002", 120, True)
+            self.assertEqual(status.call_count, 2)
+
     def test_server_status_checks_the_configured_content_event_route(self):
         site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
         with tempfile.TemporaryDirectory() as work, patch.object(host, "CONFIG", Path(work)):

@@ -82,7 +82,8 @@ Use the [maintenance update procedure](../server/FERNWARTUNG.md#update-fluxo-pla
 to verify and install a newer APK over an existing Fluxo release. The
 script checks the installed signer, version and site trust before it
 installs the update in place. For a registered site Player it waits for
-a new HTTPS contact after installation. Check the page and version under
+a new HTTPS contact after installation and for an existing CMS playback
+page to return. Check the page and version under
 **Screen → On screen** and confirm the physical display before updating
 more Players.
 

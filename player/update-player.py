@@ -190,18 +190,28 @@ def install_update(adb, remote, apk):
     subprocess.run(device_call(adb, remote, "install", "-r", remote_apk), check=True)
 
 
-def wait_for_player_contact(remote, player_id, since):
+def reports_cms_page(status, player_id):
+    return any(isinstance(player, dict) and player.get("id") == player_id and player.get("cms_page")
+               for player in status.get("player_admin", []))
+
+
+def wait_for_player_contact(remote, player_id, since, expect_cms_page=False):
     options, host, _folder = remote
     deadline = time.monotonic() + 95
     while True:
         status = json.loads(output("ssh", *options, host, "cat", STATUS))
-        if any(isinstance(contact, dict) and contact.get("id") == player_id
-               and type(contact.get("last_seen")) is int and contact["last_seen"] >= since
-               for contact in status.get("player_contacts", [])):
-            print("PASS the updated Player reported over local HTTPS.")
+        fresh_contact = any(isinstance(contact, dict) and contact.get("id") == player_id
+                            and type(contact.get("last_seen")) is int and contact["last_seen"] >= since
+                            for contact in status.get("player_contacts", []))
+        if fresh_contact and (not expect_cms_page or reports_cms_page(status, player_id)):
+            suffix = " and reported its playback page" if expect_cms_page else ""
+            print(f"PASS the updated Player contacted the server over local HTTPS{suffix}.")
             return
         if time.monotonic() >= deadline:
-            raise ValueError("The APK was installed, but the Player has not reported over local HTTPS. "
+            if fresh_contact:
+                raise ValueError("The Player returned over HTTPS, but its CMS playback page did not. "
+                                 "Stop the rollout and check the display.")
+            raise ValueError("The Player did not report over local HTTPS after installation. "
                              "Stop the rollout and check the display and site certificate.")
         time.sleep(3)
 
@@ -235,13 +245,22 @@ def check_update(args, adb, remote):
             return
         print(f"PASS approved APK matches the installed signer. Version {old_code} → {new_code}.", flush=True)
         if args.apply:
+            watch_player = False
+            expect_cms_page = False
+            if remote and args.player_id:
+                options, host, _folder = remote
+                before = json.loads(output("ssh", *options, host, "cat", STATUS))
+                expect_cms_page = reports_cms_page(before, args.player_id)
+                watch_player = bool(trust or expect_cms_page or any(
+                    isinstance(contact, dict) and contact.get("id") == args.player_id
+                    for contact in before.get("player_contacts", [])
+                ))
             install_update(adb, remote, update)
             installed_version = output(*device_call(adb, remote, "shell", "dumpsys", "package", PACKAGE))
             if not re.search(rf"\bversionCode={new_code}\b", installed_version):
                 raise ValueError("Android did not report the expected version after installation.")
             since = None
-            if remote and args.player_id and trust:
-                options, host, _folder = remote
+            if watch_player:
                 since = int(output("ssh", *options, host, "date", "+%s"))
             started = output(*device_call(adb, remote, "shell", "am", "start", "-W", "-n",
                                           PACKAGE + "/.PlayerActivity"))
@@ -249,7 +268,7 @@ def check_update(args, adb, remote):
                 raise ValueError("The APK was installed, but Android did not confirm the Player activity started.")
             print(f"PASS Android reports version code {new_code} and started the Player.")
             if since is not None:
-                wait_for_player_contact(remote, args.player_id, since)
+                wait_for_player_contact(remote, args.player_id, since, expect_cms_page)
 
 
 def main():
