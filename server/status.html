@@ -6,6 +6,10 @@
   <title>Config · $hostname</title>
   <style>
     /* shared-config-css */
+    main { width: min(100%, 720px); }
+    .config-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+    .config-heading h1 { margin-bottom: .2rem; }
+    .config-heading p { margin: 0; }
     dl { margin: 0.4rem 0 0; }
     dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid #c6d0d4; }
     dt { font-weight: 650; }
@@ -14,14 +18,24 @@
     p.warning { border-color: #a36900; background: #fff3d3; }
     #updated { padding: .55rem 0 0; border: 0; background: transparent; }
     .contacts { margin: 0; padding: 0; list-style: none; }
-    .contacts li { overflow-wrap: anywhere; padding: .75rem 0; border-bottom: 1px solid #c6d0d4; }
-    .contact-name { display: block; font-weight: 650; }
+    .contacts > li { overflow-wrap: anywhere; padding: .65rem 0; }
+    .contact-name { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
+    #player-contacts { display: grid; gap: .75rem; }
+    #player-contacts > li { padding: .85rem 1rem; border: 1px solid #c6d0d4; border-radius: .5rem; background: white; }
+    .player-header { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: .55rem; }
+    .player-header p { margin: .2rem 0 0; }
     .action, summary { min-height: 48px; padding: .55rem .9rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; color: var(--petrol); font-weight: 650; cursor: pointer; }
     .action { display: inline-flex; align-items: center; text-decoration: none; }
     .action.primary { background: var(--mango); border-color: var(--mango); color: var(--ink); }
     .action:hover, summary:hover { border-color: var(--petrol); }
     :where(.action, summary):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
     details { margin-top: .75rem; }
+    summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; flex: 0 0 .45rem; height: .45rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -.25rem .25rem 0 0; }
+    details[open] > summary::after { transform: rotate(225deg); margin-top: .25rem; }
+    .player-header + details > summary { background: var(--background); }
+    .detail-body { padding-inline: .75rem; }
     .healthy { color: #17613a; }
     .fault { color: #9c2c22; font-weight: 650; }
     textarea, input[type=url] { font: inherit; }
@@ -34,18 +48,21 @@
     <!-- shared-config-logo -->
   </header>
   <main>
-    <h1>Config</h1>
-    <p class="note">$label</p>
-    <form method="post" action="./logout"><button>Sign out</button></form>
+    <div class="config-heading">
+      <div><h1>Server Config</h1><p class="note">$label</p></div>
+      <form method="post" action="./logout"><button>Sign out</button></form>
+    </div>
     <p class="note" id="updated" role="status">Reading server status …</p>
     <p class="warning" id="maintenance" role="status" hidden></p>
+    <p class="warning" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
     <section aria-labelledby="players">
       <h2 id="players">Players</h2>
       <p class="note" id="player-summary">Loading Players …</p>
       <ul class="contacts" id="player-contacts"></ul>
     </section>
-    <section aria-labelledby="network">
-      <h2 id="network">Network</h2>
+    <details>
+      <summary>Network and certificate</summary>
+      <div class="detail-body">
       <dl>
         <div><dt>Player LAN</dt><dd id="lan-mode">–</dd></div>
         <div><dt>Server address</dt><dd>$lan_address</dd></div>
@@ -57,45 +74,32 @@
         <p class="note" id="lan-summary">Loading network information …</p>
         <ul class="contacts" id="lan-devices"></ul>
       </details>
-    </section>
-    <section aria-labelledby="certificate">
-      <h2 id="certificate">HTTPS certificate</h2>
-      <a class="action" href="/$ca_filename" download>Download root certificate</a>
-      <p class="note">Before trusting this certificate on a new device, compare its SHA-256 fingerprint with the setup handover. Use the server's USER/CRT button and an empty USB stick if you cannot open this page. The export erases the stick.</p>
-    </section>
-    <section class="network-rules" aria-labelledby="internet-access">
-      <h2 id="internet-access">Internet access</h2>
-      <p class="note">Network admin PIN required to change these settings.</p>
       <details>
-        <summary>External websites</summary>
-        <p id="website-policy" class="note">Available on the isolated Player LAN.</p>
-        <p id="website-blocked" class="note"></p>
-        <form data-operation="player">
-          <label>Player<select name="name" aria-label="Player" required id="website-player"></select></label>
-          <label class="check"><input type="checkbox" name="enabled">Allow external playback</label>
-          <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
-          <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
-          <label>Network admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
-          <button class="primary">Save website access</button>
-          <p role="status" hidden></p>
-        </form>
+        <summary>HTTPS root certificate</summary>
+        <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. The server's USER/CRT button can export it to an empty USB stick. The export erases the stick.</p>
+        <a class="action" href="/$ca_filename" download>Download root certificate</a>
       </details>
-      <details>
-        <summary>Live data feeds</summary>
+      </div>
+    </details>
+    <details class="network-rules">
+        <summary>Server live data</summary>
+        <div class="detail-body">
+        <p class="note">The server fetches these feeds for local playback. The Network Admin PIN authorizes changes to the sources.</p>
         <ul class="contacts" id="feeds"></ul>
         <form data-operation="feed">
           <label>Feed name<input name="name" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="weather" required></label>
           <label class="check"><input type="checkbox" name="enabled">Enable this feed</label>
           <label>Public JSON source<input type="url" name="url" placeholder="https://example.com/weather.json"></label>
           <label>Refresh interval in minutes<input type="number" name="interval" min="5" max="1440" value="10"></label>
-          <label>Network admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
+          <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
           <button class="primary">Save feed</button>
           <p role="status" hidden></p>
         </form>
-      </details>
-    </section>
-    <section aria-labelledby="device">
-      <h2 id="device">Device</h2>
+        </div>
+    </details>
+    <details>
+      <summary>Server and diagnostics</summary>
+      <div class="detail-body">
       <dl>
         <div><dt>Device ID</dt><dd>$device_id</dd></div>
         <div><dt>Hostname</dt><dd>$hostname</dd></div>
@@ -106,11 +110,26 @@
         <div><dt>CMS delivery</dt><dd id="cms-delivery">–</dd></div>
         <div><dt>Storage available</dt><dd id="storage">–</dd></div>
       </dl>
-    </section>
-    <section aria-labelledby="checks">
-      <h2 id="checks">Service checks</h2>
+      <h2>Service checks</h2>
       <dl id="service-checks"><div><dt>Server</dt><dd>–</dd></div></dl>
-    </section>
+      </div>
+    </details>
+    <template id="player-website">
+      <details class="network-rules">
+        <summary>External website</summary>
+        <p class="note website-info">The Network Admin PIN authorizes changes to this Player's internet access.</p>
+        <p class="note blocked-host" hidden></p>
+        <form data-operation="player">
+          <input type="hidden" name="name">
+          <label class="check"><input type="checkbox" name="enabled">Allow external playback</label>
+          <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
+          <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
+          <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
+          <button class="primary">Save website access</button>
+          <p role="status" hidden></p>
+        </form>
+      </details>
+    </template>
   </main>
   <footer>fluxo SERVER</footer>
   <script>
@@ -118,96 +137,128 @@
       return typeof address === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$$/.test(address) &&
         address.split('.').every(octet => Number(octet) <= 255);
     }
+    const contacts = document.getElementById('player-contacts');
+    const playerRows = new Map();
+    const websiteTemplate = document.getElementById('player-website');
+    const feedForm = document.querySelector('[data-operation=feed]');
+    let networkRules = {};
+    let lastReport = null;
+
+    function playerRow(key) {
+      if (playerRows.has(key)) return playerRows.get(key);
+      const element = document.createElement('li');
+      const header = document.createElement('div');
+      header.className = 'player-header';
+      const identity = document.createElement('div');
+      const name = document.createElement('h3');
+      name.className = 'contact-name';
+      const presence = document.createElement('p');
+      presence.className = 'note';
+      const mode = document.createElement('p');
+      mode.className = 'note';
+      const link = document.createElement('a');
+      link.className = 'action primary';
+      link.textContent = 'Open Player Config';
+      identity.append(name, presence, mode);
+      header.append(identity, link);
+      const website = websiteTemplate.content.firstElementChild.cloneNode(true);
+      const form = website.querySelector('form');
+      bindNetworkForm(form);
+      element.append(header, website);
+      contacts.append(element);
+      const row = {element, name, presence, mode, link, website, form};
+      playerRows.set(key, row);
+      return row;
+    }
+
     function showPlayers(status) {
-      const contacts = document.getElementById('player-contacts');
-      const summary = document.getElementById('player-summary');
       const players = Array.isArray(status?.player_contacts) ? status.player_contacts : [];
       const verified = Array.isArray(status?.player_admin) ? status.player_admin : [];
-      eligiblePlayers = verified.filter(player => /^[0-9]{4}$$/.test(player.settings_id));
-      showWebsitePlayers();
-      contacts.replaceChildren();
-      summary.textContent = !status ? 'Player information is unavailable.'
+      document.getElementById('player-summary').textContent = !status ? 'Player information is unavailable.'
         : verified.length ? verified.length + (verified.length === 1 ? ' verified Player' : ' verified Players')
-        : players.length ? 'No Player settings are available yet.'
+        : players.length ? 'Players have checked in. Their Config is unavailable.'
         : 'No Players registered and no recent app check-ins.';
       const registeredIds = new Set(verified.map(player => player.id));
       const entries = [
         ...verified.map(player => ({player, address: player.address, contact: players.find(item => item.id === player.id)})),
         ...players.filter(player => !registeredIds.has(player.id)).map(player => ({player, contact: player}))
       ];
+      const policyId = player => [player.settings_id, player.id].find(id => typeof id === 'string' && /^[0-9]{4}$$/.test(id));
+      const listed = new Set(entries.map(({player}) => policyId(player)));
+      for (const id of Object.keys(networkRules.players || {})) {
+        if (!listed.has(id)) entries.push({player: {id}});
+      }
+      const visible = new Set();
       for (const {player, address, contact} of entries) {
-        const row = document.createElement('li');
+        const id = policyId(player);
+        const key = id || player.settings_id || address;
+        if (!key || visible.has(key)) continue;
+        visible.add(key);
+        const row = playerRow(key);
         const label = player.id
           ? [player.label, 'ID ' + player.id].filter(Boolean).join(' · ')
           : 'Player awaiting setup';
-        const name = document.createElement('span');
-        name.className = 'contact-name';
-        name.textContent = label;
-        row.append(name);
-        const hasSettings = validIPv4(address);
-        const details = document.createElement('p');
-        details.className = 'note';
-        details.textContent = hasSettings ? address : 'App check-in only';
+        row.name.textContent = label;
+        row.presence.textContent = validIPv4(address) ? address : contact ? 'App check-in only' : 'Offline';
         if (contact?.last_seen) {
-          details.append(' · Last seen ' + new Date(contact.last_seen * 1000).toLocaleTimeString('en'));
+          row.presence.append(' · Last seen ' + new Date(contact.last_seen * 1000).toLocaleTimeString());
         }
-        if (contact?.playback === 'local') details.append(' · Local playback');
-        if (contact?.playback === 'website') details.append(' · External website');
-        row.append(details);
+        if (contact?.playback === 'local') row.presence.append(' · Local playback');
+        if (contact?.playback === 'website') row.presence.append(' · External website');
+        row.mode.hidden = !contact?.display;
+        if (contact?.display) {
+          const {width, height, refresh_millihertz} = contact.display;
+          const rate = (refresh_millihertz / 1000).toLocaleString('en', {maximumFractionDigits: 3});
+          row.mode.textContent = 'Android output ' + width + ' × ' + height + ' · ' + rate + ' Hz';
+        }
         const settingsId = player.settings_id;
         const hasRoute = typeof settingsId === 'string' &&
           (/^[0-9]{4}$$/.test(settingsId) || settingsId === address);
-        if (hasSettings && hasRoute) {
-          const link = document.createElement('a');
-          link.className = 'action primary';
-          link.href = './' + settingsId + '/';
-          link.textContent = 'Open Player Config';
-          link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address);
-          row.append(link);
+        row.link.hidden = !validIPv4(address) || !hasRoute;
+        if (!row.link.hidden) {
+          row.link.href = './' + settingsId + '/';
+          row.link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address);
         }
-        if (contact?.display) {
-          const {width, height, refresh_millihertz} = contact.display;
-          const mode = document.createElement('p');
-          const rate = (refresh_millihertz / 1000).toLocaleString("en", {maximumFractionDigits: 3});
-          mode.className = 'note';
-          mode.textContent = 'Android output ' + width + ' × ' + height + ' · ' + rate + ' Hz';
-          row.append(mode);
-        }
-        contacts.append(row);
+        const rule = networkRules.players?.[id];
+        const canEnable = networkRules.isolated && !row.link.hidden && settingsId === id;
+        row.website.hidden = !id || (!canEnable && !rule);
+        if (!row.website.hidden) showWebsite(row, id, rule, canEnable);
+      }
+      for (const [key, row] of playerRows) {
+        if (visible.has(key)) continue;
+        row.element.remove();
+        playerRows.delete(key);
       }
     }
-    const website = document.querySelector('[data-operation=player]');
-    let networkRules = {};
-    let eligiblePlayers = [];
-    function showWebsitePlayers() {
-      const chooser = website.elements.name;
-      const selected = chooser.value;
-      const choices = new Map(eligiblePlayers.map(player =>
-        [player.settings_id, [player.settings_id, player.label].filter(Boolean).join(' · ')]));
-      for (const id of Object.keys(networkRules.players || {})) {
-        if (!choices.has(id)) choices.set(id, id + ' · Offline');
+
+    function showWebsite(row, id, rule, canEnable) {
+      const {form, website} = row;
+      const blocked = networkRules.blocked?.[id];
+      website.querySelector('summary').textContent = 'External website · ' + (rule ? 'On' : 'Off');
+      const info = website.querySelector('.website-info');
+      info.textContent = (canEnable ? '' : 'This Player is offline or outside the isolated Player LAN. You can revoke its access. ') +
+        'The Network Admin PIN authorizes changes to this Player’s internet access.';
+      const blockedHost = website.querySelector('.blocked-host');
+      blockedHost.hidden = !blocked;
+      blockedHost.textContent = blocked ? 'Last blocked host: ' + blocked.host + ' · ' + new Date(blocked.time * 1000).toLocaleString() : '';
+      form.elements.name.value = id;
+      form.dataset.canEnable = canEnable ? 'yes' : 'no';
+      if (!form.hasAttribute('data-edited')) {
+        form.elements.enabled.checked = Boolean(rule);
+        form.elements.url.value = rule?.url || '';
+        form.elements.hosts.value = rule?.hosts?.join('\n') || '';
       }
-      chooser.replaceChildren(new Option('Choose a Player', ''),
-        ...Array.from(choices, ([id, label]) => new Option(label, id)));
-      if (choices.has(selected)) chooser.value = selected;
+      updateWebsiteSubmit(form);
     }
-    function showWebsite() {
-      const rule = networkRules.players?.[website.elements.name.value];
-      const blocked = networkRules.blocked?.[website.elements.name.value];
-      website.elements.enabled.checked = Boolean(rule);
-      website.elements.url.value = rule?.url || '';
-      website.elements.hosts.value = rule?.hosts?.join('\n') || '';
-      document.getElementById('website-blocked').textContent = blocked
-        ? 'Last blocked host: ' + blocked.host + ' · ' + new Date(blocked.time * 1000).toLocaleString()
-        : '';
+
+    function updateWebsiteSubmit(form) {
+      form.querySelector('button').disabled = form.hasAttribute('aria-busy') ||
+        (form.dataset.canEnable === 'no' && form.elements.enabled.checked);
     }
+
     function showRules(rules) {
       networkRules = rules;
-      showWebsitePlayers();
-      document.getElementById('website-policy').textContent = rules.isolated
-        ? 'Only the approved HTTPS hosts can use the Player proxy. Local playback stays available.'
-        : 'External playback is available on an isolated Player LAN.';
-      website.querySelector('button').disabled = !rules.isolated;
+      showPlayers(lastReport);
       const list = document.getElementById('feeds');
       list.replaceChildren();
       for (const [name, feed] of Object.entries(rules.feeds || {})) {
@@ -216,12 +267,11 @@
         button.type = 'button';
         button.textContent = name;
         button.onclick = () => {
-          const form = document.querySelector('[data-operation=feed]');
-          form.elements.name.value = name;
-          form.elements.enabled.checked = true;
-          form.elements.url.value = feed.url;
-          form.elements.interval.value = feed.interval / 60;
-          form.elements.pin.focus();
+          feedForm.elements.name.value = name;
+          feedForm.elements.enabled.checked = true;
+          feedForm.elements.url.value = feed.url;
+          feedForm.elements.interval.value = feed.interval / 60;
+          feedForm.elements.pin.focus();
         };
         const status = document.createElement('p');
         status.className = 'note';
@@ -234,26 +284,43 @@
         list.append(row);
       }
     }
-    website.elements.name.addEventListener('change', showWebsite);
+
     async function readRules() {
+      const warning = document.getElementById('network-error');
       try {
         const response = await fetch('./network', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
-        if (response.ok) showRules(await response.json());
+        if (response.status === 401) {
+          window.location.replace('./');
+          return;
+        }
+        if (!response.ok) throw new Error('Network rules unavailable');
+        showRules(await response.json());
+        warning.hidden = true;
       } catch {
-        document.getElementById('website-policy').textContent = 'Network settings are unavailable.';
+        warning.hidden = false;
       } finally {
         setTimeout(readRules, 30000);
       }
     }
-    for (const form of document.querySelectorAll('[data-operation]')) {
+
+    function bindNetworkForm(form) {
+      form.addEventListener('input', () => {
+        if (form.dataset.operation === 'player') {
+          form.setAttribute('data-edited', '');
+          updateWebsiteSubmit(form);
+        }
+      });
       form.addEventListener('submit', async event => {
         event.preventDefault();
+        if (form.hasAttribute('aria-busy')) return;
         const message = form.querySelector('[role=status]');
         const values = Object.fromEntries(new FormData(form));
         values.operation = form.dataset.operation;
         values.enabled = form.elements.enabled.checked;
         if (values.interval !== undefined) values.interval = Number(values.interval) * 60;
         form.elements.pin.value = '';
+        form.setAttribute('aria-busy', 'true');
+        form.querySelector('button').disabled = true;
         try {
           const response = await fetch('./network', {method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify(values), signal: AbortSignal.timeout(5000)});
@@ -263,13 +330,20 @@
           }
           const result = await response.json();
           message.textContent = response.ok ? 'Saved.' : result.error || 'Could not save.';
-          if (response.ok) showRules(result);
+          if (response.ok) {
+            form.removeAttribute('data-edited');
+            showRules(result);
+          }
         } catch {
           message.textContent = 'Could not save network settings.';
+        } finally {
+          form.removeAttribute('aria-busy');
+          updateWebsiteSubmit(form);
+          message.hidden = false;
         }
-        message.hidden = false;
       });
     }
+    bindNetworkForm(feedForm);
     function showLanDevices(status) {
       const list = document.getElementById('lan-devices');
       const summary = document.getElementById('lan-summary');
@@ -308,6 +382,7 @@
       }
     }
     function showReport(status) {
+      lastReport = status;
       document.getElementById('updated').textContent = status
         ? 'Last checked ' + new Date(status.updated_at * 1000).toLocaleTimeString()
         : 'Live server status is unavailable. The page will retry automatically.';

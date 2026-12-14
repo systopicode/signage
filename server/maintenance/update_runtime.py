@@ -168,7 +168,7 @@ def main():
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Debian package cache cleanup deferred: {error}", file=sys.stderr)
         print(f"PASS fluxo SERVER {__version__} installed and checked")
-        print("Open the Server Config at /config/. To retrieve its PIN, run sudo fluxo-server config-pin.")
+        print("Open Server Config at /config/. Use sudo fluxo-server config-password to retrieve its password.")
 
 
 if __name__ == "__main__":

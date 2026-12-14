@@ -268,9 +268,11 @@ internal class PlayerWeb(
                 value="${escape(current.orEmpty())}" required></label>
               <label>Device name<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
               <label>Start URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}" required></label>
+              <input type="hidden" name="web_page" value="1">
+              <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>
               <label>${if (current == null) "Device PIN" else "New device PIN (optional)"}<input name="pin" type="password"
                 inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password" ${if (current == null) "required" else ""}></label>
-              <button class="primary">Save and start</button>
+              <button class="primary">${if (current == null) "Save and start" else "Save"}</button>
             </form>
             <section><h2>Playback</h2>
             <form class="actions" method="post" action="./demo">
@@ -314,11 +316,7 @@ internal class PlayerWeb(
             val options = OfficeRotation.entries.joinToString("") {
                 "<option value=\"${it.rotation}\"${if (it == current) " selected" else ""}>${it.label(state.activeMode)}</option>"
             }
-            """<form method="post" action="./display-rotation">
-              $token
-              <label>System rotation<select name="rotation">$options</select></label>
-              <button>Apply rotation</button>
-            </form>"""
+            """<label>System rotation<select name="rotation">$options</select></label>"""
         }.orEmpty()
         val options = state.modes.groupBy { it.officeResolution() }.entries.joinToString("") { (resolution, modes) ->
             val rates = modes.joinToString("") {
@@ -340,17 +338,8 @@ internal class PlayerWeb(
                 <label>Resolution<select id="display-resolution"></select></label>
                 <label>Refresh rate<select id="display-rate"></select></label>
               </div>
-              <button>Apply</button>
-            </form>
-            $rotation
-            </section>
-            <section><h2>Web page</h2>
-            <form method="post" action="./playback-scroll">
-              $token
-              <div class="setting-row">
-                <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>
-                <button>Save</button>
-              </div>
+              $rotation
+              <button class="primary">Apply</button>
             </form>
             </section>
         """

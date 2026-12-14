@@ -14,8 +14,9 @@ from urllib.parse import urlsplit
 from . import host, network_policy, player_admin
 from .egress import EgressServer
 from .server_config import ServerConfig
+from .theme import player_config_assets
 
-ASSETS = {"/player-ui.css", "/player-ui.js"}
+ASSETS = {"/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
 ACTIONS = {"/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
 PATH = re.compile(r"(/config/([0-9.]{4,15}))(/[^/]*)?")
@@ -31,11 +32,12 @@ MAX_FORM = 4096
 class SettingsServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, handler, config=None, network=None):
+    def __init__(self, address, handler, config=None, network=None, *, assets=None):
         super().__init__(address, handler)
         self.slots = threading.BoundedSemaphore(12)
         self.config = config
         self.network = network
+        self.assets = assets or {}
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -111,6 +113,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
         elif not ((path == "/" and (not url.query or NOTICE.fullmatch(url.query)))
                   or (path in ASSETS and not url.query)):
             return self.reply(404, b"Unknown Player settings page.")
+        if self.command == "GET" and path in ASSETS:
+            asset = self.server.assets.get(path.lstrip("/"))
+            if asset is not None:
+                return self.reply(200, asset, kind=ASSETS[path])
         try:
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
         except CookieError:
@@ -189,7 +195,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     credentials = Path(os.environ["CREDENTIALS_DIRECTORY"])
-    pin = (credentials / "config-pin").read_text().strip()
+    password = (credentials / "config-pin").read_text().removesuffix("\n")
     network_pin = (credentials / "network-pin").read_text().strip()
     site = host.Site(**json.loads((credentials / "site").read_text())).verify()
     policy = network_policy.NetworkPolicy(os.environ["STATE_DIRECTORY"], site.lan_ip, site.mode == "isoliert")
@@ -198,5 +204,6 @@ if __name__ == "__main__":
         egress = EgressServer((site.lan_ip, host.PLAYER_EGRESS_PORT), policy)
         threading.Thread(target=egress.serve_forever, daemon=True).start()
     with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler,
-                        ServerConfig(pin, network_pin, policy), policy) as server:
+                        ServerConfig(password, network_pin, policy), policy,
+                        assets=player_config_assets()) as server:
         server.serve_forever()

@@ -98,9 +98,9 @@ Netzen ist per Paketfilter gesperrt.
 
 ### Live-Daten und externe Webseiten
 
-Öffne **Config → Internet access**. Beide Funktionen starten deaktiviert.
+Öffne **Server Config**. Beide Funktionen starten deaktiviert.
 
-1. Unter **Live data feeds** vergibst du einen Namen, trägst die öffentliche
+1. Unter **Server live data** vergibst du einen Namen, trägst die öffentliche
    HTTPS-URL einer JSON-Quelle und das Abrufintervall ein und aktivierst den
    Eintrag. Der Server zeigt den letzten erfolgreichen Abruf, Fehler und
    die fertige lokale URL an. Die Ausspielseite liest die Daten über
@@ -109,7 +109,7 @@ Netzen ist per Paketfilter gesperrt.
    HTTP 503. Die Ausspielseite kann dann ihren lokalen Ersatz anzeigen.
    Verwende öffentliche Feeds ohne Zugangsdaten. Die freigegebenen
    JSON-Inhalte sind innerhalb des Player-LANs abrufbar.
-2. Unter **External websites** wählst du einen registrierten Player,
+2. Unter **Players** öffnest du **External website** direkt am Gerät,
    trägst die öffentliche HTTPS-Startseite ein und ergänzt bei Bedarf die
    exakten Hostnamen für deren Ressourcen, etwa für ein CDN. Dann
    aktivierst du den Eintrag. Der Player wechselt nach dem nächsten
@@ -136,16 +136,18 @@ vorgesehene Hosts. Im Kundennetz regelt die Kunden-IT die Netzzugriffe.
 
 Open `https://fluxo-1001.local/config/` or use the site's local alias.
 The browser follows the link to the existing maintenance HTTPS port 8443
-and prompts for the Server PIN. Setup or the first update generates a
-12-digit Config PIN and a separate 16-digit Network Admin PIN once per
-Server. Fresh interactive setups display both at handover. Store both
-in the team password vault. Authorized administrators can retrieve them
-with `sudo fluxo-server config-pin` and
-`sudo fluxo-server config-pin --network-admin`. Add `--rotate` to replace
-the selected PIN and end existing sessions. Keep the SSH password
-separate because it controls access to the operating system.
-The systemd service reads the PINs from root-only files at start.
-Wrong PIN attempts are limited and sessions expire after 15 minutes.
+and prompts for the Server password. Fresh setups generate a dedicated
+password, as well as a 16-digit Network Admin PIN to authorize changes to
+internet access. A previous 12-digit Server PIN remains valid as the
+password after updating. Interactive setups display both credentials at
+handover. Store them in the team password vault. Authorized administrators
+retrieve them with `sudo fluxo-server config-password` and
+`sudo fluxo-server config-password --network-admin`. Add `--set` to choose
+a Server Config password interactively or `--rotate` to generate a new
+credential. Both end existing Config sessions. The separate SSH password
+controls operating system access. The service reads the credentials from
+root-only files. Incorrect attempts are rate limited and sessions expire
+after 15 minutes.
 The bare server address opens Config
 until a homepage is published. Config shows service checks, WireGuard,
 Player contact and display mode, content delivery and free disk space.

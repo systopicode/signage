@@ -1,5 +1,6 @@
 """Geführte Installation und lokale Betriebsbefehle."""
 import argparse
+import getpass
 import ipaddress
 import json
 import logging
@@ -12,6 +13,7 @@ import tempfile
 import time
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import urlencode
 
 from . import __version__, access, config, diagnostics, host, player_admin, release, usb
 from .media import atomic_write, locked, publish
@@ -295,7 +297,7 @@ def configure(args, *, release_key=None):
             host.configure_vpn_https(site, previous)
             host.run("systemctl", "start", "fluxo-status.service")
         print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
-        print("To retrieve the Server PIN, run sudo fluxo-server config-pin.")
+        print("To retrieve the Server Config password, run sudo fluxo-server config-password.")
         if site.mdns_names:
             print("Offline names on the Player LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
         print("System check: sudo fluxo-server check")
@@ -339,9 +341,9 @@ def configure(args, *, release_key=None):
             host.clear_package_cache()
         handover(None)
         if result == 0 and previous is None and sys.stdin.isatty() and sys.stdout.isatty():
-            print(f"\nServer Config PIN: {host.config_pin()}")
+            print(f"\nServer Config password: {host.config_pin()}")
             print(f"Network admin PIN: {host.config_pin(network_admin=True)}")
-            print("Save the Config and network admin PINs in the team password vault for the site.")
+            print("Save both Config credentials in the team's password vault for the site.")
         print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with a disposable USB drive inserted. "
               f"The button erases the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
               "on the Player or test computer.")
@@ -400,7 +402,7 @@ def handover(_args):
         ("DNS-Alias", site.alias),
         ("Hostname", site.name),
         ("Server Config", f"https://{web_host}/config/"),
-        ("Config sign-in", "Server PIN from sudo fluxo-server config-pin"),
+        ("Config sign-in", "Server password from sudo fluxo-server config-password"),
         ("LAN", f"{site.lan_address} ({CHOICE_LABELS[site.mode]})"),
         ("DHCP range", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Customer network"),
         ("VPN-Peer", site.name if site.vpn_enabled else "not paired"),
@@ -618,12 +620,11 @@ def check(args):
 def check_config_access(site, port):
     if not host.CA.is_file():
         return False
-    pin = host.config_pin()
     curl = ("curl", "--noproxy", "*", "--silent", "--max-time", "5", "--cacert", str(host.CA),
             "--resolve", f"{site.name}:{port}:{site.lan_ip}", "--output", "/dev/null",
             "--write-out", "%{http_code}")
     url = f"https://{site.name}:{port}{host.CONFIG_URL_PATH}"
-    login = f'data = "pin={pin}"\n'
+    login = 'data = "' + urlencode({"password": host.config_pin()}) + '"\n'
     anonymous = host.run(*curl, url + "status.json", capture=True, check=False)
     if anonymous.returncode or anonymous.stdout != "401":
         return False
@@ -642,9 +643,21 @@ def check_config_access(site, port):
 
 
 def show_config_pin(args):
+    if args.set_password:
+        if args.network_admin or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise ValueError("Set the Server password from an interactive terminal.")
+        password = getpass.getpass("New Server Config password: ")
+        if not host.valid_config_password(password):
+            raise ValueError("Use 12 to 128 printable characters without leading or trailing whitespace.")
+        if password != getpass.getpass("Repeat the new Server Config password: "):
+            raise ValueError("The passwords did not match.")
+        with locked(SETUP_LOCK):
+            host.rotate_config_pin(False, password)
+        print("Server Config password saved. Existing sessions have ended.")
+        return
     if args.rotate:
         if not sys.stdout.isatty():
-            raise ValueError("Rotate a Config PIN from an interactive terminal.")
+            raise ValueError("Rotate Config credentials from an interactive terminal.")
         with locked(SETUP_LOCK):
             print(host.rotate_config_pin(args.network_admin))
     else:
@@ -718,9 +731,11 @@ def main():
     check_parser.add_argument("--lan-only", action="store_true",
                               help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
-    config_pin_parser = commands.add_parser("config-pin", help="show the dedicated PIN for Server Config")
+    config_pin_parser = commands.add_parser("config-password", aliases=["config-pin"], help="manage Config credentials")
     config_pin_parser.add_argument("--network-admin", action="store_true", help="show the PIN for changing network rules")
-    config_pin_parser.add_argument("--rotate", action="store_true", help="generate a new PIN and end Config sessions")
+    credential_action = config_pin_parser.add_mutually_exclusive_group()
+    credential_action.add_argument("--rotate", action="store_true", help="generate a new credential and end Config sessions")
+    credential_action.add_argument("--set", dest="set_password", action="store_true", help="choose the Server Config password interactively")
     commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
     commands.add_parser("wireguard", help="configure the VPN peer")
     commands.add_parser("recovery", help="show USB recovery instructions")
@@ -760,7 +775,7 @@ def main():
         parser.error("Run this command with sudo on the NanoPi.")
     handlers = {"install": lambda args: configure(args, release_key=args.release_key),
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
-                "config-pin": show_config_pin, "recovery": recovery,
+                "config-password": show_config_pin, "config-pin": show_config_pin, "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,

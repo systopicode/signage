@@ -86,6 +86,32 @@ input:not([type=checkbox],[type=hidden]), select {
   font: 400 1rem/1.4 Roboto, system-ui, sans-serif;
 }
 
+label:has(> select) { position: relative; }
+select {
+  appearance: none;
+  height: 48px;
+  padding-inline-end: 2.5rem;
+  cursor: pointer;
+}
+label:has(> select)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 1rem;
+  bottom: 21px;
+  width: .5rem;
+  height: .5rem;
+  border: solid var(--petrol);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+select:disabled { opacity: .65; cursor: default; }
+label:has(> select:disabled)::after { opacity: .65; }
+@media (forced-colors: active) {
+  select { appearance: auto; }
+  label:has(> select)::after { display: none; }
+}
+
 button {
   min-height: 48px;
   max-width: 100%;

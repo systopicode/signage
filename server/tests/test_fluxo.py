@@ -68,7 +68,7 @@ class ConfigTest(unittest.TestCase):
     def test_device_page_escapes_labels_and_shows_identity(self):
         template = Path(__file__).resolve().parents[1] / "status.html"
         page = host.device_page_html(replace(SITE, label='Foyer <script>'), template)
-        self.assertIn("<h1>Config</h1>", page)
+        self.assertIn("<h1>Server Config</h1>", page)
         self.assertIn("Foyer &lt;script&gt;", page)
         self.assertIn("<dd>5873</dd>", page)
         self.assertIn("led-wand-foyer.local", page)
@@ -585,7 +585,7 @@ class PasswordTest(unittest.TestCase):
         message = output.getvalue()
         self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
-        self.assertIn("Server Config PIN: 123456789012", message)
+        self.assertIn("Server Config password: 123456789012", message)
         self.assertIn("The button erases the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 

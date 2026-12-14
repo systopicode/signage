@@ -304,31 +304,40 @@ def mdns_config(site):
     return f'PYTHONPATH={ZEROCONF_LIBRARY}\nFLUXO_MDNS_ADDRESS={site.lan_ip}\nFLUXO_MDNS_NAMES="{names}"\n'
 
 
+def valid_config_password(value):
+    return 12 <= len(value) <= 128 and value == value.strip() and value.isprintable()
+
+
+def new_config_credential(network_admin):
+    return f"{secrets.randbelow(10**16):016d}" if network_admin else secrets.token_urlsafe(18)
+
+
 def config_pin(create=False, *, network_admin=False, replace=None):
-    length = 16 if network_admin else 12
     path = CONFIG / ("network-pin" if network_admin else "config-pin")
+    valid = (lambda value: re.fullmatch(r"[0-9]{16}", value)) if network_admin else valid_config_password
     if replace is not None:
+        if not valid(replace):
+            raise ValueError("Invalid Config credential.")
         atomic_write(path, replace + "\n")
     if create and not path.exists():
-        atomic_write(path, f"{secrets.randbelow(10**length):0{length}d}\n")
-    pin = path.read_text().strip()
-    if not re.fullmatch(f"[0-9]{{{length}}}", pin):
-        raise ValueError("Invalid Server Config PIN.")
-    return pin
+        atomic_write(path, new_config_credential(network_admin) + "\n")
+    credential = path.read_text().removesuffix("\n")
+    if not valid(credential):
+        raise ValueError("Invalid Config credential.")
+    return credential
 
 
-def rotate_config_pin(network_admin):
-    length = 16 if network_admin else 12
+def rotate_config_pin(network_admin, replacement=None):
     previous = config_pin(network_admin=network_admin)
-    pin = f"{secrets.randbelow(10**length):0{length}d}"
-    config_pin(network_admin=network_admin, replace=pin)
+    credential = new_config_credential(network_admin) if replacement is None else replacement
+    config_pin(network_admin=network_admin, replace=credential)
     try:
         run("systemctl", "restart", PLAYER_SETTINGS_UNIT)
     except (OSError, subprocess.SubprocessError):
         config_pin(network_admin=network_admin, replace=previous)
         run("systemctl", "restart", PLAYER_SETTINGS_UNIT, check=False)
         raise
-    return pin
+    return credential
 
 
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,

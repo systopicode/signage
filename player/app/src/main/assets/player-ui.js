@@ -37,7 +37,7 @@ if (displayMode) {
   const resolution = document.querySelector("#display-resolution");
   const rate = document.querySelector("#display-rate");
   const groups = new Map([...displayMode.querySelectorAll("optgroup")].map((group) => [group.label, group]));
-  resolution.add(new Option("Automatisch", "auto"));
+  resolution.add(new Option("Automatic", "auto"));
   groups.forEach((_, label) => resolution.add(new Option(label, label)));
 
   function updateRates(preferredRate) {
@@ -49,7 +49,7 @@ if (displayMode) {
       const match = [...rate.options].find((item) => item.textContent === preferredRate);
       if (match) rate.value = match.value;
     } else {
-      rate.add(new Option("Automatisch", "auto"));
+      rate.add(new Option("Automatic", "auto"));
     }
     displayMode.value = rate.value;
   }

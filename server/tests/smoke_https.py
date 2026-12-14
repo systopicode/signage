@@ -59,10 +59,13 @@ def main(lan_client=False):
         contact_log = path / "player-contact.jsonl"
         cms_site = path / "cms" / "site"
         with patch.object(host, "CONFIG", path / "access"):
-            pin = host.config_pin(create=True)
-            assert host.config_pin(create=True) == pin
+            generated = host.config_pin(create=True)
+            assert len(generated) == 24 and host.config_pin(create=True) == generated
+            password = "Fixture: Lübeck & + % display"
+            host.config_pin(replace=password)
+            assert host.config_pin(create=True) == password
             assert ((host.CONFIG / "config-pin").stat().st_mode & 0o777) == 0o600
-        admin = SettingsServer(("127.0.0.1", 0), SettingsHandler, ServerConfig(pin))
+        admin = SettingsServer(("127.0.0.1", 0), SettingsHandler, ServerConfig(password))
         Thread(target=admin.serve_forever, daemon=True).start()
         page_file = patch.object(host, "DEVICE_PAGE", device_page)
         status_file = patch.object(host, "DEVICE_STATUS", device_status)
@@ -112,12 +115,12 @@ def main(lan_client=False):
                 assert f"location: https://{name}:{admin_port}/config/" in root.stdout.lower(), root.stdout
                 assert "cache-control: no-store" in root.stdout.lower(), root.stdout
                 login = request(name, "/config/", target_port=admin_port).stdout
-                assert 'name="pin"' in login and "Foyer" not in login
+                assert 'name="password"' in login and "Foyer" not in login
                 assert request(name, "/config/status.json", target_port=admin_port).returncode != 0
                 cookie = path / ("session-" + name)
                 sign_out = ("--cookie", str(cookie))
                 origin = ("-H", f"Origin: https://{name}:{admin_port}")
-                entered = request(name, "/config/login", *origin, "--data", "pin=" + pin,
+                entered = request(name, "/config/login", *origin, "--data-urlencode", "password=" + password,
                                   "--cookie-jar", str(cookie), "-i", target_port=admin_port)
                 assert "303" in entered.stdout.splitlines()[0] and "HttpOnly" in entered.stdout
                 assert request(name, "/config/", *sign_out, target_port=admin_port).stdout == device_page.read_text(), name
@@ -132,13 +135,12 @@ def main(lan_client=False):
                 assert request(name, "/config/status.json").returncode != 0
             name = site.https_names[0]
             outside = request(name, "/config/login", "-H", f"Origin: https://{name}:{port}",
-                              "--data", "pin=" + pin, "-w", "%{http_code}", target_port=admin_port)
+                              "--data-urlencode", "password=" + password, "-w", "%{http_code}", target_port=admin_port)
             assert outside.stdout == "403", outside
             forced = ("-H", f"Origin: https://{name}:{admin_port}", "-w", "%{http_code}")
-            wrong_pin = "0" * 12 if pin != "0" * 12 else "1" * 12
-            assert request(name, "/config/login", *forced, "--data", "pin=" + wrong_pin,
+            assert request(name, "/config/login", *forced, "--data", "password=incorrect",
                            target_port=admin_port).stdout == "401"
-            assert request(name, "/config/login", *forced, "--data", "pin=" + pin,
+            assert request(name, "/config/login", *forced, "--data-urlencode", "password=" + password,
                            target_port=admin_port).stdout == "429"
             publish(content, export, "smoke")
             for name in site.https_names:
@@ -174,7 +176,7 @@ def main(lan_client=False):
             (export / "status.html").write_text("Statusdatei aus dem Export")
             publish(content, export, "smoke-next")
             assert request("foyer.local", "/").stdout == "Neue Inhaltsversion"
-            assert 'name="pin"' in request("foyer.local", "/config/", target_port=admin_port).stdout
+            assert 'name="password"' in request("foyer.local", "/config/", target_port=admin_port).stdout
             assert request("foyer.local", "/status.html").stdout == "Statusdatei aus dem Export"
             cms_site.mkdir(parents=True)
             (cms_site.parent / "secret.json").write_text("private CMS credentials")
@@ -183,7 +185,7 @@ def main(lan_client=False):
             (cms_site / "current.json").write_text('{"version":7}')
             assert request("foyer.local", "/").stdout == "CMS content"
             assert request("foyer.local", "/current.json").stdout == '{"version":7}'
-            assert 'name="pin"' in request("foyer.local", "/config/", target_port=admin_port).stdout
+            assert 'name="password"' in request("foyer.local", "/config/", target_port=admin_port).stdout
             assert request("foyer.local", "/secret.json").returncode != 0
             assert request("foyer.local", "/video-fixture.mp4").returncode != 0
             print("PASS Caddy HTTPS: byte ranges, relay, status, contact and separate CMS content root.")

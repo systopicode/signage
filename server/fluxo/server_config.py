@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 from http.cookies import CookieError, SimpleCookie
+from urllib.parse import parse_qs
 
 from . import host
 
@@ -18,8 +19,8 @@ HEADERS = {
 
 
 class ServerConfig:
-    def __init__(self, pin, network_pin=None, network=None):
-        self.pin = pin
+    def __init__(self, password, network_pin=None, network=None):
+        self.password = password.encode()
         self.lock = threading.Lock()
         self.sessions = {}
         self.next_attempt = 0
@@ -42,7 +43,7 @@ class ServerConfig:
             signed_in = session in self.sessions
         if action == "network" and self.network is not None:
             if not signed_in:
-                return request.reply(401, b"Enter the Server PIN.", HEADERS)
+                return request.reply(401, b"Sign in to Server Config.", HEADERS)
             return self.network_settings(request)
 
         if request.command == "GET":
@@ -50,7 +51,7 @@ class ServerConfig:
                 return self.page(request, signed_in)
             if action == "status.json":
                 if not signed_in:
-                    return request.reply(401, b"Enter the Server PIN.", HEADERS)
+                    return request.reply(401, b"Sign in to Server Config.", HEADERS)
                 try:
                     data = host.DEVICE_STATUS.read_bytes()
                 except OSError:
@@ -63,15 +64,24 @@ class ServerConfig:
                 with self.lock:
                     self.sessions.pop(session, None)
                 return self.redirect(request, "", 0)
+            length = request.headers.get("Content-Length", "")
             if (request.headers.get("Transfer-Encoding") or request.headers.get_content_type() !=
-                    "application/x-www-form-urlencoded" or request.headers.get("Content-Length") != "16"):
-                return self.page(request, False, 400, "Enter your 12-digit Server PIN.")
-            supplied = request.rfile.read(16)
+                    "application/x-www-form-urlencoded" or not re.fullmatch(r"[1-9][0-9]{0,3}", length)
+                    or int(length) > 2048):
+                return self.page(request, False, 400, "Enter your Server password.")
+            try:
+                body = request.rfile.read(int(length))
+                if len(body) != int(length):
+                    raise ValueError("Incomplete form")
+                fields = parse_qs(body.decode("ascii"), strict_parsing=True, errors="strict", max_num_fields=1)
+                supplied = (fields.get("password") or fields["pin"])[0].encode()
+            except (ValueError, KeyError):
+                return self.page(request, False, 400, "Enter your Server password.")
             with self.lock:
                 now = time.monotonic()
                 if now < self.next_attempt:
                     result = 429
-                elif not hmac.compare_digest(supplied, b"pin=" + self.pin.encode("ascii")):
+                elif not hmac.compare_digest(supplied, self.password):
                     self.next_attempt = now + 3
                     result = 401
                 else:
@@ -83,7 +93,7 @@ class ServerConfig:
             if result == 303:
                 return self.redirect(request, key, LIFETIME)
             return self.page(request, False, result,
-                             "Wait a moment and try again." if result == 429 else "Incorrect Server PIN.")
+                             "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
         return request.reply(404, b"Page not found.", HEADERS)
 
     def network_settings(self, request):
@@ -141,8 +151,8 @@ class ServerConfig:
     <h1>Sign in to Server</h1>
     {feedback}
     <form method="post" action="./login">
-      <label>Server PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{{12}}"
-                             maxlength="12" required autofocus autocomplete="current-password"></label>
+      <label>Server password<input name="password" type="password" maxlength="128"
+                                  required autofocus autocomplete="current-password"></label>
       <button class="primary">Sign in</button>
     </form>
   </main>

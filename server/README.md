@@ -293,11 +293,11 @@ Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 | WireGuard peer | Register the device public key on the hub and test the tunnel. |
 | Allow HTTPS from the WireGuard hub | Choose **yes** if the hub is configured for maintenance HTTPS. The default on a new server is **no**. |
 
-The first successful interactive setup displays the 12-digit Config PIN
+The first successful interactive setup displays a generated Config password
 and the 16-digit Network Admin PIN. Save both in the team password vault
 under the server ID. Authorized administrators can retrieve them over
-SSH with `sudo fluxo-server config-pin` and
-`sudo fluxo-server config-pin --network-admin`. Use the Config PIN to
+SSH with `sudo fluxo-server config-password` and
+`sudo fluxo-server config-password --network-admin`. Use the Config password to
 sign in to the browser. Internet access changes also require the Network
 Admin PIN. The device account controls SSH and system access.
 

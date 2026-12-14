@@ -104,6 +104,23 @@ internal class OfficeDisplayControls(
         requestMode(target?.modeId ?: 0)
     }
 
+    fun apply(key: String?, rotation: String?, reply: (String?) -> Unit) {
+        val selected = if (rotation == null) null else OfficeRotation.entries.firstOrNull {
+            it.rotation.toString() == rotation
+        }
+        if (rotation != null && (!canRotate || selected == null)) {
+            reply("System rotation is unavailable or the selection is invalid.")
+            return
+        }
+        applyOutput(key) { error ->
+            if (error != null || selected == null || DeviceProfile.display(activity)?.rotation == selected.rotation) {
+                reply(error)
+            } else rotate(rotation) { rotationError ->
+                reply(rotationError?.let { "Output mode saved. $it" })
+            }
+        }
+    }
+
     fun applyOutput(key: String?, reply: (String?) -> Unit) {
         val target = modes(DeviceProfile.display(activity)).firstOrNull { it.officeKey() == key }
         if (settingRotation || changingOutput || (key != AUTO && target == null)) {
@@ -113,6 +130,10 @@ internal class OfficeDisplayControls(
         if (key == AUTO) {
             requestMode(0)
             settings.preferredDisplayMode = null
+            reply(null)
+            return
+        }
+        if (settings.preferredDisplayMode == key && DeviceProfile.displayMode(activity)?.officeKey() == key) {
             reply(null)
             return
         }

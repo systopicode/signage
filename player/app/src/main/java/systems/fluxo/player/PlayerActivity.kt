@@ -157,6 +157,7 @@ class PlayerActivity : Activity() {
     private var playbackStatus = R.string.state_ready
     private var playbackMessage: String? = null
     private var preparingPin = false
+    private var demoFallback = true
     private var settingsUnlocked = false
     private var pending: PendingStart? = null
     private var playbackTimeout: Runnable? = null
@@ -269,15 +270,16 @@ class PlayerActivity : Activity() {
                 reply(null)
             }
             "/display-rotation" -> officeDisplay.rotate(fields["rotation"], reply)
-            "/display-output" -> officeDisplay.applyOutput(fields["mode"], reply)
+            "/display-output" -> officeDisplay.apply(fields["mode"], fields["rotation"], reply)
             "/demo" -> {
                 startDemo()
                 reply(null)
             }
             "/play", "/reload" -> {
-                val command = if (action == "/play" || screen == Screen.Demo) PlayerCommand.RestartPlayback
-                    else PlayerCommand.Reload
-                executeCommand(command) { reply(officeError(it)) }
+                if (action == "/play" || screen == Screen.Demo) {
+                    demoFallback = false
+                    reply(if (resumeConfiguredPlayback()) null else getString(playbackStatus))
+                } else executeCommand(PlayerCommand.Reload) { reply(officeError(it)) }
             }
             "/save" -> {
                 val current = settings.deviceId
@@ -287,6 +289,8 @@ class PlayerActivity : Activity() {
                 val address = url.takeIf { it.length <= 2048 }?.let(StartAddress::fromInput)
                     ?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
                 val pin = fields["pin"].orEmpty()
+                val scrolling = fields["scroll"] == "1"
+                val saveScrolling = fields["web_page"] == "1"
                 val error = when {
                     !id.matches(Regex("[0-9]{4}")) || id.toInt() < 1001 -> R.string.device_id_invalid
                     label.length > 80 -> R.string.label_too_long
@@ -295,17 +299,29 @@ class PlayerActivity : Activity() {
                         if (PinCredential.accepts(pin)) R.string.pin_weak else R.string.pin_invalid
                     else -> null
                 }
-                if (error != null) {
-                    reply(getString(error))
-                } else if (pin.isEmpty()) {
-                    play(checkNotNull(address), PendingStart(local = LocalConfiguration(id, label, address),
-                        result = { reply(officeError(it)) }))
-                } else {
-                    createPin(pin) { credential ->
-                        play(checkNotNull(address), PendingStart(setup = SetupCredentials(id, label, credential),
-                            result = { reply(officeError(it)) }))
-                    }
+                if (error != null || address == null) {
+                    reply(getString(error ?: R.string.start_url_invalid))
+                    return
                 }
+                fun save(credential: PinCredential?) {
+                    if (current != null && address == settings.startAddress) {
+                        if (credential == null) settings.setConfiguration(id, label, address)
+                        else settings.completeSetup(id, label, address, credential)
+                        if (saveScrolling) setPageScrolling(scrolling)
+                        if (kiosk.ownsDevice && id != current) PlayerBranding.setDeviceName(this, id)
+                        refreshPlayerContact()
+                        reply(null)
+                        return
+                    }
+                    val result: (PlayerCommandResult) -> Unit = {
+                        if (it == PlayerCommandResult.Accepted && saveScrolling) setPageScrolling(scrolling)
+                        reply(officeError(it))
+                    }
+                    val draft = if (credential == null) PendingStart(local = LocalConfiguration(id, label, address), result = result)
+                        else PendingStart(setup = SetupCredentials(id, label, credential), result = result)
+                    play(address, draft)
+                }
+                if (pin.isEmpty()) save(null) else createPin(pin, requireSameScreen = false, onCreated = ::save)
             }
         }
     }
@@ -1025,10 +1041,34 @@ class PlayerActivity : Activity() {
     }
 
     private fun endDemo() {
-        settings.startAddress?.let { play(it) } ?: run {
-            detachPlayback()
-            showSetup()
+        demoFallback = false
+        resumeConfiguredPlayback()
+    }
+
+    private fun resumeConfiguredPlayback(): Boolean {
+        val policy = webPolicy
+        if (policy != null && officeProfile != null) {
+            webRetry = 0
+            play(policy.address, external = policy)
+            return true
         }
+        return playLocal()
+    }
+
+    private fun playLocal(useDemo: Boolean = false): Boolean {
+        val saved = settings.startAddress
+        if (saved != null && (officeProfile == null || isLocalPlayback(saved))) {
+            play(saved)
+            return true
+        }
+        if (useDemo) {
+            play(demoAddress)
+            return true
+        }
+        detachPlayback()
+        val reason = if (saved == null) R.string.command_no_playback else R.string.state_network_policy
+        showError(reason, null)
+        return false
     }
 
     private fun returnToPlayback() {
@@ -1348,7 +1388,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun playFallback() {
-        play(settings.startAddress?.takeIf(::isLocalPlayback) ?: demoAddress)
+        playLocal(useDemo = demoFallback)
     }
 
     companion object {

@@ -19,7 +19,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
-from fluxo.theme import config_template
+from fluxo.theme import config_template, player_config_assets
 
 
 ROOT = Path(__file__).resolve().parent
@@ -399,6 +399,11 @@ def make_server_archive(destination):
         entry = bundle.gettarinfo(str(template), arcname=template.name)
         entry.size = len(html)
         bundle.addfile(entry, io.BytesIO(html))
+        assets = ("PLAYER_ASSETS = " + repr(player_config_assets()) + "\n").encode()
+        entry = tarfile.TarInfo("fluxo/config_assets.py")
+        entry.mode = 0o644
+        entry.size = len(assets)
+        bundle.addfile(entry, io.BytesIO(assets))
         for source in [ROOT / "bootstrap.sh", ROOT / "maintenance/update_runtime.py",
                        ROOT / "agent/signage-agent.py", *sorted((ROOT / "fluxo").glob("*.py")),
                        *sorted((ROOT / "systemd").glob("fluxo-*.service")),

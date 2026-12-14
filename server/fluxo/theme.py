@@ -1,4 +1,16 @@
 """Use the Player's local web assets for the standalone Server Config."""
+from pathlib import Path
+
+
+def player_config_assets():
+    try:
+        from .config_assets import PLAYER_ASSETS
+    except ModuleNotFoundError:
+        assets = Path(__file__).resolve().parents[2] / "player/app/src/main/assets"
+        if not assets.is_dir():
+            return {}
+        return {name: (assets / name).read_bytes() for name in ("player-ui.css", "player-ui.js")}
+    return PLAYER_ASSETS
 
 
 def config_template(template):

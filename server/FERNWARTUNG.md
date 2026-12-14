@@ -132,8 +132,8 @@ LAN. It reloads the firewall to add the Player settings port to the approved
 interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
 Verify a second maintenance SSH connection and Server Config in the browser
-after the update. On the first update with a Server PIN, retrieve it with
-`sudo fluxo-server config-pin` and record it in the team vault. Check
+after the update. Retrieve the Server Config password with
+`sudo fluxo-server config-password` and record it in the team vault. Check
 **Software version**, **CMS delivery** and **Open Player Config**. Verify that
 the Player resumes the assigned content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
@@ -256,8 +256,8 @@ installed version in the Player's settings.
    your administrator to apply the browser's trust policy. Keep TLS
    validation enabled.
 4. Open [Server Config](https://fluxo-1001.local/config/) and enter the
-   12-digit Server PIN from the team vault. An authorized technician can
-   retrieve it with `sudo fluxo-server config-pin`. The authenticated page offers
+   Server password from the team vault. An authorized technician can
+   retrieve it with `sudo fluxo-server config-password`. The authenticated page offers
    a copy of the public certificate for another device.
 
 Choose **Open Player Config** in Server Config. The link keeps the
