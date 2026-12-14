@@ -115,5 +115,15 @@ final class Model extends TableRow
         }
     }
 
-    public bool $isPortrait { get => $this->orientation === self::PORTRAIT; }
+    public bool $isPortrait {
+        get {
+            $rotation = $this->server?->contentOnly ? ($this->reported['rotation'] ?? null) : null;
+            $orientation = is_string($rotation) ? explode(' ', $rotation, 2)[0] : null;
+            return match ($orientation) {
+                'Portrait' => true,
+                'Landscape' => false,
+                default => $this->orientation === self::PORTRAIT,
+            };
+        }
+    }
 }

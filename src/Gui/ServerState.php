@@ -29,14 +29,6 @@ final class ServerState
         return $active > 0 ? "v$active" : '—';
     }
 
-    /** `v1, v2` — complete and checked. */
-    public function holds(): string
-    {
-        $held = ServerOperator::held($this->server);
-        rsort($held);
-        return $held === [] ? '—' : implode(', ', array_map(static fn(int $n): string => "v$n", $held));
-    }
-
     /** `fetch v3 · play v3`, or `—` when it has what it is to have. */
     public function wanted(): string
     {
@@ -85,8 +77,6 @@ final class ServerState
     /** The version *Roll back* would switch to. */
     public function rollBackTo(): ?int
     {
-        $active = (int) ($this->server->reported['active'] ?? 0);
-        $older = array_filter($this->heldKnown(), static fn(int $n): bool => $n < $active);
-        return $older === [] ? null : max($older);
+        return ServerOperator::rollbackNumber($this->server, $this->known);
     }
 }

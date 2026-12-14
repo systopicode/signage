@@ -100,8 +100,13 @@ current command safeguards and the controls required before enabling CMS
 maintenance on an appliance.
 
 The appliance verifies the CMS manifest checksum and each asset before
-activating a version. It keeps enough verified content for its active version, a
-pending delivery and its previous held version. Downloads are bounded by
+activating a version. It keeps the active version and any delivery awaiting
+activation. It retains only the files those versions reference, including files
+shared with older versions. The CMS keeps the version history. **Roll back** in
+**Signage → Devices → server → Advanced → Versions** downloads any missing files
+and verifies the requested version before the appliance switches over. Playback
+keeps running from the active version while the CMS is unreachable, and a queued
+rollback resumes when it reconnects. Downloads are bounded by
 the manifest size. Before activation the agent verifies file checksums and
 repairs missing or damaged assets while the current version keeps playing. Old
 partial downloads expire after a week. A delivery must leave the system

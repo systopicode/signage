@@ -27,7 +27,7 @@ $hubs = array_map(static fn($hub): string => (string) $hub->name, $this->hubsByI
 $versions = $this->versions->forServer($server);
 $state = new ServerState($server, array_map(static fn($v): int => (int) $v->number, $versions));
 $activeVersion = $state->plays();
-$readyVersions = $state->holds();
+$activeNumber = (int) ($server->reported['active'] ?? 0);
 $nextVersion = $server->activateVersion === null ? null : 'v' . (int) $server->activateVersion->number;
 $changes = $this->changes($server, $versions);
 $manifests = $this->manifests($server, $versions);
@@ -209,8 +209,8 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <details class="cmsBox" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
             <summary><h2>Versions</h2></summary>
             <div class="cmsBoxBody fieldGrid is-stack">
-                <?php if ($readyVersions !== '—') { ?>
-                    <p class="tagsHint"><strong>Ready on server</strong> <?= $e($readyVersions) ?></p>
+                <?php if ($server->contentOnly) { ?>
+                    <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the server downloads and checks the files it needs.</p>
                 <?php } ?>
                 <div class="cmsBoxActions is-start">
                     <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="build"
@@ -219,7 +219,8 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                         <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this server now? Its players reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
                     <?php } ?>
                     <?php if (($n = $state->rollBackTo()) !== null) { ?>
-                        <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-confirm="Go back to v<?= $n ?> on this server? Its players reload."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
+                        <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-number="<?= $n ?>"
+                            data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?>? The server downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
                     <?php } ?>
                     <?php if ($consolidatable) { ?>
                         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="consolidate"
@@ -227,7 +228,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     <?php } ?>
                     <?php if ($unused !== []) { ?>
                         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="removeUnused"
-                            data-confirm="<?= $e('Remove ' . $vList($unused) . ' from the hub?' . (array_intersect($unused, $held) !== [] ? ' The server can no longer roll back to them.' : '')) ?>" title="Every version that is not the latest, not played, not to fetch or play, and that none of those uses"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove unused</span></button>
+                            data-confirm="<?= $e('Remove ' . $vList($unused) . ' from the CMS history? These versions will no longer be available for rollback.') ?>" title="Remove saved versions that playback and upcoming deliveries do not need"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove unused</span></button>
                     <?php } ?>
                 </div>
                 <?php if ($versions === []) { ?>
@@ -235,24 +236,38 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                 <?php } else { ?>
                     <div class="tableScroll">
                         <table class="hover">
-                            <thead><tr><th>Version</th><th>Built</th><th>Content</th><th>Update</th><?php if ($previewAvailable) { ?><th>Preview</th><?php } ?><th>Status</th></tr></thead>
+                            <thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Built</th><th scope="col">Content</th><th scope="col">Changes</th><?php if ($previewAvailable) { ?><th scope="col">Preview</th><?php } ?><th scope="col">Actions</th></tr></thead>
                             <tbody>
                             <?php foreach ($versions as $version) {
                                 $n = (int) $version->number;
                                 $isActive = $activeVersion === "v$n";
                                 $change = $changes[(int) $version->id] ?? null;
-                                $manifest = $manifests[(int) $version->id] ?? null; ?>
+                                $manifest = $manifests[(int) $version->id] ?? null;
+                                $based = $manifest?->basedOn() ?? [];
+                                $onServer = in_array($n, $held, true);
+                                $requested = $n === (int) ($server->deliverVersion?->number ?? 0);
+                                $fetching = $n === (int) ($server->reported['transfer']['version'] ?? 0); ?>
                                 <tr>
-                                    <?php $based = $manifest?->basedOn() ?? []; ?>
-                                    <td data-table-subject><span title="<?= $e($based === [] ? 'Complete: holds all its files itself' : 'Incremental: based on ' . $vList($based) . ' (uses files from there)') ?>"><?= $based === [] ? '●' : '↓' ?></span> v<?= $n ?></td>
-                                    <td><div><?= $e(ActivityView::when($version->created)) ?><br><small><?= $e($version->createdBy?->name ?? '—') ?></small></div></td>
-                                    <td><div><?= (int) $version->files ?> files<br><small><?= $e(\str::formatbytes((int) ($version->size?->value ?? 0))) ?></small></div></td>
+                                    <td data-table-subject><strong>v<?= $n ?></strong></td>
+                                    <td data-table-summary>
+                                        <?php if ($isActive) { ?><strong>Active</strong>
+                                        <?php } elseif ($onServer) { ?>Ready on server
+                                        <?php } elseif ($fetching) { ?>Downloading
+                                        <?php } elseif ($requested) { ?>Queued
+                                        <?php } else { ?>In CMS<?php } ?>
+                                    </td>
+                                    <td><div>
+                                        <?php if ($version->created !== null) { ?><time class="nowrap" datetime="<?= $e($version->created->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($version->created)) ?></time><?php } else { ?>—<?php } ?>
+                                        <?php if ($version->createdBy !== null) { ?><br><small><?= $e($version->createdBy->name) ?></small><?php } ?>
+                                    </div></td>
+                                    <td><div><?= (int) $version->files ?> files · <?= $e(\str::formatbytes((int) ($version->size?->value ?? 0))) ?>
+                                        <?php if ($based !== []) { ?><br><small>Reuses files from <?= $e($vList($based)) ?></small><?php } ?></div></td>
                                     <td>
                                         <?php if ($change === null) { ?>—
                                         <?php } else { ?>
                                             <div>
                                                 <span title="Added, changed and removed files"><?= $e("+{$change['added']} ~{$change['changed']} −{$change['removed']}") ?></span><br>
-                                                <small title="When the server holds the previous version"><?= $e(\str::formatbytes($change['bytes'])) ?> to fetch</small>
+                                                <small title="Size of new and changed files compared with the previous version"><?= $e(\str::formatbytes($change['bytes'])) ?> changed</small>
                                             </div>
                                         <?php } ?>
                                     </td>
@@ -267,33 +282,29 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                                             <?php } else { echo '—'; } ?>
                                         </td>
                                     <?php } ?>
-                                    <td<?= $isActive ? ' data-table-summary' : '' ?>>
+                                    <td class="icons" data-table-inline><ul>
                                         <?php $confirm = $server->autoActivate
                                             ? "Deliver v$n to this server? It plays it as soon as it is checked."
                                             : "Deliver v$n to this server? It fetches it; Activate plays it."; ?>
-                                        <?php if ($isActive) { ?>
-                                            <strong>Active</strong>
-                                        <?php } elseif (in_array($n, $held, true)) { ?>
-                                            <span class="tagsHint" title="Fetched and checked, ready to play">On the server</span>
-                                        <?php } elseif ($n === (int) ($server->deliverVersion?->number ?? 0)) { ?>
-                                            <span class="tagsHint" title="The server fetches it at its next report">Fetching</span>
-                                        <?php } else { ?>
-                                            <button type="button" data-cms-action class="button" data-number="<?= $n ?>"
-                                                data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>"><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i><span>Deliver</span></button>
+                                        <?php if ($server->contentOnly && $n < $activeNumber && !$requested) { ?>
+                                            <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>" aria-label="Restore v<?= $n ?>" data-focus-id="restore-v<?= $n ?>"
+                                                data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?>? The server verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
+                                        <?php } elseif (!$isActive && !$onServer && !$requested) { ?>
+                                            <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>"
+                                                data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>"><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i><span>Deliver</span></button></li>
                                         <?php } ?>
                                         <?php $option = $options[$n] ?? ['state' => 'kept', 'why' => '']; ?>
                                         <?php if ($option['state'] === 'used') { ?>
-                                            <button type="button" class="button icononly" disabled aria-label="v<?= $n ?> is used by <?= $e($vList($option['by'])) ?>"
-                                                title="<?= $e('Used by ' . $vList($option['by']) . ': removing that one removes this one too') ?>"><i class="cmsIcon cmsIcon-link"></i></button>
+                                            <li><button type="button" class="button icononly" disabled aria-label="v<?= $n ?> is used by <?= $e($vList($option['by'])) ?>"
+                                                title="<?= $e('Used by ' . $vList($option['by']) . ': removing that one removes this one too') ?>"><i class="cmsIcon cmsIcon-link"></i></button></li>
                                         <?php } elseif ($option['state'] === 'remove') {
                                             $with = $option['with'];
-                                            $confirm = 'Remove v' . $n . ($with !== [] ? ' and ' . $vList($with) . ' (it uses their files)' : '') . ' from the hub?'
-                                                . (array_intersect([$n, ...$with], $held) !== [] ? ' The server can no longer roll back to it.' : ''); ?>
-                                            <button type="button" data-cms-action class="button icononly" data-number="<?= $n ?>" aria-label="Remove v<?= $n ?>"
+                                            $confirm = 'Remove v' . $n . ($with !== [] ? ' and ' . $vList($with) . ' (it uses their files)' : '') . ' from the CMS history? The removed versions will no longer be available for rollback.'; ?>
+                                            <li><button type="button" data-cms-action class="button icononly" data-number="<?= $n ?>" aria-label="Remove v<?= $n ?>"
                                                 data-on_click="userConfirm" data-action="removeVersion" data-confirm="<?= $e($confirm) ?>"
-                                                title="<?= $e('Remove v' . $n . ($with !== [] ? ' with ' . $vList($with) : '')) ?>"><i class="cmsIcon cmsIcon-trash"></i></button>
+                                                title="<?= $e('Remove v' . $n . ($with !== [] ? ' with ' . $vList($with) : '')) ?>"><i class="cmsIcon cmsIcon-trash"></i></button></li>
                                         <?php } ?>
-                                    </td>
+                                    </ul></td>
                                 </tr>
                             <?php } ?>
                             </tbody>

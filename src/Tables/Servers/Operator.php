@@ -46,29 +46,21 @@ final class Operator
         if ($version->relationId('server') !== (int) $server->id) {
             return 'This version is not one of this server.';
         }
-        if (!in_array((int) $version->number, self::held($server), true)) {
+        if ($server->contentOnly || !in_array((int) $version->number, self::held($server), true)) {
             $server->deliverVersion = $version;
         }
         $server->activateVersion = $version;
         return null;
     }
 
-    /**
-     * Back to the newest version it holds below the one it plays.
-     *
-     * @param callable(int): ?Version $versionOf number => version of the server
-     */
-    public static function rollBack(Model $server, callable $versionOf): ?string
+    /** @param ?list<int> $known version numbers still available in the CMS */
+    public static function rollbackNumber(Model $server, ?array $known): ?int
     {
         $active = (int) ($server->reported['active'] ?? 0);
-        // only versions the hub still has: one removed there is dropped by the server
-        $older = array_filter(self::held($server), static fn(int $n): bool => $n < $active && $versionOf($n) !== null);
-        $target = $older === [] ? null : $versionOf(max($older));
-        if ($target === null) {
-            return 'The server holds no older version.';
-        }
-        $server->activateVersion = $target;
-        return null;
+        $held = self::held($server);
+        $available = $known === null ? $held : ($server->contentOnly ? $known : array_intersect($held, $known));
+        $older = array_filter($available, static fn(int $n): bool => $n < $active);
+        return $older === [] ? null : max($older);
     }
 
     /** @return list<int> the versions the server reported to hold, complete and checked */

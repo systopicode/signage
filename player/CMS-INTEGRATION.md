@@ -38,15 +38,20 @@ bestehende Websitzung.
 App-Ausgabe oder des Testbilds. Das Bild bleibt bis zum Verlassen oder
 Neuladen der Seite in der Vorschau. Die Aufnahme bestätigt die
 gerenderte App-Ausgabe. Das tatsächliche HDMI-Signal wird am Display geprüft.
-**Screenshot** und **Test pattern** im CMS öffnen die entsprechenden Bereiche
-der geschützten Player-Config. Für den Browser ist Zugang zum Player-LAN
-oder ein zugelassener Wartungstunnel erforderlich.
+**Screen → Screenshot** und **Screen → Test pattern** im CMS öffnen die
+entsprechenden Bereiche der geschützten Player-Config in einem eigenen Tab.
+Für den Browser ist Zugang zum Player-LAN oder ein zugelassener Wartungstunnel
+erforderlich.
 
 Die Player-Kontaktmeldung überträgt die vierstellige Geräte-ID lokal per
 HTTPS. Der Android-Player fragt zusätzlich die Funktionen des Servers ab
 und meldet bei unterstützten Servern auch Auflösung und Bildrate. Verifizierte
 Player können ihre Displaywerte, Rotation und Seitenscrollen im CMS anzeigen.
-Die gemeldeten Werte gelten für den jeweiligen Player.
+Unter **Advanced → Display and interaction** stehen die gemeldeten Werte des
+jeweiligen Players. **Change display output** und **Change page scrolling**
+führen zur passenden Einstellung in Player Config. Änderungen gelten direkt
+auf dem Player. **Page navigation** bestimmt, welche verlinkten Seiten das CMS
+in die Inhaltsversion übernimmt. Diese Auswahl greift beim nächsten Publizieren.
 
 ## Abnahme vor dem Einsatz
 
@@ -55,8 +60,9 @@ Die gemeldeten Werte gelten für den jeweiligen Player.
 - Den Start auf der eingesetzten Android-Firmware mit und ohne HDMI prüfen.
 - Während der Wiedergabe den WAN-Zugang trennen. Die zuletzt aktivierte
   Version und ihre Medien müssen über das lokale Netz weiter erreichbar sein.
-- Den Player bei getrenntem WAN neu starten und danach einen Rollback auf
-  eine bereits lokal vorhandene Version prüfen.
+- Den Player bei getrenntem WAN neu starten. Danach im CMS einen Rollback
+  auslösen und prüfen, dass der NanoPi nach Wiederherstellung der Verbindung
+  die fehlenden Dateien lädt und zur gewünschten Version wechselt.
 - Prüfen, dass abgelaufene Player-Sitzungen und falsch zugeordnete Zertifikate
   keine geschützte Config-Aktion ausführen können.
 

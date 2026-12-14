@@ -368,13 +368,17 @@ switch ($this->action) {
 
     case 'activate':
     case 'rollBack':
-        if ($kind !== 'server' || $object === null) {
+        if (\http::method() !== 'PUT' || $kind !== 'server' || $object === null) {
             break;
         }
         $versions = $this->versions;
         $versionOf = static fn(int $n): ?Version => $versions->version($object, $n);
         if ($this->action === 'rollBack') {
-            $problem = ServerOperator::rollBack($object, $versionOf);
+            $number = (int) \http::dataset('number', 0);
+            $known = $number > 0 ? [$number] : array_map(static fn(Version $v): int => (int) $v->number, $versions->forServer($object));
+            $target = ServerOperator::rollbackNumber($object, $known);
+            $version = $target === null ? null : $versionOf($target);
+            $problem = $version === null ? 'No older version is available for this server.' : ServerOperator::activate($object, $version);
         } else {
             $version = $versionOf((int) \http::dataset('number', 0));
             $problem = $version === null ? 'This version does not exist.' : ServerOperator::activate($object, $version);

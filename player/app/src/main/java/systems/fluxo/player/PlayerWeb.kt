@@ -367,7 +367,7 @@ internal class PlayerWeb(
               <button formaction="./reload">Reload page</button>
             </form>
             </section>
-            <details><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
+            <details id="device-settings"><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
             ${displaySettings(display(), token)}
             <section id="screenshot" aria-labelledby="screenshot-heading">
               <h2 id="screenshot-heading">Screenshot</h2>
@@ -425,7 +425,7 @@ internal class PlayerWeb(
             "<optgroup label=\"$resolution\">$rates</optgroup>"
         }
         return """
-            <details><summary>Display</summary><div class="detail-body">
+            <details id="display"><summary>Display</summary><div class="detail-body">
             <p class="display-signal"><strong>Display signal</strong>
               <span class="status-badge status-${if (state.activeMode == null) "warning" else "good"}">$active</span>
             </p>

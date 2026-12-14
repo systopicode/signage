@@ -85,7 +85,6 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check playback</span></button>
         <?php } ?>
         <?php if ($screenshot !== null) { ?>
-            <a class="button" href="<?= $e($screenshot) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Screenshot</span></a>
             <a class="button" href="<?= $e($playerConfig . '#maintenance') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i><span>Test pattern</span></a>
         <?php } ?>
         <?php if ($server !== null && !$server->contentOnly && Signage::mayOperateDevices()) { ?>
@@ -105,6 +104,14 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         </div>
         <?php if ($player->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
+        <?php } ?>
+        <?php if ($screenshot !== null) { ?>
+            <div class="cmsBoxActions is-start">
+                <a class="button" href="<?= $e($screenshot) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Screenshot</span></a>
+            </div>
+            <p class="tagsHint">Sign in with the Player PIN and choose Take screenshot to capture the current output.</p>
+        <?php } elseif ($server?->contentOnly) { ?>
+            <p class="tagsHint">Screenshot becomes available after the connected Player reports its settings. On site, you can also open Player Config from Server Config.</p>
         <?php } ?>
         <?php if (!empty($seen['error']) || !empty($seen['url'])) { ?>
         <details class="cmsBox">
@@ -138,10 +145,10 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                     data-confirm="Remove this player?"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove player</span></button>
             </div>
         </details>
-        <?php if ($server?->contentOnly) { ?>
-            <details class="cmsBox" data-advanced_group="player-display"<?= $this->advancedGroup === 'player-display' ? ' open' : '' ?>>
-                <summary><h2>Display and interaction</h2></summary>
-                <div class="cmsBoxBody">
+        <details class="cmsBox" data-advanced_group="player-display"<?= $this->advancedGroup === 'player-display' ? ' open' : '' ?>>
+            <summary><h2>Display and interaction</h2></summary>
+            <div class="cmsBoxBody fieldGrid is-stack">
+                <?php if ($server?->contentOnly) { ?>
                     <?php if (!isset($seen['display']) && !isset($seen['rotation']) && !isset($seen['page_scrolling'])) { ?>
                         <p class="tagsHint">Waiting for the player to report its display and scrolling settings.</p>
                     <?php } else { ?>
@@ -151,20 +158,23 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                             <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
                         </div>
                     <?php } ?>
-                </div>
-            </details>
-        <?php } ?>
-        <details class="cmsBox" data-advanced_group="player-layout"<?= $this->advancedGroup === 'player-layout' ? ' open' : '' ?>>
-            <summary><h2>Published page layout</h2></summary>
-            <div class="cmsBoxBody fieldGrid is-stack">
-                <p class="tagsHint">These settings apply when you publish a page to this player.</p>
-                <div class="cmsBoxSplit">
-                    <?= Field::text('Width (px)', 'width', $player->width, '', '', 'number') ?>
-                    <?= Field::text('Height (px)', 'height', $player->height, '', '', 'number') ?>
-                    <?= Field::select('Orientation', 'orientation', $player->orientation, Player::ORIENTATIONS) ?>
-                    <?= Field::select('Input', 'input', $player->input, Player::INPUTS) ?>
-                    <?= Field::select('Navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Choose whether the player can open linked pages.') ?>
-                </div>
+                    <?php if ($playerConfig !== null) { ?>
+                        <div class="cmsBoxActions is-start">
+                            <a class="button" href="<?= $e($playerConfig . '#display') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i><span>Change display output</span></a>
+                            <a class="button" href="<?= $e($playerConfig . '#device-settings') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Change page scrolling</span></a>
+                        </div>
+                        <p class="tagsHint">Sign in with the Player PIN to apply display and scrolling changes directly on this Player.</p>
+                    <?php } ?>
+                    <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>
+                <?php } else { ?>
+                    <div class="cmsBoxSplit">
+                        <?= Field::text('Width (px)', 'width', $player->width, '', '', 'number') ?>
+                        <?= Field::text('Height (px)', 'height', $player->height, '', '', 'number') ?>
+                        <?= Field::select('Orientation', 'orientation', $player->orientation, Player::ORIENTATIONS) ?>
+                        <?= Field::select('Input', 'input', $player->input, Player::INPUTS) ?>
+                        <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>
+                    </div>
+                <?php } ?>
             </div>
         </details>
         <details class="cmsBox">

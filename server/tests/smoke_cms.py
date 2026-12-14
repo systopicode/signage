@@ -42,6 +42,7 @@ def main():
                     "deliver": {"version": 1, "contentHash": versions[1]["contentHash"]},
                     "activate": 1, "versions": [1, 2]}
     reports = []
+    requested = []
     online = True
 
     class Hub(BaseHTTPRequestHandler):
@@ -54,6 +55,7 @@ def main():
                 return
             try:
                 call = self.path.removeprefix("/signage/hub/v1/")
+                requested.append(call)
                 if call == "status":
                     body = json.dumps(instructions).encode()
                 elif call.startswith("manifest/"):
@@ -158,7 +160,11 @@ def main():
                 instructions.update(activate=2)
                 instance.round()
                 assert reports[-1]["active"] == 2
+                assert reports[-1]["versions"] == [2]
                 assert json.loads(served("/current.json"))["structure"] == "/v2/structure.json"
+                assert json.loads(served("/current.json"))["player"] == "/v1/player/player.js"
+                assert served("/v1/player/player.js") == first["player/player.js"].decode()
+                assert not (cms_site / "v1" / "site style.css").exists()
                 online = False
                 previous_ca = ca.read_bytes()
                 caddy.terminate()
@@ -171,16 +177,20 @@ def main():
                 assert json.loads(served("/current.json"))["version"] == 2
                 assert "Second CMS page" in served("/v2/layers/8.json")
                 online = True
-                (cms_site / "v1" / "site style.css").write_bytes(b"x" * len(first["site style.css"]))
-                instructions.update(activate=1)
+                requested.clear()
+                instructions.update(deliver={"version": 1, "contentHash": versions[1]["contentHash"]}, activate=1)
                 instance.round()
+                assert "manifest/1" in requested
+                assert "file/" + versions[1]["files"]["player/player.js"]["sha256"] not in requested
                 assert json.loads(served("/current.json"))["version"] == 1
                 assert served("/v1/site%20style.css") == first["site style.css"].decode()
+                assert reports[-1]["versions"] == [1]
+                assert not (cms_site / "v2").exists()
         finally:
             caddy.terminate()
             caddy.wait(timeout=10)
             hub.shutdown()
-    print("PASS CMS HTTPS: key validation, staging, activation, reports, restart with hub offline and asset repair before rollback.")
+    print("PASS CMS HTTPS: verified activation, one active cache, shared assets, restart offline and rollback by refetch.")
 
 
 if __name__ == "__main__":

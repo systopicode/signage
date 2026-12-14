@@ -24,7 +24,7 @@ if (playback) {
   window.setTimeout(refreshPlayback, 15000);
 }
 const configSection = window.location.hash;
-if (["#screenshot", "#maintenance"].includes(configSection)) {
+if (["#screenshot", "#maintenance", "#display", "#device-settings"].includes(configSection)) {
   document.querySelector('form[action="./login"]')?.setAttribute("action", "./login" + configSection);
   const section = document.querySelector(configSection);
   if (section instanceof HTMLDetailsElement) section.open = true;

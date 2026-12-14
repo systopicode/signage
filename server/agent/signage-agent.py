@@ -96,7 +96,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.7.5'
+AGENT = '0.7.6'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -520,6 +520,7 @@ class Agent:
             'bytes': sum(sizes[sha] for sha in wanted),
             'bytesDone': 0,
         }
+        self.collected = False
         log(f'v{number}: {len(wanted)} of {len(files)} files to fetch, {self.transfer["bytes"]} bytes')
         for sha, targets in wanted.items():
             fetched = self.fetch(sha, sizes[sha])
@@ -745,44 +746,47 @@ class Agent:
                     os.unlink(entry.path)
 
     def tidy(self, answer):
-        """
-        Keeps the active version, the wanted ones and one to roll back to (if
-        the hub still has it: `versions` in its answer); then the files they need.
-        """
+        """Keep the active and pending versions and the files they reference."""
         held = self.held()
         active = self.active()
         keep = {active}
-        if answer.get('deliver'):
-            keep.add(int(answer['deliver']['version']))
+        deliver = answer.get('deliver')
+        if deliver:
+            target = int(deliver['version'])
+            if target not in held:
+                # The download can resume on the next round.
+                return False
+            keep.add(target)
         if answer.get('activate'):
             keep.add(int(answer['activate']))
-        known = answer.get('versions')
-        known = None if not isinstance(known, list) else {int(n) for n in known}
-        if active is not None:
+        if not self.content_only and active is not None:
+            known = answer.get('versions')
+            known = None if not isinstance(known, list) else {int(n) for n in known}
             older = [n for n in held if n < active and (known is None or n in known)]
             if older:
                 keep.add(max(older))
-        removed = False
-        for number in held:
-            if number not in keep:
+        obsolete = sorted(set(held) - keep)
+        if obsolete or not self.collected:
+            if self.content_only and active is not None:
+                manifest = self.manifest(active)
+                if manifest is None:
+                    raise IncompleteVersion(f'cleanup: active manifest v{active} is missing')
+                check_version(self.site, manifest)
+            used = set()
+            for number in set(held) & keep:
+                files = (self.manifest(number) or {}).get('files') or {}
+                used.update(address_of(files, path)[1:] for path in files)
+            self.collected = False
+            for number in obsolete:
                 os.remove(os.path.join(self.manifests, f'v{number}.json'))
                 log(f'v{number}: removed')
-                removed = True
-        deliver = answer.get('deliver')
-        if deliver and int(deliver['version']) not in self.held():
-            # its files are on their way: nothing goes until it is held
-            return
-        self.prune_incoming()
-        if removed or not self.collected:
-            self.collect_garbage()
+            self.collect_garbage(used)
             self.collected = True
+        self.prune_incoming()
+        return bool(obsolete)
 
-    def collect_garbage(self):
+    def collect_garbage(self, used):
         """Every file below site/v<k>/ that no manifest it holds names goes, then empty folders."""
-        used = set()
-        for number in self.held():
-            files = (self.manifest(number) or {}).get('files') or {}
-            used.update(address_of(files, path)[1:] for path in files)
         count = 0
         for name in os.listdir(self.site):
             folder = os.path.join(self.site, name)
@@ -820,9 +824,9 @@ class Agent:
                 self.stage({'version': int(wanted)})
                 self.activate(int(wanted))
             changed = True
-        self.tidy(answer)
+        removed = self.tidy(answer)
         self.error = None
-        if changed:
+        if changed or removed:
             # the CMS shows it now, not a round later
             self.report()
 
