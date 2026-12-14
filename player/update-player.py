@@ -192,7 +192,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--player-id", help="registered four-digit Player ID from the Server status page, with --via")
+    target.add_argument("--player-id", help="registered four-digit Player ID from Server Config, with --via")
     target.add_argument("--serial", help="exact Player shown by adb devices, or LAN IPv4:5555 with --via")
     parser.add_argument("--adb", default=sdk_tool("adb"))
     parser.add_argument("--aapt2", default=sdk_tool("aapt2"))

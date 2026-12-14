@@ -2,8 +2,8 @@
 
 ## Set up a Fluxo appliance before shipping
 
-1. Set up the NanoPi and verify maintenance SSH and the [site status
-   page](FERNWARTUNG.md#open-server-config-over-wireguard).
+1. Set up the NanoPi and verify maintenance SSH and
+   [Server Config](FERNWARTUNG.md#open-server-config-over-wireguard).
 2. In your HTTPS CMS, open **Signage → Devices → your server → Setup**.
    Copy the single line under **Fluxo Server connection**.
 3. On the NanoPi, run `sudo fluxo-server cms-connect`. Paste that line

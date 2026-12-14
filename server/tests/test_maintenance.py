@@ -170,6 +170,38 @@ class MaintenanceTest(unittest.TestCase):
                 'sudo /usr/local/bin/fluxo-server apply-release "$PWD/server.tar.gz" "$PWD/server.tar.gz.sig"'
             ))
 
+    def test_combined_update_checks_the_same_apk_before_and_after_the_server(self):
+        setup_host = load("setup_host", SERVER / "setup-host.py")
+        with tempfile.TemporaryDirectory() as work:
+            apk = Path(work) / "player.apk"
+            apk.write_bytes(b"approved APK")
+            args = SimpleNamespace(target="fluxo-1001", player_apk=apk, player_id="1002", ssh_config=None)
+            events = []
+
+            def player(command, *, check):
+                self.assertTrue(check)
+                self.assertEqual(Path(command[3]).read_bytes(), b"approved APK")
+                self.assertEqual(command[4:8], ["--via", "fluxo-1001", "--player-id", "1002"])
+                events.append("apply" if "--apply" in command else "preflight")
+
+            def server(_):
+                events.append("server")
+                apk.write_bytes(b"new local bytes during update")
+
+            with (patch.object(setup_host.subprocess, "run", side_effect=player),
+                  patch.object(setup_host, "update", side_effect=server)):
+                setup_host.update_site(args)
+            self.assertEqual(events, ["preflight", "server", "apply"])
+
+            apk.write_bytes(b"approved APK")
+            events.clear()
+            error = subprocess.CalledProcessError(1, ["ssh"])
+            with (patch.object(setup_host.subprocess, "run", side_effect=player),
+                  patch.object(setup_host, "update", side_effect=error),
+                  self.assertRaises(subprocess.CalledProcessError)):
+                setup_host.update_site(args)
+            self.assertEqual(events, ["preflight"])
+
     def test_signed_release_checks_provenance_before_starting_the_updater(self):
         openssl = shutil.which("openssl")
         if not openssl or not subprocess.check_output([openssl, "version"]).startswith(b"OpenSSL 3."):

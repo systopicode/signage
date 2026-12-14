@@ -499,6 +499,29 @@ def pack_release(args):
     print(f"Built {archive}. Sign it before distribution.")
 
 
+def update_site(args):
+    if args.player_apk is None:
+        return update(args)
+
+    player_updater = ROOT.parent / "player" / "update-player.py"
+    if not player_updater.is_file():
+        raise ValueError("Run the combined update from the checkout containing server and player.")
+    with tempfile.TemporaryDirectory(prefix="fluxo-site-update-") as work:
+        snapshot = Path(work) / "approved-player.apk"
+        shutil.copyfile(args.player_apk.expanduser(), snapshot)
+        player = [sys.executable, "-B", str(player_updater), str(snapshot),
+                  "--via", args.target, "--player-id", args.player_id]
+        if args.ssh_config:
+            player += ["--ssh-config", str(args.ssh_config.expanduser())]
+        subprocess.run(player, check=True)
+        update(args)
+        try:
+            subprocess.run([*player, "--apply"], check=True)
+        except subprocess.CalledProcessError as error:
+            raise ValueError("The Server update passed. The Player updater reported a failure. "
+                             "Read its output before retrying the Player update.") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description="fluxo SERVER · Setup from macOS, Windows or Ubuntu")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -519,13 +542,23 @@ def main():
     source.add_argument("--release", type=Path, help="signed Server release archive")
     source.add_argument("--from-checkout", action="store_true", help="use an approved checkout for recovery or development")
     upgrade.add_argument("--signature", type=Path, help="detached Ed25519 signature for --release")
+    upgrade.add_argument("--player-apk", type=Path, help="approved signed APK to install after the Server check")
+    upgrade.add_argument("--player-id", help="four-digit ID of the registered Player to update")
     packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")
     packaging.add_argument("archive", type=Path)
     args = parser.parse_args()
+    if args.command == "update":
+        if bool(args.player_apk) != bool(args.player_id):
+            upgrade.error("provide both --player-apk and --player-id for a combined update")
+        if args.player_id and not re.fullmatch(r"[0-9]{4}", args.player_id):
+            upgrade.error("--player-id must have four digits")
+        if args.player_apk and not args.release:
+            upgrade.error("the combined update requires a signed Server release")
     if hasattr(args, "cache"):
         args.cache = args.cache.expanduser().resolve()
     try:
-        {"setup": setup, "prepare": prepare, "probe": probe, "install": install, "update": update, "pack-release": pack_release}[args.command](args)
+        {"setup": setup, "prepare": prepare, "probe": probe, "install": install,
+         "update": update_site, "pack-release": pack_release}[args.command](args)
     except (EOFError, ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"fluxo Setup: {exc}\n")
 

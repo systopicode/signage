@@ -96,6 +96,25 @@ WireGuard-Tunnel sind SSH und Ping erlaubt.
 Die Schnittstellen werden nicht gebrückt, und IP-Weiterleitung zwischen
 Netzen ist per Paketfilter gesperrt.
 
+### Geplanter Zugriff auf Live-Daten und externe Webseiten
+
+Live-Datenquellen und Webseitenfreigaben sind zwei eigene Funktionen für
+die Server-Config. Beide starten deaktiviert.
+
+- Für Wetter und vergleichbare Daten ruft der Server genehmigte HTTPS-Quellen
+  ab und speichert das letzte gültige Ergebnis lokal samt Abrufzeitpunkt.
+  Begrenzte Antwortgrößen und Zeitlimits schützen den Betrieb. Der Abruf
+  prüft Zieladresse und Zertifikat und blockiert interne Ziele und
+  ungeprüfte Weiterleitungen. Die Ausspielung verwendet lokal verfügbare
+  Inhalte, auch wenn WAN oder Datenquelle ausfallen.
+- Externe Webseiten verwenden eine Freigabeliste aus konkreten HTTPS-Hosts
+  pro Player. Ein Proxy auf dem Server setzt sie durch, während die
+  Paketweiterleitung im Player-LAN gesperrt bleibt. Eine nicht erreichbare
+  Webseite fällt auf einen hinterlegten lokalen Inhalt zurück.
+- Geänderte Internetfreigaben brauchen eine eigene Admin-Berechtigung
+  und werden protokolliert. Die Config zeigt Aktualität der Daten,
+  blockierte Hosts und den aktiven Ersatzinhalt.
+
 ### Server Config
 
 Open `https://fluxo-1001.local/config/` or use the site's local alias.

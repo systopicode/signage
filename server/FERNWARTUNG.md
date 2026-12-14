@@ -112,6 +112,13 @@ python3 server/setup-host.py update fluxo-1001 \
   --release fluxo-server.tar.gz --signature fluxo-server.tar.gz.sig
 ```
 
+To update a registered Player in the same run, add
+`--player-apk fluxo-player.apk --player-id 1002`. The updater checks the
+APK signer and version against the installed app first. It installs the
+Player only after the signed Server update and its health checks succeed.
+The new paths are `/config/` on the Server and `/config/1002/` for that
+Player. Use the Android SDK tools required by the Player updater.
+
 With a dedicated SSH profile, append
 `--ssh-config ~/.ssh/fluxo-maintenance/fluxo-1001.conf`. Enter the NanoPi
 device password when sudo prompts. The NanoPi verifies the signature
@@ -125,8 +132,10 @@ LAN. It reloads the firewall to add the Player settings port to the approved
 interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
 Verify a second maintenance SSH connection and Server Config in the browser
-after the update. Check **Software version**, then **CMS delivery** if the
-site uses CMS content. The pilot may keep its existing manually installed
+after the update. On the first update with a Server PIN, retrieve it with
+`sudo fluxo-server config-pin` and record it in the team vault. Check
+**Software version**, **CMS delivery** and **Open Player Config**. Verify that
+the Player resumes the assigned content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
 
 Debian package updates use the existing SSH session. Review them with
