@@ -64,8 +64,21 @@ class PlayerActivity : Activity() {
     private val openPlayerWeb = object : Runnable {
         override fun run() {
             val profile = officeProfile ?: return
-            if (playerWeb?.isAlive == true) {
-                handler.postDelayed(this, 15_000)
+            val running = playerWeb
+            if (running?.isAlive == true) {
+                // A server thread can survive a link loss even when its socket no longer accepts requests.
+                maintenanceWorker.execute {
+                    val reachable = running.acceptsLocalConnections()
+                    handler.post {
+                        if (isDestroyed || playerWeb !== running) return@post
+                        if (reachable) handler.postDelayed(this, 15_000)
+                        else {
+                            running.stop()
+                            playerWeb = null
+                            handler.post(this)
+                        }
+                    }
+                }
                 return
             }
             playerWeb?.stop()
@@ -908,13 +921,15 @@ class PlayerActivity : Activity() {
             if (address != null) panels.button(this, R.string.retry, primary = true) { play(address) }
             if (settings.deviceId == null) panels.button(this, R.string.open_settings) { requestMenu() }
         })
-        if (reason != R.string.state_tls && reason != R.string.state_origin) scheduleRetry()
+        scheduleRetry()
     }
 
     private fun scheduleRetry() {
         handler.removeCallbacks(retry)
-        if (!foreground || retryAddress == null || playbackStatus == R.string.state_tls ||
-            playbackStatus == R.string.state_origin) return
+        val address = retryAddress ?: return
+        if (!foreground || playbackStatus == R.string.state_origin) return
+        // A saved destination may become available again after certificate renewal or clock sync.
+        if (playbackStatus == R.string.state_tls && address != settings.startAddress) return
         handler.postDelayed(retry, retrySeconds * 1000)
         retrySeconds = (retrySeconds * 2).coerceAtMost(60)
     }

@@ -252,6 +252,37 @@ des S89L gehört der petrolfarbene Android-Hintergrund mit fluxo-Logo.
 Der Player erzeugt ihn passend zur aktuellen Hoch- oder Querformatausrichtung.
 Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
 
+#### Abnahme für den Betrieb nach Stromausfall
+
+1. Am Orbsmart die Stromwiederkehr auf **Power on** stellen und unter
+   **Autorun apps** den fluxo PLAYER auswählen. Einen vorgesehenen
+   Abschalttimer und konkurrierenden Video-Autoplay während der Einrichtung
+   deaktivieren. Die Bezeichnungen hängen von der Firmware ab.
+   [Orbsmart-Anleitung zur Stromwiederkehr und zum App-Autostart](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/)
+2. Die freigegebene Ausspielung am Standortserver aktivieren. Die dazugehörige
+   HTTPS-Start-URL am Player speichern und die zugewiesene Seite am Bildschirm
+   prüfen. Auf einem verwalteten Gerät darf der Start keine Android-Entsperrung
+   erfordern.
+3. WAN trennen, beide Geräte stromlos machen und wieder einschalten. Einmal
+   den NanoPi zuerst starten und einmal den Player zuerst. Die zugewiesene
+   Ausspielung muss jeweils ohne Klick oder PIN erscheinen. Prüfen, dass der
+   Bildschirm bei Stromwiederkehr ebenfalls selbständig ein Bild zeigt.
+4. Bei laufender Ausspielung das Player-LAN kurz trennen und wieder verbinden.
+   Die Anzeige muss sich erholen und **Open Player settings** wieder öffnen.
+   Die Prüfung mit den Versionen und dem tatsächlichen Standortaufbau festhalten.
+
+Der Büroassistent kann vor der Übergabe die aktive Inhaltsversion, den
+aktuellen Player-Kontakt und die HTTPS-Einstellungen direkt aus dem Player-LAN
+prüfen. Die Bildschirmprobe bleibt Teil der Abnahme. Beispiel mit der zuvor
+verifizierten Standort-CA und abgezogenem WAN:
+
+```sh
+python3 setup-player.py --handover-check \
+  --status-url https://fluxo-1001.local/status --site-ca /pfad/fluxo-1001-ca.crt
+```
+
+Bei mehreren Playern `--address IP-DER-BOX` ergänzen.
+
 #### Erster Test am Orbsmart S89L
 
 1. Auf der Statusseite den neuen Player öffnen und über **Testbild anzeigen**

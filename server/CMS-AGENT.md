@@ -22,7 +22,9 @@
    **Roll back** restores it. Check playback with the hub offline.
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
-serving its last active version during a hub outage. An assigned Player on
+serving its last active version during a hub outage and after a restart.
+Activation flushes the referenced local assets before committing the new
+version pointer. An assigned Player on
 the appliance checks its local version pointer every minute and reopens its
 assigned page after activation or rollback. The DEV Player uses its
 websocket and checks the version once after subscribing again so that a

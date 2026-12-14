@@ -178,6 +178,20 @@ class ConfigTest(unittest.TestCase):
                     self.assertEqual(cli.check(args), result)
         self.assertFalse(diagnostics.adb_listener_local(set()))
 
+    def test_lan_only_check_does_not_require_a_wireguard_peer(self):
+        args = Namespace(lan_only=True, expect_vpn=False, expect_closed_wan=False, from_vpn=False)
+        site = replace(SITE, vpn_public_key="hub-key", vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
+        with (mock.patch.object(host, "load_site", return_value=site),
+              mock.patch.object(host, "service_active", return_value=True) as active,
+              mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(diagnostics, "https_health", return_value=True),
+              mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(cli, "probe", return_value=True),
+              mock.patch.object(cli, "vpn_ping") as vpn, mock.patch("builtins.print")):
+            self.assertEqual(cli.check(args), 0)
+            vpn.assert_not_called()
+            self.assertNotIn(mock.call("wg-quick@fluxo"), active.call_args_list)
+
     def test_wan_setup_is_opened_before_a_later_service_can_fail(self):
         events = []
 

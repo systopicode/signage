@@ -150,6 +150,24 @@ def verify_settings(status_url, tls, address):
     return settings_url
 
 
+def verify_handover(status_url, tls, address):
+    report, _ = settings_report(status_url, tls)
+    if report.get("wireguard") == "connected":
+        raise ValueError("Disconnect WAN and run this check from the local Player LAN.")
+    player = status_player(report, address)
+    if player is None or not player.get("id"):
+        raise ValueError("The Player has not completed setup or is missing from the current status page.")
+    if not report.get("content_version"):
+        raise ValueError("Activate the approved site content before the handover check.")
+    now = time.time()
+    if not any(contact.get("id") == player["id"] and 0 <= now - contact.get("last_seen", 0) <= 120
+               for contact in report.get("player_contacts", [])):
+        raise ValueError("The Player has not checked in recently. Verify its saved HTTPS start URL and wait for contact.")
+    verify_settings(status_url, tls, player["address"])
+    print(f"PASS Local handover: active content {report['content_version']} and recent contact from Player {player['id']}.")
+    print("Confirm on the screen that the assigned content plays after a cold start with WAN disconnected.")
+
+
 def open_status(url):
     if sys.platform == "darwin":
         subprocess.run(["open", "-a", "Safari", url], check=False)
@@ -351,13 +369,24 @@ def main():
     parser.add_argument("--server", help="fluxo SERVER SSH target")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     parser.add_argument("--status-url", help="override the automatically selected status page URL")
-    parser.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
+    operation.add_argument("--handover-check", action="store_true", help="check the configured Player over LAN without SSH")
+    operation.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
+    parser.add_argument("--site-ca", type=Path, help="verified public site CA for the LAN handover check")
     parser.add_argument("--ca-directory", type=Path, default=office_directory())
-    parser.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
     args = parser.parse_args()
     os.umask(0o077)
     office = args.ca_directory = args.ca_directory.expanduser()
     print("fluxo PLAYER · Setup", flush=True)
+    if args.handover_check:
+        if not args.status_url or args.site_ca is None:
+            parser.error("--handover-check requires --status-url and the verified --site-ca.")
+        address = str(ipaddress.IPv4Address(args.address)) if args.address else None
+        status_url = validate_status_url(args.status_url)._replace(path="/status").geturl()
+        tls = ssl.create_default_context(cafile=args.site_ca.expanduser())
+        verify_handover(status_url, tls, address)
+        return
     if args.check_host:
         prepare_office(office)
         ensure_host_tools(args)
@@ -478,6 +507,7 @@ def main():
     wait_for_player_report(read_ssh, address)
     verify_settings(status_url, tls, address)
     print("On the status page, choose Open Player settings.", flush=True)
+    print("Before delivery, complete the offline cold-start acceptance in the Player README.", flush=True)
     open_status(status_url)
 
 

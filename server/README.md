@@ -480,21 +480,22 @@ before pairing it with a real project for the first acceptance test.
 ## First site acceptance test
 
 Use one approved test version, one Server and one Player before adding
-more devices. Check that the prepared kiosk URL works in the browser on
-the Player LAN after verifying the site root certificate. Start the
-same URL in the Android app and verify its assigned page, navigation,
-display settings and contact on `/status`. With playback running,
-disconnect the NanoPi WAN, then verify navigation and a fresh page load.
-Reconnect WAN and verify both HTTPS and SSH over the maintenance tunnel.
-Use the previous approved content to test rollback after a successful
-second content publish.
+more devices. Check the prepared kiosk URL and the assigned page on the
+Android app. Verify navigation, display settings and contact on `/status`.
 
-For a site that must start after a power outage without WAN, perform a cold
-start with the WAN cable disconnected. Open `/status` and play the test
-content over trusted HTTPS before reconnecting WAN. The NanoPi R3S-LTS
-needs its RTC backup battery to retain the correct time while powered off.
-Check that the powered-off interval is included in the clock reading during
-this test. [FriendlyELEC R3S-LTS hardware specifications](https://www.friendlyelec.com/index.php?path=69&product_id=311&route=product%2Fproduct)
+For unattended handover, disconnect WAN and remove power from both devices.
+Test starting the NanoPi first and the Player first. Verify the previously
+activated content starts without an operator, including a fresh HTTPS page
+load and navigation from the Player LAN. The NanoPi R3S-LTS needs its RTC
+backup battery to retain the correct time while powered off. Check the clock
+before reconnecting WAN. [FriendlyELEC R3S-LTS hardware specifications](https://www.friendlyelec.com/index.php?path=69&product_id=311&route=product%2Fproduct)
+
+Use `sudo fluxo-server check --lan-only --expect-closed-wan` at the local
+console to check the services without testing the maintenance tunnel. Follow
+the [Player handover procedure](../player/README.md#abnahme-für-den-betrieb-nach-stromausfall)
+to verify the assigned screen and that playback recovers after a LAN interruption.
+Reconnect WAN afterward to test approved maintenance HTTPS and SSH separately.
+Use the previous approved content to test rollback after a second publish.
 
 For CMS-managed sites, test **Deliver**, **Activate** and **Roll back** on
 the NanoPi using the [CMS delivery guide](CMS-AGENT.md). The optional DEV

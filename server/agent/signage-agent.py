@@ -96,7 +96,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.7.1'
+AGENT = '0.7.2'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -509,12 +509,17 @@ class Agent:
         check_version(self.site, manifest, verify_hashes=True)
         files = manifest.get('files') or {}
         # the loaders first: they read current.json, the same in every version so far
+        loaders = []
         for name in ('index.html', 'player/index.html'):
             target = os.path.join(self.site, *name.split('/'))
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copyfile(at(self.site, address_of(files, name)), target + '.new')
             replace(target + '.new', target)
-        self.page_loaders(files)
+            loaders.append(target)
+        loaders.extend(self.page_loaders(files))
+        if self.content_only:
+            # A durable pointer must only refer to durable assets and loader paths.
+            sync_published(self.site, [at(self.site, address_of(files, name)) for name in files] + loaders)
         current = {
             'version': number,
             'structure': address_of(files, 'structure.json'),
@@ -594,6 +599,7 @@ class Agent:
         write_json(listed, sorted(os.path.relpath(folder, site) for folder in wanted))
         if wanted or before:
             log(f'page loaders: {len(wanted)}' + (f', {len(before - wanted)} removed' if before - wanted else ''))
+        return [os.path.join(folder, 'index.html') for folder in wanted]
 
     def channel(self, name):
         """signage:<prefix><name>: the prefix where one Centrifugo serves several servers."""
@@ -842,10 +848,39 @@ def replace(source, target):
             time.sleep(0.1)
 
 
+def sync_folder(folder):
+    if os.name != 'nt':
+        descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+
+
+def sync_published(site, files):
+    root = os.path.realpath(site)
+    folders = {root}
+    for path in files:
+        path = os.path.realpath(path)
+        folder = os.path.dirname(path)
+        if os.path.commonpath((root, folder)) != root:
+            raise IncompleteVersion("Active content must stay inside the local site directory.")
+        with open(path, 'rb') as asset:
+            os.fsync(asset.fileno())
+        while folder not in folders:
+            folders.add(folder)
+            folder = os.path.dirname(folder)
+    for folder in sorted(folders, key=len, reverse=True):
+        sync_folder(folder)
+
+
 def write_json(target, data):
     with open(target + '.new', 'w', encoding='utf-8') as out:
         json.dump(data, out)
+        out.flush()
+        os.fsync(out.fileno())
     replace(target + '.new', target)
+    sync_folder(os.path.dirname(os.path.abspath(target)))
 
 
 def safe_path(path):

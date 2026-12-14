@@ -3,6 +3,11 @@ package systems.fluxo.player
 import android.os.SystemClock
 import android.text.TextUtils
 import fi.iki.elonen.NanoHTTPD
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -65,6 +70,16 @@ internal class PlayerWeb(
     override fun stop() {
         super.stop()
         workers.shutdownNow()
+    }
+
+    fun acceptsLocalConnections(): Boolean = try {
+        val address = InetAddress.getByName(profile.address)
+        if (NetworkInterface.getByInetAddress(address) == null) false else {
+            Socket().use { it.connect(InetSocketAddress(address, PlayerOfficeProfile.PORT), 1_000) }
+            true
+        }
+    } catch (_: IOException) {
+        false
     }
 
     override fun useGzipWhenAccepted(response: Response) = false

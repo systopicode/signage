@@ -216,3 +216,21 @@ class Phase7Test(unittest.TestCase):
             instance.page_loaders({"structure.json": {"v": 1}})
             self.assertFalse((site / "foyer/erste seite").exists())
             self.assertEqual((site / "foyer/index.html").read_text(), "loader")
+
+    def test_appliance_keeps_active_pointer_if_new_content_cannot_be_synced(self):
+        with tempfile.TemporaryDirectory() as work:
+            instance = agent.Agent({"hub": "https://localhost/", "key": "fixture", "data": work, "content_only": True})
+            for number in (1, 2):
+                files = assets(number, f"Version {number}")
+                for name, body in files.items():
+                    path = Path(instance.site) / f"v{number}" / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(body)
+                (Path(instance.manifests) / f"v{number}.json").write_text(json.dumps(manifest(number, files)))
+            instance.activate(1)
+            with patch.object(agent, "sync_published", side_effect=OSError("storage fixture")):
+                with self.assertRaises(OSError):
+                    instance.activate(2)
+            self.assertEqual(instance.active(), 1)
+            instance.activate(2)
+            self.assertEqual(instance.active(), 2)

@@ -79,12 +79,15 @@ def main():
             + f" reverse_proxy 127.0.0.1:{hub.server_port}\n}}\n"
         )
         log = path / "caddy.log"
-        with log.open("wb") as stream:
-            caddy = subprocess.Popen(
-                [shutil.which("caddy") or "caddy", "run", "--adapter", "caddyfile", "--config", str(settings)],
-                env=os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")},
-                stdout=stream, stderr=stream,
-            )
+        def start_web():
+            with log.open("ab") as stream:
+                return subprocess.Popen(
+                    [shutil.which("caddy") or "caddy", "run", "--adapter", "caddyfile", "--config", str(settings)],
+                    env=os.environ | {"XDG_DATA_HOME": str(path / "data"), "XDG_CONFIG_HOME": str(path / "config")},
+                    stdout=stream, stderr=stream,
+                )
+
+        caddy = start_web()
         ca = path / "data/caddy/pki/authorities/local/root.crt"
 
         def served(route):
@@ -94,22 +97,24 @@ def main():
                 text=True,
             )
 
+        def wait_for_web():
+            for _ in range(60):
+                if caddy.poll() is not None:
+                    break
+                if ca.is_file():
+                    try:
+                        served("/.well-known/fluxo-health")
+                        return
+                    except subprocess.CalledProcessError:
+                        pass
+                time.sleep(0.1)
+            raise RuntimeError("The CMS HTTPS fixture did not start.\n" + log.read_text())
+
         try:
             with patch.dict(os.environ, {"SSL_CERT_FILE": str(ca), "no_proxy": "localhost,127.0.0.1"}):
                 config = cms.settings(json.dumps({"hub": hub_url, "key": key})) | {"data": str(cms_site.parent)}
-                for _ in range(60):
-                    if caddy.poll() is not None:
-                        raise RuntimeError(log.read_text())
-                    if ca.is_file():
-                        try:
-                            assert cms.verify_hub(config)["id"] == 73
-                            served("/.well-known/fluxo-health")
-                            break
-                        except (ValueError, subprocess.CalledProcessError):
-                            pass
-                    time.sleep(0.1)
-                else:
-                    raise RuntimeError("The CMS HTTPS fixture did not start.\n" + log.read_text())
+                wait_for_web()
+                assert cms.verify_hub(config)["id"] == 73
                 try:
                     cms.verify_hub(config | {"key": "wrong-server-key"})
                 except ValueError as error:
@@ -130,7 +135,15 @@ def main():
                 assert reports[-1]["active"] == 2
                 assert json.loads(served("/current.json"))["structure"] == "/v2/structure.json"
                 online = False
+                previous_ca = ca.read_bytes()
+                caddy.terminate()
+                caddy.wait(timeout=10)
+                caddy = start_web()
+                wait_for_web()
+                assert ca.read_bytes() == previous_ca
+                instance = agent.Agent(config)
                 assert instance.run(once=True) == 1
+                assert json.loads(served("/current.json"))["version"] == 2
                 assert "Second CMS page" in served("/v2/layers/8.json")
                 online = True
                 (cms_site / "v1" / "site style.css").write_bytes(b"x" * len(first["site style.css"]))
@@ -142,7 +155,7 @@ def main():
             caddy.terminate()
             caddy.wait(timeout=10)
             hub.shutdown()
-    print("PASS CMS HTTPS: key validation, staging, activation, reports, offline playback and asset repair before rollback.")
+    print("PASS CMS HTTPS: key validation, staging, activation, reports, restart with hub offline and asset repair before rollback.")
 
 
 if __name__ == "__main__":

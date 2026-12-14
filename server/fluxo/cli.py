@@ -559,6 +559,7 @@ def maintenance_connection(site):
 
 def check(args):
     site = host.load_site()
+    lan_only = getattr(args, "lan_only", False)
     active = [unit for unit in host.UNITS if unit not in host.ISOLATED_UNITS or site.mode == "isoliert"]
     results = [(unit, host.service_active(unit)) for unit in active]
     results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
@@ -569,7 +570,7 @@ def check(args):
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:{port}:{site.lan_ip}",
         f"https://{site.name}:{port}/.well-known/fluxo-player-settings-health")))
-    if host.vpn_settings_enabled(site):
+    if not lan_only and host.vpn_settings_enabled(site):
         results.append(("Player settings socket on WireGuard", host.service_active(host.VPN_SETTINGS_SOCKET.name)))
     for name in site.https_names:
         results.append((f"HTTPS {name} with the root certificate", host.CA.is_file() and diagnostics.https_health(site, name)))
@@ -588,12 +589,12 @@ def check(args):
     results.append(("Centrifugo Health", probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5", "http://127.0.0.1:8101/health")))
     results.append(("Certificate service has claimed the USER button", diagnostics.CERT_BUTTON_READY.is_file()))
-    if site.vpn_enabled or args.expect_vpn or args.from_vpn:
+    if not lan_only and (site.vpn_enabled or args.expect_vpn or args.from_vpn):
         active_vpn = site.vpn_enabled and host.service_active("wg-quick@fluxo")
         reachable = active_vpn and vpn_ping(site)
         results.append(("WireGuard handshake", active_vpn and bool(latest_handshake())))
         results.append(("Ping over WireGuard", reachable))
-    else:
+    elif not lan_only:
         print("PENDING Configure the WireGuard peer and test the tunnel from the hub.")
     if args.expect_closed_wan:
         wan = host.wan_setup_open(site)
@@ -676,6 +677,8 @@ def main():
                               help="verify the firewall and closed WAN SSH exception")
     check_parser.add_argument("--from-vpn", action="store_true",
                               help="verify this SSH session reaches the device through WireGuard")
+    check_parser.add_argument("--lan-only", action="store_true",
+                              help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
     commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
     commands.add_parser("wireguard", help="configure the VPN peer")
@@ -708,6 +711,8 @@ def main():
     if len(sys.argv) == 2 and sys.argv[1] in internal and os.geteuid() == 0:
         return safe(internal[sys.argv[1]], None)
     args = parser.parse_args()
+    if args.command == "check" and args.lan_only and (args.expect_vpn or args.from_vpn):
+        parser.error("--lan-only cannot be combined with a WireGuard check.")
     if args.command in {"password", "passwort"}:
         return safe(suggest_password, args)
     if os.geteuid() != 0:

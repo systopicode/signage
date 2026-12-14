@@ -80,6 +80,25 @@ class MaintenanceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "--verify-only"):
                 setup.verify_settings("https://fluxo-1001.local/status", None, "172.27.73.194")
 
+    def test_handover_requires_offline_access_active_content_and_recent_player_contact(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        status_url = "https://fluxo-1001.local/status"
+        address = "172.27.73.194"
+        now = time.time()
+        report = {"updated_at": now, "wireguard": "disconnected", "content_version": "CMS v2",
+                  "player_admin": [{"id": "1002", "address": address}],
+                  "player_contacts": [{"id": "1002", "last_seen": now - 2}]}
+        with (patch.object(setup, "settings_report", return_value=(report, None)),
+              patch.object(setup, "verify_settings") as verify):
+            for wrong, message in (({"wireguard": "connected"}, "Disconnect WAN"),
+                                   ({"content_version": None}, "Activate"),
+                                   ({"player_contacts": [{"id": "1002", "last_seen": now - 121}]}, "checked in")):
+                with self.subTest(wrong=wrong), patch.dict(report, wrong), self.assertRaisesRegex(ValueError, message):
+                    setup.verify_handover(status_url, None, address)
+            verify.assert_not_called()
+            setup.verify_handover(status_url, None, address)
+            verify.assert_called_once_with(status_url, None, address)
+
     def test_second_player_reuses_the_approved_apk_and_registers_in_one_ssh_call(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
         with tempfile.TemporaryDirectory() as work:
