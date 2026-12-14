@@ -894,6 +894,9 @@ final class Builder
     {
         $this->site ??= new SiteProcess($this->publicDir, $this->siteUrl);
         [$status, $body] = $this->site->get($url, $header !== null ? [$header] : []);
+        if ($status >= 500) {
+            throw new RuntimeException("Cannot render $url: the site returned HTTP $status.");
+        }
         return $status >= 300 && $status < 400 ? [$status, ''] : [$status, $body];
     }
 }

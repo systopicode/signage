@@ -44,6 +44,7 @@ final class SiteProcess
         private readonly string $publicDir,
         /** where the site is on the web, with the application root as its path */
         string $siteUrl,
+        private readonly int $timeout = 120,
     ) {
         $parts = parse_url($siteUrl);
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
@@ -84,38 +85,53 @@ final class SiteProcess
             [$name, $value] = array_map('trim', explode(':', $header, 2)) + [1 => ''];
             $server['HTTP_' . strtoupper(str_replace('-', '_', $name))] = $value;
         }
-        $payload = (string) json_encode(
+        $payload = json_encode(
             ['path' => $uri, 'output' => 'html', 'server' => $server] + ($get !== [] ? ['get' => $get] : []),
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
         );
 
-        $errors = (string) tempnam(sys_get_temp_dir(), 'sig');
-        try {
-            $process = @proc_open(
-                [$this->php(), '-d', 'auto_prepend_file=' . __DIR__ . '/site-process.prepend.php', $this->publicDir . '/index.php', '-'],
-                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $errors, 'w']],
-                $pipes,
-                $this->publicDir,
-            );
-            if (!is_resource($process)) {
-                throw new RuntimeException("Cannot render $url: the PHP for the command line does not start ({$this->php()}).");
-            }
-            fwrite($pipes[0], $payload);
-            fclose($pipes[0]);
-            $body = (string) stream_get_contents($pipes[1]);
-            fclose($pipes[1]);
-            $exit = proc_close($process);
-            $stderr = (string) file_get_contents($errors);
-        } finally {
-            @unlink($errors);
+        // Files keep the parent free to enforce the deadline on Windows and Unix.
+        $input = tmpfile();
+        $output = tmpfile();
+        $errors = tmpfile();
+        if ($input === false || $output === false || $errors === false
+            || fwrite($input, $payload) !== strlen($payload) || !rewind($input)) {
+            throw new RuntimeException("Cannot prepare the render request for $url.");
         }
-        $at = strrpos($stderr, self::STATUS_MARK);
-        if ($at === false) {
-            $said = trim(preg_replace('~\s+~', ' ', $stderr) ?? '');
-            throw new RuntimeException("Cannot render $url: the request ended without a status (exit $exit)"
+        $process = @proc_open(
+            [$this->php(), '-d', 'auto_prepend_file=' . __DIR__ . '/site-process.prepend.php', $this->publicDir . '/index.php', '-'],
+            [$input, $output, $errors],
+            $pipes,
+            $this->publicDir,
+        );
+        if (!is_resource($process)) {
+            throw new RuntimeException("Cannot render $url: the PHP for the command line does not start ({$this->php()}).");
+        }
+
+        try {
+            $deadline = hrtime(true) + $this->timeout * 1_000_000_000;
+            while (($state = proc_get_status($process))['running']) {
+                if (hrtime(true) >= $deadline) {
+                    proc_terminate($process, 9);
+                    throw new RuntimeException("Cannot render $url: the request timed out after {$this->timeout} seconds.");
+                }
+                usleep(20_000);
+            }
+        } finally {
+            proc_close($process);
+        }
+        rewind($errors);
+        $stderr = (string) stream_get_contents($errors);
+        $hasStatus = preg_match('~\R' . self::STATUS_MARK . '([1-5][0-9]{2})\R\z~', $stderr, $status) === 1;
+        if ($state['exitcode'] !== 0 || !$hasStatus) {
+            $detail = $hasStatus ? substr($stderr, 0, -strlen($status[0])) : $stderr;
+            $said = trim(preg_replace('~\s+~', ' ', $detail) ?? '');
+            throw new RuntimeException("Cannot render $url: the request failed (exit {$state['exitcode']})"
+                . ($hasStatus ? '' : ' without an HTTP status')
                 . ($said !== '' ? ': ' . mb_substr($said, 0, 300) : '.'));
         }
-        return [(int) substr($stderr, $at + strlen(self::STATUS_MARK)), $body];
+        rewind($output);
+        return [(int) $status[1], (string) stream_get_contents($output)];
     }
 
     private function php(): string

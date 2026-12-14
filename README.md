@@ -62,6 +62,9 @@ Use **Open** on the version in the CMS to preview it. To deliver and activate
 the version on a paired server, follow the [CMS delivery guide](server/CMS-AGENT.md).
 The CMS and System checkouts
 must include `Sources::page()` and `Http\Sources` respectively.
+The CMS build renders project pages with PHP CLI using the site's web address
+as request context. It does not need to connect back to the site's HTTP listener.
+Set `SIGNAGE_PHP_CLI` if the matching CLI binary is installed separately.
 
 ## Local publishing on Plesk
 
