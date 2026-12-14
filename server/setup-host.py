@@ -481,7 +481,8 @@ def update(args):
             shutil.copyfile(args.release.expanduser(), archive)
             shutil.copyfile(args.signature.expanduser(), signature)
             uploads.append(signature.name)
-            action = "sudo /usr/local/bin/fluxo-server apply-release server.tar.gz server.tar.gz.sig"
+            # The installed launcher changes to its own code directory.
+            action = 'sudo /usr/local/bin/fluxo-server apply-release "$PWD/server.tar.gz" "$PWD/server.tar.gz.sig"'
         subprocess.run(["ssh", *ssh, target, f"umask 077; mkdir {remote}"], check=True)
         try:
             subprocess.run(["scp", *ssh, *uploads, f"{target}:{remote}/"], cwd=archive.parent, check=True)

@@ -153,6 +153,22 @@ class MaintenanceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "out of date"):
                 update.registered_address(["ssh", "fluxo-1001"], "1002")
 
+    def test_signed_ssh_update_passes_paths_from_the_remote_upload_directory(self):
+        setup_host = load("setup_host", SERVER / "setup-host.py")
+        with tempfile.TemporaryDirectory() as work:
+            archive, signature = Path(work) / "release.tar.gz", Path(work) / "release.sig"
+            archive.write_bytes(b"fixture archive")
+            signature.write_bytes(b"fixture signature")
+            args = SimpleNamespace(target="fluxo-1001", release=archive, signature=signature,
+                                   ssh_config=None, from_checkout=False)
+            with patch.object(setup_host.subprocess, "run") as transport:
+                setup_host.update(args)
+            remote_command = transport.call_args_list[2].args[0][-1]
+            self.assertRegex(remote_command, r"^cd \.fluxo-update-[0-9a-f]{32} && ")
+            self.assertTrue(remote_command.endswith(
+                'sudo /usr/local/bin/fluxo-server apply-release "$PWD/server.tar.gz" "$PWD/server.tar.gz.sig"'
+            ))
+
     def test_signed_release_checks_provenance_before_starting_the_updater(self):
         openssl = shutil.which("openssl")
         if not openssl or not subprocess.check_output([openssl, "version"]).startswith(b"OpenSSL 3."):

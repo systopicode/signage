@@ -161,7 +161,7 @@ That mode is for migration, recovery or development by a trusted administrator.
 
 ```sh
 scp server-release.pub.pem fluxo-1001:
-ssh -t fluxo-1001 'sudo fluxo-server trust-release-key server-release.pub.pem'
+ssh -t fluxo-1001 'sudo fluxo-server trust-release-key "$HOME/server-release.pub.pem"'
 ```
 
 On the signing machine, pack an approved source version and sign the
