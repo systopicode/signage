@@ -10,12 +10,13 @@ import tarfile
 import time
 import tempfile
 import unittest
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from fluxo import host, release
+from fluxo import cms, host, release
 from fluxo.config import Site
 
 SERVER = Path(__file__).resolve().parents[1]
@@ -30,6 +31,30 @@ def load(name, path):
 
 
 class MaintenanceTest(unittest.TestCase):
+    def test_pairing_confirms_the_server_before_saving_and_supports_the_legacy_reply(self):
+        link = "https://cms.example/signage/hub/v1/#7-" + "a" * 48
+        key = "fixture-device-key"
+        for reply, verifies, saves in (
+            ({"key": key, "protocol": 1, "server": {"id": 7}}, False, True),
+            ({"key": key}, True, True),
+            ({"key": key, "protocol": 1, "server": {"id": 8}}, False, False),
+        ):
+            with self.subTest(reply=reply):
+                opener = SimpleNamespace(open=lambda *_a, **_kw: io.BytesIO(json.dumps(reply).encode()))
+                with (patch.object(cms, "pairing_lock", nullcontext),
+                      patch.object(cms, "registered_config", return_value=None),
+                      patch.object(cms.urllib.request, "build_opener", return_value=opener),
+                      patch.object(cms, "verify_hub", return_value={"id": 7}) as verify,
+                      patch.object(cms, "atomic_write") as write):
+                    if saves:
+                        self.assertEqual(cms.pair_browser(link), {"connected": True})
+                        self.assertEqual(json.loads(write.call_args.args[1])["key"], key)
+                    else:
+                        with self.assertRaisesRegex(cms.PairingError, "different server"):
+                            cms.pair_browser(link)
+                        write.assert_not_called()
+                    self.assertEqual(verify.called, verifies)
+
     def test_player_setup_installs_only_the_verified_apk_snapshot(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
         with tempfile.TemporaryDirectory() as work:
@@ -79,6 +104,22 @@ class MaintenanceTest(unittest.TestCase):
         ]):
             with self.assertRaisesRegex(ValueError, "--verify-only"):
                 setup.verify_settings("https://fluxo-1001.local/config/", None, "172.27.73.194", report)
+
+    def test_handover_uses_the_server_config_password_field(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        url = "https://fluxo-1001.local/config/"
+        page = b'<label>Server password<input name="password" type="password"></label>'
+        report = {"player_settings_port": 8443}
+        with patch.object(setup, "request_site", side_effect=[
+            ({}, page),
+            ({"Set-Cookie": "__Secure-fluxo-server-config=" + "a" * 43 + "; Secure"}, b""),
+            ({}, json.dumps(report).encode()),
+            ({}, b""),
+        ]) as requests, patch.object(setup.sys.stdin, "isatty", return_value=True), \
+                patch.object(setup.getpass, "getpass", return_value="A password +&"):
+            self.assertEqual(setup.settings_report(url, None), (report, "https://fluxo-1001.local:8443"))
+        self.assertEqual(requests.call_args_list[1].kwargs["form"], "password=A+password+%2B%26")
+        self.assertEqual(requests.call_args_list[-1].args[0], "https://fluxo-1001.local:8443/config/logout")
 
     def test_handover_requires_offline_access_active_content_and_recent_player_contact(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
@@ -337,13 +378,13 @@ class MaintenanceTest(unittest.TestCase):
             site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
             restart = subprocess.CalledProcessError(1, ["systemctl", "restart"])
 
-            def reject_new_settings_service(*command):
+            def reject_new_settings_service(*command, **_options):
                 if command[:3] == ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT):
                     raise restart
 
             with (patch.object(updater, "INSTALL", install), patch.object(host, "CONFIG", config),
                   patch.object(host, "DEVICE_PAGE", page), patch.object(host, "SYSTEMD", systemd),
-                  patch.object(host, "validate_caddy"),
+                  patch.object(host, "validate_caddy"), patch.object(host, "prepare_cms_pairing"),
                   patch.object(host, "install_relay") as install_relay, patch.object(host, "install_mdns"),
                   patch.object(host, "run", side_effect=reject_new_settings_service) as run):
                 install_relay.side_effect = ValueError("fixture dependency unavailable")
@@ -370,11 +411,15 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.TLS_CLOCK_TIMER).exists())
                 run.assert_any_call("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
+                for unit in host.CMS_PAIR_UNITS:
+                    self.assertFalse((systemd / unit).exists())
                 install_relay.side_effect = None
                 run.side_effect = None
                 run.reset_mock()
                 updater.install_runtime(site)
                 self.assertTrue((install / "fluxo" / "cli.py").is_file())
+                for unit in host.CMS_PAIR_UNITS:
+                    self.assertTrue((systemd / unit).is_file())
                 self.assertIn("Fixture", page.read_text())
                 self.assertIn("fluxo-1001", live_caddy.read_text())
                 self.assertEqual(site_json.read_text(), "old site")
@@ -388,10 +433,12 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(systemctl, [
                     ("systemctl", "daemon-reload"),
                     ("systemctl", "reload", "fluxo-firewall.service"),
+                    ("systemctl", "start", host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2]),
                     ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, "fluxo-web.service", "fluxo-zert.service",
                      "fluxo-mdns.service", "fluxo-dns.service"),
                     ("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER),
-                    ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER),
+                    ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER,
+                     host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2]),
                 ])
 
                 vpn = replace(site, vpn_https=True, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1",

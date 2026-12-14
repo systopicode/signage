@@ -118,4 +118,5 @@
     <string name="tv_mode">Android TV interface is active</string>
     <string name="loss_of_browser">No usable Android WebView is installed on this device.</string>
     <string name="state_origin">The page redirects to a different domain or port.</string>
+    <string name="state_waiting_for_cms">Waiting for content from the CMS. The Player will try again automatically.</string>
 </resources>

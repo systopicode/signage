@@ -25,7 +25,7 @@ UNITS = ("fluxo-web.service", "fluxo-zert.service")
 
 def install_runtime(site):
     units = UNITS
-    if host.CMS_CONFIG.is_file() and host.service_active(host.CMS_UNIT):
+    if (host.CMS_CONFIG.is_file() or host.CMS_PAIRED_CONFIG.is_file()) and host.service_active(host.CMS_UNIT):
         units += (host.CMS_UNIT,)
     caddy = host.CONFIG / "Caddyfile"
     page = host.DEVICE_PAGE
@@ -33,15 +33,18 @@ def install_runtime(site):
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
     https_socket = host.SYSTEMD / host.VPN_HTTPS_SOCKET.name
     host.config_password(create=True)
+    host.prepare_cms_pairing()
     rendered = {
         **host.settings_access_files(site),
+        **host.cms_pairing_units(),
         caddy: host.caddy_config(site),
         page: host.device_page_html(site, PACKAGE / "status.html"),
         settings_unit: (PACKAGE / "systemd" / host.PLAYER_SETTINGS_UNIT).read_bytes(),
     }
-    for unit in (host.TLS_CLOCK_SERVICE, host.TLS_CLOCK_TIMER):
+    for unit in (host.TLS_CLOCK_SERVICE, host.TLS_CLOCK_TIMER, host.CMS_UNIT):
         rendered[host.SYSTEMD / unit] = (PACKAGE / "systemd" / unit).read_bytes()
     clock_timer = host.SYSTEMD / host.TLS_CLOCK_TIMER
+    pairing_units = (host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2])
     sockets = [settings_socket.name] if settings_socket in rendered else []
     if host.vpn_settings_enabled(site) and https_socket.is_file():
         # A pilot can have a hand-written port 443 socket. Keep its bind address and proxy.
@@ -108,12 +111,13 @@ def install_runtime(site):
                 replace_file(path, content, old[1] if old else None)
             host.run("systemctl", "daemon-reload")
             host.run("systemctl", "reload", "fluxo-firewall.service")
+            host.run("systemctl", "start", *pairing_units)
             host.run("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, *units)
             if sockets:
                 host.run("systemctl", "start", *sockets)
             host.run("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER)
             host.run(str(COMMAND), "check", "--expect-closed-wan")
-            enable = [host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER]
+            enable = [host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER, *pairing_units]
             if settings_socket in rendered:
                 enable.append(settings_socket.name)
             host.run("systemctl", "enable", *enable)
@@ -122,6 +126,9 @@ def install_runtime(site):
             if INSTALL.exists():
                 INSTALL.rename(staging / "failed")
             previous.rename(INSTALL)
+            for unit in pairing_units:
+                if originals[host.SYSTEMD / unit] is None:
+                    host.run("systemctl", "disable", "--now", unit, check=False)
             if originals[settings_unit] is None:
                 host.run("systemctl", "disable", "--now", host.PLAYER_SETTINGS_UNIT)
             if settings_socket in rendered and originals[settings_socket] is None:

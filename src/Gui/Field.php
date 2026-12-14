@@ -36,14 +36,16 @@ final class Field
     }
 
     /** @param array<string|int, string> $options value => label */
-    public static function select(string $label, string $field, mixed $value, array $options, string $class = '', string $hint = ''): string
+    public static function select(string $label, string $field, mixed $value, array $options, string $class = '', string $hint = '', bool $autosave = true, bool $required = false): string
     {
         $html = '';
         foreach ($options as $key => $text) {
             $selected = (string) $key === (string) $value ? ' selected' : '';
             $html .= "<option value='" . self::e($key) . "'$selected>" . self::e($text) . '</option>';
         }
-        $control = "<select name='value' data-field='" . self::e($field) . "' data-on_change='saveField'>$html</select>";
+        $change = $autosave ? " data-on_change='saveField'" : '';
+        $required = $required ? ' required' : '';
+        $control = "<select name='value' data-field='" . self::e($field) . "'$change$required>$html</select>";
         return self::wrap($label, $control, $class, $hint);
     }
 

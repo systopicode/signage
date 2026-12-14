@@ -85,7 +85,16 @@ internal class PlayerSettings(context: Context) {
         get() = preferences.getString("start_url", null)?.let(StartAddress::parse)
 
     @Synchronized
-    fun completeSetup(deviceId: String, label: String, address: StartAddress, credential: PinCredential) {
+    fun managedPlaybackKey(): String {
+        preferences.getString("managed_playback_key", null)?.let { return it }
+        val bytes = ByteArray(14).also(SecureRandom()::nextBytes)
+        val key = "fx-" + bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        preferences.edit().putString("managed_playback_key", key).apply()
+        return key
+    }
+
+    @Synchronized
+    fun completeSetup(deviceId: String, label: String, address: StartAddress?, credential: PinCredential) {
         editConfiguration(deviceId, label, address)
             .putString("pin_salt", credential.salt)
             .putString("pin_hash", credential.hash)
@@ -94,14 +103,14 @@ internal class PlayerSettings(context: Context) {
             .apply()
     }
 
-    fun setConfiguration(deviceId: String, label: String, address: StartAddress) {
+    fun setConfiguration(deviceId: String, label: String, address: StartAddress?) {
         editConfiguration(deviceId, label, address).apply()
     }
 
-    private fun editConfiguration(deviceId: String, label: String, address: StartAddress) = preferences.edit()
+    private fun editConfiguration(deviceId: String, label: String, address: StartAddress?) = preferences.edit()
         .putString("device_id", deviceId)
         .putString("label", label.trim())
-        .putString("start_url", address.url)
+        .putString("start_url", address?.url)
 
     fun setLabel(label: String) {
         preferences.edit().putString("label", label.trim()).apply()

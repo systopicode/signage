@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.AtomicFile
 import android.util.Base64
 import org.json.JSONObject
+import java.net.URI
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.KeyStore
@@ -23,6 +24,12 @@ internal class PlayerOfficeProfile(
     val tls: SSLContext,
     val server: StartAddress?,
 ) {
+    fun playbackAddress(settings: PlayerSettings): StartAddress? {
+        val localServer = server ?: return null
+        val playbackOrigin = StartAddress.parse("https://" + URI(localServer.url).host + "/") ?: return null
+        return playbackOrigin.cmsPlayerAddress(settings.managedPlaybackKey())
+    }
+
     companion object {
         const val PORT = 8765
 

@@ -30,8 +30,11 @@ class Panel extends CmsPanel
     public $showSubnavi = false;
     public $icon = 'cmsIcon cmsIcon-server';
     public bool $pylonBranch = true;
+    public ?string $pairingLink = null;
+    public string $advancedGroup = '';
 
     public const KINDS = ['hub', 'server', 'player'];
+    public const DEFAULT_TREE_WIDTH = 230;
 
     public Devices $devices {
         get => Devices::of($this->scope);
@@ -64,7 +67,10 @@ class Panel extends CmsPanel
 
     function getDefaultState()
     {
-        return (object) ['kind' => '', 'id' => 0, 'pylonWidth' => 270];
+        return (object) [
+            'kind' => '', 'id' => 0, 'treeWidth' => self::DEFAULT_TREE_WIDTH,
+            'closedHubs' => [], 'openServers' => [],
+        ];
     }
 
     public function onLoadSelected(): void
@@ -91,7 +97,21 @@ class Panel extends CmsPanel
         $changed = (string) ($this->state->kind ?? '') !== $kind || (int) ($this->state->id ?? 0) !== $id;
         [$this->state->kind, $this->state->id] = [$kind, $id];
         if ($changed) {
+            $this->advancedGroup = '';
+            $this->revealSelection();
             $this->redraw();
+        }
+    }
+
+    public function revealSelection(): void
+    {
+        $server = $this->server ?? $this->player?->server;
+        $hub = $server?->hub ?? $this->hub;
+        if ($hub !== null) {
+            $this->state->closedHubs = array_values(array_diff($this->state->closedHubs, [(int) $hub->id]));
+        }
+        if ($server !== null && !in_array((int) $server->id, $this->state->openServers, true)) {
+            $this->state->openServers[] = (int) $server->id;
         }
     }
 
@@ -167,15 +187,40 @@ class Panel extends CmsPanel
      */
     public function playersIn(Server $server, Version $version): array
     {
-        $manifest = $this->manifests($server, [$version])[(int) $version->id];
-        $file = $manifest === null ? null : Builder::fileOf($server, $manifest, 'structure.json');
-        $structure = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
         $out = [];
-        foreach ((array) ($structure['players'] ?? []) as $key => $player) {
+        foreach ($this->publishedPlayers($server, $version) as $key => $player) {
             $out[(string) $key] = (string) ($player['name'] ?? $key);
         }
         asort($out, SORT_NATURAL | SORT_FLAG_CASE);
         return $out;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function publishedPlayers(Server $server, Version $version): array
+    {
+        $manifest = $this->manifests($server, [$version])[(int) $version->id];
+        $file = $manifest === null ? null : Builder::fileOf($server, $manifest, 'structure.json');
+        $structure = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        return (array) ($structure['players'] ?? []);
+    }
+
+    /** A reported address can differ from the assignment, including after a new publication. */
+    public function reportedPage(Player $player, ?array $published): ?string
+    {
+        $report = $player->reported;
+        $url = $report['url'] ?? null;
+        if (!is_string($url) || $url === '') {
+            return null;
+        }
+        $path = parse_url($url, PHP_URL_PATH);
+        if (!is_string($path) || $path === '') {
+            return null;
+        }
+        if (isset($published['node'], $report['version']) && ($published['url'] ?? null) === $path
+            && (int) $report['version'] === (int) $player->server?->activeVersion?->number) {
+            return $this->pages->label((int) $published['node']);
+        }
+        return $path;
     }
 
     /** Redraw what shows devices: main, and the tree in the pylon. */

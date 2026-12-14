@@ -112,6 +112,8 @@ final class Intake
             $info = [
                 'online' => ($info['online'] ?? null) === true,
                 'url' => self::text($info['url'] ?? null, 255),
+                'version' => is_int($info['version'] ?? null) && $info['version'] > 0 && $info['version'] <= 2_147_483_647
+                    ? $info['version'] : null,
                 'error' => self::text($info['error'] ?? null, 255),
                 'time' => self::text($info['time'] ?? null, 40),
                 'screen' => in_array($info['screen'] ?? null, ['on', 'off'], true) ? $info['screen'] : null,
@@ -119,7 +121,7 @@ final class Intake
             $was = $player->lastSeen;
             // the time of its last word alone is nothing new: it says the same every minute
             $old = $player->reported;
-            $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null];
+            $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null, 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null];
             $same = $old === array_diff_key($info, ['time' => 0]);
             if (!empty($info['online'])) {
                 if ($was === null) {

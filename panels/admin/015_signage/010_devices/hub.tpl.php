@@ -13,7 +13,7 @@ $servers = $this->devices->serversOf($hub);
 <header class="signageHead">
     <h1><i class="cmsIcon cmsIcon-globe"></i><?= $e($hub->name) ?></h1>
     <span class="signageState"><?= Signage::dot($hub->lastSeen) ?><?= $e($status) ?></span>
-    <button type="button" data-cms-action class="button icononly" data-kind="hub" data-object_id="<?= (int) $hub->id ?>"
+    <button type="button" data-cms-action class="button icononly" data-kind="hub" data-object_id="<?= (int) $hub->id ?>" data-focus-id="remove-hub-<?= (int) $hub->id ?>"
         <?= $servers !== [] ? 'disabled title="Remove its servers first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this hub?" title="Remove hub"' ?> aria-label="Remove hub"><i class="cmsIcon cmsIcon-trash"></i></button>
 </header>
 <section class="widget" data-kind="hub" data-object_id="<?= (int) $hub->id ?>">
@@ -21,9 +21,9 @@ $servers = $this->devices->serversOf($hub);
     <main class="fieldGrid">
         <?= Field::text('Name', 'name', $hub->name) ?>
         <?= Field::select('Type', 'type', $hub->type, Hub::TYPES, '', match ($hub->type) {
-            Hub::LOCAL => 'Versions stay in var/signage/ of this CMS; the servers download them.',
-            Hub::SERVER => 'Our hub: WireGuard, stores versions and forwards them.',
-            default => 'A hub run by someone else.',
+            Hub::LOCAL => 'This CMS supplies published content to the servers below.',
+            Hub::SERVER => 'A separate Fluxo hub supplies content to the servers below.',
+            default => 'An external hub supplies content to the servers below.',
         }) ?>
         <?php if ($hub->type !== Hub::LOCAL) { ?>
             <?= Field::text('Endpoint', 'endpoint', $hub->endpoint, 'is-wide', 'Address of the hub API. Its keys go into config.local.json.', 'url') ?>
@@ -34,7 +34,7 @@ $servers = $this->devices->serversOf($hub);
 <section class="widget is-list">
     <header>
         <h2><?= $servers === [] ? 'No servers yet' : 'Servers' ?></h2>
-        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-hub_id="<?= (int) $hub->id ?>"><i class="cmsIcon cmsIcon-plus"></i><span>Add server</span></button>
+        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-hub_id="<?= (int) $hub->id ?>" data-focus-id="hub-add-server"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add server</span></button>
     </header>
     <?php if ($servers !== []) { ?>
         <div class="tableScroll">
@@ -44,7 +44,7 @@ $servers = $this->devices->serversOf($hub);
                 <?php foreach ($servers as $server) { ?>
                     <tr>
                         <td class="signageDotCell"><?= Signage::serverDot($server) ?></td>
-                        <td data-table-subject><a class="ajax" href="<?= $e($this->link('server', (int) $server->id)) ?>"><?= $e($server->name) ?></a></td>
+                        <td data-table-subject><a class="ajax" href="<?= $e($this->link('server', (int) $server->id)) ?>" data-focus-id="hub-server-<?= (int) $server->id ?>"><?= $e($server->name) ?></a></td>
                         <td><?= $e($server->vpnAddress ?: '—') ?></td>
                         <td><?= $server->activeVersion !== null ? 'v' . (int) $server->activeVersion->number : '—' ?></td>
                         <td><?= count($this->devices->playersOf($server)) ?></td>

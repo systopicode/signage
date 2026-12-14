@@ -3,6 +3,7 @@ import hmac
 import json
 import re
 import secrets
+import socket
 import threading
 import time
 from http.cookies import CookieError, SimpleCookie
@@ -59,6 +60,10 @@ class ServerConfig:
             now = time.monotonic()
             self.sessions = {key: expiry for key, expiry in self.sessions.items() if expiry > now}
             signed_in = session in self.sessions
+        if action == "cms":
+            if not signed_in:
+                return json_reply(request, 401, {"error": "Sign in to Server Config."})
+            return self.cms_connection(request)
         if action == "network" and self.network is not None:
             if not signed_in:
                 return request.reply(401, b"Sign in to Server Config.", HEADERS)
@@ -117,6 +122,32 @@ class ServerConfig:
             return self.page(request, False, result,
                              "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
         return request.reply(404, b"Page not found.", HEADERS)
+
+    @staticmethod
+    def cms_connection(request):
+        if request.command == "GET":
+            values = {"operation": "status"}
+        elif request.command == "POST":
+            try:
+                payload = json_input(request)
+            except (ValueError, RecursionError):
+                return json_reply(request, 400, {"error": "Invalid request data."})
+            link = payload.get("link") if isinstance(payload, dict) else None
+            if not isinstance(link, str) or not 1 <= len(link) <= 2048:
+                return json_reply(request, 400, {"error": "Paste the complete pairing link from the CMS."})
+            values = {"operation": "connect", "link": link}
+        else:
+            return json_reply(request, 405, {"error": "Unsupported method."})
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as helper:
+                helper.settimeout(26)
+                helper.connect(str(host.CMS_PAIR_SOCKET))
+                helper.sendall(json.dumps(values, ensure_ascii=False).encode() + b"\n")
+                with helper.makefile("rb") as stream:
+                    result = json.loads(stream.readline(2049))
+        except (OSError, ValueError):
+            return json_reply(request, 503, {"error": "CMS pairing is unavailable. Try again shortly."})
+        return json_reply(request, 400 if "error" in result else 200, result)
 
     def device_name(self, request):
         if request.command == "GET":

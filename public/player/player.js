@@ -654,7 +654,11 @@
             const players = state.structure.players || {};
             state.player = Object.prototype.hasOwnProperty.call(players, key) ? players[key] : null;
             if (!state.player) {
-                notice(key, 'Unknown player: assign this key in the CMS.');
+                if (/^fx-[0-9a-f]{28}$/.test(key)) {
+                    notice('Waiting for a page', 'In Signage, add this player, choose a page and publish it.');
+                } else {
+                    notice(key, 'Unknown player: assign this key in the CMS.');
+                }
                 return;
             }
         }
@@ -671,7 +675,7 @@
             url = node !== undefined && allowed(node) ? wanted : url || state.structure.start;
         }
         if (!url) {
-            notice(state.player?.name || 'Player', 'No page assigned.');
+            notice(state.player?.name || 'Player', 'No page assigned. Choose a page and publish it in Signage.');
             return;
         }
         if (clientMode()) {

@@ -43,6 +43,17 @@ def manifest(version, files):
 
 
 class Phase7Test(unittest.TestCase):
+    def test_playback_report_accepts_active_manual_key_and_omits_ambiguous_players(self):
+        digest = hashlib.sha256(b"lobby").hexdigest()
+        manual = {"screenshot_key_hash": digest, "cms_page": "/lobby/", "cms_version": 7}
+        automatic_key = "fx-" + "1" * 28
+        automatic = {"managed_key": automatic_key, "id": "1002", "label": "Foyer"}
+        managed, playback = agent.Agent.managed_players({"player_admin": [manual, automatic]}, {"lobby"})
+        self.assertEqual(managed, {automatic_key: {"id": "1002", "name": "Foyer"}})
+        self.assertEqual((playback["lobby"]["url"], playback["lobby"]["version"]), ("/lobby/", 7))
+        self.assertEqual(agent.Agent.managed_players({"player_admin": [manual]}, {"other"}), ({}, {}))
+        self.assertEqual(agent.Agent.managed_players({"player_admin": [manual, manual]}, {"lobby"}), ({}, {}))
+
     def test_screenshot_routes_require_an_active_key_and_a_unique_verified_player(self):
         digest = hashlib.sha256(b"lobby").hexdigest()
         player = {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest}

@@ -439,9 +439,9 @@ def handover(_args):
         print(f"SSH host public key: {public_key}")
         print(f"SSH host key fingerprint: {fingerprint}")
     print("Update the vault reference if you stored the password under a different name.")
-    if not host.CMS_CONFIG.is_file():
-        print("For CMS playback, copy the connection from Signage → Devices → your server → Setup.")
-        print("Connect from the maintenance computer with setup-host.py cms-connect or run sudo fluxo-server cms-connect here.")
+    if not (host.CMS_CONFIG.is_file() or host.CMS_PAIRED_CONFIG.is_file()):
+        print("For CMS playback, create a pairing link under Signage → Devices → your server.")
+        print("Paste the link under Connect to CMS in Server Config.")
     return 0
 
 
@@ -587,6 +587,7 @@ def check(args):
     active = [unit for unit in host.UNITS if unit not in host.ISOLATED_UNITS or site.mode == "isoliert"]
     results = [(unit, host.service_active(unit)) for unit in active]
     results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
+    results.append(("CMS pairing socket", host.service_active(host.CMS_PAIR_UNITS[0])))
     results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
     results.append(("HTTPS certificate recovery timer", host.service_active(host.TLS_CLOCK_TIMER)))
     port = host.PLAYER_SETTINGS_HTTPS_PORT

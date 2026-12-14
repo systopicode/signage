@@ -5,6 +5,8 @@
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Cleanup;
 use Systopic\Signage\Gui\DevServer;
+use Systopic\Signage\Hub\ManagedPlayers;
+use Systopic\Signage\Hub\Pairing;
 use Systopic\Signage\Hub\Push;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Queries\Activity\Activity;
@@ -24,23 +26,95 @@ $object = match ($kind) {
     'player' => $devices->player($id),
     default => null,
 };
+if ($kind === $this->kind && $id === (int) $this->state->id) {
+    $this->advancedGroup = (string) \http::dataset('advanced_group', '');
+}
 
 switch ($this->action) {
+    case 'updatePylonWidth':
+        $width = (int) \http::put('width');
+        if ($width >= 220) {
+            $this->state->treeWidth = min($width, 1200);
+        }
+        break;
+
+    case 'fold':
+        if ($object !== null && in_array($kind, ['hub', 'server'], true)) {
+            $folds = $kind === 'hub' ? 'closedHubs' : 'openServers';
+            $ids = $this->state->$folds;
+            $this->state->$folds = in_array($id, $ids, true)
+                ? array_values(array_diff($ids, [$id]))
+                : [...$ids, $id];
+            $this->redraw();
+            \client::trigger(".signageTree button.fold[data-kind='$kind'][data-object_id='$id']:visible", 'focus');
+        }
+        break;
+
+    case 'openAllFolds':
+    case 'closeAllFolds':
+        $expand = $this->action === 'openAllFolds';
+        $this->state->closedHubs = $expand ? [] : array_map(static fn($hub): int => (int) $hub->id, $devices->hubs);
+        $this->state->openServers = $expand
+            ? array_map(static fn($server): int => (int) $server->id, $devices->servers())
+            : [];
+        $this->redraw();
+        break;
+
     case 'addHub':
         $hub = HubOperator::create();
         $this->scope->save($hub);
         $this->select('hub', (int) $hub->id);
+        \client::pushState($this->link('hub', (int) $hub->id));
         $this->redraw();
         break;
 
     case 'addServer':
-        $hub = $devices->hub((int) \http::dataset('hub_id', 0));
+        $hubId = (int) \http::dataset('hub_id', 0);
+        $hub = $devices->hub($hubId);
+        if ($hubId === 0) {
+            foreach ($devices->hubs as $existingHub) {
+                if ($existingHub->type === $existingHub::LOCAL && $existingHub->endpoint === '') {
+                    $hub = $existingHub;
+                    break;
+                }
+            }
+            if ($hub === null) {
+                $hub = HubOperator::create();
+                $hub->name = 'This CMS';
+                $this->scope->save($hub);
+            }
+        }
         if ($hub === null) {
             break;
         }
         $server = ServerOperator::create($hub);
+        $folders = array_map(static fn($existing): string => $existing->folder, $devices->servers());
+        for ($i = 2; in_array($server->folder, $folders, true); $i++) {
+            $server->name = "New server $i";
+        }
         $this->scope->save($server);
         $this->select('server', (int) $server->id);
+        \client::pushState($this->link('server', (int) $server->id));
+        $this->redraw();
+        break;
+
+    case 'createPairingLink':
+        if ($kind !== 'server' || $object === null || !Pairing::available($object)) {
+            break;
+        }
+        try {
+            $this->pairingLink = Pairing::issue($object);
+        } catch (\RuntimeException $error) {
+            \message::error(htmlspecialchars($error->getMessage(), ENT_QUOTES));
+        }
+        $this->redraw();
+        break;
+
+    case 'checkStatus':
+        if ($kind === 'server' && $object !== null && Pairing::available($object)) {
+            \message::info('Still waiting for the server. Check that Server Config says Connected, then try again.');
+            break;
+        }
         $this->redraw();
         break;
 
@@ -52,6 +126,7 @@ switch ($this->action) {
         $player = PlayerOperator::create($server);
         $this->scope->save($player);
         $this->select('player', (int) $player->id);
+        \client::pushState($this->link('player', (int) $player->id));
         $this->redraw();
         break;
 
@@ -82,30 +157,86 @@ switch ($this->action) {
             if ($kind === 'server' && $object->folder !== $folder) {
                 Builder::renameServer($folder, $object->folder);
             }
+            if (($kind === 'server' && $field === 'hub') || ($kind === 'player' && $field === 'server')) {
+                $this->revealSelection();
+            }
         }
         $this->redraw();
         break;
 
+    case 'publishAssignment':
+    case 'publish':
     case 'build':
-        if ($kind !== 'server' || $object === null) {
+        $fromPlayer = $this->action === 'publishAssignment';
+        $server = $fromPlayer ? ($kind === 'player' ? $object?->server : null) : ($kind === 'server' ? $object : null);
+        if ($server === null) {
             break;
         }
-        // a first build copies all media and makes missing image formats
+        if ($fromPlayer) {
+            $node = (string) \http::posted('value', '');
+            if ($node === '' || !isset($this->pages->pages[(int) $node]) || (string) (int) $node !== $node) {
+                \message::error('Choose a page to publish.');
+                break;
+            }
+            if ($object->relationId('node') !== (int) $node) {
+                $problem = PlayerOperator::assign($object, 'node', $node, $this->serversById(), $this->pages);
+                if ($problem !== null) {
+                    \message::error($problem);
+                    break;
+                }
+                $this->scope->save($object);
+            }
+        }
+        // A first build copies all media and makes missing image formats.
         set_time_limit(0);
         ignore_user_abort(true);
         \http::sessionWriteClose();
+        $publish = $this->action !== 'build';
+        $queue = $publish ? function (Version $version) use ($server, $devices): void {
+            $exported = $this->publishedPlayers($server, $version);
+            foreach ($devices->playersOf($server) as $player) {
+                $node = $player->relationId('node');
+                if ($node !== null && (int) ($exported[(string) $player->key]['node'] ?? 0) !== $node) {
+                    throw new \RuntimeException('The assigned page for ' . $player->name
+                        . ' could not be exported. Check its publishing status in Pages.');
+                }
+            }
+            $number = (int) $version->number;
+            $active = (int) ($server->reported['active'] ?? 0);
+            $requested = (int) ($server->activateVersion?->number ?? 0);
+            if ($active === $number && ($requested === 0 || $requested === $number)) {
+                \message::info("The current content is already active on the server (v$number).");
+                return;
+            }
+            if ($requested === $number) {
+                \message::info("v$number is already queued. The server checks and activates it when ready.");
+                return;
+            }
+            $problem = ServerOperator::activate($server, $version);
+            if ($problem !== null) {
+                throw new \RuntimeException($problem);
+            }
+            Activity::prepare($this->scope);
+            $event = EventOperator::create('activate', "Published v$number", $server, null, Signage::userId());
+            $this->scope->save($server, $event);
+            \message::info("v$number is queued. The server checks and activates it when ready.");
+        } : null;
         $builder = Builder::forProject($this->scope, (string) \http::$siteUrl);
         $notesOf = static fn(Builder $b): string => implode('<br>', array_map(static fn(string $n): string => htmlspecialchars($n, ENT_QUOTES), $b->notes));
         try {
-            $version = $builder->build($object, Signage::userId());
+            $version = $builder->build($server, Signage::userId(), $queue);
         } catch (\Throwable $e) {
             $notes = $notesOf($builder);
-            \message::error('Build failed: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ($notes !== '' ? "<br>$notes" : ''));
+            \message::error(($publish ? 'Publish failed: ' : 'Build failed: ') . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ($notes !== '' ? "<br>$notes" : ''));
             $this->redraw();
             break;
         }
         $notes = $notesOf($builder);
-        if ($version === null) {
+        if ($publish) {
+            if ($notes !== '' && $version !== null) {
+                \message::warning($notes);
+            }
+        } elseif ($version === null) {
             \message::info($notes !== '' ? $notes : 'Nothing changed.');
         } else {
             $summary = 'v' . (int) $version->number . ' built: ' . (int) $version->files . ' files, ' . \str::formatbytes((int) ($version->size?->value ?? 0)) . '.';
@@ -276,15 +407,19 @@ switch ($this->action) {
         $this->redraw();
         break;
 
-    // a key that said hello to the server but is no player in the CMS yet
+    case 'addManagedPlayer':
     case 'addUnknownPlayer':
         $server = $devices->server((int) \http::dataset('server_id', 0));
         $key = (string) \http::dataset('key', '');
         if ($server === null) {
             break;
         }
-        if (!preg_match('~^[A-Za-z0-9_-]{4,64}$~', $key)) {
-            \message::error('This key cannot be used: 4 to 64 letters, digits, - or _.');
+        $candidate = ManagedPlayers::candidates($server)[$key] ?? null;
+        $managed = $this->action === 'addManagedPlayer';
+        $reported = !$server->contentOnly && preg_match('~^[A-Za-z0-9_-]{4,32}$~D', $key) === 1
+            && in_array($key, (array) ($server->reported['unknown'] ?? []), true);
+        if ($managed ? $candidate === null : !$reported) {
+            \message::error('This server has not recently reported that player.');
             $this->redraw();
             break;
         }
@@ -297,9 +432,12 @@ switch ($this->action) {
         }
         $player = PlayerOperator::create($server);
         $player->key = $key;
+        if ($managed) {
+            $player->name = $candidate['name'];
+        }
         $this->scope->save($player);
-        \message::info('Give it a page. It shows the page once a new version of the server is built and delivered.');
-        $this->select('player', (int) $player->id);
+        \message::info('Player added. Open it to choose a page.');
+        $this->select('server', (int) $server->id);
         $this->redraw();
         break;
 
@@ -324,6 +462,7 @@ switch ($this->action) {
         };
         $this->scope->remove($object);
         $this->select($parent[0], (int) $parent[1]);
+        \client::pushState($this->link($parent[0], (int) $parent[1]));
         $this->redraw();
         break;
 }

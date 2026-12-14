@@ -66,10 +66,22 @@ def probe(address, fingerprint):
         player = {"address": address, "id": number, "label": label}
         if state.get("config") == "/config/":
             player["prefix"] = "/config"
+        managed = state.get("managedPlayer")
+        if (state.get("config") == "/config/" and isinstance(managed, str)
+                and re.fullmatch(r"fx-[0-9a-f]{28}", managed)):
+            player["managed_key"] = managed
         cms_key_hash = state.get("cmsKeyHash")
         if (state.get("config") == "/config/" and state.get("screenshot") is True
                 and isinstance(cms_key_hash, str) and re.fullmatch(r"[a-f0-9]{64}", cms_key_hash)):
             player["screenshot_key_hash"] = cms_key_hash
+            page = state.get("cmsPage", state.get("managedPage"))
+            if (isinstance(page, str) and len(page) <= 255 and page.startswith("/")
+                    and not page.startswith("//") and not any(c in page for c in ("?", "#", "\\"))
+                    and page.isprintable()):
+                player["cms_page"] = page
+            version = state.get("cmsVersion")
+            if type(version) is int and 0 < version <= 2_147_483_647:
+                player["cms_version"] = version
         return player
     except (OSError, ValueError, http.client.HTTPException):
         return None

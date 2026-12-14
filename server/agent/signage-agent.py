@@ -216,7 +216,7 @@ class Agent:
     def report(self):
         """Tells the hub how things stand; returns what it is to do."""
         usage = shutil.disk_usage(self.data)
-        players, unknown = self.players()
+        players, unknown = ({}, []) if self.content_only else self.players()
         done = list(self.commands['done'])
         body = {
             'protocol': PROTOCOL,
@@ -234,7 +234,11 @@ class Agent:
             **self.report_extra(),
         }
         if self.content_only:
-            body['screenshotRoutes'] = self.screenshot_routes()
+            local = self.local_players()
+            body['screenshotRoutes'] = self.screenshot_routes(local) if local is not None else None
+            managed, playback = self.managed_players(local, self.player_keys())
+            body['managedPlayers'] = managed
+            body['players'] = playback
         # short: without the hub the round ends quickly, the players play on
         with self.request('status', body, timeout=20) as response:
             answer = json.load(response)
@@ -272,20 +276,53 @@ class Agent:
         except (OSError, ValueError, HubError):
             return set()
 
-    def screenshot_routes(self):
-        """Publish the maintenance paths of uniquely paired Android Players in the active CMS version."""
+    @staticmethod
+    def local_players():
         try:
             with open(DEVICE_REPORT, 'rb') as source:
                 report = json.loads(source.read(65_537))
             if (not isinstance(report, dict) or report.get('lan_mode') != 'isoliert'
                     or not 0 <= time.time() - report['updated_at'] <= 95):
                 return None
-            server = report['device_id']
-            players = report['player_admin']
-            if not isinstance(server, str) or not re.fullmatch(r'[0-9]{4}', server) or not isinstance(players, list):
+            if (not isinstance(report.get('device_id'), str) or not re.fullmatch(r'[0-9]{4}', report['device_id'])
+                    or not isinstance(report.get('player_admin'), list)):
                 return None
+            return report
         except (OSError, ValueError, KeyError, TypeError):
             return None
+
+    @staticmethod
+    def managed_players(report, active_keys=()):
+        managed, playback, ambiguous = {}, {}, set()
+        keys_by_hash = {hashlib.sha256(key.encode()).hexdigest(): key for key in active_keys}
+        timestamp = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        for player in ([] if report is None else report['player_admin'][:32]):
+            if not isinstance(player, dict):
+                continue
+            key, number, name = (player.get(field) for field in ('managed_key', 'id', 'label'))
+            automatic = isinstance(key, str) and re.fullmatch(r'fx-[0-9a-f]{28}', key)
+            if not automatic:
+                digest = player.get('screenshot_key_hash')
+                key = keys_by_hash.get(digest) if isinstance(digest, str) else None
+            if key is None:
+                continue
+            if key in playback:
+                ambiguous.add(key)
+                continue
+            if automatic:
+                managed[key] = {'id': number, 'name': name}
+            playback[key] = {'online': True, 'url': player.get('cms_page'),
+                             'version': player.get('cms_version'), 'time': timestamp}
+        return ({key: value for key, value in managed.items() if key not in ambiguous},
+                {key: value for key, value in playback.items() if key not in ambiguous})
+
+    def screenshot_routes(self, report=None):
+        """Publish maintenance paths of uniquely verified Android Players in the active CMS version."""
+        if report is None:
+            report = self.local_players()
+        if report is None:
+            return None
+        server, players = report['device_id'], report['player_admin']
         active = {hashlib.sha256(key.encode()).hexdigest() for key in self.player_keys()}
         routes, ambiguous = {}, set()
         for player in players:
@@ -988,9 +1025,16 @@ def check_version(site, manifest, *, verify_hashes=False):
 def main():
     parser = argparse.ArgumentParser(description='Fluxo Signage agent')
     parser.add_argument('--config', default='/etc/signage/agent.json')
+    parser.add_argument('--fallback-config', help='config created through Server Config')
     parser.add_argument('--once', action='store_true', help='one round, then exit (exit code 1 on error)')
     args = parser.parse_args()
-    with open(args.config, encoding='utf-8') as source:
+    try:
+        source = open(args.config, encoding='utf-8')
+    except FileNotFoundError:
+        if args.fallback_config is None:
+            raise
+        source = open(args.fallback_config, encoding='utf-8')
+    with source:
         config = json.load(source)
     return Agent(config).run(once=args.once)
 

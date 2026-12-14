@@ -166,14 +166,17 @@ final class Builder
         }
     }
 
-    /** @return Version|null null: nothing changed since the latest version */
-    public function build(Server $server, ?int $userId): ?Version
+    /**
+     * @param (callable(Version): void)|null $publish receives the matching version, including an unchanged build
+     * @return Version|null null: nothing changed since the latest version
+     */
+    public function build(Server $server, ?int $userId, ?callable $publish = null): ?Version
     {
         @set_time_limit(0);
-        return Files::exclusively(self::hubDir($this->workDir), fn() => $this->buildVersion($server, $userId));
+        return Files::exclusively(self::hubDir($this->workDir), fn() => $this->buildVersion($server, $userId, $publish));
     }
 
-    private function buildVersion(Server $server, ?int $userId): ?Version
+    private function buildVersion(Server $server, ?int $userId, ?callable $publish): ?Version
     {
         $pages = PageChoice::of($this->scope);
         $players = array_values(array_filter(Devices::of($this->scope)->playersOf($server), static fn(Player $p): bool => isset($pages->pages[(int) $p->relationId('node')])));
@@ -202,7 +205,11 @@ final class Builder
             $this->hashes->save();
             $source['families'] = $this->families;
             $folders = Folders::plan($number, array_map(static fn(array $f): string => $f['sha256'], $files), $groups, $this->families, $before);
-            return $this->write($server, $number, $source, $files, $folders, $before?->isVersioned() ? $before : null, $latest, $userId, true, $before);
+            $version = $this->write($server, $number, $source, $files, $folders, $before?->isVersioned() ? $before : null, $latest, $userId, true, $before);
+            if ($publish !== null) {
+                $publish($version ?? $latest ?? throw new RuntimeException('No version to publish.'));
+            }
+            return $version;
         } finally {
             foreach ($this->temporary as $file) {
                 @unlink($file);

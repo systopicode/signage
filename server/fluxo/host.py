@@ -28,6 +28,9 @@ CONTENT = DATA / "content"
 CMS_SITE = Path("/var/lib/fluxo-cms/site")
 CMS_CONFIG = CONFIG / "cms-agent.json"
 CMS_UNIT = "fluxo-cms-agent.service"
+CMS_PAIRED_CONFIG = CMS_SITE.parent / "connection" / "agent.json"
+CMS_PAIR_SOCKET = Path("/run/fluxo-cms-pair.sock")
+CMS_PAIR_UNITS = ("fluxo-cms-pair.socket", "fluxo-cms-pair@.service", "fluxo-cms-agent.path")
 DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
 PLAYER_SETTINGS_ROUTES = DEVICE_STATUS.with_name("player-settings.json")
@@ -116,6 +119,65 @@ def run(*command, capture=False, check=True, input_text=None, timeout=None, env=
 
 def out(*command, input_text=None):
     return run(*command, capture=True, input_text=input_text).stdout.strip()
+
+
+def cms_pairing_units():
+    return {
+        SYSTEMD / CMS_PAIR_UNITS[0]: """[Unit]
+Description=Fluxo CMS pairing socket
+
+[Socket]
+ListenStream=/run/fluxo-cms-pair.sock
+SocketMode=0660
+SocketGroup=fluxo-pairing
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
+""",
+        SYSTEMD / CMS_PAIR_UNITS[1]: """[Unit]
+Description=Fluxo CMS pairing request
+
+[Service]
+Type=exec
+User=fluxo-cms
+Group=fluxo-cms
+WorkingDirectory=/usr/local/lib/fluxo-server
+ExecStart=/usr/bin/python3 -BEs -m fluxo.cms
+StandardInput=socket
+StandardOutput=socket
+UMask=0077
+RuntimeMaxSec=30s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/fluxo-cms/connection
+""",
+        SYSTEMD / CMS_PAIR_UNITS[2]: """[Unit]
+Description=Start Fluxo CMS delivery once paired
+
+[Path]
+PathExists=/var/lib/fluxo-cms/connection/agent.json
+Unit=fluxo-cms-agent.service
+
+[Install]
+WantedBy=multi-user.target
+""",
+    }
+
+
+def prepare_cms_pairing():
+    if run("getent", "group", "fluxo-pairing", check=False, capture=True).returncode:
+        run("groupadd", "--system", "fluxo-pairing")
+    if run("id", "-u", "fluxo-cms", check=False, capture=True).returncode:
+        run("useradd", "--system", "--user-group", "--no-create-home",
+            "--shell", "/usr/sbin/nologin", "fluxo-cms")
+    run("install", "-d", "-m", "0755", "-o", "fluxo-cms", "-g", "fluxo-cms", str(CMS_SITE.parent))
+    run("install", "-d", "-m", "0700", "-o", "fluxo-cms", "-g", "fluxo-cms", str(CMS_PAIRED_CONFIG.parent))
 
 
 def service_active(unit):
@@ -936,15 +998,20 @@ def write_runtime(site, previous, static, setup_ssh=""):
     unit_files = [f"{unit}.service" for unit in UNITS] + [
         "fluxo-status.service", STATUS_TIMER, PLAYER_SETTINGS_UNIT, TLS_CLOCK_SERVICE, TLS_CLOCK_TIMER,
     ]
-    for filename in unit_files:
-        atomic_write(SYSTEMD / filename,
-                     (static / "systemd" / filename).read_bytes(), 0o644)
+    prepare_cms_pairing()
+    for filename in [*unit_files, CMS_UNIT]:
+        atomic_write(SYSTEMD / filename, (static / "systemd" / filename).read_bytes(), 0o644)
+    for path, body in cms_pairing_units().items():
+        atomic_write(path, body, 0o644)
     for path, body in settings_access_files(site).items():
         atomic_write(path, body, 0o644)
     atomic_write(WG_SERVICE_OVERRIDE, WG_START_POLICY, 0o644)
     atomic_write(CONFIG / "site.json", site.json())
     set_hostname(site.name)
     run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", CMS_PAIR_UNITS[0], CMS_PAIR_UNITS[2])
+    if CMS_CONFIG.is_file() or CMS_PAIRED_CONFIG.is_file():
+        run("systemctl", "restart", CMS_UNIT)
     run("systemctl", "enable", PLAYER_SETTINGS_UNIT)
     run("systemctl", "restart", PLAYER_SETTINGS_UNIT)
     for unit in UNITS:

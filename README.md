@@ -36,7 +36,9 @@ The package includes the following components.
   `bin/build.php` does the same from the command line. *Open* plays a
   version in the browser on the isolated preview host (`signage/preview/<server id>/<number>/`,
   `src/Preview/`).
-- On the appliance and on DEV, *Deliver*, *Activate* and *Roll back* use the
+- *Publish to players* builds and queues the assigned content for all the
+  players of the selected server. *Deliver*, *Activate* and *Roll back*
+  remain available under *Advanced → Versions*. These actions use the
   CMS hub protocol (`signage/hub/v1/`, `src/Hub/Endpoint.php`). For a manual
   delivery to an appliance without active CMS content, use
   `fluxo-server publish --cms-export` with a complete export.
@@ -111,7 +113,7 @@ avoids sharing a cookie domain without relying on a public suffix list.
    and CORS headers. Include the project path in the proxy rule if the CMS
    uses a subdirectory. Configure HTTPS on the preview host and keep the
    private backend listener off the Internet.
-3. Open a built version under **Signage → Devices → Server → Open**. The
+3. Open a built version under **Signage → Devices → Server → Advanced → Versions → Preview**. The
    CMS checks your role and redirects to a signed link for that version.
    Links expire after 30 minutes. Open the version again from the CMS to
    renew access. Treat preview URLs as credentials and keep them out of

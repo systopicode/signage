@@ -7,8 +7,9 @@ Debian-Updates und richtet Netz, HTTPS, Centrifugo und WireGuard ein.
 Systemd startet die Dienste bei jedem Neustart.
 
 Der NanoPi kann CMS-Inhalte automatisch per HTTPS abrufen. Den Server
-nach der Einrichtung einmal unter **Signage → Devices → Server → Setup**
-mit dem CMS verbinden. [CMS-Auslieferung und DEV-Installation](CMS-AGENT.md)
+nach der Einrichtung einmal im CMS unter **Signage → Devices → Add server**
+anlegen. Den dort erzeugten Verbindungslink in **Server Config → Connect to CMS**
+einfügen. [CMS-Auslieferung und DEV-Installation](CMS-AGENT.md)
 
 Der veröffentlichte Inhalt läuft im Browser des Player-Geräts. Die
 optionale Android-App verwendet dieselbe HTTPS-Adresse und ergänzt
@@ -304,8 +305,8 @@ retrieve it with `sudo fluxo-server config-password`. The Server Config
 session authorizes device name changes, external website rules and live data
 sources. The **Player PIN** unlocks the individual Player’s Config, which
 is also accessible from the Server Config.
-The [CMS connection step](CMS-AGENT.md) uses the setup line from
-the CMS and the local device password for sudo.
+Copy the connection link from the CMS and paste it into **Connect to CMS**
+in Server Config. [CMS setup steps](CMS-AGENT.md)
 You can change the name shown in Server Config under **Device settings**.
 The installed Device ID and the existing network names also appear in Config.
 
@@ -435,16 +436,21 @@ neu vorbereitet. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
 
 ### Deliver content on the NanoPi
 
-For an appliance connected to the CMS, run **Build**, **Deliver** and
-**Activate** in **Signage → Devices → server**. Use **Open** to preview
-each Player before activating. The Player checks for a new active version
-every minute. [Connect the server to the CMS](CMS-AGENT.md)
+For an appliance connected to the CMS, open **Signage → Devices** and
+select the server. Open each Player and set **Page to play**. Back on the
+server, choose **Publish to players**. This publishes all assigned pages
+for that server. The server fetches and checks the content before switching,
+and the Player checks for the active version every minute.
+
+Use **Advanced → Versions** to build without publishing, preview a version
+on an isolated browser origin configured for the CMS, or roll back.
+[Connect the server to the CMS](CMS-AGENT.md)
 
 ### Publish content manually on a standalone NanoPi
 
 In **Signage → Devices → server**, select the CMS page and navigation scope
-for each Player. Run **Build** and use **Open** to preview the version with
-the intended Player key. A Phase 7 version can reference files in earlier
+for each Player. Run **Build** under **Advanced → Versions** and use
+**Open** to preview the version with the intended Player key. A Phase 7 version can reference files in earlier
 versions. If it does, use **Consolidate** before taking it to a site that
 uses manual publishing.
 

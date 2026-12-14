@@ -1,6 +1,6 @@
 <?php
 /**
- * All servers with their hub, active version and players.
+ * All servers and their players.
  *
  * @var \Systopic\Signage\Panels\Root\Admin\Signage\Devices\Panel $this
  */
@@ -11,15 +11,15 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $servers = $this->devices->servers();
 ?>
 <h1>Devices</h1>
-<p class="tagsHint">A hub connects the CMS with the servers on site. A server plays the pages of its players, built as versions, and feeds its players.</p>
+<p class="tagsHint"><?= $servers === []
+    ? 'Add a server and connect it in Server Config. Then add the players it finds and choose a page for each screen.'
+    : 'Expand a hub to see its servers, then expand a server to see its players. Open a server to add players or publish content.' ?></p>
 <section class="widget is-list">
     <header>
         <h2><?= $servers === [] ? 'No servers yet' : 'Servers' ?></h2>
-        <button type="button" data-cms-action class="button submit" data-on_click="addHub"><i class="cmsIcon cmsIcon-plus"></i><span>Add hub</span></button>
+        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-focus-id="overview-add-server"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add server</span></button>
     </header>
-    <?php if ($servers === []) { ?>
-        <main><p class="tagsHint"><?= $this->devices->hubs === [] ? 'Start with a hub. For tests without a VPN, a local hub serves the versions from this CMS.' : 'Open a hub and add a server to it.' ?></p></main>
-    <?php } else { ?>
+    <?php if ($servers !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
                 <thead><tr><th></th><th>Server</th><th>Hub</th><th>Active version</th><th>Players</th></tr></thead>
@@ -30,8 +30,8 @@ $servers = $this->devices->servers();
                     ?>
                     <tr>
                         <td class="signageDotCell"><?= Signage::serverDot($server) ?></td>
-                        <td data-table-subject><a class="ajax" href="<?= $e($this->link('server', (int) $server->id)) ?>"><?= $e($server->name) ?></a></td>
-                        <td><?= $e($server->hub?->name) ?></td>
+                        <td data-table-subject><a class="ajax" href="<?= $e($this->link('server', (int) $server->id)) ?>" data-focus-id="overview-server-<?= (int) $server->id ?>"><?= $e($server->name) ?></a></td>
+                        <td><?= $e($server->hub?->name ?? '—') ?></td>
                         <td><?= $server->activeVersion !== null ? 'v' . (int) $server->activeVersion->number : '—' ?></td>
                         <td><?= count($players) ?><?= $players !== [] ? " <small>($online online)</small>" : '' ?></td>
                     </tr>

@@ -41,6 +41,7 @@ import android.window.OnBackInvokedDispatcher
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.util.concurrent.Executors
@@ -61,6 +62,30 @@ class PlayerActivity : Activity() {
     private var officeRevision = -1L
     private var officeProfile: PlayerOfficeProfile? = null
     private var playerWeb: PlayerWeb? = null
+    @Volatile private var cmsPlayback: CmsPlaybackReport? = null
+
+    private fun configuredPlayback(): StartAddress? = settings.startAddress ?: officeProfile?.playbackAddress(settings)
+
+    private fun usesManagedPlayback(url: String): Boolean = url.isBlank() && officeProfile?.server != null
+
+    private fun updateCmsPlayback() {
+        val view = playback
+        val url = view?.url
+        if (view == null || url == null || screen != Screen.Playback || view.address != configuredPlayback() ||
+            view.address.cmsPlayerKey() == null || !view.address.allows(url)) {
+            cmsPlayback = null
+            return
+        }
+        view.evaluateJavascript("[window.signagePlayer?.state?.url ?? null, window.signageCurrent?.version ?? null]") { value ->
+            if (playback === view && screen == Screen.Playback && view.url == url) {
+                val report = value?.takeIf { it.startsWith('[') }?.let(::JSONArray)
+                val page = report?.opt(0) as? String
+                val version = report?.optInt(1, 0)?.takeIf { it > 0 }
+                cmsPlayback = page?.let { CmsPlaybackReport(it, version) }
+            }
+        }
+    }
+
     private val playerWebLogo by lazy { assets.open("fluxo-logo.svg").bufferedReader().use { it.readText() } }
     private val playerWebAssets by lazy {
         mapOf(
@@ -71,6 +96,7 @@ class PlayerActivity : Activity() {
     private val openPlayerWeb = object : Runnable {
         override fun run() {
             val profile = officeProfile ?: return
+            updateCmsPlayback()
             val running = playerWeb
             if (running?.isAlive == true) {
                 // A server thread can survive a link loss even when its socket no longer accepts requests.
@@ -93,7 +119,13 @@ class PlayerActivity : Activity() {
             val web = PlayerWeb(
                 profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity),
                 playerWebLogo, playerWebAssets,
-                status = { playbackSummary.let { getString(it.label) to it.style } },
+                status = {
+                    val summary = playbackSummary
+                    if (summary == PlaybackSummary.Playing && profile.server != null && settings.startAddress == null && cmsPlayback == null) {
+                        getString(R.string.state_waiting_for_cms) to PlaybackSummary.Loading.style
+                    } else getString(summary.label) to summary.style
+                },
+                cmsPlayback = { cmsPlayback },
                 capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
             ) { action, fields, reply ->
                 handler.post { officeAction(action, fields, reply) }
@@ -234,14 +266,16 @@ class PlayerActivity : Activity() {
         }
         officeDisplay.restoreOutput()
         refreshOfficeProfile()
-        settings.startAddress?.let { play(it) } ?: if (officeProfile != null) startDemo() else showSetup()
+        configuredPlayback()?.let { play(it) } ?: if (officeProfile != null) startDemo() else showSetup()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val hadOfficeProfile = officeProfile != null
         refreshOfficeProfile()
-        if (!hadOfficeProfile && officeProfile != null && screen == Screen.Setup) startDemo()
+        if (!hadOfficeProfile && officeProfile != null && screen == Screen.Setup) {
+            configuredPlayback()?.let { play(it) } ?: startDemo()
+        }
     }
 
     private fun refreshOfficeProfile() {
@@ -295,6 +329,7 @@ class PlayerActivity : Activity() {
                 val id = fields["id"].orEmpty()
                 val label = fields["label"].orEmpty().trim()
                 val url = fields["url"].orEmpty().trim()
+                val managed = usesManagedPlayback(url)
                 val address = url.takeIf { it.length <= 2048 }?.let(StartAddress::fromInput)
                     ?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
                 val pin = fields["pin"].orEmpty()
@@ -303,32 +338,35 @@ class PlayerActivity : Activity() {
                 val error = when {
                     !id.matches(Regex("[0-9]{4}")) || id.toInt() < 1001 -> R.string.device_id_invalid
                     label.length > 80 -> R.string.label_too_long
-                    address == null -> R.string.start_url_invalid
+                    address == null && !managed -> R.string.start_url_invalid
                     (current == null || pin.isNotEmpty()) && !PinCredential.canSet(pin) ->
                         if (PinCredential.accepts(pin)) R.string.pin_weak else R.string.pin_invalid
                     else -> null
                 }
-                if (error != null || address == null) {
-                    reply(getString(error ?: R.string.start_url_invalid))
+                if (error != null) {
+                    reply(getString(error))
                     return
                 }
                 fun save(credential: PinCredential?) {
-                    if (current != null && address == settings.startAddress) {
+                    val previous = settings.startAddress
+                    if (managed || (current != null && address == previous)) {
                         if (credential == null) settings.setConfiguration(id, label, address)
                         else settings.completeSetup(id, label, address, credential)
                         if (saveScrolling) setPageScrolling(scrolling)
                         if (kiosk.ownsDevice && id != current) PlayerBranding.setDeviceName(this, id)
                         refreshPlayerContact()
+                        if (managed && (current == null || previous != null)) retryConfiguredPlayback()
                         reply(null)
                         return
                     }
+                    val start = checkNotNull(address)
                     val result: (PlayerCommandResult) -> Unit = {
                         if (it == PlayerCommandResult.Accepted && saveScrolling) setPageScrolling(scrolling)
                         reply(officeError(it))
                     }
-                    val draft = if (credential == null) PendingStart(local = LocalConfiguration(id, label, address), result = result)
+                    val draft = if (credential == null) PendingStart(local = LocalConfiguration(id, label, start), result = result)
                         else PendingStart(setup = SetupCredentials(id, label, credential), result = result)
-                    play(address, draft)
+                    play(start, draft)
                 }
                 if (pin.isEmpty()) save(null) else createPin(pin, requireSameScreen = false, onCreated = ::save)
             }
@@ -460,15 +498,17 @@ class PlayerActivity : Activity() {
                     setOnCheckedChangeListener { _, checked -> setPageScrolling(checked) }
                 })
                 panels.button(this, R.string.save_settings, primary = true) save@{
-                    val address = addressFrom(url) ?: return@save
+                    val managed = usesManagedPlayback(url.text.toString())
+                    val address = if (managed) null else addressFrom(url) ?: return@save
                     val deviceLabel = label.text.toString().trim()
                     hideKeyboard(url)
-                    if (address == settings.startAddress) {
+                    if (managed || address == settings.startAddress) {
                         settings.setConfiguration(deviceId, deviceLabel, address)
                         refreshPlayerContact()
                         returnToPlayback()
                     } else {
-                        play(address, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, address)))
+                        val customAddress = checkNotNull(address)
+                        play(customAddress, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, customAddress)))
                     }
                 }
                 panels.button(this, R.string.display_title, action = ::showLocalDisplay)
@@ -476,7 +516,7 @@ class PlayerActivity : Activity() {
             panels.disclosure(this, R.string.device_settings, expanded = edits != null, content = device)
             val maintenance = LinearLayout(this@PlayerActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                panels.button(this, R.string.cert_title) { showCertificateCheck(settings.startAddress?.url.orEmpty()) }
+                panels.button(this, R.string.cert_title) { showCertificateCheck(configuredPlayback()?.url.orEmpty()) }
                 panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
                 panels.button(this, R.string.open_demo, action = ::startDemo)
                 panels.button(this, R.string.save_pin, action = ::changePin)
@@ -701,7 +741,7 @@ class PlayerActivity : Activity() {
                 }
             }
             PlayerCommand.Reload, PlayerCommand.RestartPlayback -> {
-                val address = settings.startAddress
+                val address = configuredPlayback()
                 if (pending != null) reply(PlayerCommandResult.Rejected(R.string.command_busy))
                 else if (address == null) reply(PlayerCommandResult.Rejected(R.string.command_no_playback))
                 else {
@@ -1028,14 +1068,21 @@ class PlayerActivity : Activity() {
                 if (draft.result == null && draft.local == null) {
                     Toast.makeText(this@PlayerActivity, getString(reason, *arguments), Toast.LENGTH_LONG).show()
                 }
+                val previous = configuredPlayback()
                 if (draft.result != null && settings.deviceId == null && officeProfile != null) startDemo()
-                else if (draft.result != null && settings.startAddress != null) settings.startAddress?.let { play(it) }
+                else if (draft.result != null && previous != null) play(previous)
                 else if (draft.setup != null) showSetup(draft.setup.id, address.url, draft.setup.label)
                 else if (settingsUnlocked) showSettings(draft.local, getString(R.string.state_invalid_start))
-                else settings.startAddress?.let { play(it) }
+                else if (previous != null) play(previous)
+                else showError(reason, address, *arguments)
                 return
             }
-            showError(reason, address, *arguments)
+            if (reason == R.string.state_http && arguments.firstOrNull() == 404 &&
+                settings.startAddress == null && address == configuredPlayback()) {
+                showError(R.string.state_waiting_for_cms, address)
+            } else {
+                showError(reason, address, *arguments)
+            }
         }
 
         override fun enterVideo(view: View) {
@@ -1065,8 +1112,9 @@ class PlayerActivity : Activity() {
         playbackStatus = reason
         playbackMessage = getString(reason, *arguments)
         retryAddress = address
-        show(Screen.Error, panels.page(R.string.app_name, playbackMessage, messageColor = R.color.fluxo_status_error) {
-            if (settings.startAddress != null || webPolicy != null) {
+        val color = if (reason == R.string.state_waiting_for_cms) R.color.fluxo_status_warning else R.color.fluxo_status_error
+        show(Screen.Error, panels.page(R.string.app_name, playbackMessage, messageColor = color) {
+            if (configuredPlayback() != null || webPolicy != null) {
                 panels.button(this, R.string.retry_playback, primary = true) { retryConfiguredPlayback() }.requestFocus()
             } else if (address != null) {
                 panels.button(this, R.string.retry_playback, primary = true) { play(address) }.requestFocus()
@@ -1081,7 +1129,7 @@ class PlayerActivity : Activity() {
         val address = retryAddress ?: return
         if (!foreground || playbackStatus == R.string.state_origin) return
         // A saved destination may become available again after certificate renewal or clock sync.
-        if (playbackStatus == R.string.state_tls && address != settings.startAddress) return
+        if (playbackStatus == R.string.state_tls && address != configuredPlayback()) return
         handler.postDelayed(retry, retrySeconds * 1000)
         retrySeconds = (retrySeconds * 2).coerceAtMost(60)
     }
@@ -1127,7 +1175,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun playLocal(useDemo: Boolean = false): Boolean {
-        val saved = settings.startAddress
+        val saved = configuredPlayback()
         if (saved != null && (officeProfile == null || isLocalPlayback(saved))) {
             play(saved)
             return true
@@ -1164,6 +1212,7 @@ class PlayerActivity : Activity() {
             Screen.Settings -> PlaybackSummary.Config
             Screen.Error -> PlaybackSummary.Unavailable
         }
+        updateCmsPlayback()
         demoExit.visibility = if (next == Screen.Demo) View.VISIBLE else View.GONE
         panelLayer.removeAllViews()
         panelLayer.visibility = if (panel == null) View.GONE else View.VISIBLE

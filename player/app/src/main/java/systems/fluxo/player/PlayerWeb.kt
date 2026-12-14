@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import org.json.JSONObject
 
+internal data class CmsPlaybackReport(val page: String, val version: Int?)
+
 internal class PlayerWeb(
     private val profile: PlayerOfficeProfile,
     private val settings: PlayerSettings,
@@ -27,6 +29,7 @@ internal class PlayerWeb(
     private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
     private val status: () -> Pair<String, String>,
+    private val cmsPlayback: () -> CmsPlaybackReport? = { null },
     private val capture: ((PlayerCommandResult) -> Unit) -> Unit,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
 ) : NanoHTTPD(profile.address, PlayerOfficeProfile.PORT) {
@@ -104,9 +107,18 @@ internal class PlayerWeb(
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
                 .put("config", "/config/").put("screenshot", true)
-            settings.startAddress?.cmsPlayerKey()?.let { key ->
+            val saved = settings.startAddress
+            val automatic = if (saved == null) profile.playbackAddress(settings) else null
+            automatic?.cmsPlayerKey()?.let { key ->
+                state.put("managedPlayer", key)
+            }
+            (saved ?: automatic)?.cmsPlayerKey()?.let { key ->
                 val digest = MessageDigest.getInstance("SHA-256").digest(key.encodeToByteArray())
                 state.put("cmsKeyHash", digest.joinToString("") { "%02x".format(it.toInt() and 0xff) })
+                cmsPlayback()?.let { playback ->
+                    state.put("cmsPage", playback.page)
+                    playback.version?.let { state.put("cmsVersion", it) }
+                }
             }
             return response(Response.Status.OK, "application/json", state.toString())
         }
@@ -181,8 +193,11 @@ internal class PlayerWeb(
                 }
             }
             val error = result.get(28, TimeUnit.SECONDS)
-            val message = if (authenticated(cookies)) "Applied."
-                else "Saved. Sign in with the device PIN."
+            val message = when {
+                authenticated(cookies) -> "Applied."
+                settings.startAddress == null && profile.server != null -> "Player saved. Add it and choose a page in the CMS. Use the device PIN to open Config again."
+                else -> "Saved. Sign in with the device PIN."
+            }
             redirect(error ?: message, cookies, style = if (error == null) "good" else "error")
         } catch (_: java.util.concurrent.ExecutionException) {
             redirect("Could not finish the action.", cookies)
@@ -289,18 +304,27 @@ internal class PlayerWeb(
         val (playbackLabel, playbackStyle) = status()
         val loginInput = if (current == null) "maxlength=\"64\"" else "inputmode=\"numeric\" maxlength=\"10\""
         val feedback = notice?.let { "<p class=\"status-${it.style}\" role=\"status\">${escape(it.message)}</p>" }.orEmpty()
+        val managedAvailable = profile.server != null
+        val managedSetup = current == null && managedAvailable
+        val startUrl = """<label>Start URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}"${if (managedAvailable) "" else " required"}></label>"""
+        val startSetting = if (managedAvailable && (current == null || settings.startAddress == null)) """
+            <details><summary>Use a custom start URL</summary><div class="detail-body">$startUrl</div></details>
+        """ else startUrl
         val deviceForm = if (!authenticated) "" else """
             <form method="post" action="./save">
               $token
               <label>Device ID<span class="identity-input"><span>$prefix</span><input name="id"
-                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="${escape(current.orEmpty())}" required></span></label>
-              <label>Device name<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
-              <label>Start URL<input name="url" maxlength="2048" value="${escape(settings.startAddress?.url.orEmpty())}" required></label>
+                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" value="${escape(current.orEmpty())}" required></span></label>
+              <label>Device name (optional)<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
+              ${if (managedSetup) "" else startSetting}
+              ${if (current == null) "" else """
               <input type="hidden" name="web_page" value="1">
-              <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>
+              <label class="check"><input name="scroll" type="checkbox" value="1"${if (settings.pageScrolling) " checked" else ""}>Allow page scrolling</label>"""}
               <label>${if (current == null) "Device PIN" else "New device PIN (optional)"}<input name="pin" type="password"
                 inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password" ${if (current == null) "required" else ""}></label>
-              <button class="primary">${if (current == null) "Save and start" else "Save"}</button>
+              ${if (current == null) "<p>Use 6 to 10 digits for the device PIN.</p>" else ""}
+              <button class="primary">${if (managedSetup) "Save player" else if (current == null) "Save and start" else "Save"}</button>
+              ${if (managedSetup) "<p>Choose the page for this player in the CMS.</p>$startSetting" else ""}
             </form>
         """
         val content = if (!authenticated) """
@@ -329,7 +353,7 @@ internal class PlayerWeb(
               <button formaction="./reload">Reload page</button>
             </form>
             </section>
-            <details><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>"""}
+            <details><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
             ${displaySettings(display(), token)}
             <section id="screenshot" aria-labelledby="screenshot-heading">
               <h2 id="screenshot-heading">Screenshot</h2>
@@ -342,7 +366,7 @@ internal class PlayerWeb(
             </section>
             <details><summary>Maintenance</summary><div class="detail-body">
               <form method="post" action="./demo">$token<button>Show test pattern</button></form>
-            </div></details>
+            </div></details>"""}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">

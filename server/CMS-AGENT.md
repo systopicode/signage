@@ -2,32 +2,58 @@
 
 ## Set up a Fluxo appliance before shipping
 
-1. Set up the NanoPi and verify maintenance SSH and
-   [Server Config](FERNWARTUNG.md#open-server-config-over-wireguard).
-2. In your HTTPS CMS, open **Signage → Devices → your server → Setup**.
-   Copy the single line under **Fluxo Server connection**.
-3. On the maintenance computer run `python3 server/setup-host.py cms-connect fluxo-1001`
-   with the installed server's SSH alias. At the NanoPi console you can run
-   `sudo fluxo-server cms-connect`. Enter the device password at the sudo
-   prompt and paste the CMS connection at the hidden prompt that follows.
-   The command verifies the CMS certificate, the final hub address and the
-   server key. The key is stored for the restricted delivery service.
-4. In the CMS, assign a page to at least one Player. For separate delivery
-   and activation, turn off automatic activation on the CMS server. Choose **Build** and use
-   **Open** to preview it. Choose **Deliver**, wait until the version is held,
-   then choose **Activate**.
-5. In Server Config, sign in with the Server Config password and choose
-   **Open Player Config**. In the new tab enter that Player's PIN or its
-   initial setup code. Copy **Kiosk URL** from the Player in the CMS and
-   replace `<server>` with the NanoPi's local host name, for example
-   `fluxo-1001.local`. Enter it as **Start URL** under **Device settings**
-   and choose **Save and start**. See the
-   [Player setup guide](../player/README.md).
-6. Under **CMS delivery** and **Active content version** in Server Config,
-   verify that the delivery service is running and the expected version is
-   active. Check the actual Player output. In a separate test assignment
-   confirm **Deliver** leaves playback alone, **Activate** switches the page
-   and **Roll back** restores it. Disconnect WAN for a cold-start check.
+1. Set up the NanoPi and verify [Server Config](FERNWARTUNG.md#open-server-config-over-wireguard).
+2. In your HTTPS CMS, open **Signage → Devices**. Choose **Add server** in
+   the overview to use this CMS as the hub, or open a hub and add the server
+   there. Name the server, choose **Get connection link**, then **Copy connection link**.
+3. Sign in to **Server Config** on that appliance. Paste the link under
+   **Connect to CMS** and submit it. The link can be used once within ten
+   minutes. Return to the CMS and choose **Check connection** after the
+   appliance confirms the connection.
+4. Connect an office-provisioned Android Player to the isolated Player LAN.
+   On the server's CMS page, choose **Add player** under **Discovered players**.
+   Choose **Choose a page** next to the newly added player, select the page
+   from **Page to play**, and choose **Publish to players**. The build includes
+   the assigned pages for the whole server. A provisioned Player with no manual
+   Start URL uses its CMS assignment automatically. The device tree shows
+   **Hub → Server → Player**. Expand the hub and server to find the assigned
+   player again later.
+5. In the CMS, wait for **Playing**. Under **Screen**, compare **Active on server**
+   with the page and version under **On screen**. **Last contact** shows when the
+   player was reachable. If playback is waiting, the player’s last reported
+   page and version stay visible.
+   Check **CMS delivery** and **Active content version** in Server Config
+   and confirm the screen output. Recover a previous version under
+   **Advanced → Versions**. Verify an offline cold start before handover.
+
+A Player with an existing manual Start URL keeps it. For older APKs or
+unmanaged kiosk browsers, use **Advanced → Manual setup → Add player manually**
+on the server page, then open **Advanced → Manual kiosk setup** on the Player
+page for its **Kiosk URL**. Older server builds can connect with
+`sudo fluxo-server cms-connect` using the connection line under
+**Advanced → Manual setup → Connect a server using the terminal**. Open Server
+Config and Player Config with their own credentials.
+
+## Test pairing in the local GUI
+
+Use a local HTTPS CMS and a test server with an empty CMS connection. The test
+server must be able to reach the CMS address and verify its HTTPS certificate.
+
+1. In **Signage → Devices**, choose **Add server** in the overview or open the
+   local hub and add the server there. Give the test entry a distinct name.
+   Choose **Get connection link → Copy connection link**.
+2. Open **Server Config** for the test server and sign in with its web password.
+   Paste the full link under **Connect to CMS** and submit it. The link can be used
+   once within ten minutes. If it expires, choose **Get a new link** in the CMS.
+3. When **Server Config** shows **Connected**, return to the CMS and choose
+   **Check connection**. Under **Discovered players**, choose **Add player** next
+   to the test player. If the list is still empty, choose **Check for players**
+   after the agent has reported.
+4. Open **Choose a page** on the test player. Reaching **Page to play** verifies
+   the connection and discovery. With a physical test player, choose a page,
+   publish it, and confirm the page and version under **Screen → On screen**.
+
+## Delivery and recovery
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
 serving its last active version during a hub outage and after a restart.
@@ -36,9 +62,8 @@ version pointer. An assigned Player on
 the appliance checks its local version pointer every minute and reopens its
 assigned page after activation or rollback. The DEV Player uses its
 websocket and checks the version once after subscribing again so that a
-missed activation is recovered. CMS remote commands and authenticated
-Android fleet telemetry remain outside this delivery mode. Use the
-local Player settings or the approved maintenance tools. The separate
+missed activation is recovered. Use the local Player settings or the
+approved maintenance tools for playback commands on an appliance. The separate
 DEV relay below supports browser commands for development.
 
 The appliance verifies the CMS manifest checksum and each asset before
@@ -73,8 +98,9 @@ Use the appliance connection described above on that device.
 
 ### Install the DEV stack
 
-In the CMS: Signage → Devices → the server → *Setup* shows the line with its
-hub address and key. On the server, as root, with this folder copied over:
+On the server page in the CMS, open **Advanced → Manual setup → Connect a
+server using the terminal**. Use the command under **Separate DEV server**
+on the DEV host as root, with this folder copied over.
 
 ```bash
 bash install.sh --hub https://cms.example/signage/hub/v1/ --key '<server key from CMS>'

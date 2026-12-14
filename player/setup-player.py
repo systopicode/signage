@@ -23,7 +23,7 @@ import urllib.request
 import webbrowser
 import zipfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 PACKAGE = "systems.fluxo.player"
 PORT = 8765
@@ -86,6 +86,11 @@ def validate_status_url(value):
     return parsed
 
 
+def login_field(page):
+    field = re.search(rb'<input\b[^>]*\bname="(password|pin)"', page)
+    return field[1].decode() if field else None
+
+
 def select_status_url(name, tls, override=None, last_url=None):
     if override is not None:
         validate_status_url(override)
@@ -98,7 +103,7 @@ def select_status_url(name, tls, override=None, last_url=None):
             request_site(origin + "/.well-known/fluxo-health", tls)
             admin = f"{origin}:{CONFIG_PORT}"
             _, page = request_site(admin + "/config/", tls)
-            if b'name="pin"' in page:
+            if login_field(page):
                 return origin + "/config/"
         except (ValueError, OSError, http.client.HTTPException):
             pass
@@ -130,13 +135,16 @@ def settings_report(status_url, tls, report=None):
     server = urlsplit(status_url)
     origin = f"https://{server.hostname}:{CONFIG_PORT}"
     if report is None:
-        request_site(origin + "/config/", tls)
+        _, page = request_site(origin + "/config/", tls)
+        field = login_field(page)
+        if field is None:
+            raise ValueError("The server did not show the Server Config sign-in form.")
         if not sys.stdin.isatty():
-            raise ValueError("Run the LAN handover check in a terminal to enter the Server PIN.")
-        pin = getpass.getpass("12-digit Server PIN: ")
-        if not re.fullmatch(r"[0-9]{12}", pin):
-            raise ValueError("The Server PIN must have twelve digits.")
-        headers, _ = request_site(origin + "/config/login", tls, status=303, form="pin=" + pin)
+            raise ValueError("Run the LAN handover check in a terminal to enter the Server Config password.")
+        credential = getpass.getpass("Server Config password: ")
+        if not credential:
+            raise ValueError("Enter the Server Config password.")
+        headers, _ = request_site(origin + "/config/login", tls, status=303, form=urlencode({field: credential}))
         cookie = headers.get("Set-Cookie", "").partition(";")[0]
         if not re.fullmatch(r"__Secure-fluxo-server-config=[A-Za-z0-9_-]{43}", cookie):
             raise ValueError("Server Config did not start a valid session.")
@@ -536,6 +544,7 @@ def main():
     install_profile(args.adb, serial, payload)
     run(*adb, "shell", "am", "start", "-W", "-f", "0x10008000", "-n", PACKAGE + "/.PlayerActivity")
     print("On a new box, accept Add to Home screen if Android asks.", flush=True)
+    print("On the display, choose Got it if Android shows a full-screen notice.", flush=True)
     print(f"Setup code for a device without a PIN: {code}", flush=True)
     register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)

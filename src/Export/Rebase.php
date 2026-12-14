@@ -128,6 +128,6 @@ final class Rebase
                 }
             }
         }
-        return array_keys($found);
+        return array_map('strval', array_keys($found));
     }
 }

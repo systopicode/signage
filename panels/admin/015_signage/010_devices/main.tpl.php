@@ -9,7 +9,7 @@ $detail = \http::get('detail') === '1' || $this->kind !== '';
     include __DIR__ . '/pylon.tpl.php';
     ?>
     <section class="cms pylonSheetDetail">
-        <a class="button ajax pylonSheetBack" data-cms-inner-back href="<?= htmlspecialchars($this->href . '?all=1', ENT_QUOTES) ?>"><i class="cmsIcon cmsIcon-arrow-left" aria-hidden="true"></i>Back to devices</a>
+        <a class="button ajax pylonSheetBack" data-cms-inner-back data-focus-id="back-to-devices" href="<?= htmlspecialchars($this->href . '?all=1', ENT_QUOTES) ?>"><i class="cmsIcon cmsIcon-arrow-left" aria-hidden="true"></i>Back to devices</a>
         <?= \message::flush() ?>
         <?php
         $view = match (true) {

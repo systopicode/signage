@@ -45,6 +45,16 @@
     <p class="note" id="updated" role="status">Reading server status …</p>
     <p class="status-warning" id="maintenance" role="status" hidden></p>
     <p class="status-error" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
+    <section>
+      <h2>Connect to CMS</h2>
+      <form id="cms-pairing" hidden>
+        <p class="note">In the CMS, open Signage, choose this server and copy its connection link.</p>
+        <label>Connection link<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link here"></label>
+        <button class="primary">Connect to CMS</button>
+      </form>
+      <p id="cms-pairing-status" role="status">Checking CMS connection…</p>
+      <button id="cms-pairing-retry" type="button" hidden>Try again</button>
+    </section>
     <details>
       <summary>Device settings</summary>
       <div class="detail-body">
@@ -149,6 +159,52 @@
     let networkRules = {};
     let lastReport = null;
     const nameForm = document.getElementById('device-name-form');
+
+    const pairing = document.getElementById('cms-pairing');
+    const pairingStatus = document.getElementById('cms-pairing-status');
+    const pairingRetry = document.getElementById('cms-pairing-retry');
+    async function cmsConnection(method = 'GET') {
+      const field = pairing.elements.link;
+      const button = pairing.querySelector('button');
+      field.disabled = button.disabled = true;
+      pairingRetry.hidden = true;
+      pairingStatus.className = 'note';
+      pairingStatus.hidden = false;
+      pairingStatus.textContent = method === 'POST' ? 'Connecting to the CMS…' : 'Checking CMS connection…';
+      try {
+        const options = {method, cache: 'no-store', signal: AbortSignal.timeout(28000)};
+        if (method === 'POST') {
+          options.headers = {'Content-Type': 'application/json'};
+          options.body = JSON.stringify({link: field.value.trim()});
+        }
+        const response = await fetch('./cms', options);
+        if (response.status === 401) {
+          window.location.replace('./');
+          return;
+        }
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        pairing.hidden = result.connected;
+        pairingStatus.className = result.connected ? 'status-good' : 'note';
+        pairingStatus.hidden = !result.connected;
+        pairingStatus.textContent = result.connected ? 'Connected. Return to the CMS to add your players.' : '';
+        if (result.connected) field.value = '';
+      } catch (error) {
+        pairingStatus.hidden = false;
+        pairingStatus.className = 'status-error';
+        pairingStatus.textContent = method === 'GET' ? 'Could not check the CMS connection.'
+          : error instanceof TypeError || error.name === 'TimeoutError' ? 'The connection stopped responding. Try again.' : error.message;
+        pairingRetry.hidden = method !== 'GET';
+      } finally {
+        field.disabled = button.disabled = false;
+      }
+    }
+    pairing.addEventListener('submit', event => {
+      event.preventDefault();
+      cmsConnection('POST');
+    });
+    pairingRetry.addEventListener('click', () => cmsConnection());
+    cmsConnection();
 
     function badge(text, state) {
       const label = document.createElement('span');

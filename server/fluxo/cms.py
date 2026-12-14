@@ -1,18 +1,24 @@
 """Pair a Fluxo appliance with its CMS for verified content delivery."""
+from contextlib import contextmanager
+import fcntl
 import getpass
 import grp
 import json
 import os
 import re
+import ssl
 import sys
 import subprocess
 from pathlib import Path
-import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
 from . import host
 from .media import atomic_write
+
+
+class PairingError(ValueError):
+    """A message safe to display in Server Config."""
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -41,15 +47,108 @@ def settings(payload):
 def verify_hub(config):
     request = urllib.request.Request(config["hub"] + "status", headers={"X-Signage-Key": config["key"]})
     try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=12) as response:
+        with urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({})).open(request, timeout=12) as response:
             report = json.loads(response.read(65536))
     except (OSError, ValueError) as error:
         raise ValueError(f"Cannot verify the CMS connection ({error}). Check the address and server key.") from None
-    server = report.get("server") if isinstance(report, dict) else None
+    return server_info(report)
+
+
+def server_info(report):
+    if not isinstance(report, dict):
+        raise ValueError("The CMS did not return server information. Check the hub address.")
+    server = report.get("server")
     if (not isinstance(server, dict) or report.get("protocol") != 1
             or type(server.get("id")) is not int or server["id"] < 1):
         raise ValueError("The CMS did not return server information. Check the hub address.")
     return server
+
+
+def registered_config():
+    return next((path for path in (host.CMS_CONFIG, host.CMS_PAIRED_CONFIG) if path.is_file()), None)
+
+
+@contextmanager
+def pairing_lock():
+    # The directory exists after appliance setup and is owned by fluxo-cms.
+    try:
+        fd = os.open(host.CMS_PAIRED_CONFIG.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        yield
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    except BlockingIOError:
+        raise PairingError("A CMS connection is already being checked. Try again shortly.") from None
+    finally:
+        os.close(fd)
+
+
+def pair_browser(link):
+    with pairing_lock():
+        if registered_config() is not None:
+            return {"connected": True}
+        if (not isinstance(link, str) or not 1 <= len(link) <= 2048
+                or any(character.isspace() for character in link.strip())):
+            raise PairingError("Paste the connection link from the CMS.")
+        address = urlsplit(link.strip())
+        if not re.fullmatch(r"[1-9][0-9]{0,9}-[a-f0-9]{48}", address.fragment):
+            raise PairingError("Paste the complete connection link from the CMS.")
+        # Validate the origin and fixed hub path before making a request.
+        hub = address._replace(fragment="").geturl()
+        verified = settings(json.dumps({"hub": hub, "key": "0" * 32}))
+        if address.port is not None and not 1 <= address.port <= 65535:
+            raise PairingError("Invalid CMS port.")
+        request = urllib.request.Request(verified["hub"] + "pair", method="POST",
+                                         data=json.dumps({"code": address.fragment}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        try:
+            opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+            with opener.open(request, timeout=10) as response:
+                reply = json.loads(response.read(1025))
+            config = settings(json.dumps({"hub": hub, "key": reply["key"]}))
+            # Older CMS versions returned only the key. Current versions confirm the server
+            # in the authenticated HTTPS redemption, even if a separate status call would fail.
+            server = verify_hub(config) if reply.keys() == {"key"} else server_info(reply)
+        except urllib.error.HTTPError as error:
+            if error.code == 403:
+                raise PairingError("This link has expired or was already used. Get a new link in the CMS.") from None
+            raise PairingError("The CMS refused the connection. Check the link and try again.") from None
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise PairingError("The server could not verify the CMS certificate. Use the trusted HTTPS address of the CMS.") from None
+            raise PairingError("The server could not reach the CMS. Check the server’s network connection and try again.") from None
+        except (OSError, ValueError, KeyError, TypeError):
+            raise PairingError("Could not verify the connection to the CMS. Check the server’s network connection and try again.") from None
+        if str(server["id"]) != address.fragment.split("-", 1)[0]:
+            raise PairingError("The CMS returned a different server.")
+        atomic_write(host.CMS_PAIRED_CONFIG, json.dumps(config) + "\n")
+        return {"connected": True}
+
+
+def serve_pairing(stream, output):
+    try:
+        raw = stream.readline(4097)
+        if not raw.endswith(b"\n") or len(raw) > 4096:
+            raise PairingError("Invalid CMS pairing request.")
+        request = json.loads(raw)
+        if not isinstance(request, dict):
+            raise PairingError("Invalid CMS pairing request.")
+        if request == {"operation": "status"}:
+            reply = {"connected": registered_config() is not None}
+        elif request.get("operation") == "connect":
+            reply = pair_browser(request.get("link"))
+        else:
+            raise PairingError("Unknown CMS pairing request.")
+    except PairingError as error:
+        reply = {"error": str(error)}
+    except (ValueError, RecursionError):
+        reply = {"error": "Invalid CMS pairing request."}
+    except OSError:
+        reply = {"error": "Could not save the CMS connection."}
+    output.write(json.dumps(reply).encode() + b"\n")
+    output.flush()
 
 
 def connect(static):
@@ -57,10 +156,15 @@ def connect(static):
     host.load_site()
     if not sys.stdin.isatty():
         raise ValueError("Run cms-connect in an interactive terminal on the server.")
-    print("In the CMS, open Signage → Devices → your server → Setup.")
+    print("In Signage → Devices, open your server → Advanced → Manual setup → Connect a server using the terminal.")
     config = settings(getpass.getpass("Paste the Fluxo Server connection and press Enter: "))
-    existing = host.CMS_CONFIG.is_file()
-    if existing and json.loads(host.CMS_CONFIG.read_text()) != config:
+    with pairing_lock():
+        return connect_cli(static, config)
+
+
+def connect_cli(static, config):
+    existing = registered_config()
+    if existing and json.loads(existing.read_text()) != config:
         raise ValueError("A different CMS connection is already configured. Keep its content until the site is migrated.")
     server = verify_hub(config)
     if host.run("id", "-u", "fluxo-cms", check=False, capture=True).returncode:
@@ -81,5 +185,9 @@ def connect(static):
             host.CMS_CONFIG.unlink(missing_ok=True)
         raise
     print(f"Connected to the CMS server {server.get('name') or server.get('id', '')}.")
-    print("In Signage → Devices, open that server and choose Build, Deliver and Activate.")
+    print("In Signage → Devices, open that server and choose Publish to players.")
     return 0
+
+
+if __name__ == "__main__":
+    serve_pairing(sys.stdin.buffer, sys.stdout.buffer)

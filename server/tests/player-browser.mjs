@@ -22,9 +22,13 @@ try {
         const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
         const errors = [];
         let socket;
+        let nextSocket;
+        let version = 1;
         const layerRequests = [];
         await context.routeWebSocket(origin.replace('http:', 'ws:') + '/connection/websocket', (connection) => {
             socket = connection;
+            nextSocket?.(connection);
+            nextSocket = null;
             socket.onMessage(raw => {
                 const message = JSON.parse(raw);
                 if (message.connect) connection.send(JSON.stringify({ id: message.id, connect: {} }));
@@ -35,10 +39,16 @@ try {
             const path = new URL(route.request().url()).pathname;
             if (path === '/player/') return route.fulfill({ contentType: 'text/html', body: loader });
             if (path === '/current.json') return route.fulfill({ json: {
-                version: 1, structure: '/v1/structure.json', player: '/v1/player/player.js',
+                version, structure: '/v' + version + '/structure.json', player: '/v1/player/player.js',
             } });
             if (path === '/v1/player/player.js') return route.fulfill({ contentType: 'text/javascript', body: player });
             if (path === '/v1/structure.json') return route.fulfill({ json: structure });
+            if (path === '/v2/structure.json') return route.fulfill({ json: {
+                ...structure, pages: { ...structure.pages, 1: { layer: '/v2/lobby.json' } },
+            } });
+            if (path === '/v2/lobby.json') return route.fulfill({ json: {
+                title: 'Updated lobby', body: '<h1>Updated lobby</h1>',
+            } });
             if (path === '/v1/lobby.json') return route.fulfill({ json: {
                 title: 'Lobby', body: '<h1>Lobby</h1><a href="/details/#%ZZ">Details</a> <a href="/restricted/">Restricted</a>',
             } });
@@ -82,17 +92,35 @@ try {
         await page.getByRole('link', { name: 'Details' }).click();
         await heading('Details');
         assert.ok(socket);
+        const nextConnection = new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('The reloaded player did not connect')), 10000);
+            nextSocket = connection => {
+                clearTimeout(timeout);
+                resolve(connection);
+            };
+        });
         socket.send(JSON.stringify({ push: { pub: { data: { type: 'reload' } } } }));
         await heading('Lobby');
+        const playerSocket = await nextConnection;
         assert.equal(new URL(page.url()).searchParams.get('url'), '/lobby/');
         const preview = await context.newPage();
         await preview.goto(origin + '/player/');
         await preview.getByRole('heading', { name: 'Details' }).waitFor();
         await preview.goto(origin + '/player/?key=unassigned');
-        await preview.getByText('No page assigned.', {exact: true}).waitFor();
+        await preview.getByText('No page assigned. Choose a page and publish it in Signage.', {exact: true}).waitFor();
+        const newPlayer = 'fx-' + '0'.repeat(28);
+        await preview.goto(origin + '/player/?key=' + newPlayer);
+        await preview.getByText('Waiting for a page', {exact: true}).waitFor();
+        assert.equal(await preview.getByText(newPlayer, {exact: true}).count(), 0);
+        assert.equal(await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await preview.close();
+        // The only remaining Player misses the activation while its relay is disconnected.
+        version = 2;
+        await playerSocket.close();
+        await heading('Updated lobby');
         assert.deepEqual(errors, []);
         await context.close();
-        console.log('PASS assigned player, key scope, navigation, reload and unassigned preview at ' + width + 'px');
+        console.log('PASS assignment, navigation, explicit reload and recovery after a missed activation at ' + width + 'px');
     }
 
     const appliance = await browser.newContext();

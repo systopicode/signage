@@ -70,6 +70,27 @@ final class Endpoint
     public static function handle(string $path): never
     {
         $call = substr(ltrim($path, '/'), strlen(self::PREFIX));
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        if ($call === 'pair' && $method === 'POST') {
+            if (!str_starts_with(self::url(), 'https://')
+                || !preg_match('~^application/json(?:;|$)~i', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))) {
+                Send::json(['error' => 'pairing requires HTTPS and JSON'], 400);
+            }
+            $raw = (string) file_get_contents('php://input', false, null, 0, 257);
+            $body = strlen($raw) <= 256 ? json_decode($raw, true, 4) : null;
+            $code = is_array($body) ? ($body['code'] ?? null) : null;
+            try {
+                $result = is_string($code)
+                    ? Pairing::redeem($code, static fn(int $id): ?Server => Devices::of(Scope::default())->server($id))
+                    : null;
+            } catch (\RuntimeException) {
+                Send::json(['error' => 'pairing busy'], 503);
+            }
+            if ($result === null) {
+                Send::json(['error' => 'invalid or expired pairing link'], 403);
+            }
+            Send::json($result);
+        }
         $key = (string) ($_SERVER['HTTP_X_SIGNAGE_KEY'] ?? '');
         if (preg_match('~^[A-Za-z0-9_-]{16,128}$~D', $key) !== 1) {
             Send::json(['error' => 'unknown server'], 403);
@@ -79,7 +100,6 @@ final class Endpoint
         if ($server === null) {
             Send::json(['error' => 'unknown server'], 403);
         }
-        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $versions = Versions::of($scope);
         $versionOf = static fn(int $n): ?Version => $versions->version($server, $n);
 
@@ -166,6 +186,9 @@ final class Endpoint
             if (is_array($report[$name] ?? null)) {
                 $fields[$name] = array_filter($report[$name], $type);
             }
+        }
+        if (($fields['contentOnly'] ?? false) && is_array($report['managedPlayers'] ?? null)) {
+            $fields['managedPlayers'] = ManagedPlayers::validated($report['managedPlayers']);
         }
         if (($fields['contentOnly'] ?? false) && ($routes = ScreenshotRoutes::validate($report['screenshotRoutes'] ?? null)) !== null) {
             $fields['screenshotRoutes'] = $routes;

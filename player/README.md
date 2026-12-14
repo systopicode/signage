@@ -9,7 +9,7 @@ Einstellungen, lokalen Gerätestatus und verwalteten Kioskmodus.
 
 fluxo PLAYER verwendet für Telefone, Tablets, Android TV, Google TV und Android-Boxen dieselbe APK. Die Mindestversion ist Android 9 (API 28). Für die Ausspielung braucht das Gerät einen funktionsfähigen Android-WebView-Anbieter. Ein Touchscreen und Google Play-Dienste sind optional. Welche Auflösungen und Codecs flüssig laufen, hängt vom Gerät, dem WebView-Anbieter und dem Inhalt ab. Für 4K die vorgesehenen Videos und Animationen auf dem konkreten Gerät testen.
 
-[Signierte APK und Einrichtungsanleitung](https://fluxo.systems/player-app/)
+[Signierte APK herunterladen](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk)
 
 ## Bauen und installieren
 
@@ -28,7 +28,7 @@ Für die USB-Installation das Gerät entsperren, **USB debugging** aktivieren un
 1. In Android Studio **Build → Generate Signed Bundle / APK → APK** öffnen, den Build-Typ **release** und den vorhandenen Release-Keystore für den fluxo PLAYER auswählen. Paketkennung und Signaturschlüssel bleiben bei Updates gleich, der `versionCode` steigt. Keystore und Zugangsdaten gehören in den Team-Tresor.
 2. Die APK als `fluxo-player.apk` bereitstellen. Mit `apksigner verify --print-certs fluxo-player.apk` das Signaturzertifikat gegen die letzte veröffentlichte APK prüfen. Ein Update über die alte Version installieren und kontrollieren, dass die gespeicherte Einrichtung erhalten bleibt. Den SHA-256-Dateihash mit `shasum -a 256 fluxo-player.apk` für die Release-Notizen ermitteln.
 3. Die APK an einen GitHub-Release-Entwurf anhängen. Das Release mit dem passenden Quell-Commit verbinden, veröffentlichen und als aktuell markieren. Der [feste Download-Link](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk) zeigt auf das aktuelle Release.
-4. Die Versionsnummer im Download-Button auf [fluxo.systems](https://fluxo.systems/player-app/) und im Sites-Quellstand aktualisieren. Die Beschriftung übernimmt die `versionName` der Release-APK. Anschließend die Datei über den Button abrufen und ihren SHA-256-Dateihash mit dem geprüften Build vergleichen.
+4. Die Datei über den festen GitHub-Download-Link abrufen. `versionName` und SHA-256-Dateihash mit dem geprüften Build vergleichen.
 
 Die Release-Paketkennung ist `systems.fluxo.player`. Die Debug-App hat eigene App-Daten und akzeptiert auch CA-Zertifikate aus dem Nutzervertrauensspeicher.
 
@@ -91,7 +91,21 @@ Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. L
 
 ### CMS-Ausspielung einrichten
 
-In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-Serveradresse lässt sich ändern. Den Key unter **Signage → Devices → Player → Kiosk** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt beispielsweise `https://fluxo-5873.local/player/?key=0123456789abcdef` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
+Ein für den Standort vorab eingerichteter Player im isolierten Player-LAN
+erscheint im CMS unter **Signage → Devices → Server → Discovered players**.
+Dort **Add player** wählen, am Player-Eintrag **Choose a page** öffnen und
+unter **Page to play** eine Seite auswählen. In derselben Ansicht
+**Publish to players** wählen. Das CMS zeigt, welche
+Version auf dem Server aktiv ist und welche der Player anzeigt. Ohne manuell gespeicherte
+Start-URL startet die App mit der CMS-Zuweisung. Bei einem im Büro eingerichteten
+Player kannst du die Start-URL auch im PIN-Menü unter **Geräteeinstellungen** leeren
+und speichern, um zur CMS-Zuweisung zurückzukehren. Der Player versucht es auch dann
+erneut, wenn die erste Veröffentlichung noch aussteht.
+
+Für ältere APKs und für Geräte mit eigener Kiosk-Adresse bleibt die
+manuelle Einrichtung verfügbar.
+
+In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-Serveradresse lässt sich ändern. Den Key unter **Signage → Devices → Player → Advanced → Manual kiosk setup** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt eine Adresse nach dem Muster `https://fluxo-5873.local/player/?key=<Player-Key>` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
 
 Der CMS-Player-Key bestimmt die zugewiesene Webseite. Die vierstellige Player-ID bleibt die Gerätekennung für die lokale Kontaktmeldung. Der HTTPS-Server muss eine aktive Fassung des CMS-Exports mit dem Web-Player bereitstellen. Nach einer neuen Seitenzuweisung im CMS den Export neu bauen und aktivieren. Der Web-Player verwendet beim nächsten vollständigen Laden die Zuweisung aus der aktiven Fassung. Über die Start-URL lässt sich weiterhin jede freigegebene HTTPS-Seite direkt einrichten.
 
@@ -118,7 +132,7 @@ APKs als Update mit derselben Paketkennung und Signatur installieren. Geräte-ID
 ### Orbsmart im Büro einrichten
 
 Der Büroassistent installiert die APK, aktiviert die Geräteverwaltung,
-richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusseite ein.
+richtet das HTTPS-Webinterface ein und trägt den Player in der Server-Config ein.
 
 1. **Box beim ersten Mal mit Maus und Bildschirm vorbereiten.**
    - Netzteil an USB-C, Bildschirm an HDMI und Ethernet ins Player-LAN
@@ -155,18 +169,18 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    einmal am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
+   Wenn Android einen Vollbildhinweis anzeigt, diesen bei der Einrichtung am
+   Display mit **Got it** bzw. **Verstanden** bestätigen.
    Die vom Assistenten geöffnete Server-Config mit dem Server-Config-Passwort entsperren.
    Beim Eintrag **Player awaiting setup** auf **Open Player Config** klicken. Zugangscode aus dem
-   Assistenten für die erste Anmeldung verwenden. Im Browser ID, Label,
-   Start-URL und PIN eingeben und **Save and start** drücken. Nach
-   erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
+   Assistenten für die erste Anmeldung verwenden. Im Browser Geräte-ID,
+   Gerätenamen und Geräte-PIN eingeben und **Save player** wählen.
+   Die Seite anschließend im CMS zuweisen und veröffentlichen.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
 
-Für CMS-Inhalte **Kiosk URL** aus der Player-Zuweisung kopieren und
-`<server>` durch den lokalen NanoPi-Namen ersetzen, etwa `fluxo-1001.local`.
-Diese Adresse als **Start URL** eintragen. Die Ausspielung braucht eine aktive
-CMS-Version auf dem NanoPi. [CMS-Verbindung und erste Auslieferung](../server/CMS-AGENT.md)
+Unter **Use a custom start URL** lässt sich bei Bedarf eine eigene
+freigegebene Webseite hinterlegen. [CMS-Verbindung und erste Auslieferung](../server/CMS-AGENT.md)
 
 Im Browser beendet **Sign out** oben in der Player Config die Sitzung.
 Direkt am Display sperrt **Back to playback** die Config und startet die
@@ -364,4 +378,4 @@ Für die Abnahme auf der Zielfirmware von oben und unten ins Bild wischen, Home,
 
 Für die lokale Kontaktprüfung meldet der Player ab 0.1.24 seine Geräte-ID an einen unterstützten fluxo SERVER im selben LAN. Die Statusseite des Servers zeigt den Zeitpunkt der letzten Meldung. Voraussetzung sind eine gespeicherte HTTPS-Start-URL und eine auf dem Player vertrauenswürdige Standort-CA. Auf Servern ohne Kontakt-Endpunkt läuft die Ausspielung wie gewohnt.
 
-Die manuell konfigurierte Ausspielung und die lokalen Gerätedaten sind in dieser APK verfügbar. Die geplante Registrierung, Telemetrie und Fernsteuerung sind in [CMS-INTEGRATION.md](CMS-INTEGRATION.md) beschrieben. Der [Player-Plan](../.cursor/plans/fluxo-player.plan.md) enthält den Paketabgleich, die Zertifikatsumstellung und die Abnahme auf der Box.
+Der Server meldet eingerichtete Player und ihre laufende CMS-Version. Für die Zuweisung und Auslieferung gilt der [CMS-Ablauf](../server/CMS-AGENT.md). Der [Player-Plan](../.cursor/plans/fluxo-player.plan.md) enthält den Paketabgleich, die Zertifikatsumstellung und die Abnahme auf der Box.
