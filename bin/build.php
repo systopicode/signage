@@ -12,8 +12,9 @@ declare(strict_types=1);
  *
  *   php vendor/systopic/signage/bin/build.php dekarium-01 https://192.168.10.157/projects.signage/dekarium.screens/public/
  *
- * The site URL is where the pages are fetched from; its path is the
- * application root. Boots the project like import-hotfolder.php: a second
+ * The site URL is where the site is on the web; its path is the
+ * application root. Nothing is fetched there: each page renders in a PHP
+ * process of its own, as if asked at that address (SiteProcess). Boots the project like import-hotfolder.php: a second
  * `php public/index.php` with this file as auto_prepend_file.
  */
 

@@ -49,7 +49,7 @@ flowchart LR
   PL["PLAYER = Browser, nicht angemeldet<br/>http://127.0.0.1:8402/player/?key=..."]
 
   ED -->|Build| BUILD
-  BUILD -->|rendert die Seiten der Player per HTTP,<br/>Header X-Signage-Record| SITE
+  BUILD -->|rendert die Seiten der Player je in einem<br/>eigenen PHP-Prozess (CLI), X-Signage-Record| SITE
   SITE -->|Dateien, Seitenlinks| REC
   BUILD -.liest.-> REC
   BUILD --> HV
@@ -93,7 +93,7 @@ sequenceDiagram
 
   Note over E,C: Bauen
   E->>C: Devices › dekarium-01 › Build
-  C->>C: Seite jedes Players rendern (curl + X-Signage-Record), Unterseiten,<br/>bei Navigation „links“ die verlinkten Seiten (nur Links im Body)
+  C->>C: Seite jedes Players rendern (php public/index.php + X-Signage-Record), Unterseiten,<br/>bei Navigation „links“ die verlinkten Seiten (nur Links im Body)
   C->>C: nur neue/geänderte Dateien → servers/dekarium-01/v12/, Adressen /v<k>/…, changes.txt
   C->>C: DB: signage_versions v12 (server 1)
 
@@ -172,8 +172,9 @@ var/signage/hub/
 - **Wie der Builder baut** (`src/Export/`):
   1. Die Player des Servers mit Seite; je Player Seite + Unterseiten
      (`PageChoice`), bei *Navigation: links* rekursiv die verlinkten Seiten.
-  2. Jede Seite per **PHP curl** von der Website holen, ohne Session, mit
-     `X-Signage-Record` — was ein Besucher sieht, kommt in die Version;
+  2. Jede Seite in einem **eigenen PHP-Prozess** rendern (`SiteProcess`:
+     `php public/index.php -`, die CLI-Strecke von `systopic/system`), ohne
+     Benutzer und Session, mit `X-Signage-Record` — was ein Besucher sieht, kommt in die Version;
      unveröffentlicht = 404 = bleibt draußen. Die Seite schreibt dabei mit,
      welche Dateien (`Sources::url/href/prefix`, auch Assets) und Seiten
      (`Sources::page`) sie benutzt (`Recording`).
@@ -223,7 +224,7 @@ entfernt das beim Start.
 
 | Prozess | Gestartet von | Code | Bibliotheken |
 |---|---|---|---|
-| Apache + PHP (fcgid) | Laragon | CMS, Panels `015_signage`, Builder, Hub-Endpoint (`hub.php`), Vorschau (`preview.php`), Recording (`Frontend::boot`) | PHP curl (Builder), `systopic/db` (ORM), `systopic/system` `Http\Sources` |
+| Apache + PHP (fcgid) | Laragon | CMS, Panels `015_signage`, Builder, Hub-Endpoint (`hub.php`), Vorschau (`preview.php`), Recording (`Frontend::boot`) | PHP-CLI je Seite (Builder, `SiteProcess`), `systopic/db` (ORM), `systopic/system` `Http\Sources` |
 | MySQL 8.4 | Laragon | Tabellen `signage_hubs`, `_servers`, `_players`, `_versions`, `_commands`, `_events` (`_packages` nur Altlast) | — |
 | `python …/server/dev/dev-server-daemon.py` | du, Konsole im Projektordner | prüft die Config des Centrifugo des CMS, startet den Webserver, lädt den Agent, Ctrl+C beendet beides | nur Python-Standardbibliothek |
 | Agent (im selben Python-Prozess) | `dev-server-daemon.py` | `server/agent/signage-agent.py`: Hub-Protokoll, Dateien nach `site/v<k>/`, Versionen, Aktivieren (`current.json`), Befehle; Thread `push` hört per SSE auf das poke | nur Standardbibliothek: `urllib`, `ssl`, `hashlib`, `hmac`, `json` — keine pip-Pakete |
