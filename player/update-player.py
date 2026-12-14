@@ -3,21 +3,25 @@
 import argparse
 import contextlib
 import filecmp
+import hashlib
 import ipaddress
 import json
 import os
 import re
 import shlex
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 PACKAGE = "systems.fluxo.player"
 STATUS = "/run/fluxo-status/status.json"
+SITE_CA = "/run/fluxo-status/public-root.crt"
 
 
 def output(*args):
@@ -38,6 +42,43 @@ def signers(binary, apk):
     if not certificates:
         raise ValueError("Could not verify the APK signing certificate.")
     return {certificate.lower() for certificate in certificates}
+
+
+def site_trust(binary, apk):
+    resources = output(binary, "dump", "resources", str(apk))
+    certificate = re.search(
+        r"^\s*resource (0x[0-9a-f]+) raw/fluxo_site_ca\s*\n\s*\(\) \(file\) (res/\S+)", resources, re.M
+    )
+    if not certificate:
+        if "raw/fluxo_site_ca" in resources:
+            raise ValueError("Could not read the APK's bundled site CA.")
+        return None
+    config = re.search(r"^\s*resource 0x[0-9a-f]+ xml/network_security\s*\n\s*\(\) \(file\) (res/\S+)", resources, re.M)
+    if not config:
+        raise ValueError("Could not read the APK's network security configuration.")
+    tree = output(binary, "dump", "xmltree", "--file", config[1], str(apk))
+    hosts = re.findall(r"^\s*T: '([a-z0-9.-]+)'$", tree, re.M)
+    if (len(hosts) != 1 or "includeSubdomains=false" not in tree
+            or not re.search(rf"^\s*A: src=@{certificate[1]}\s*$", tree, re.M)):
+        raise ValueError("The APK's site CA must belong to one exact HTTPS host.")
+    with zipfile.ZipFile(apk) as archive:
+        fingerprint = hashlib.sha256(archive.read(certificate[2])).hexdigest()
+    return hosts[0], fingerprint
+
+
+def verify_site_trust(binary, installed, update, remote):
+    old = site_trust(binary, installed)
+    new = site_trust(binary, update)
+    if old and (not new or new[0] != old[0]):
+        raise ValueError(f"The update must keep the private HTTPS trust for {old[0]}.")
+    if new and remote:
+        options, host, _folder = remote
+        site_certificate = ssl.PEM_cert_to_DER_cert(output("ssh", *options, host, "cat", SITE_CA).strip())
+        if hashlib.sha256(site_certificate).hexdigest() != new[1]:
+            raise ValueError("The update's site CA does not match the verified NanoPi.")
+    elif old and new and old[1] != new[1]:
+        raise ValueError("Verify a rotated site CA through the NanoPi maintenance connection before updating.")
+    return new
 
 
 def sdk_tool(name):
@@ -149,6 +190,22 @@ def install_update(adb, remote, apk):
     subprocess.run(device_call(adb, remote, "install", "-r", remote_apk), check=True)
 
 
+def wait_for_player_contact(remote, player_id, since):
+    options, host, _folder = remote
+    deadline = time.monotonic() + 95
+    while True:
+        status = json.loads(output("ssh", *options, host, "cat", STATUS))
+        if any(isinstance(contact, dict) and contact.get("id") == player_id
+               and type(contact.get("last_seen")) is int and contact["last_seen"] >= since
+               for contact in status.get("player_contacts", [])):
+            print("PASS the updated Player reported over local HTTPS.")
+            return
+        if time.monotonic() >= deadline:
+            raise ValueError("The APK was installed, but the Player has not reported over local HTTPS. "
+                             "Stop the rollout and check the display and site certificate.")
+        time.sleep(3)
+
+
 def check_update(args, adb, remote):
     if output(*device_call(adb, remote, "get-state")).strip() != "device":
         raise ValueError("The selected Android device has not authorized ADB.")
@@ -168,6 +225,7 @@ def check_update(args, adb, remote):
             raise ValueError("The APK must use the Fluxo release package name.")
         if signers(args.apksigner, installed) != signers(args.apksigner, update):
             raise ValueError("The update signing certificate differs from the installed release.")
+        trust = verify_site_trust(args.aapt2, installed, update, remote)
         if new_code < old_code:
             raise ValueError(f"Cannot downgrade the installed version code {old_code}.")
         if new_code == old_code:
@@ -181,11 +239,17 @@ def check_update(args, adb, remote):
             installed_version = output(*device_call(adb, remote, "shell", "dumpsys", "package", PACKAGE))
             if not re.search(rf"\bversionCode={new_code}\b", installed_version):
                 raise ValueError("Android did not report the expected version after installation.")
+            since = None
+            if remote and args.player_id and trust:
+                options, host, _folder = remote
+                since = int(output("ssh", *options, host, "date", "+%s"))
             started = output(*device_call(adb, remote, "shell", "am", "start", "-W", "-n",
                                           PACKAGE + "/.PlayerActivity"))
             if not re.search(r"^Status:\s+ok\s*$", started, re.MULTILINE):
                 raise ValueError("The APK was installed, but Android did not confirm the Player activity started.")
             print(f"PASS Android reports version code {new_code} and started the Player.")
+            if since is not None:
+                wait_for_player_contact(remote, args.player_id, since)
 
 
 def main():
@@ -210,7 +274,7 @@ def main():
     except subprocess.CalledProcessError as error:
         detail = error.output.strip() if isinstance(error.output, str) else str(error)
         parser.exit(1, f"fluxo PLAYER update: {detail}\n")
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
         parser.exit(1, f"fluxo PLAYER update: {error}\n")
 
 

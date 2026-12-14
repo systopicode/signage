@@ -131,6 +131,13 @@ services, the certificate button service, and DNS and mDNS on the isolated
 LAN. It reloads the firewall to add the Player settings port to the approved
 interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
+
+Before accepting the update, the server checks that its HTTPS root and
+existing CMS pairing are intact and that the previously active CMS
+content is served over local HTTPS. If the hub was reachable before the
+update, it must still identify the same server afterward. If the site was
+already offline, verify playback locally and check the hub when WAN returns.
+
 Verify a second maintenance SSH connection and Server Config in the browser
 after the update. Retrieve the Server Config password with
 `sudo fluxo-server config-password` and record it in the team vault. Check

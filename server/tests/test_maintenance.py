@@ -10,13 +10,14 @@ import tarfile
 import time
 import tempfile
 import unittest
+import zipfile
 from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from fluxo import cms, host, release
+from fluxo import cms, diagnostics, host, release
 from fluxo.config import Site
 
 SERVER = Path(__file__).resolve().parents[1]
@@ -180,6 +181,48 @@ class MaintenanceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "authenticated ADB"):
                 update.check_update(SimpleNamespace(), ("ssh", "fluxo-1001", "adb", "-s", "fixture"), True)
             self.assertEqual(command.call_count, 2)
+
+    def test_player_update_preserves_site_trust(self):
+        update = load("update_player", PLAYER / "update-player.py")
+        resources = """    resource 0x7f090000 raw/fluxo_site_ca
+      () (file) res/short.der
+    resource 0x7f0d0002 xml/network_security
+      () (file) res/short.xml type=XML
+"""
+        tree = """          A: includeSubdomains=false
+            T: 'fluxo-1001.local'
+              A: src=@0x7f090000
+"""
+        with tempfile.TemporaryDirectory() as work:
+            site = Path(work) / "site.apk"
+            generic = Path(work) / "generic.apk"
+            with zipfile.ZipFile(site, "w") as archive:
+                archive.writestr("res/short.der", b"fixture certificate")
+
+            def read(*command):
+                if command[:2] == ("ssh", "fluxo-1001"):
+                    return "-----BEGIN CERTIFICATE-----\nZml4dHVyZSBjZXJ0aWZpY2F0ZQ==\n-----END CERTIFICATE-----\n"
+                if command[-1] == str(generic):
+                    return ""
+                return resources if command[2] == "resources" else tree
+
+            with patch.object(update, "output", side_effect=read):
+                self.assertEqual(update.site_trust("aapt2", site)[0], "fluxo-1001.local")
+                with self.assertRaisesRegex(ValueError, "must keep the private HTTPS trust"):
+                    update.verify_site_trust("aapt2", site, generic, None)
+                self.assertEqual(update.verify_site_trust("aapt2", generic, site, ([], "fluxo-1001", "fixture"))[0],
+                                 "fluxo-1001.local")
+
+    def test_server_status_checks_the_configured_content_event_route(self):
+        site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
+        with tempfile.TemporaryDirectory() as work, patch.object(host, "CONFIG", Path(work)):
+            keys = {"token": "token-fixture", "api": "api-fixture"}
+            (host.CONFIG / "relay.json").write_text(host.relay_config(site, keys))
+            caddyfile = host.CONFIG / "Caddyfile"
+            caddyfile.write_text(host.caddy_config(site, relay_secret=keys["token"]))
+            self.assertTrue(diagnostics.caddy_matches(site))
+            caddyfile.write_text(host.caddy_config(site))
+            self.assertFalse(diagnostics.caddy_matches(site))
 
     def test_remote_player_update_uses_only_a_unique_fresh_registration(self):
         update = load("update_player", PLAYER / "update-player.py")
@@ -469,6 +512,15 @@ class MaintenanceTest(unittest.TestCase):
                 boot = https_socket.with_name(https_socket.name + ".d") / "90-fluxo-boot.conf"
                 self.assertIn("DefaultDependencies=no", boot.read_text())
                 run.assert_any_call("systemctl", "start", host.VPN_SETTINGS_SOCKET.name, https_socket.name)
+
+                pairing = config / "cms-agent.json"
+                pairing.write_text('{"hub":"https://cms.example/signage/hub/v1/","key":"fixture"}')
+                with (patch.object(host, "CMS_CONFIG", pairing), patch.object(host, "service_active", return_value=True),
+                      patch.object(cms, "verify_hub", side_effect=[{"id": 7}, {"id": 8}])):
+                    with self.assertRaisesRegex(ValueError, "previously reachable CMS connection failed"):
+                        updater.install_runtime(vpn)
+                self.assertIn("cms.example", pairing.read_text())
+                self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
 
     def test_clock_change_restarts_web_only_for_a_certificate_date_error(self):
         site = Site("1001", "Fixture", "fixture", "eth0", "eth1", "isoliert", "172.27.73.1/24")

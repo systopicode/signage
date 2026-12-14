@@ -14,8 +14,8 @@ android {
         applicationId = "systems.fluxo.player"
         minSdk = 28
         targetSdk = 36
-        versionCode = 55
-        versionName = "0.1.54"
+        versionCode = 56
+        versionName = "0.1.55"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 

@@ -45,9 +45,15 @@ def settings(payload):
 
 
 def verify_hub(config):
-    request = urllib.request.Request(config["hub"] + "status", headers={"X-Signage-Key": config["key"]})
+    checked = settings(json.dumps({"hub": config["hub"], "key": config["key"]}))
+    request = urllib.request.Request(checked["hub"] + "status", headers={"X-Signage-Key": checked["key"]})
     try:
-        with urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({})).open(request, timeout=12) as response:
+        handlers = [NoRedirect(), urllib.request.ProxyHandler({})]
+        if config.get("ca_file"):
+            context = ssl.create_default_context()
+            context.load_verify_locations(cafile=config["ca_file"])
+            handlers.append(urllib.request.HTTPSHandler(context=context))
+        with urllib.request.build_opener(*handlers).open(request, timeout=12) as response:
             report = json.loads(response.read(65536))
     except (OSError, ValueError) as error:
         raise ValueError(f"Cannot verify the CMS connection ({error}). Check the address and server key.") from None

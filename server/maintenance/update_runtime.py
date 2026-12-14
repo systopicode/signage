@@ -15,7 +15,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACKAGE))
 
-from fluxo import __version__, host, release
+from fluxo import __version__, cms, diagnostics, host, release
 from fluxo.cli import SETUP_LOCK
 from fluxo.media import atomic_write, locked, prune_releases
 
@@ -24,9 +24,36 @@ COMMAND = Path("/usr/local/bin/fluxo-server")
 UNITS = ("fluxo-web.service", "fluxo-zert.service")
 
 
+def connected_hub(config):
+    try:
+        return cms.verify_hub(json.loads(config))["id"]
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def verify_active_playback(site):
+    current = diagnostics.command(
+        "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "2",
+        "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
+        f"https://{site.name}/current.json",
+    )
+    try:
+        version = json.loads(current)["version"]
+        if type(version) is int and version > 0:
+            return
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise ValueError("The previously active CMS playback version is unavailable over local HTTPS.")
+
+
 def install_runtime(site):
     units = UNITS
-    if (host.CMS_CONFIG.is_file() or host.CMS_PAIRED_CONFIG.is_file()) and host.service_active(host.CMS_UNIT):
+    pairing = cms.registered_config()
+    initial_pairing = pairing.read_bytes() if pairing else None
+    initial_hub = connected_hub(initial_pairing) if initial_pairing else None
+    initial_root = host.public_ca() if host.CA.is_file() else None
+    active_playback = (host.CMS_SITE / "current.json").is_file()
+    if pairing and host.service_active(host.CMS_UNIT):
         units += (host.CMS_UNIT,)
     caddy = host.CONFIG / "Caddyfile"
     relay_config = host.CONFIG / "relay.json"
@@ -133,6 +160,23 @@ def install_runtime(site):
                 host.run("systemctl", "start", *sockets)
             host.run("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER)
             host.run(str(COMMAND), "check", "--expect-closed-wan")
+            if initial_root is not None and host.public_ca() != initial_root:
+                raise ValueError("The site's HTTPS root CA changed during the update.")
+            if active_playback:
+                verify_active_playback(site)
+            if pairing:
+                # The local version can continue playing through an existing WAN outage.
+                if cms.registered_config() != pairing or pairing.read_bytes() != initial_pairing:
+                    raise ValueError("The existing CMS connection changed during the update.")
+                if host.CMS_UNIT in units and not host.service_active(host.CMS_UNIT):
+                    raise ValueError("The previously running CMS agent is offline after the update.")
+                if initial_hub is not None:
+                    if connected_hub(initial_pairing) != initial_hub:
+                        raise ValueError("The previously reachable CMS connection failed after the update.")
+                    print("PASS existing CMS connection reached the same hub server.", flush=True)
+                else:
+                    print("PENDING the CMS hub was unreachable before the update. Check it when WAN is available.",
+                          flush=True)
             enable = [host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER, *pairing_units]
             if settings_socket in rendered:
                 enable.append(settings_socket.name)

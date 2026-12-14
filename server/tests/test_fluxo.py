@@ -459,6 +459,7 @@ class DiagnosticsTest(unittest.TestCase):
               mock.patch.object(diagnostics, "https_health", return_value=True) as https):
             host.CA.touch()
             diagnostics.CERT_BUTTON_READY.touch()
+            (host.CONFIG / "relay.json").write_text(json.dumps({"uni_sse": {"enabled": False}}))
             for filename, render in (("Caddyfile", host.caddy_config), ("firewall.nft", host.firewall),
                                      ("dnsmasq.conf", host.dns_config), ("mdns.env", host.mdns_config)):
                 (host.CONFIG / filename).write_text(render(SITE))

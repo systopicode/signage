@@ -42,6 +42,16 @@ def config_matches(filename, expected):
     return actual == expected
 
 
+def caddy_matches(site):
+    try:
+        relay = json.loads((host.CONFIG / "relay.json").read_text())
+        token = (relay["client"]["token"]["hmac_secret_key"]
+                 if relay.get("uni_sse", {}).get("enabled") is True else None)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+    return config_matches("Caddyfile", host.caddy_config(site, relay_secret=token))
+
+
 def firewall_loaded():
     ruleset = command("nft", "-j", "list", "table", "inet", "fluxo_server")
     if not ruleset:
@@ -165,7 +175,7 @@ def collect(site):
         https_addresses.add(site.vpn_address)
     https = (service_active("fluxo-web") and binds("tcp", "443") == https_addresses
              and (not vpn_https or service_active(host.VPN_HTTPS_SOCKET.name))
-             and config_matches("Caddyfile", host.caddy_config(site))
+             and caddy_matches(site)
              and host.CA.is_file() and all(https_health(site, name) for name in site.https_names))
     relay = (service_active("fluxo-relay") and binds("tcp", "8100") == {"127.0.0.1"}
              and binds("tcp", "8101") == {"127.0.0.1"} and command(

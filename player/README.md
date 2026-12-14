@@ -71,13 +71,20 @@ Player release key, then verify HTTPS discovery, playback and contact
 with the appliance before shipping. Build and sign a fresh site APK when
 the site's CA or Player hostname changes.
 
+Use the site build for updates to this Player as well. The updater
+checks the existing APK's exact HTTPS hostname and refuses updates
+that drop its site CA. With a NanoPi maintenance connection it compares
+the new CA with the public root certificate retrieved through verified SSH.
+
 ## Update a deployed Player
 
 Use the [maintenance update procedure](../server/FERNWARTUNG.md#update-fluxo-player)
 to verify and install a newer APK over an existing Fluxo release. The
-script checks the installed signer and version through the selected ADB
-device before it installs the update in place. Start with one Player and
-verify the saved settings and playback before continuing.
+script checks the installed signer, version and site trust before it
+installs the update in place. For a registered site Player it waits for
+a new HTTPS contact after installation. Check the page and version under
+**Screen → On screen** and confirm the physical display before updating
+more Players.
 
 ## Am Gerät ausprobieren
 
