@@ -68,10 +68,11 @@ class ConfigTest(unittest.TestCase):
     def test_device_page_escapes_labels_and_shows_identity(self):
         template = Path(__file__).resolve().parents[1] / "status.html"
         page = host.device_page_html(replace(SITE, label='Foyer <script>'), template)
+        self.assertIn("<h1>Config</h1>", page)
         self.assertIn("Foyer &lt;script&gt;", page)
         self.assertIn("<dd>5873</dd>", page)
-        self.assertIn("<dd>led-wand-foyer</dd>", page)
-        self.assertIn("<dd>fluxo-5873.local, led-wand-foyer.local</dd>", page)
+        self.assertNotIn("led-wand-foyer", page)
+        self.assertNotIn("Services and connections", page)
 
     def test_debian_mirror_migrates_factory_sources_with_one_backup(self):
         original = ("deb https://mirrors.aliyun.com/debian trixie main\n"

@@ -447,8 +447,6 @@ def device_page_html(site, template):
         label=escape(site.label or site.name),
         device_id=escape(site.device_id),
         hostname=escape(site.name),
-        alias=escape(site.alias or "–"),
-        mdns_names=escape(", ".join(site.mdns_names) or "–"),
         software_version=escape(__version__),
         ca_filename=site.ca_filename,
     )
