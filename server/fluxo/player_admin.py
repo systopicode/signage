@@ -66,6 +66,12 @@ def probe(address, fingerprint):
         player = {"address": address, "id": number, "label": label}
         if state.get("config") == "/config/":
             player["prefix"] = "/config"
+            for key in ("display", "rotation"):
+                value = state.get(key)
+                if isinstance(value, str) and 0 < len(value) <= 80 and value.isprintable():
+                    player[key] = value
+            if isinstance(state.get("pageScrolling"), bool):
+                player["page_scrolling"] = state["pageScrolling"]
         managed = state.get("managedPlayer")
         if (state.get("config") == "/config/" and isinstance(managed, str)
                 and re.fullmatch(r"fx-[0-9a-f]{28}", managed)):

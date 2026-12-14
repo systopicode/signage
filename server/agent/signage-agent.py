@@ -96,7 +96,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-AGENT = '0.7.4'
+AGENT = '0.7.5'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -145,6 +145,8 @@ class Agent:
             raise ValueError('Production content delivery requires verified HTTPS.')
         self.data = config.get('data', '/var/lib/signage')
         self.centrifugo = config.get('centrifugo') or {}
+        self.content_events_key = config.get('content_events_key', '') if self.content_only else ''
+        self.content_notification_due = False
         self.prefix = str(self.centrifugo.get('prefix') or '')
         # set by a poke of the hub or by a player: the next round starts at once
         self.wake = threading.Event()
@@ -184,10 +186,7 @@ class Agent:
 
     def save_commands(self):
         self.commands['executed'] = self.commands['executed'][-200:]
-        temporary = self.commands_file + '.new'
-        with open(temporary, 'w', encoding='utf-8') as out:
-            json.dump(self.commands, out)
-        os.replace(temporary, self.commands_file)
+        write_json(self.commands_file, self.commands)
 
     # ---- the hub ----------------------------------------------------
 
@@ -235,10 +234,13 @@ class Agent:
         }
         if self.content_only:
             local = self.local_players()
-            body['screenshotRoutes'] = self.screenshot_routes(local) if local is not None else None
-            managed, playback = self.managed_players(local, self.player_keys())
-            body['managedPlayers'] = managed
-            body['players'] = playback
+            body['screenshotRoutes'] = None
+            body['managedPlayers'] = {}
+            if local is not None:
+                # Both reports use the same verified version and key lookup.
+                active_keys = {hashlib.sha256(key.encode()).hexdigest(): key for key in self.player_keys()}
+                body['screenshotRoutes'] = self.screenshot_routes(local, active_keys)
+                body['managedPlayers'], body['players'] = self.managed_players(local, active_keys)
         # short: without the hub the round ends quickly, the players play on
         with self.request('status', body, timeout=20) as response:
             answer = json.load(response)
@@ -292,18 +294,17 @@ class Agent:
             return None
 
     @staticmethod
-    def managed_players(report, active_keys=()):
+    def managed_players(report, active_keys):
         managed, playback, ambiguous = {}, {}, set()
-        keys_by_hash = {hashlib.sha256(key.encode()).hexdigest(): key for key in active_keys}
         timestamp = datetime.now(timezone.utc).isoformat(timespec='seconds')
-        for player in ([] if report is None else report['player_admin'][:32]):
+        for player in report['player_admin'][:32]:
             if not isinstance(player, dict):
                 continue
             key, number, name = (player.get(field) for field in ('managed_key', 'id', 'label'))
             automatic = isinstance(key, str) and re.fullmatch(r'fx-[0-9a-f]{28}', key)
             if not automatic:
                 digest = player.get('screenshot_key_hash')
-                key = keys_by_hash.get(digest) if isinstance(digest, str) else None
+                key = active_keys.get(digest) if isinstance(digest, str) else None
             if key is None:
                 continue
             if key in playback:
@@ -313,31 +314,29 @@ class Agent:
                 managed[key] = {'id': number, 'name': name}
             playback[key] = {'online': True, 'url': player.get('cms_page'),
                              'version': player.get('cms_version'), 'time': timestamp}
+            for field in ('display', 'rotation', 'page_scrolling'):
+                if field in player:
+                    playback[key][field] = player[field]
         return ({key: value for key, value in managed.items() if key not in ambiguous},
                 {key: value for key, value in playback.items() if key not in ambiguous})
 
-    def screenshot_routes(self, report=None):
+    @staticmethod
+    def screenshot_routes(report, active_keys):
         """Publish maintenance paths of uniquely verified Android Players in the active CMS version."""
-        if report is None:
-            report = self.local_players()
-        if report is None:
-            return None
-        server, players = report['device_id'], report['player_admin']
-        active = {hashlib.sha256(key.encode()).hexdigest() for key in self.player_keys()}
         routes, ambiguous = {}, set()
-        for player in players:
+        for player in report['player_admin'][:32]:
             if not isinstance(player, dict):
                 continue
             digest = player.get('screenshot_key_hash')
             number = player.get('id')
-            if not isinstance(digest, str) or digest not in active:
+            if not isinstance(digest, str) or digest not in active_keys:
                 continue
             if (digest in routes or not isinstance(number, str) or
                     not re.fullmatch(r'[0-9]{4}', number) or player.get('settings_id') != number):
                 ambiguous.add(digest)
             else:
                 routes[digest] = number
-        return {'server': server, 'players': {key: value for key, value in routes.items() if key not in ambiguous}}
+        return {'server': report['device_id'], 'players': {key: value for key, value in routes.items() if key not in ambiguous}}
 
     def players(self):
         """
@@ -373,16 +372,36 @@ class Agent:
 
     def carry_out(self, commands):
         for command in commands or []:
-            number = int(command.get('id') or 0)
-            if not number or number in self.commands['executed']:
+            if not isinstance(command, dict):
+                continue
+            number = command.get('id')
+            if type(number) is not int or number <= 0 or number in self.commands['executed']:
                 continue
             name = str(command.get('command') or '')
             player = command.get('player')
-            ok, message = self.execute(name, player, command)
-            log(f'command {number} {name}{" " + player if player else ""}: {"ok" if ok else "failed"} {message}')
+            created = command.get('created')
+            # Keep in step with the CMS command lifetime. Validate again at the point of use.
+            now = time.time()
+            if self.content_only:
+                problem = 'Available through the maintenance tools only.'
+            elif type(created) is not int or not now - 300 < created <= now + 30:
+                problem = 'Command expired or has an invalid timestamp.'
+            elif player is not None and (not isinstance(player, str) or re.fullmatch(r'[A-Za-z0-9_-]{1,64}', player) is None):
+                problem = 'Invalid player target.'
+            else:
+                problem = None
             self.commands['executed'].append(number)
-            self.commands['done'].append({'id': number, 'ok': ok, 'message': message})
+            result = {'id': number, 'ok': False, 'message': problem or 'Execution interrupted. Outcome unknown.'}
+            self.commands['done'].append(result)
+            # A crash after a side effect must not let a retry execute it a second time.
             self.save_commands()
+            if problem is not None:
+                log(f'command {number} rejected: {problem}')
+                continue
+            ok, message = self.execute(name, player, command)
+            result.update(ok=ok, message=message)
+            self.save_commands()
+            log(f'command {number}: {"ok" if ok else "failed"} {message}')
             if ok and name == 'reboot':
                 # tell the hub before the lights go out; the file keeps it if this fails
                 try:
@@ -599,11 +618,17 @@ class Agent:
         }
         if self.content_only:
             current['pollOnly'] = True
+            if self.content_events_key:
+                current['contentEvents'] = True
         if self.prefix:
             current['channels'] = self.prefix
         write_json(os.path.join(self.site, 'current.json'), current)
         log(f'v{number}: active')
-        self.publish({'type': 'reload', 'version': number})
+        if self.content_events_key:
+            self.content_notification_due = True
+            self.notify_content()
+        else:
+            self.publish({'type': 'reload', 'version': number})
 
     def page_loaders(self, files):
         """
@@ -690,6 +715,24 @@ class Agent:
                 response.read()
         except (urllib.error.URLError, OSError) as e:
             log('publish:', e)
+
+    def notify_content(self):
+        if not self.content_notification_due:
+            return
+        request = urllib.request.Request(
+            'http://127.0.0.1:8101/api/publish',
+            data=b'{"channel":"state:content","data":{"type":"reload"}}',
+            headers={'Content-Type': 'application/json', 'X-API-Key': self.content_events_key},
+            method='POST',
+        )
+        opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(request, timeout=2) as response:
+                if 'result' not in json.load(response):
+                    raise ValueError('local relay did not accept the notification')
+            self.content_notification_due = False
+        except (OSError, ValueError) as error:
+            log('content notification:', error)
 
     # ---- keep what is needed ----------------------------------------
 
@@ -872,6 +915,9 @@ class Agent:
     def keep_channels(self):
         """current.json names the prefix of the channels for the players: brought up to date on start."""
         current = self.current()
+        if current and self.content_events_key and current.get('contentEvents') is not True:
+            current['contentEvents'] = True
+            write_json(os.path.join(self.site, 'current.json'), current)
         if current and current.get('channels', '') != self.prefix:
             current.pop('channels', None)
             if self.prefix:
@@ -882,10 +928,12 @@ class Agent:
     def run(self, once=False):
         log(f'signage-agent {AGENT}, hub {self.hub}, data {self.data}')
         self.keep_channels()
+        self.content_notification_due = bool(self.content_events_key and self.active())
         if not once and self.centrifugo.get('client') and self.centrifugo.get('secret'):
             threading.Thread(target=self.listen, name='push', daemon=True).start()
         while True:
             try:
+                self.notify_content()
                 self.round()
             except HubError as e:
                 self.error = str(e)
@@ -1036,6 +1084,11 @@ def main():
         source = open(args.fallback_config, encoding='utf-8')
     with source:
         config = json.load(source)
+    if credentials := os.environ.get('CREDENTIALS_DIRECTORY'):
+        filename = os.path.join(credentials, 'content-events-key')
+        if os.path.isfile(filename):
+            with open(filename, encoding='utf-8') as key:
+                config['content_events_key'] = key.read().strip()
     return Agent(config).run(once=args.once)
 
 

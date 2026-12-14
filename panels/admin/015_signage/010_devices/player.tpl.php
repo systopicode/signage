@@ -16,8 +16,7 @@ $server = $player->server;
 $servers = array_map(static fn($s): string => (string) $s->name, $this->serversById());
 $pages = $this->pages;
 $node = $player->relationId('node');
-$publishUrl = $server !== null ? $this->link('server', (int) $server->id) : null;
-$options = Field::pageOptions($pages->pages, null, $publishUrl !== null ? 'Choose a page' : '— none —');
+$options = Field::pageOptions($pages->pages, null, $server !== null ? 'Choose a page' : '— none —');
 $editUrl = $node !== null ? \http::$root . 'admin/pages/?id=' . (int) $node : null;
 $active = $server?->activeVersion;
 $serverVersion = $server !== null ? (new ServerState($server))->plays() : '—';
@@ -27,11 +26,13 @@ $publishedNode = $published['node'] ?? null;
 $reportedPage = $this->reportedPage($player, $published);
 [$playbackClass, $playbackLabel] = Signage::playbackStatus($player, isset($publishedNode) ? (int) $publishedNode : null);
 $screenshot = ScreenshotRoutes::forPlayer($player);
+$playerConfig = $screenshot === null ? null : substr($screenshot, 0, -strlen('#screenshot'));
+$origin = ScreenshotRoutes::applianceOrigin($server);
 $commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
-    '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s">%s</button>',
+    '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s"><i class="cmsIcon cmsIcon-%s" aria-hidden="true"></i><span>%s</span></button>',
     (int) $player->id,
     $confirm === '' ? 'data-on_click="command"' : 'data-on_click="userConfirm" data-action="command" data-confirm="' . htmlspecialchars($confirm, ENT_QUOTES) . '"',
-    $command, htmlspecialchars($label, ENT_QUOTES)
+    $command, ActivityView::commandIcon($command), htmlspecialchars($label, ENT_QUOTES)
 );
 // The player in a window of this machine, while the DEV server runs: to open and, for another browser, to copy.
 $dev = $server !== null && !$server->contentOnly && DevServer::applies($server) ? DevServer::playerUrl($server, $player) : null;
@@ -44,22 +45,34 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 <header class="signageHead">
     <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><?= $e($player->name) ?></h1>
     <span class="signageState"><?= Signage::playerDot($player) ?><?= $e($status) ?></span>
+    <?php if ($playerConfig !== null) { ?>
+        <a class="button" href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Player Config</span></a>
+    <?php } ?>
 </header>
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
-    <header>
-        <h2>Page assignment</h2>
-        <?php if ($publishUrl !== null) { ?><a class="button ajax" href="<?= $e($publishUrl) ?>" data-focus-id="player-go-to-server">Go to server</a><?php } ?>
-    </header>
+    <header><h2>Page assignment</h2></header>
     <main>
-        <?php if ($publishUrl !== null && $node === null) { ?>
+        <?php if ($server !== null && $node === null) { ?>
             <p class="tagsHint">Choose the page for this screen, then publish it. You can check what the player actually loads under Screen.</p>
         <?php } ?>
         <form class="fieldGrid is-stack" action="publishAssignment" method="put">
-            <?= Field::select('Page to play', 'node', $node ?? '', $options, autosave: $publishUrl === null, required: $publishUrl !== null) ?>
-            <?php if ($publishUrl !== null) { ?>
+            <?php if ($server === null) { ?>
+                <?= Field::select('Page to display', 'node', $node ?? '', $options) ?>
+            <?php } else { ?>
+                <label class="field">
+                    <span>Page to display</span>
+                    <input type="search" name="search" value="<?= $e($pages->label($node)) ?>" autocomplete="off"
+                        placeholder="Search pages by title" data-on_input="<?= $e($this->href . 'searchAssignmentPages') ?>" data-feedback="none"
+                        data-kind="player" data-object_id="<?= (int) $player->id ?>"
+                        aria-controls="assignment-pages-<?= (int) $player->id ?>" aria-autocomplete="list"
+                        oninput="this.form.elements.value.value='';document.getElementById(this.getAttribute('aria-controls')).replaceChildren()"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.form.querySelector('[data-node]')?.focus()}" required>
+                </label>
+                <input type="hidden" name="value" value="<?= (int) $node ?>">
+                <div class="cmsChoices" id="assignment-pages-<?= (int) $player->id ?>" aria-live="polite"></div>
                 <div class="cmsBoxActions is-start">
-                    <button class="button submit" type="submit">Publish to players</button>
-                    <?php if ($editUrl !== null) { ?><a class="button ajax" href="<?= $e($editUrl) ?>">Edit page</a><?php } ?>
+                    <button class="button submit" type="submit"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish to players</span></button>
+                    <?php if ($editUrl !== null) { ?><a class="button ajax" href="<?= $e($editUrl) ?>"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i><span>Edit page</span></a><?php } ?>
                 </div>
             <?php } ?>
         </form>
@@ -69,12 +82,13 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <header>
         <h2>Screen</h2>
         <?php if ($node !== null) { ?>
-            <button type="button" class="button" data-cms-action data-on_click="checkStatus">Check playback</button>
+            <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check playback</span></button>
         <?php } ?>
         <?php if ($screenshot !== null) { ?>
-            <a class="button" href="<?= $e($screenshot) ?>" target="_blank" rel="noopener">Take screenshot on Player</a>
+            <a class="button" href="<?= $e($screenshot) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Screenshot</span></a>
+            <a class="button" href="<?= $e($playerConfig . '#maintenance') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i><span>Test pattern</span></a>
         <?php } ?>
-        <?php if (!$server?->contentOnly) { ?>
+        <?php if ($server !== null && !$server->contentOnly && Signage::mayOperateDevices()) { ?>
             <?= $commandButton('identify', 'Identify') ?>
             <?= $commandButton('reload', 'Reload') ?>
             <?= ($seen['screen'] ?? '') === 'off'
@@ -84,6 +98,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     </header>
     <main class="fieldGrid is-stack">
         <p class="cmsHint" role="status"><?= Signage::playbackIcon($playbackClass) ?><strong><?= $e($playbackLabel) ?></strong></p>
+        <div class="field"><span>Connection</span><div><?= Signage::playerDot($player) ?> <?= $e($status) ?></div></div>
         <div class="field"><span>Active on server</span><div><?= $serverVersion !== '—' ? $e($serverVersion) : 'Nothing published yet' ?></div></div>
         <div class="field"><span><?= $playbackClass === 'playing' ? 'On screen' : 'Last reported on screen' ?></span>
             <div><?= $e($reportedPage ?? 'No playback reported') ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
@@ -120,28 +135,48 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             </div>
             <div class="cmsBoxActions is-start">
                 <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="remove" data-focus-id="remove-player-<?= (int) $player->id ?>"
-                    data-confirm="Remove this player?">Remove player</button>
+                    data-confirm="Remove this player?"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove player</span></button>
             </div>
         </details>
-        <details class="cmsBox" data-advanced_group="player-display"<?= $this->advancedGroup === 'player-display' ? ' open' : '' ?>>
-            <summary><h2>Display and interaction</h2></summary>
-            <div class="cmsBoxBody cmsBoxSplit">
-                <?= Field::text('Width', 'width', $player->width, '', 'Pixels', 'number') ?>
-                <?= Field::text('Height', 'height', $player->height, '', 'Pixels', 'number') ?>
-                <?= Field::select('Orientation', 'orientation', $player->orientation, Player::ORIENTATIONS) ?>
-                <?= Field::select('Input', 'input', $player->input, Player::INPUTS) ?>
-                <?= Field::select('Navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Choose whether the player can open linked pages.') ?>
+        <?php if ($server?->contentOnly) { ?>
+            <details class="cmsBox" data-advanced_group="player-display"<?= $this->advancedGroup === 'player-display' ? ' open' : '' ?>>
+                <summary><h2>Display and interaction</h2></summary>
+                <div class="cmsBoxBody">
+                    <?php if (!isset($seen['display']) && !isset($seen['rotation']) && !isset($seen['page_scrolling'])) { ?>
+                        <p class="tagsHint">Waiting for the player to report its display and scrolling settings.</p>
+                    <?php } else { ?>
+                        <div class="cmsBoxSplit">
+                            <div class="field"><span>Display signal</span><div><?= $e($seen['display'] ?? 'Not reported') ?></div></div>
+                            <div class="field"><span>System rotation</span><div><?= $e($seen['rotation'] ?? 'Unavailable') ?></div></div>
+                            <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
+                        </div>
+                    <?php } ?>
+                </div>
+            </details>
+        <?php } ?>
+        <details class="cmsBox" data-advanced_group="player-layout"<?= $this->advancedGroup === 'player-layout' ? ' open' : '' ?>>
+            <summary><h2>Published page layout</h2></summary>
+            <div class="cmsBoxBody fieldGrid is-stack">
+                <p class="tagsHint">These settings apply when you publish a page to this player.</p>
+                <div class="cmsBoxSplit">
+                    <?= Field::text('Width (px)', 'width', $player->width, '', '', 'number') ?>
+                    <?= Field::text('Height (px)', 'height', $player->height, '', '', 'number') ?>
+                    <?= Field::select('Orientation', 'orientation', $player->orientation, Player::ORIENTATIONS) ?>
+                    <?= Field::select('Input', 'input', $player->input, Player::INPUTS) ?>
+                    <?= Field::select('Navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Choose whether the player can open linked pages.') ?>
+                </div>
             </div>
         </details>
         <details class="cmsBox">
             <summary><h2>Manual kiosk setup</h2></summary>
             <div class="cmsBoxBody fieldGrid is-stack">
                 <p class="tagsHint">Use this for older players or a kiosk browser. A player added through discovery gets its page from the CMS automatically.</p>
-                <?= Field::readonly('Kiosk URL', 'https://<server>/player/?key=' . rawurlencode((string) $player->key), '', 'Replace <server> with the site server’s HTTPS name, then open the URL on the kiosk.') ?>
-                <?= Field::readonly('Key', $player->key) ?>
-                <?php if ($dev !== null) { ?>
-                    <?= Field::readonly('DEV URL', $dev, '', 'Available on this machine while the DEV server is running.') ?>
+                <?php if ($origin !== null || $dev !== null) { ?>
+                    <?= Field::readonly('Kiosk URL', $origin === null ? $dev : $origin . '/player/?key=' . rawurlencode((string) $player->key)) ?>
+                <?php } else { ?>
+                    <p class="tagsHint">The kiosk URL appears once this server reports its address.</p>
                 <?php } ?>
+                <?= Field::readonly('Key', $player->key) ?>
             </div>
         </details>
     </main>

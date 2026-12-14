@@ -6,12 +6,27 @@ use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Queries\Activity\Activity;
 use Systopic\Signage\Queries\Versions\Versions;
+use Systopic\Signage\Tables\Events\Model as Event;
+use Systopic\System\Auth\Session;
 
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $link = $this->deviceLink(...);
 $problems = $this->problems;
 $servers = $this->devices->servers();
 $versions = Versions::of($this->scope);
+$type = $this->state->eventType ?? \http::get('event');
+$eventType = is_string($type) && isset(Event::TYPES[$type]) ? $type : '';
+$device = $this->state->eventDevice ?? '';
+$events = Activity::events($this->scope, $eventType,
+    str_starts_with($device, 's') ? (int) substr($device, 1) : 0,
+    str_starts_with($device, 'p') ? (int) substr($device, 1) : 0);
+$eventDevices = [];
+foreach ($servers as $server) {
+    $eventDevices['s' . (int) $server->id] = (string) $server->name;
+    foreach ($this->devices->playersOf($server) as $player) {
+        $eventDevices['p' . (int) $player->id] = $server->name . ' ▸ ' . $player->name;
+    }
+}
 ?>
 <section class="cms signage signageOverview">
     <h1>Overview</h1>
@@ -64,8 +79,16 @@ $versions = Versions::of($this->scope);
             </div>
         <?php } ?>
     </section>
-    <section class="widget is-list">
-        <header><h2>Latest events</h2></header>
-        <?= ActivityView::events(Activity::events($this->scope), $link, true) ?>
+    <section class="widget is-list logList" aria-label="Latest events">
+        <header>
+            <h2>Latest events</h2>
+            <?= ActivityView::eventFilters($eventType, $device, $eventDevices) ?>
+            <?php if (Session::isSuperuser()) { ?>
+                <button type="button" class="button" data-cms-action data-on_click="userConfirm" data-action="clearLog" data-confirm="Clear the entire Signage event log?" title="Clear log">
+                    <i class="cmsIcon cmsIcon-broom" aria-hidden="true"></i><span>Clear log</span>
+                </button>
+            <?php } ?>
+        </header>
+        <?= ActivityView::events($events, $link, true, $eventType !== '' || $device !== '') ?>
     </section>
 </section>

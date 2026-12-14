@@ -6,7 +6,6 @@ namespace Systopic\Signage\Gui;
 
 use Systopic\Relay\Relay;
 use Systopic\Signage\Hub\Endpoint;
-use Systopic\System\Sys\LocalTime;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
 
@@ -128,9 +127,8 @@ final class DevServer
             return null;
         }
         $seen = $server->lastSeen;
-        $at = static fn(\DateTimeImmutable $d): string => LocalTime::format($d, LocalTime::DATETIME);
         if ($seen !== null && !empty($server->reported['stopped'])) {
-            return ['is-offline', 'Stopped ' . $at($seen)];
+            return ['is-offline', 'Stopped ' . Activity::when($seen)];
         }
         $running = self::running($server);
         if ($running === null) {
@@ -139,7 +137,7 @@ final class DevServer
         if ($running || ($seen !== null && time() - $seen->getTimestamp() <= self::FRESH_SECONDS)) {
             return ['is-online', 'Online'];
         }
-        return ['is-offline', 'Not running' . ($seen !== null ? ' (last report ' . $at($seen) . ')' : '')];
+        return ['is-offline', 'Not running' . ($seen !== null ? ' (last report ' . Activity::when($seen) . ')' : '')];
     }
 
     /**

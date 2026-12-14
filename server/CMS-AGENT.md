@@ -13,7 +13,7 @@
 4. Connect an office-provisioned Android Player to the isolated Player LAN.
    On the server's CMS page, choose **Add player** under **Discovered players**.
    Choose **Choose a page** next to the newly added player, select the page
-   from **Page to play**, and choose **Publish to players**. The build includes
+   from **Page to display**, and choose **Publish to players**. The build includes
    the assigned pages for the whole server. A provisioned Player with no manual
    Start URL uses its CMS assignment automatically. The device tree shows
    **Hub → Server → Player**. Expand the hub and server to find the assigned
@@ -38,6 +38,10 @@ Config and Player Config with their own credentials.
 
 Use a local HTTPS CMS and a test server with an empty CMS connection. The test
 server must be able to reach the CMS address and verify its HTTPS certificate.
+For staging acceptance, create a separate CMS server entry and use a test
+appliance with an empty connection. Keep the existing server entry with its
+player assignments and versions available for the test. The pairing link
+is issued before the first report of the new entry.
 
 1. In **Signage → Devices**, choose **Add server** in the overview or open the
    local hub and add the server there. Give the test entry a distinct name.
@@ -49,22 +53,45 @@ server must be able to reach the CMS address and verify its HTTPS certificate.
    **Check connection**. Under **Discovered players**, choose **Add player** next
    to the test player. If the list is still empty, choose **Check for players**
    after the agent has reported.
-4. Open **Choose a page** on the test player. Reaching **Page to play** verifies
+4. Open **Choose a page** on the test player. Reaching **Page to display** verifies
    the connection and discovery. With a physical test player, choose a page,
    publish it, and confirm the page and version under **Screen → On screen**.
+
+Open **Latest events** or the server's **Advanced → Activity → Events** to
+check the report. Verify a WAN disconnect and return while the Player keeps
+playing the active version. Use the signed release update procedure for an
+already paired appliance. [Server and Player updates](FERNWARTUNG.md#software-updates-over-the-maintenance-tunnel)
 
 ## Delivery and recovery
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
 serving its last active version during a hub outage and after a restart.
 Activation flushes the referenced local assets before committing the new
-version pointer. An assigned Player on
-the appliance checks its local version pointer every minute and reopens its
-assigned page after activation or rollback. The DEV Player uses its
-websocket and checks the version once after subscribing again so that a
-missed activation is recovered. Use the local Player settings or the
-approved maintenance tools for playback commands on an appliance. The separate
-DEV relay below supports browser commands for development.
+version pointer. An assigned Player on the updated appliance listens for
+content changes on a read-only Centrifugo stream served by the appliance's
+HTTPS host. It checks the local version pointer on a notification or after
+subscribing again. If the appliance disappears, the loaded page stays open
+while the stream reconnects. A Player starting during a complete appliance
+outage and assets it has never loaded still require a reachable copy of the
+content. Earlier appliances and already published Player scripts can still
+check the pointer once a minute. Publish again after updating the appliance
+to include the current Player script. The DEV Player keeps its websocket
+and checks the version after subscribing again. Use the local Player settings
+or the approved maintenance tools for playback commands on an appliance.
+
+The current CMS hub stores the requested versions and unacknowledged
+commands in the CMS database. The appliance's outgoing HTTPS reports check
+that mailbox about every ten seconds. The Centrifugo wake-up for this link is
+implemented for DEV servers. The planned separate hub needs a transport and
+authentication contract before it can wake appliances. A push implementation
+should read the durable mailbox at startup, on connection recovery and on a
+wake-up. Content files still transfer over authenticated HTTPS. Configured
+external data sources with no notification interface still use their own
+refresh interval.
+
+See [Remote maintenance security](REMOTE-MAINTENANCE-SECURITY.md) for the
+current command safeguards and the controls required before enabling CMS
+maintenance on an appliance.
 
 The appliance verifies the CMS manifest checksum and each asset before
 activating a version. It keeps enough verified content for its active version, a
@@ -156,13 +183,11 @@ On *Activate* the agent (0.6) puts a copy of the loader at each of them
 player without a rule in the web server, and removes those the new version
 no longer has. The kiosk address stays `/player/?key=…`.
 
-The agent does not have to wait for its next report: it listens on
-`signage:agent` of its Centrifugo (unidirectional SSE, a token it signs
-with `client.token.hmac_secret_key`, both set by `install.sh`). A *poke*
-there makes it report at once; after it carried something out it reports
-at once too. The hub sends the poke over the VPN (with the VPN, plan §10;
-until then the 10 s round). On the DEV machine the Centrifugo of the CMS
-plays both parts (`dev/dev-server-daemon.py`).
+The DEV agent listens on `signage:agent` for wake-ups over Centrifugo
+using an SSE connection. It reports immediately after a wake-up or after
+processing a command. The CMS Centrifugo also serves this role for the DEV
+daemon (`dev/dev-server-daemon.py`). Appliances currently use the authenticated
+HTTPS mailbox described in [Delivery and recovery](#delivery-and-recovery).
 
 ```
 /etc/signage/agent.json         hub and agent credentials
@@ -197,9 +222,12 @@ namespace `signage` (`install.sh` sets both); without them a player that
 comes or goes shows with the next round. A connection that ends without a
 close is a leave 25 s later, when Centrifugo misses the answer to its ping.
 The agent is subscribed to the channels of its players itself: for
-*online* it counts the clients that are not `signage-agent`. Commands come with the answer of the hub, each
-with an id, and go back as `done` with the next report; the agent keeps
-what it carried out in `commands.json` and never does one twice.
+*online* it counts the clients that are not `signage-agent`. An active CMS
+administrator can queue commands with a five-minute lifetime. The hub
+delivers them with an ID and receives their result in the next report as
+`done`. The agent writes the ID and an outcome of “unknown” to
+`commands.json` before starting an action. If execution is interrupted,
+the next report preserves that outcome for review.
 
 | Command | Done by |
 |---|---|
@@ -211,9 +239,3 @@ what it carried out in `commands.json` and never does one twice.
 `signage` exactly these two `systemctl` calls. *Screen off* lays black over
 the page (kept over reloads); switching the display off (HDMI-CEC) needs
 something on the player itself (plan E4).
-
-## Not here yet
-
-- The network: WAN port to the customer (outgoing only), LAN port with its
-  own subnet and DHCP for the players.
-- WireGuard to a hub of type `server` (Lars).

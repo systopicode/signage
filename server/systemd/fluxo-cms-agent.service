@@ -11,6 +11,7 @@ Group=fluxo-cms
 UMask=0022
 StateDirectory=fluxo-cms
 StateDirectoryMode=0755
+LoadCredential=content-events-key:/etc/fluxo-server/content-events-key
 ExecStart=/usr/bin/python3 -BEs /usr/local/lib/fluxo-server/agent/signage-agent.py --config /etc/fluxo-server/cms-agent.json --fallback-config /var/lib/fluxo-cms/connection/agent.json
 Restart=on-failure
 RestartSec=5

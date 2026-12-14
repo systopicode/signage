@@ -23,8 +23,12 @@ if (playback) {
   }
   window.setTimeout(refreshPlayback, 15000);
 }
-if (window.location.hash === "#screenshot") {
-  document.querySelector('form[action="./login"]')?.setAttribute("action", "./login#screenshot");
+const configSection = window.location.hash;
+if (["#screenshot", "#maintenance"].includes(configSection)) {
+  document.querySelector('form[action="./login"]')?.setAttribute("action", "./login" + configSection);
+  const section = document.querySelector(configSection);
+  if (section instanceof HTMLDetailsElement) section.open = true;
+  section?.scrollIntoView();
 }
 if (/^\?notice=[a-zA-Z0-9_-]{22}$/.test(window.location.search)) {
   window.history.replaceState(null, "", window.location.pathname + window.location.hash);

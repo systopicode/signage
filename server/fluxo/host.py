@@ -1,5 +1,7 @@
 """Dateien und Dienste des fluxo SERVER. Alle Änderungen betreffen nur die Appliance."""
+import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -16,6 +18,7 @@ import zipfile
 from html import escape
 from pathlib import Path
 from string import Template
+from urllib.parse import quote
 
 from . import __version__
 from .config import Site
@@ -406,9 +409,29 @@ def remove_legacy_network_pin():
         print(f"Legacy credential cleanup deferred: {error}", file=sys.stderr)
 
 
+def content_events_config(secret):
+    if not secret:
+        return ""
+    def encode(data):
+        return base64.urlsafe_b64encode(data).rstrip(b"=")
+    header = encode(b'{"alg":"HS256","typ":"JWT"}')
+    claims = encode(b'{"sub":"fluxo-content-reader","channels":["state:content"]}')
+    token = b".".join((header, claims))
+    signature = hmac.new(secret.encode(), token, hashlib.sha256).digest()
+    connect = quote(json.dumps({"token": (token + b"." + encode(signature)).decode()}), safe="")
+    return f"""@content_events {{
+		method GET
+		path /.well-known/fluxo-content-events
+	}}
+	handle @content_events {{
+		rewrite * /connection/uni_sse?cf_connect={connect}
+		reverse_proxy 127.0.0.1:8100
+	}}"""
+
+
 def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=DEVICE_STATUS,
                  player_contact_log=PLAYER_CONTACT_LOG, cms_site=CMS_SITE, settings_port=PLAYER_SETTINGS_PORT,
-                 *, https_port=443, settings_https_port=PLAYER_SETTINGS_HTTPS_PORT):
+                 *, https_port=443, settings_https_port=PLAYER_SETTINGS_HTTPS_PORT, relay_secret=None):
     suffix = f":{https_port}" if https_port != 443 else ""
     names = ", ".join(f"https://{name}{suffix}" for name in site.https_names)
     settings_names = ", ".join(f"https://{name}:{settings_https_port}" for name in site.https_names)
@@ -497,6 +520,7 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		respond 404
 	}}
 	{public_certificate}
+	{content_events_config(relay_secret)}
 	@relay path /connection/websocket /connection/websocket/
 	handle @relay {{
 		rewrite * /connection/websocket
@@ -570,6 +594,7 @@ def relay_config(site, keys):
         "client": {"allowed_origins": [f"https://{name}" for name in site.https_names],
                    "token": {"hmac_secret_key": keys["token"]}},
         "http_api": {"key": keys["api"]},
+        "uni_sse": {"enabled": True},
         "channel": {"namespaces": [{"name": "control"}, {"name": "state"}]},
     }, indent=2) + "\n"
 
@@ -974,9 +999,10 @@ def write_runtime(site, previous, static, setup_ssh=""):
     stage = CONFIG / "staging"
     stage.mkdir(exist_ok=True, mode=0o700)
     config_password(create=True)
+    keys = relay_keys()
     artifacts = {
-        "Caddyfile": caddy_config(site),
-        "relay.json": relay_config(site, relay_keys()),
+        "Caddyfile": caddy_config(site, relay_secret=keys["token"]),
+        "relay.json": relay_config(site, keys),
         "firewall.nft": firewall(site),
         "dnsmasq.conf": dns_config(site) if site.mode == "isoliert" else "",
         "mdns.env": mdns_config(site) if site.mode == "isoliert" else "",
@@ -995,6 +1021,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
         atomic_write(CONFIG / name, body, 0o640)
     run("chgrp", "caddy", str(CONFIG / "Caddyfile"))
     run("chgrp", "fluxo-relay", str(CONFIG / "relay.json"))
+    atomic_write(CONFIG / "content-events-key", keys["api"])
     unit_files = [f"{unit}.service" for unit in UNITS] + [
         "fluxo-status.service", STATUS_TIMER, PLAYER_SETTINGS_UNIT, TLS_CLOCK_SERVICE, TLS_CLOCK_TIMER,
     ]

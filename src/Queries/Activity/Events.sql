@@ -11,5 +11,8 @@ SELECT
     signage_event_created,
     signage_event_created_by_id
 FROM signage_events
+WHERE (:allTypes = 1 OR signage_event_type = :eventType)
+  AND (:allServers = 1 OR signage_event_server_id = :server)
+  AND (:allPlayers = 1 OR signage_event_player_id = :player)
 ORDER BY signage_event_created DESC, signage_event_id DESC
 LIMIT 60

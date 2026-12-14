@@ -69,12 +69,27 @@ class Panel extends CmsPanel
     {
         return (object) [
             'kind' => '', 'id' => 0, 'treeWidth' => self::DEFAULT_TREE_WIDTH,
-            'closedHubs' => [], 'openServers' => [],
+            'closedHubs' => [], 'openServers' => [], 'treeInitialized' => false,
+            'eventType' => '', 'eventDevice' => '',
         ];
     }
 
     public function onLoadSelected(): void
     {
+        if (empty($this->state->treeInitialized)) {
+            $this->state->treeInitialized = true;
+            if ($this->state->closedHubs === [] && $this->state->openServers === []) {
+                $latest = null;
+                foreach ($this->devices->servers() as $server) {
+                    if ($server->lastSeen !== null && ($latest === null || $latest->lastSeen < $server->lastSeen)) {
+                        $latest = $server;
+                    }
+                }
+                if ($latest !== null) {
+                    $this->state->openServers = [(int) $latest->id];
+                }
+            }
+        }
         foreach (self::KINDS as $kind) {
             $id = (int) \http::get($kind, 0);
             if ($id > 0) {
@@ -98,6 +113,7 @@ class Panel extends CmsPanel
         [$this->state->kind, $this->state->id] = [$kind, $id];
         if ($changed) {
             $this->advancedGroup = '';
+            $this->state->eventType = $this->state->eventDevice = '';
             $this->revealSelection();
             $this->redraw();
         }
@@ -118,6 +134,16 @@ class Panel extends CmsPanel
     public function link(string $kind = '', int $id = 0): string
     {
         return $this->href . ($kind === '' ? '?all=1' : "?$kind=$id");
+    }
+
+    /** @return array<string, string> event filter choices for the selected server */
+    public function eventDevices(Server $server): array
+    {
+        $devices = ['server' => 'Server only'];
+        foreach ($this->devices->playersOf($server) as $player) {
+            $devices['p' . (int) $player->id] = (string) $player->name;
+        }
+        return $devices;
     }
 
     /** @return array<int, Hub> */

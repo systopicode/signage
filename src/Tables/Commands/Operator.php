@@ -14,6 +14,14 @@ use Systopic\System\Tables\Users\Model as User;
 /** Gives and settles commands; saving is the caller's. */
 final class Operator
 {
+    public const LIFETIME_SECONDS = 300;
+
+    public static function expired(Model $command, DateTimeImmutable $now): bool
+    {
+        return $command->created === null
+            || $now->getTimestamp() - $command->created->getTimestamp() >= self::LIFETIME_SECONDS;
+    }
+
     /** A command for the server, or for a player (`$player` null: all players of the server). */
     public static function create(Server $server, ?Player $player, string $command, ?int $userId): Model|string
     {

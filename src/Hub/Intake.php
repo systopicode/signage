@@ -84,7 +84,7 @@ final class Intake
         foreach ((array) ($report['done'] ?? []) as $done) {
             $id = $done['id'] ?? null;
             $command = is_int($id) ? ($byId[$id] ?? null) : null;
-            if ($command === null) {
+            if ($command === null || $command->sent === null || $command->done !== null) {
                 continue;
             }
             $ok = ($done['ok'] ?? null) === true;
@@ -93,6 +93,25 @@ final class Intake
             $save[] = $command;
             $target = $command->player?->name ?? ($command->player === null && isset(Command::PLAYER[(string) $command->command]) ? 'all players' : '');
             $event($ok ? 'done' : 'failed', $command->label . ($target !== '' ? " ($target)" : '') . ($message !== '' ? ": $message" : ''), $command->player);
+        }
+
+        foreach ($open as $command) {
+            if ($command->done !== null) {
+                continue;
+            }
+            $player = $command->player;
+            $problem = match (true) {
+                CommandOperator::expired($command, $now) => 'Command expired without confirmation.',
+                $server->contentOnly => 'Device actions are disabled on this server.',
+                $command->relationId('player') !== null && $player?->relationId('server') !== (int) $server->id
+                    => 'Player is no longer assigned to this server.',
+                default => null,
+            };
+            if ($problem !== null) {
+                CommandOperator::settle($command, false, $problem, $now);
+                $save[] = $command;
+                $event('failed', $command->label . ': ' . $problem, $player);
+            }
         }
 
         if (isset($told[spl_object_id($server)]) || self::shown($before) !== self::shown($server->reported)) {
@@ -117,11 +136,16 @@ final class Intake
                 'error' => self::text($info['error'] ?? null, 255),
                 'time' => self::text($info['time'] ?? null, 40),
                 'screen' => in_array($info['screen'] ?? null, ['on', 'off'], true) ? $info['screen'] : null,
+                'display' => self::text($info['display'] ?? null, 80),
+                'rotation' => self::text($info['rotation'] ?? null, 80),
+                'page_scrolling' => is_bool($info['page_scrolling'] ?? null) ? $info['page_scrolling'] : null,
             ];
             $was = $player->lastSeen;
             // the time of its last word alone is nothing new: it says the same every minute
             $old = $player->reported;
-            $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null, 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null];
+            $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null,
+                'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null, 'display' => $old['display'] ?? null,
+                'rotation' => $old['rotation'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null];
             $same = $old === array_diff_key($info, ['time' => 0]);
             if (!empty($info['online'])) {
                 if ($was === null) {

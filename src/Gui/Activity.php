@@ -14,14 +14,45 @@ use Systopic\System\Sys\LocalTime;
 /** Events and commands as tables — for Devices (one server) and the Overview (all). */
 final class Activity
 {
+    public static function commandIcon(string $command): string
+    {
+        return match ($command) {
+            'identify' => 'fingerprint',
+            'screenOn' => 'eye',
+            'screenOff' => 'eye-slash',
+            'stop' => 'stop',
+            default => 'arrows-rotate',
+        };
+    }
+
+    /** @param array<string, string> $devices device IDs and their labels */
+    public static function eventFilters(string $type, string $device, array $devices): string
+    {
+        return self::filterSelect('type', 'Event type', $type, ['' => 'All events'] + Event::TYPES)
+            . self::filterSelect('device', 'Device', $device, ['' => 'All devices'] + $devices);
+    }
+
+    /** @param array<string, string> $options option values and labels */
+    private static function filterSelect(string $filter, string $label, string $selected, array $options): string
+    {
+        $html = '<select class="listSearch" name="value" aria-label="' . self::e($label)
+            . '" data-on_change="filterEvents" data-filter="' . self::e($filter) . '" data-feedback="none">';
+        foreach ($options as $value => $text) {
+            $html .= '<option value="' . self::e($value) . '"' . ($value === $selected ? ' selected' : '')
+                . '>' . self::e($text) . '</option>';
+        }
+        return $html . '</select>';
+    }
+
     /**
      * @param list<Event> $events newest first
      * @param callable(string $kind, int $id): string $link address of a device
      */
-    public static function events(array $events, callable $link, bool $withServer): string
+    public static function events(array $events, callable $link, bool $withServer, bool $filtered = false): string
     {
         if ($events === []) {
-            return '<main><p class="tagsHint">Nothing yet.</p></main>';
+            $message = $filtered ? 'No events match these filters.' : 'Nothing yet.';
+            return '<main><p class="tagsHint">' . $message . '</p></main>';
         }
         $rows = '';
         foreach ($events as $event) {
@@ -42,7 +73,7 @@ final class Activity
                 . '</tr>';
         }
         return '<div class="tableScroll"><table class="hover signageActivity">'
-            . '<thead><tr><th>When</th><th>What</th><th>' . ($withServer ? 'Device' : 'Player') . '</th><th>Message</th></tr></thead>'
+            . '<thead><tr><th>Date / time</th><th>What</th><th>' . ($withServer ? 'Device' : 'Player') . '</th><th>Message</th></tr></thead>'
             . "<tbody>$rows</tbody></table></div>";
     }
 
@@ -86,16 +117,10 @@ final class Activity
         };
     }
 
-    /** `14:02:11` today, `07.12.2026 14:02` before. */
+    /** A full date and time in the CMS user's time zone. */
     public static function when(?DateTimeImmutable $time): string
     {
-        if ($time === null) {
-            return '—';
-        }
-        $local = LocalTime::of($time);
-        return $local->format('Y-m-d') === LocalTime::now()->format('Y-m-d')
-            ? $local->format('H:i:s')
-            : LocalTime::format($time, LocalTime::DATETIME);
+        return $time === null ? '—' : LocalTime::format($time, LocalTime::DATETIME_SECONDS);
     }
 
     /** A time as a player reported it (ISO 8601), or `—`. */

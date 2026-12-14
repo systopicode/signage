@@ -53,6 +53,7 @@
     // what the loader read from current.json; without it a version of the old layout
     const current = window.signageCurrent || null;
     const pollOnly = current?.pollOnly === true;
+    const contentEvents = current?.contentEvents === true;
     const params = new URLSearchParams(location.search);
     // What the entry address says about the player (key, ws, debug) stays in the tab: the
     // addresses of the pages carry none of it, and a reload of one finds it here. The entry
@@ -739,8 +740,13 @@
     const channel = name => 'signage:' + (current?.channels || '') + name;
 
     let checkingVersion = false;
+    let checkAgain = false;
     async function checkCurrentVersion() {
-        if (!assignedPlayer || !current || checkingVersion) return;
+        if (!assignedPlayer || !current) return;
+        if (checkingVersion) {
+            checkAgain = true;
+            return;
+        }
         checkingVersion = true;
         const request = new AbortController();
         const timeout = setTimeout(() => request.abort(), 8000);
@@ -756,7 +762,31 @@
         } finally {
             clearTimeout(timeout);
             checkingVersion = false;
+            if (checkAgain) {
+                checkAgain = false;
+                checkCurrentVersion();
+            }
         }
+    }
+
+    function listenForContent(attempt = 0) {
+        const events = new EventSource('/.well-known/fluxo-content-events');
+        events.onmessage = ({ data }) => {
+            const message = JSON.parse(data);
+            if (message.connect?.subs?.['state:content']) {
+                attempt = 0;
+                checkCurrentVersion();
+                return;
+            }
+            const push = message.push || message;
+            if (push.channel === 'state:content' && push.pub?.data?.type === 'reload') {
+                checkCurrentVersion();
+            }
+        };
+        events.onerror = () => {
+            events.close();
+            setTimeout(() => listenForContent(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
+        };
     }
 
     function listen(attempt = 0) {
@@ -824,9 +854,6 @@
             // the socket closes: the next connect sends it again
         }
     }
-
-    setInterval(sendStatus, STATUS_SECONDS * 1000);
-    document.addEventListener('signage:page', () => sendStatus());
 
     function command(data) {
         say('signage: command ' + data.type, data);
@@ -903,9 +930,13 @@
     if (key && screenOff()) setScreen(false);
 
     window.signagePlayer = {state, show, client};
-    if (pollOnly) {
+    if (contentEvents && 'EventSource' in window) {
+        if (assignedPlayer) listenForContent();
+    } else if (pollOnly) {
         if (assignedPlayer) setInterval(checkCurrentVersion, 60000);
     } else {
+        setInterval(sendStatus, STATUS_SECONDS * 1000);
+        document.addEventListener('signage:page', sendStatus);
         listen();
     }
     document.documentElement.classList.add('signage-loading');

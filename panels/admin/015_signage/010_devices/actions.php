@@ -11,6 +11,7 @@ use Systopic\Signage\Hub\Push;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Queries\Activity\Activity;
 use Systopic\Signage\Tables\Commands\Operator as CommandOperator;
+use Systopic\Signage\Tables\Events\Model as Event;
 use Systopic\Signage\Tables\Events\Operator as EventOperator;
 use Systopic\Signage\Tables\Hubs\Operator as HubOperator;
 use Systopic\Signage\Tables\Versions\Model as Version;
@@ -31,6 +32,48 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
 }
 
 switch ($this->action) {
+    case 'filterEvents':
+        $server = $this->server;
+        if (\http::method() !== 'PUT' || $server === null || $kind !== 'server' || $id !== (int) $server->id) {
+            break;
+        }
+        $value = (string) \http::values('value', '');
+        switch (\http::dataset('filter')) {
+            case 'type':
+                $this->state->eventType = isset(Event::TYPES[$value]) ? $value : '';
+                break;
+            case 'device':
+                $this->state->eventDevice = isset($this->eventDevices($server)[$value]) ? $value : '';
+                break;
+        }
+        $this->updateView('events');
+        break;
+
+    case 'searchAssignmentPages':
+        if ($kind !== 'player' || $object === null) {
+            break;
+        }
+        $term = mb_substr(trim((string) \http::values('search', '')), 0, 100);
+        $html = '';
+        $e = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES);
+        $matches = \Systopic\Cms\Queries\PageSearch\PageSearch::byLabel($this->scope, $term, \Systopic\Cms\Tables\Pages\Languages::default());
+        foreach (array_slice($matches, 0, 12) as $row) {
+            $id = (int) $row->relationId('node');
+            if (!isset($this->pages->pages[$id])) {
+                continue;
+            }
+            $label = $e($this->pages->label($id));
+            $path = $e(\Systopic\Signage\Queries\PageChoice\PageChoice::link($this->scope, $id));
+            $html .= '<button type="button" class="cmsChoice" data-node="' . $id . '" data-page-label="' . $label . '"'
+                . ' onclick="this.form.elements.value.value=this.dataset.node;this.form.elements.search.value=this.dataset.pageLabel;this.form.elements.search.focus();this.parentElement.replaceChildren()">'
+                . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>' . $label . '</b><small>' . $path . '</small></span></button>';
+        }
+        if ($html === '' && $term !== '') {
+            $html = '<p class="tagsHint">No pages match.</p>';
+        }
+        \client::replaceInner('#assignment-pages-' . (int) $object->id, $html);
+        break;
+
     case 'updatePylonWidth':
         $width = (int) \http::put('width');
         if ($width >= 220) {
@@ -99,7 +142,8 @@ switch ($this->action) {
         break;
 
     case 'createPairingLink':
-        if ($kind !== 'server' || $object === null || !Pairing::available($object)) {
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()
+            || $kind !== 'server' || $object === null || !Pairing::available($object)) {
             break;
         }
         try {
@@ -348,6 +392,10 @@ switch ($this->action) {
 
     // a command for the server, a player, or all players of a server
     case 'command':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) {
+            \message::error('An active CMS administrator session is required for device actions.');
+            break;
+        }
         $server = match ($kind) {
             'server' => $object,
             'player' => $object?->server,
@@ -376,6 +424,10 @@ switch ($this->action) {
 
     // a DEV server: start its daemon here, without a console; else say how to start it by hand
     case 'startDev':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) {
+            \message::error('An active CMS administrator session is required for device actions.');
+            break;
+        }
         if ($kind !== 'server' || $object === null || !DevServer::emulated($object)) {
             break;
         }

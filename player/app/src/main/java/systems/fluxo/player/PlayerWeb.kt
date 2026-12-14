@@ -107,6 +107,10 @@ internal class PlayerWeb(
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
                 .put("config", "/config/").put("screenshot", true)
+            val output = display()
+            state.put("display", output.activeMode?.officeLabel() ?: "No active display")
+            state.put("rotation", output.rotation?.label(output.activeMode))
+            state.put("pageScrolling", settings.pageScrolling)
             val saved = settings.startAddress
             val automatic = if (saved == null) profile.playbackAddress(settings) else null
             automatic?.cmsPlayerKey()?.let { key ->
@@ -210,15 +214,25 @@ internal class PlayerWeb(
     }
 
     private fun screenshot(token: String?, cookies: String): Response {
+        val result = CompletableFuture<PlayerCommandResult>()
         synchronized(this) {
             if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
             if (token !in formTokens) return reply(Response.Status.FORBIDDEN, "Reload Config and try again.")
-            if (actionInProgress) return reply(Response.Status.CONFLICT, "The Player is applying another change.")
+            if (actionInProgress) return reply(Response.Status.CONFLICT, "The Player is busy. Try again.")
+            actionInProgress = true
         }
-        val result = CompletableFuture<PlayerCommandResult>()
-        capture { result.complete(it) }
         val frame = try {
+            capture { captured ->
+                synchronized(this) {
+                    if (result.complete(captured)) actionInProgress = false
+                }
+            }
             result.get(8, TimeUnit.SECONDS) as? PlayerCommandResult.Captured
+        } catch (error: RuntimeException) {
+            synchronized(this) {
+                if (result.completeExceptionally(error)) actionInProgress = false
+            }
+            null
         } catch (_: TimeoutException) {
             null
         } catch (_: InterruptedException) {
@@ -364,7 +378,7 @@ internal class PlayerWeb(
               <p id="screenshot-status" role="status" hidden></p>
               <img id="screenshot-image" alt="Current Player output" hidden>
             </section>
-            <details><summary>Maintenance</summary><div class="detail-body">
+            <details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
               <form method="post" action="./demo">$token<button>Show test pattern</button></form>
             </div></details>"""}
         """

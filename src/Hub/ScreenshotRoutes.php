@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage\Hub;
 
 use Systopic\Signage\Tables\Players\Model as Player;
+use Systopic\Signage\Tables\Servers\Model as Server;
 
 /** Links to authenticated playback capture on the site server. */
 final class ScreenshotRoutes
@@ -36,5 +37,11 @@ final class ScreenshotRoutes
         $routes = self::validate($server->reported['screenshotRoutes'] ?? null);
         $number = $routes['players'][hash('sha256', (string) $player->key)] ?? null;
         return $number === null ? null : "https://fluxo-{$routes['server']}.local/config/$number/#screenshot";
+    }
+
+    public static function applianceOrigin(?Server $server): ?string
+    {
+        $routes = self::validate($server?->reported['screenshotRoutes'] ?? null);
+        return $routes === null ? null : "https://fluxo-{$routes['server']}.local";
     }
 }

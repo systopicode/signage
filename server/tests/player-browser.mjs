@@ -126,14 +126,20 @@ try {
     const appliance = await browser.newContext();
     let active = 1;
     let available = true;
+    let contentEvents = false;
+    let pointerRequests = 0;
     let socketCount = 0;
     await appliance.routeWebSocket(origin.replace('http:', 'ws:') + '/connection/websocket', () => socketCount++);
     await appliance.route(origin + '/**', async route => {
         const path = new URL(route.request().url()).pathname;
         if (path === '/player/') return route.fulfill({ contentType: 'text/html', body: loader });
-        if (path === '/current.json') return route.fulfill(available ? { json: {
-            version: active, structure: `/v${active}/structure.json`, player: `/v${active}/player/player.js`, pollOnly: true,
-        } } : { status: 503 });
+        if (path === '/current.json') {
+            pointerRequests++;
+            return route.fulfill(available ? { json: {
+                version: active, structure: `/v${active}/structure.json`, player: `/v${active}/player/player.js`,
+                pollOnly: true, contentEvents,
+            } } : { status: 503 });
+        }
         if (/^\/v[12]\/player\/player\.js$/.test(path)) {
             return route.fulfill({ contentType: 'text/javascript', body: player });
         }
@@ -163,8 +169,47 @@ try {
     await kiosk.getByRole('heading', { name: 'Version 2' }).waitFor();
     assert.equal(socketCount, 0);
     assert.deepEqual(kioskErrors, []);
-    await appliance.close();
     console.log('PASS appliance keeps playing offline and loads the newly active version without a relay');
+
+    await kiosk.close();
+    active = 1;
+    contentEvents = true;
+    await appliance.addInitScript(() => {
+        window.EventSource = class {
+            constructor(url) {
+                window.contentStream = this;
+                this.url = url;
+            }
+            close() { this.closed = true; }
+        };
+    });
+    const live = await appliance.newPage();
+    live.on('pageerror', error => kioskErrors.push(error.message));
+    await live.clock.install();
+    await live.goto(origin + '/player/?key=lobby');
+    await live.getByRole('heading', { name: 'Version 1' }).waitFor();
+    assert.equal(await live.evaluate(() => window.contentStream.url), '/.well-known/fluxo-content-events');
+    const currentRequests = pointerRequests;
+    await live.clock.fastForward(61000);
+    assert.equal(pointerRequests, currentRequests);
+    active = 2;
+    await live.evaluate(() => {
+        window.contentStream.onmessage({ data: JSON.stringify({ channel: 'state:content', pub: { data: { type: 'reload' } } }) });
+    });
+    await live.getByRole('heading', { name: 'Version 2' }).waitFor();
+    available = false;
+    await live.evaluate(() => window.contentStream.onerror());
+    await live.clock.fastForward(1100);
+    assert.equal(await live.getByRole('heading', { name: 'Version 2' }).isVisible(), true);
+    active = 1;
+    available = true;
+    await live.evaluate(() => {
+        window.contentStream.onmessage({ data: JSON.stringify({ connect: { subs: { 'state:content': {} } } }) });
+    });
+    await live.getByRole('heading', { name: 'Version 1' }).waitFor();
+    assert.deepEqual(kioskErrors, []);
+    await appliance.close();
+    console.log('PASS appliance follows push and recovers after reconnect without version polling');
 } finally {
     await browser.close();
 }

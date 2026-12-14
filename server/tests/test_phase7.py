@@ -48,11 +48,11 @@ class Phase7Test(unittest.TestCase):
         manual = {"screenshot_key_hash": digest, "cms_page": "/lobby/", "cms_version": 7}
         automatic_key = "fx-" + "1" * 28
         automatic = {"managed_key": automatic_key, "id": "1002", "label": "Foyer"}
-        managed, playback = agent.Agent.managed_players({"player_admin": [manual, automatic]}, {"lobby"})
+        managed, playback = agent.Agent.managed_players({"player_admin": [manual, automatic]}, {digest: "lobby"})
         self.assertEqual(managed, {automatic_key: {"id": "1002", "name": "Foyer"}})
         self.assertEqual((playback["lobby"]["url"], playback["lobby"]["version"]), ("/lobby/", 7))
-        self.assertEqual(agent.Agent.managed_players({"player_admin": [manual]}, {"other"}), ({}, {}))
-        self.assertEqual(agent.Agent.managed_players({"player_admin": [manual, manual]}, {"lobby"}), ({}, {}))
+        self.assertEqual(agent.Agent.managed_players({"player_admin": [manual]}, {}), ({}, {}))
+        self.assertEqual(agent.Agent.managed_players({"player_admin": [manual, manual]}, {digest: "lobby"}), ({}, {}))
 
     def test_screenshot_routes_require_an_active_key_and_a_unique_verified_player(self):
         digest = hashlib.sha256(b"lobby").hexdigest()
@@ -65,11 +65,32 @@ class Phase7Test(unittest.TestCase):
                                     "data": work, "content_only": True})
             with patch.object(agent, "DEVICE_REPORT", path), patch.object(instance, "player_keys", return_value={"lobby"}):
                 path.write_text(json.dumps(report))
-                self.assertEqual(instance.screenshot_routes(), {"server": "1001", "players": {digest: "1002"}})
+                self.assertEqual(instance.screenshot_routes(instance.local_players(), {digest: "lobby"}), {"server": "1001", "players": {digest: "1002"}})
                 path.write_text(json.dumps(report | {"player_admin": [player, player | {"id": "1003", "settings_id": "1003"}]}))
-                self.assertEqual(instance.screenshot_routes(), {"server": "1001", "players": {}})
+                self.assertEqual(instance.screenshot_routes(instance.local_players(), {digest: "lobby"}), {"server": "1001", "players": {}})
                 path.write_text(json.dumps(report | {"updated_at": time.time() - 150}))
-                self.assertIsNone(instance.screenshot_routes())
+                self.assertIsNone(instance.local_players())
+
+    def test_appliance_report_reads_active_player_keys_once_and_skips_stale_discovery(self):
+        digest = hashlib.sha256(b"lobby").hexdigest()
+        local = {"device_id": "1001", "player_admin": [
+            {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest},
+        ]}
+        with tempfile.TemporaryDirectory() as work:
+            instance = agent.Agent({"hub": "https://127.0.0.1/", "key": "fixture",
+                                    "data": work, "content_only": True})
+            replies = [io.StringIO("{}"), io.StringIO("{}")]
+            with (patch.object(instance, "local_players", side_effect=[local, None]),
+                  patch.object(instance, "player_keys", return_value={"lobby"}) as player_keys,
+                  patch.object(instance, "request", side_effect=replies) as request):
+                instance.report()
+                instance.report()
+            player_keys.assert_called_once_with()
+            first, second = [call.args[1] for call in request.call_args_list]
+            self.assertEqual(first["screenshotRoutes"]["players"], {digest: "1002"})
+            self.assertIn("lobby", first["players"])
+            self.assertEqual(second["players"], {})
+            self.assertIsNone(second["screenshotRoutes"])
 
     def test_complete_export_activates_and_bad_export_preserves_active_version(self):
         with tempfile.TemporaryDirectory() as work:
@@ -221,6 +242,42 @@ class Phase7Test(unittest.TestCase):
             instance.activate(1)
             self.assertEqual(instance.current()["version"], 1)
             self.assertTrue(instance.current()["pollOnly"])
+
+    def test_device_commands_expire_and_require_a_valid_target(self):
+        with tempfile.TemporaryDirectory() as work:
+            instance = agent.Agent({"hub": "https://localhost/", "key": "fixture", "data": work})
+            now = int(time.time())
+            valid = {"id": 4, "command": "identify", "created": now, "player": "lobby"}
+            with patch.object(instance, "execute", return_value=(True, "sent")) as execute:
+                instance.carry_out([
+                    {**valid, "id": 1, "created": now - 301},
+                    {**valid, "id": 2, "created": now + 31},
+                    {**valid, "id": 3, "player": []},
+                    valid,
+                ])
+                execute.assert_called_once_with("identify", "lobby", valid)
+            self.assertEqual([item["ok"] for item in instance.commands["done"]], [False, False, False, True])
+
+    def test_interrupted_device_command_is_recorded_before_execution_and_not_replayed(self):
+        with tempfile.TemporaryDirectory() as work:
+            config = {"hub": "https://localhost/", "key": "fixture", "data": work}
+            instance = agent.Agent(config)
+            command = {"id": 1, "command": "restart", "player": None, "created": int(time.time())}
+
+            def interrupted(*args):
+                saved = json.loads(Path(instance.commands_file).read_text())
+                self.assertEqual(saved["executed"], [1])
+                self.assertIn("Outcome unknown", saved["done"][0]["message"])
+                raise InterruptedError()
+
+            with patch.object(instance, "execute", side_effect=interrupted):
+                with self.assertRaises(InterruptedError):
+                    instance.carry_out([command])
+            restarted = agent.Agent(config)
+            with patch.object(restarted, "execute") as execute:
+                restarted.carry_out([command])
+                execute.assert_not_called()
+            self.assertFalse(restarted.commands["done"][0]["ok"])
 
     def test_agent_materializes_only_managed_page_loader_folders(self):
         with tempfile.TemporaryDirectory() as work:

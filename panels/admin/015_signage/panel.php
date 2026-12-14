@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Systopic\Signage\Panels\Root\Admin\Signage;
 
 use DateTimeImmutable;
+use Systopic\Signage\Gui\Activity;
+use Systopic\System\Auth\Session;
 use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 
 /**
@@ -54,7 +56,7 @@ class Panel extends CmsPanel
         $seconds = time() - $lastSeen->getTimestamp();
         return $seconds <= self::ONLINE_SECONDS
             ? ['is-online', 'Online']
-            : ['is-offline', 'Offline since ' . \Systopic\System\Sys\LocalTime::format($lastSeen, \Systopic\System\Sys\LocalTime::DATETIME)];
+            : ['is-offline', 'Offline since ' . Activity::when($lastSeen)];
     }
 
     /**
@@ -83,7 +85,7 @@ class Panel extends CmsPanel
     {
         $seen = $player->lastSeen;
         if ($seen !== null && !\Systopic\Signage\Hub\Intake::playerOnline($player, $seen->getTimestamp())) {
-            return ['is-offline', 'Offline since ' . \Systopic\System\Sys\LocalTime::format($seen, \Systopic\System\Sys\LocalTime::DATETIME)];
+            return ['is-offline', 'Offline since ' . Activity::when($seen)];
         }
         return self::status($seen);
     }
@@ -131,6 +133,11 @@ class Panel extends CmsPanel
     {
         $id = \Systopic\System\Auth\Session::current()?->id ?? null;
         return $id === null ? null : (int) $id;
+    }
+
+    public static function mayOperateDevices(): bool
+    {
+        return Session::id() !== null && Session::active() && Session::hasRole('cmsAdmin');
     }
 
     public static function dot(?DateTimeImmutable $lastSeen): string
