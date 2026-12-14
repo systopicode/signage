@@ -136,12 +136,24 @@ def main():
                     assert "ok" in request(name, "/.well-known/fluxo-player-settings-health")
                     page = request(name, prefix)
                     assert "access-control-allow-origin" not in page.lower()
+                    assert "referrer-policy: same-origin" in page.lower(), page
                     assert 'action="./login"' in page and 'href="./player-ui.css"' in page, page
+                    posts = len(player.received)
+                    for action in ("login", "save"):
+                        from_history = request(name, prefix + action)
+                        assert re.match(r"HTTP/[\d.]+ 303\b", from_history), from_history
+                        assert f"location: {prefix}" in from_history.lower(), from_history
+                        assert 'action="./login"' in request(name, prefix + action, "-L")
+                    invalid_page = request(name, prefix + "missing")
+                    assert re.match(r"HTTP/[\d.]+ 404\b", invalid_page), invalid_page
+                    assert len(player.received) == posts
                     assert "color: navy" in request(name, prefix + "player-ui.css")
                     assert "window.location.pathname" in request(name, prefix + "player-ui.js")
                     denied = request(name, prefix + "login", "-d", "code=fixture",
                                      "-H", f"Origin: https://{name}:{content_port}")
                     assert re.match(r"HTTP/[\d.]+ 403\b", denied), denied
+                    opaque = request(name, prefix + "login", "-d", "code=fixture", "-H", "Origin: null")
+                    assert re.match(r"HTTP/[\d.]+ 403\b", opaque), opaque
                     login = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{settings_port}")
                     assert f"location: {prefix}" in login.lower(), login
                     assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login

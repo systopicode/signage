@@ -77,6 +77,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return self.reply(503, b"Player status is out of date.")
         if path is None and self.command == "GET" and not url.query:
             return self.reply(308, b"", {"Location": prefix + "/"})
+        if self.command == "GET" and path in ACTIONS and not url.query:
+            return self.reply(303, b"", {"Location": prefix + "/"})
         body = None
         headers = {"Connection": "close"}
         if self.command == "POST":
@@ -147,7 +149,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
+        # Safari needs an explicit same-origin policy to send Origin on form POSTs.
+        self.send_header("Referrer-Policy", "same-origin")
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; "
                          "img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
         for name, value in (headers or {}).items():
