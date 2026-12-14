@@ -250,7 +250,7 @@ internal class PlayerWeb(
               <button class="primary">Sign in</button>
             </form>
         """ else """
-            <h1>${if (current == null) "Set up Player" else "Player settings"}</h1>
+            <h1>${if (current == null) "Set up Player" else "Config"}</h1>
             $feedback
             <form method="post" action="/save">
               $token
@@ -275,7 +275,7 @@ internal class PlayerWeb(
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css">
+            <title>Config · fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css">
             <script src="/player-ui.js" defer></script></head>
             <body><header aria-label="fluxo PLAYER">$logoSvg</header>
             <main>$content<p id="pending" role="status" hidden>Applying changes …</p></main>

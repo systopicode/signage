@@ -10,7 +10,7 @@
     <string name="allow_page_scroll">Allow page scrolling</string>
     <string name="setup">Set up Player</string>
     <string name="office_setup_hint">Open the fluxo SERVER status page and select this Player to configure it.</string>
-    <string name="settings">Player settings</string>
+    <string name="settings">Config</string>
     <string name="device_id">Player ID</string>
     <string name="device_id_readonly">Player ID %1$s</string>
     <string name="device_id_hint">Four-digit ID</string>
