@@ -428,8 +428,9 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	tls internal
 	@status_link {{
 		method GET HEAD
-		path /status /status/ /status.html
+		path / /status /status/ /status.html
 	}}
+	header @status_link Cache-Control "no-store"
 	redir @status_link https://{{http.request.host}}{suffix}/status 302
 	respond /.well-known/fluxo-player-settings-health "ok" 200
 	@player_settings path_regexp settings ^/[0-9.]{{4,15}}/settings(/.*)?$

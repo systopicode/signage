@@ -82,8 +82,11 @@ def main():
         playback = content / "current/players/1002/settings/index.html"
         playback.parent.mkdir(parents=True)
         playback.write_text("Independent playback URL")
+        (content / "current/index.html").write_text("Playback homepage")
+        status_page = folder / "status.html"
+        status_page.write_text("<h1>Server status fixture</h1>")
         config.write_text(host.caddy_config(
-            site, content, folder / "status.html", folder / "status.json",
+            site, content, status_page, folder / "status.json",
             folder / "contacts.jsonl", folder / "cms", relay.server_port,
             https_port=content_port, settings_https_port=settings_port))
         ca = folder / "caddy/pki/authorities/local/root.crt"
@@ -118,10 +121,14 @@ def main():
             with patch.object(host, "PLAYER_SETTINGS_ROUTES", routes), patch.object(player_admin, "PORT", player.server_port):
                 for name in names:
                     assert "Independent playback URL" in request(name, playback_route, port=content_port)
-                    for alias in ("/status", "/status/", "/status.html"):
+                    assert "Playback homepage" in request(name, "/", port=content_port)
+                    for alias in ("/", "/status", "/status/", "/status.html"):
                         status_link = request(name, alias)
                         assert re.match(r"HTTP/[\d.]+ 302\b", status_link), status_link
                         assert f"location: https://{name}:{content_port}/status" in status_link.lower(), status_link
+                        assert "cache-control: no-store" in status_link.lower(), status_link
+                    redirected = request(name, "/", "-L", "--resolve", f"{name}:{content_port}:127.0.0.1")
+                    assert status_page.read_text() in redirected, redirected
                     link = request(name, entry, port=content_port)
                     assert re.match(r"HTTP/[\d.]+ 302\b", link), link
                     assert f"location: https://{name}:{settings_port}{prefix}" in link.lower(), link
