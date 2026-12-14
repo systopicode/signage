@@ -72,16 +72,26 @@ def install_runtime(site):
         shutil.copytree(PACKAGE / "systemd", candidate / "systemd")
         shutil.copytree(PACKAGE / "agent", candidate / "agent")
         shutil.copyfile(PACKAGE / "status.html", candidate / "status.html")
-        # Prepare reboot-critical dependencies before touching the running installation.
+        def link_or_copy(source, destination):
+            try:
+                os.link(source, destination)
+            except OSError:
+                shutil.copy2(source, destination)
+            return destination
+
+        # Both dependency installers either reuse files or replace them atomically.
+        # Sharing their unchanged files keeps the rollback copy without duplicating them.
         for dependency in (host.CENTRIFUGO.parent, host.ZEROCONF_LIBRARY):
             source = INSTALL / dependency.name
             if source.is_dir():
                 shutil.copytree(source, candidate / dependency.name,
+                                copy_function=link_or_copy,
                                 ignore=shutil.ignore_patterns("__pycache__"))
         relay = candidate / "bin" / host.CENTRIFUGO.name
         host.install_relay(relay)
         current_relay = INSTALL / "bin" / relay.name
-        if not current_relay.is_file() or not filecmp.cmp(current_relay, relay, shallow=False):
+        if not current_relay.is_file() or (
+                not current_relay.samefile(relay) and not filecmp.cmp(current_relay, relay, shallow=False)):
             host.run(str(relay), "checkconfig", "-c", str(host.CONFIG / "relay.json"))
             units += ("fluxo-relay.service",)
         if site.mdns_names:

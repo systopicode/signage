@@ -5,6 +5,9 @@
     <color name="fluxo_background">#F0F3F4</color>
     <color name="fluxo_ink">#161C1F</color>
     <color name="fluxo_muted">#52636A</color>
+    <color name="fluxo_status_good">#17613A</color>
+    <color name="fluxo_status_warning">#784B00</color>
+    <color name="fluxo_status_error">#982B22</color>
 
     <style name="Theme.FluxoPlayer.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">@color/fluxo_petrol</item>

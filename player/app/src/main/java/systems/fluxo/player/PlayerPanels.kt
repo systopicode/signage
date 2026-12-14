@@ -34,7 +34,10 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
     private val muted = context.getColor(R.color.fluxo_muted)
     private val light = context.getColor(R.color.fluxo_background)
 
-    fun page(title: Int, message: String? = null, footerVersion: String? = null, content: LinearLayout.() -> Unit): View {
+    fun page(
+        title: Int, message: String? = null, footerVersion: String? = null, messageColor: Int = R.color.fluxo_muted,
+        content: LinearLayout.() -> Unit,
+    ): View {
         val scroll = ScrollView(context).apply {
             isFillViewport = true
             setBackgroundColor(light)
@@ -66,7 +69,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
             gravity = Gravity.CENTER_HORIZONTAL
         })
         form.addView(text(context.getString(title), 25f, emphasized = true))
-        message?.let { body(form, it) }
+        message?.let { body(form, it).setTextColor(context.getColor(messageColor)) }
         form.content()
         if (footerVersion == null) return scroll
 

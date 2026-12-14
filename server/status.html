@@ -7,16 +7,12 @@
   <style>
     /* shared-config-css */
     main { width: min(100%, 720px); }
-    .config-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
-    .config-heading h1 { margin-bottom: .2rem; }
-    .config-heading p { margin: 0; }
     dl { margin: 0.4rem 0 0; }
     dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid #c6d0d4; }
     dt { font-weight: 650; }
     dd { margin: 0; overflow-wrap: anywhere; }
     .note { font-size: .875rem; }
-    p.warning { border-color: #a36900; background: #fff3d3; }
-    #updated { padding: .55rem 0 0; border: 0; background: transparent; }
+    #updated:not(.status-error) { padding: 0; border: 0; background: transparent; }
     .contacts { margin: 0; padding: 0; list-style: none; }
     .contacts > li { overflow-wrap: anywhere; padding: .65rem 0; }
     .contact-name { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
@@ -29,15 +25,18 @@
     .action.primary { background: var(--mango); border-color: var(--mango); color: var(--ink); }
     .action:hover, summary:hover { border-color: var(--petrol); }
     :where(.action, summary):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
-    details { margin-top: .75rem; }
+    details { margin-top: .75rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; }
     summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; list-style: none; }
+    summary, summary:hover { border: 0; }
+    details[open] > summary { border-bottom: 1px solid #c6d0d4; border-radius: .4rem .4rem 0 0; }
     summary::-webkit-details-marker { display: none; }
     summary::after { content: ""; flex: 0 0 .45rem; height: .45rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -.25rem .25rem 0 0; }
     details[open] > summary::after { transform: rotate(225deg); margin-top: .25rem; }
-    .player-header + details > summary { background: var(--background); }
-    .detail-body { padding-inline: .75rem; }
-    .healthy { color: #17613a; }
-    .fault { color: #9c2c22; font-weight: 650; }
+    .detail-body { padding: .75rem; }
+    .detail-body > :first-child { margin-top: 0; }
+    .detail-body > :last-child { margin-bottom: 0; }
+    .network-rules .check { margin: .55rem 0 0; }
+    .network-rules .pin-help { margin-top: -.6rem; }
     textarea, input[type=url] { font: inherit; }
     .network-rules label { margin-top: .75rem; }
     .network-rules textarea { display: block; width: 100%; padding: .5rem .7rem; border: 1px solid #819097; border-radius: .25rem; }
@@ -53,8 +52,8 @@
       <form method="post" action="./logout"><button>Sign out</button></form>
     </div>
     <p class="note" id="updated" role="status">Reading server status …</p>
-    <p class="warning" id="maintenance" role="status" hidden></p>
-    <p class="warning" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
+    <p class="status-warning" id="maintenance" role="status" hidden></p>
+    <p class="status-error" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
     <section aria-labelledby="players">
       <h2 id="players">Players</h2>
       <p class="note" id="player-summary">Loading Players …</p>
@@ -71,27 +70,32 @@
       </dl>
       <details>
         <summary>Other devices on the Player LAN</summary>
-        <p class="note" id="lan-summary">Loading network information …</p>
-        <ul class="contacts" id="lan-devices"></ul>
+        <div class="detail-body">
+          <p class="note" id="lan-summary">Loading network information …</p>
+          <ul class="contacts" id="lan-devices"></ul>
+        </div>
       </details>
       <details>
         <summary>HTTPS root certificate</summary>
-        <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. The server's USER/CRT button can export it to an empty USB stick. The export erases the stick.</p>
-        <a class="action" href="/$ca_filename" download>Download root certificate</a>
+        <div class="detail-body">
+          <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. The server's USER/CRT button can export it to an empty USB stick. The export erases the stick.</p>
+          <a class="action" href="/$ca_filename" download>Download root certificate</a>
+        </div>
       </details>
       </div>
     </details>
     <details class="network-rules">
         <summary>Server live data</summary>
         <div class="detail-body">
-        <p class="note">The server fetches these feeds for local playback. The Network Admin PIN authorizes changes to the sources.</p>
+        <p class="note">The server fetches public JSON feeds for local playback.</p>
         <ul class="contacts" id="feeds"></ul>
         <form data-operation="feed">
           <label>Feed name<input name="name" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="weather" required></label>
           <label class="check"><input type="checkbox" name="enabled">Enable this feed</label>
           <label>Public JSON source<input type="url" name="url" placeholder="https://example.com/weather.json"></label>
           <label>Refresh interval in minutes<input type="number" name="interval" min="5" max="1440" value="10"></label>
-          <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
+          <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" maxlength="16" aria-describedby="feed-pin-help" required></label>
+          <p class="note pin-help" id="feed-pin-help">Authorizes adding, changing or disabling the internet sources this server can fetch.</p>
           <button class="primary">Save feed</button>
           <p role="status" hidden></p>
         </form>
@@ -115,23 +119,26 @@
       </div>
     </details>
     <template id="player-website">
-      <details class="network-rules">
-        <summary>External website</summary>
-        <p class="note website-info">The Network Admin PIN authorizes changes to this Player's internet access.</p>
-        <p class="note blocked-host" hidden></p>
-        <form data-operation="player">
-          <input type="hidden" name="name">
-          <label class="check"><input type="checkbox" name="enabled">Allow external playback</label>
-          <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
-          <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
-          <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" required></label>
-          <button class="primary">Save website access</button>
-          <p role="status" hidden></p>
-        </form>
-      </details>
+      <form class="network-rules" data-operation="player">
+        <input type="hidden" name="name">
+        <label class="check"><input type="checkbox" name="enabled">Allow external website</label>
+        <details>
+          <summary>Website access</summary>
+          <div class="detail-body">
+            <p class="note website-info" hidden>This Player is offline or outside the isolated Player LAN. You can revoke its access.</p>
+            <p class="note status-warning blocked-host" role="status" hidden></p>
+            <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
+            <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
+            <label>Network Admin PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{16}" maxlength="16" required></label>
+            <p class="note pin-help">Authorizes changes to this Player’s internet access.</p>
+            <button class="primary">Save website access</button>
+            <p role="status" hidden></p>
+          </div>
+        </details>
+      </form>
     </template>
   </main>
-  <footer>fluxo SERVER</footer>
+  <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/fluxo-signage/">fluxo.systems</a> · $software_version</footer>
   <script>
     function validIPv4(address) {
       return typeof address === 'string' && /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$$/.test(address) &&
@@ -143,6 +150,13 @@
     const feedForm = document.querySelector('[data-operation=feed]');
     let networkRules = {};
     let lastReport = null;
+
+    function badge(text, state) {
+      const label = document.createElement('span');
+      label.className = 'status-badge status-' + state;
+      label.textContent = text;
+      return label;
+    }
 
     function playerRow(key) {
       if (playerRows.has(key)) return playerRows.get(key);
@@ -161,12 +175,11 @@
       link.textContent = 'Open Player Config';
       identity.append(name, presence, mode);
       header.append(identity, link);
-      const website = websiteTemplate.content.firstElementChild.cloneNode(true);
-      const form = website.querySelector('form');
+      const form = websiteTemplate.content.firstElementChild.cloneNode(true);
       bindNetworkForm(form);
-      element.append(header, website);
+      element.append(header, form);
       contacts.append(element);
-      const row = {element, name, presence, mode, link, website, form};
+      const row = {element, name, presence, mode, link, form};
       playerRows.set(key, row);
       return row;
     }
@@ -196,10 +209,13 @@
         visible.add(key);
         const row = playerRow(key);
         const label = player.id
-          ? [player.label, 'ID ' + player.id].filter(Boolean).join(' · ')
+          ? [player.label, 'Device ID ' + player.id].filter(Boolean).join(' · ')
           : 'Player awaiting setup';
         row.name.textContent = label;
-        row.presence.textContent = validIPv4(address) ? address : contact ? 'App check-in only' : 'Offline';
+        const reachable = validIPv4(address);
+        row.presence.replaceChildren(reachable ? badge('Config reachable', 'good')
+          : contact ? badge('App check-in only', 'warning') : badge(status ? 'Offline' : 'Status unavailable', status ? 'error' : 'warning'));
+        if (reachable) row.presence.append(' · ' + address);
         if (contact?.last_seen) {
           row.presence.append(' · Last seen ' + new Date(contact.last_seen * 1000).toLocaleTimeString());
         }
@@ -221,8 +237,8 @@
         }
         const rule = networkRules.players?.[id];
         const canEnable = networkRules.isolated && !row.link.hidden && settingsId === id;
-        row.website.hidden = !id || (!canEnable && !rule);
-        if (!row.website.hidden) showWebsite(row, id, rule, canEnable);
+        row.form.hidden = !id || (!canEnable && !rule);
+        if (!row.form.hidden) showWebsite(row.form, id, rule, canEnable);
       }
       for (const [key, row] of playerRows) {
         if (visible.has(key)) continue;
@@ -231,14 +247,10 @@
       }
     }
 
-    function showWebsite(row, id, rule, canEnable) {
-      const {form, website} = row;
+    function showWebsite(form, id, rule, canEnable) {
       const blocked = networkRules.blocked?.[id];
-      website.querySelector('summary').textContent = 'External website · ' + (rule ? 'On' : 'Off');
-      const info = website.querySelector('.website-info');
-      info.textContent = (canEnable ? '' : 'This Player is offline or outside the isolated Player LAN. You can revoke its access. ') +
-        'The Network Admin PIN authorizes changes to this Player’s internet access.';
-      const blockedHost = website.querySelector('.blocked-host');
+      form.querySelector('.website-info').hidden = canEnable;
+      const blockedHost = form.querySelector('.blocked-host');
       blockedHost.hidden = !blocked;
       blockedHost.textContent = blocked ? 'Last blocked host: ' + blocked.host + ' · ' + new Date(blocked.time * 1000).toLocaleString() : '';
       form.elements.name.value = id;
@@ -248,10 +260,13 @@
         form.elements.url.value = rule?.url || '';
         form.elements.hosts.value = rule?.hosts?.join('\n') || '';
       }
-      updateWebsiteSubmit(form);
+      updateNetworkSubmit(form);
     }
 
-    function updateWebsiteSubmit(form) {
+    function updateNetworkSubmit(form) {
+      if (form.dataset.operation === 'player') {
+        form.elements.url.required = form.elements.enabled.checked;
+      }
       form.querySelector('button').disabled = form.hasAttribute('aria-busy') ||
         (form.dataset.canEnable === 'no' && form.elements.enabled.checked);
     }
@@ -279,7 +294,11 @@
         const valid = feed.updated_at
           ? ' · Cached until ' + new Date((feed.updated_at + feed.max_age) * 1000).toLocaleString()
           : '';
-        status.textContent = '/.well-known/fluxo-live/' + name + ' · ' + last + valid + (feed.failed ? ' · Last fetch failed' : '');
+        const expired = feed.updated_at && (feed.updated_at + feed.max_age) * 1000 <= Date.now();
+        status.append(expired ? badge('Cache expired', 'error')
+          : feed.failed ? badge('Last fetch failed', feed.updated_at ? 'warning' : 'error')
+          : feed.updated_at ? badge('Cache available', 'good') : badge('Waiting for data', 'warning'),
+          ' · /.well-known/fluxo-live/' + name + ' · ' + last + valid);
         row.append(button, status);
         list.append(row);
       }
@@ -304,21 +323,27 @@
     }
 
     function bindNetworkForm(form) {
-      form.addEventListener('input', () => {
+      form.addEventListener('input', event => {
         if (form.dataset.operation === 'player') {
           form.setAttribute('data-edited', '');
-          updateWebsiteSubmit(form);
+          if (event.target === form.elements.enabled) {
+            form.querySelector('details').open = true;
+          }
+          updateNetworkSubmit(form);
         }
       });
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (form.hasAttribute('aria-busy')) return;
-        const message = form.querySelector('[role=status]');
+        const message = form.querySelector('button + [role=status]');
         const values = Object.fromEntries(new FormData(form));
         values.operation = form.dataset.operation;
         values.enabled = form.elements.enabled.checked;
         if (values.interval !== undefined) values.interval = Number(values.interval) * 60;
         form.elements.pin.value = '';
+        message.className = 'status-warning';
+        message.textContent = 'Saving …';
+        message.hidden = false;
         form.setAttribute('aria-busy', 'true');
         form.querySelector('button').disabled = true;
         try {
@@ -329,17 +354,18 @@
             return;
           }
           const result = await response.json();
+          message.className = response.ok ? 'status-good' : 'status-error';
           message.textContent = response.ok ? 'Saved.' : result.error || 'Could not save.';
           if (response.ok) {
             form.removeAttribute('data-edited');
             showRules(result);
           }
         } catch {
+          message.className = 'status-error';
           message.textContent = 'Could not save network settings.';
         } finally {
           form.removeAttribute('aria-busy');
-          updateWebsiteSubmit(form);
-          message.hidden = false;
+          updateNetworkSubmit(form);
         }
       });
     }
@@ -359,7 +385,7 @@
       }
       summary.textContent = !status ? 'Network information is unavailable.'
         : status.lan_mode === 'kundennetz' ? 'Discovery is only available on the isolated Player LAN.'
-        : list.childElementCount ? 'From DHCP leases and recent network activity. Register a Player to enable its settings link.'
+        : list.childElementCount ? 'From DHCP leases and recent network activity. Register a Player to enable its Config link.'
         : 'No other devices observed on the Player LAN.';
     }
     function showChecks(status) {
@@ -374,16 +400,17 @@
         const name = document.createElement('dt');
         const value = document.createElement('dd');
         name.textContent = label;
-        value.textContent = external ? 'Managed by the customer network'
-          : result === 'ok' ? 'OK' : result === 'fault' ? 'Check required' : 'Unavailable';
-        value.className = result === 'ok' ? 'healthy' : result === 'fault' ? 'fault' : '';
+        value.append(external ? 'Managed by the customer network' : result === 'ok' ? badge('OK', 'good')
+          : result === 'fault' ? badge('Check required', 'error') : badge('Unavailable', 'warning'));
         row.append(name, value);
         list.append(row);
       }
     }
     function showReport(status) {
       lastReport = status;
-      document.getElementById('updated').textContent = status
+      const updated = document.getElementById('updated');
+      updated.classList.toggle('status-error', !status);
+      updated.textContent = status
         ? 'Last checked ' + new Date(status.updated_at * 1000).toLocaleTimeString()
         : 'Live server status is unavailable. The page will retry automatically.';
       const maintenance = document.getElementById('maintenance');
@@ -392,16 +419,18 @@
       maintenance.textContent = wan === null
         ? 'The server could not check the temporary WAN SSH access.'
         : 'Temporary SSH access is open on the WAN port.';
-      document.getElementById('content-version').textContent = status
-        ? status.content_version || 'No content yet' : 'Unavailable';
+      document.getElementById('content-version').replaceChildren(status?.content_version
+        ? badge(status.content_version, 'good') : badge(status ? 'No content yet' : 'Unavailable', 'warning'));
       const delivery = status?.cms_delivery;
-      document.getElementById('cms-delivery').textContent = delivery === 'unconfigured' ? 'Not configured'
-        : delivery === 'running' ? 'Service running' : delivery === 'stopped' ? 'Service stopped' : 'Unavailable';
+      document.getElementById('cms-delivery').replaceChildren(delivery === 'running' ? badge('Service running', 'good')
+        : delivery === 'stopped' ? badge('Service stopped', 'error')
+        : badge(delivery === 'unconfigured' ? 'Not configured' : 'Unavailable', 'warning'));
       document.getElementById('lan-mode').textContent = status?.lan_mode === 'isoliert' ? 'Isolated'
         : status?.lan_mode === 'kundennetz' ? 'Customer network' : 'Unavailable';
       const vpn = status?.wireguard;
-      document.getElementById('wireguard').textContent = vpn === 'connected' ? 'Connected'
-        : vpn === 'disconnected' ? 'Disconnected' : vpn === 'inactive' ? 'Not configured' : 'Unavailable';
+      document.getElementById('wireguard').replaceChildren(vpn === 'connected' ? badge('Connected', 'good')
+        : vpn === 'disconnected' ? badge('Disconnected', 'error')
+        : badge(vpn === 'inactive' ? 'Not configured' : 'Unavailable', 'warning'));
       const storage = status?.storage;
       const gib = bytes => (bytes / (1024 ** 3)).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' GiB';
       document.getElementById('storage').textContent = storage

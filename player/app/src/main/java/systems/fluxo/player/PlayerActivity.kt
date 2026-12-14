@@ -434,8 +434,10 @@ class PlayerActivity : Activity() {
 
         val profile = DeviceProfile.read(this)
         val deviceId = settings.deviceId.orEmpty()
-        show(Screen.Settings, panels.page(R.string.settings, message, profile.playerVersion) {
-            panels.body(this, getString(kioskStatus()))
+        show(Screen.Settings, panels.page(R.string.settings, message, profile.playerVersion, R.color.fluxo_status_warning) {
+            panels.body(this, getString(kioskStatus())).setTextColor(getColor(
+                if (kiosk.locked) R.color.fluxo_status_good else R.color.fluxo_status_warning,
+            ))
             panels.body(this, getString(R.string.device_id_readonly, deviceId))
             val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)
             val url = panels.field(this, R.string.start_url, R.string.start_url_hint, URL_INPUT)
@@ -455,6 +457,7 @@ class PlayerActivity : Activity() {
                 }
             }
             panels.button(this, R.string.save_pin) { changePin() }
+            panels.button(this, R.string.lock_config) { returnToPlayback() }
             panels.button(this, R.string.exit_playback) { confirmExit() }
 
             val maintenance = LinearLayout(this@PlayerActivity).apply {
@@ -523,7 +526,7 @@ class PlayerActivity : Activity() {
 
     private fun showWebsite() {
         if (dialog != null) return
-        val address = checkNotNull(StartAddress.parse("https://fluxo.systems/player-app"))
+        val address = checkNotNull(StartAddress.parse("https://fluxo.systems/fluxo-signage/"))
         val contents = FrameLayout(this).apply {
             minimumHeight = (resources.displayMetrics.heightPixels * 0.70f).roundToInt()
         }
@@ -619,6 +622,7 @@ class PlayerActivity : Activity() {
         }
         panels.body(contents, getString(R.string.cert_help))
         val status = panels.body(contents, if (address == null) getString(R.string.cert_enter_url) else "")
+        status.setTextColor(getColor(R.color.fluxo_status_warning))
         status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         val scroll = android.widget.ScrollView(this).apply { addView(contents) }
         val prompt = AlertDialog.Builder(this).setTitle(R.string.cert_title).setView(scroll)
@@ -634,6 +638,11 @@ class PlayerActivity : Activity() {
                 handler.post {
                     if (dialog === prompt) {
                         status.setText(result)
+                        status.setTextColor(getColor(when (result) {
+                            R.string.cert_fluxo_ready -> R.color.fluxo_status_good
+                            R.string.cert_tls_ready -> R.color.fluxo_status_warning
+                            else -> R.color.fluxo_status_error
+                        }))
                         button.isEnabled = true
                     }
                 }
@@ -1039,7 +1048,7 @@ class PlayerActivity : Activity() {
         playbackStatus = reason
         playbackMessage = getString(reason, *arguments)
         retryAddress = address
-        show(Screen.Error, panels.page(R.string.app_name, playbackMessage) {
+        show(Screen.Error, panels.page(R.string.app_name, playbackMessage, messageColor = R.color.fluxo_status_error) {
             if (address != null) panels.button(this, R.string.retry, primary = true) { play(address) }
             if (settings.deviceId == null) panels.button(this, R.string.open_settings) { requestMenu() }
         })
@@ -1103,7 +1112,8 @@ class PlayerActivity : Activity() {
     }
 
     private fun returnToPlayback() {
-        if (playback != null) showPlaying() else settings.startAddress?.let { play(it) }
+        settingsUnlocked = false
+        if (playback != null) showPlaying() else resumeConfiguredPlayback()
     }
 
     private fun show(next: Screen, panel: View? = null) {

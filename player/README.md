@@ -87,7 +87,7 @@ verify the saved settings and playback before continuing.
 4. **Server-Zertifikat** öffnet die Anleitung zur Installation der Standort-CA vom USB-Stick und prüft nach Eingabe der Start-URL TLS und den Fluxo-Statusdienst am selben Host. Für den Produktions-Player mit privater CA den [Standort-Build](#build-a-release-for-a-site-with-a-private-ca) verwenden oder die CA per verwaltetem Systemvertrauensspeicher bereitstellen. Ein gewöhnlicher USB-Import installiert die CA im Benutzervertrauensspeicher für kompatible Browser und den Debug-Build. Der Name in der URL muss im Zertifikat stehen. Den geräteabhängigen USB-Import beschreibt der [Player-Plan](../.cursor/plans/fluxo-player.plan.md#3-kopplung-und-zertifikate).
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar. Wenn fluxo PLAYER selbst Androids Device Owner ist, steht dort ab 0.1.28 auch **Gerät neu starten**. Nach der Bestätigung startet Android neu und öffnet die gespeicherte Ausspielung im verwalteten Kiosk. [Android-API für den Geräteneustart](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName))
 
-Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/player-app` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
+Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/fluxo-signage/` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
 
 ### CMS-Ausspielung einrichten
 
@@ -162,6 +162,10 @@ richtet das HTTPS-Webinterface ein und trägt den Player auf der Server-Statusse
    erfolgreichem Laden startet die Ausspielung im verwalteten Kiosk.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
+
+Im Browser beendet **Sign out** oben in der Player Config die Sitzung.
+Direkt am Display sperrt **Lock Config and resume playback** die Config
+und startet die eingerichtete Ausspielung.
 
 Im Player-LAN und über WireGuard führt **Open Player Config** über
 den Server zur Box. Der Link verwendet denselben Servernamen wie die

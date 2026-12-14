@@ -326,6 +326,7 @@ class MaintenanceTest(unittest.TestCase):
             relay = install / "bin" / "centrifugo"
             relay.parent.mkdir()
             relay.write_text("relay fixture")
+            relay_inode = relay.stat().st_ino
             mdns = install / host.ZEROCONF_LIBRARY.name / "zeroconf" / "__init__.py"
             mdns.parent.mkdir(parents=True)
             mdns.write_text("mdns fixture")
@@ -348,14 +349,22 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(page.read_text(), "old page")
                 self.assertFalse((systemd / host.PLAYER_SETTINGS_UNIT).exists())
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
-                install_relay.side_effect = None
+                def replace_relay(candidate):
+                    self.assertTrue(candidate.samefile(relay))
+                    host.atomic_write(candidate, "new relay fixture", 0o755)
+                    self.assertEqual(relay.read_text(), "relay fixture")
+
+                install_relay.side_effect = replace_relay
                 with self.assertRaises(subprocess.CalledProcessError):
                     updater.install_runtime(site)
                 self.assertEqual((install / "old-runtime").read_text(), "old")
+                self.assertEqual(relay.stat().st_ino, relay_inode)
+                self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(live_caddy.read_text(), "old caddy")
                 self.assertEqual(page.read_text(), "old page")
                 self.assertFalse((systemd / host.TLS_CLOCK_TIMER).exists())
                 run.assert_any_call("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
+                install_relay.side_effect = None
                 run.side_effect = None
                 run.reset_mock()
                 updater.install_runtime(site)
@@ -364,6 +373,7 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertIn("fluxo-1001", live_caddy.read_text())
                 self.assertEqual(site_json.read_text(), "old site")
                 self.assertEqual(relay.read_text(), "relay fixture")
+                self.assertEqual(relay.stat().st_ino, relay_inode)
                 self.assertEqual(mdns.read_text(), "mdns fixture")
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
                 systemctl = [call.args for call in run.call_args_list if call.args[0] == "systemctl"]

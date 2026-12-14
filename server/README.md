@@ -239,6 +239,10 @@ zum aktuellen Debian-Index passt.
 Internet wird für die Paketlisten und gegebenenfalls zusätzliche
 Downloads benötigt.
 
+Server-Updates nutzen unveränderte Laufzeitdateien von Centrifugo und
+Zeroconf während der Installation und beim Rollback gemeinsam. Neue Dateien
+ersetzen sie im vorbereiteten Update-Verzeichnis atomar.
+
 Der Assistent richtet die automatische HTTPS-Prüfung beim Start und nach
 einer Korrektur der Systemzeit ein. Sie prüft die vorhandene Zertifikatskette
 und lässt Caddy bei einem abgelaufenen Zertifikat neu starten. Die Standort-CA bleibt

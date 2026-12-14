@@ -39,7 +39,7 @@ internal class PlayerWeb(
     private var nextLoginAt = 0L
     private val loginTokens = linkedSetOf<String>()
     private val formTokens = linkedSetOf<String>()
-    private data class Notice(val message: String, val session: String?, val expiresAt: Long)
+    private data class Notice(val message: String, val style: String, val session: String?, val expiresAt: Long)
     private val notices = linkedMapOf<String, Notice>()
     private var actionInProgress = false
 
@@ -119,7 +119,7 @@ internal class PlayerWeb(
                     val notice = notices[noticeToken]
                     val message = if (notice != null && notice.session == session.takeIf { signedIn }) {
                         notices.remove(noticeToken)
-                        notice.message.takeIf { SystemClock.elapsedRealtime() < notice.expiresAt }
+                        notice.takeIf { SystemClock.elapsedRealtime() < notice.expiresAt }
                     } else null
                     signedIn to message
                 }
@@ -176,7 +176,7 @@ internal class PlayerWeb(
             val error = result.get(28, TimeUnit.SECONDS)
             val message = if (authenticated(cookies)) "Applied."
                 else "Saved. Sign in with the device PIN."
-            redirect(error ?: message, cookies)
+            redirect(error ?: message, cookies, style = if (error == null) "good" else "error")
         } catch (_: java.util.concurrent.ExecutionException) {
             redirect("Could not finish the action.", cookies)
         } catch (_: TimeoutException) {
@@ -255,13 +255,13 @@ internal class PlayerWeb(
     }
 
     @Synchronized
-    private fun redirect(message: String? = null, cookies: String = ""): Response {
+    private fun redirect(message: String? = null, cookies: String = "", style: String = "error"): Response {
         val target = if (message == null) "/config/" else {
             val now = SystemClock.elapsedRealtime()
             notices.entries.removeAll { it.value.expiresAt <= now }
             if (notices.size >= 24) notices.remove(notices.keys.first())
             val token = randomToken(16)
-            notices[token] = Notice(message, session.takeIf { authenticated(cookies) }, now + 60_000)
+            notices[token] = Notice(message, style, session.takeIf { authenticated(cookies) }, now + 60_000)
             "/config/?notice=$token"
         }
         return reply(Response.Status.REDIRECT_SEE_OTHER, "").apply { addHeader("Location", target) }
@@ -275,11 +275,11 @@ internal class PlayerWeb(
         return token != null && MessageDigest.isEqual(token.substringAfter('=').toByteArray(), session.toByteArray())
     }
 
-    private fun page(authenticated: Boolean, message: String? = null): Response {
+    private fun page(authenticated: Boolean, notice: Notice? = null): Response {
         val token = submissionField(authenticated)
         val current = settings.deviceId
         val loginInput = if (current == null) "maxlength=\"64\"" else "inputmode=\"numeric\" maxlength=\"10\""
-        val feedback = message?.let { "<p role=\"status\">${escape(it)}</p>" }.orEmpty()
+        val feedback = notice?.let { "<p class=\"status-${it.style}\" role=\"status\">${escape(it.message)}</p>" }.orEmpty()
         val content = if (!authenticated) """
             <h1>Sign in to Player</h1>
             $feedback
@@ -290,7 +290,10 @@ internal class PlayerWeb(
               <button class="primary">Sign in</button>
             </form>
         """ else """
-            <h1>${if (current == null) "Set up Player" else "Config"}</h1>
+            <div class="config-heading">
+              <h1>${if (current == null) "Set up Player" else "Player Config"}</h1>
+              <form method="post" action="./logout">$token<button>Sign out</button></form>
+            </div>
             $feedback
             <form method="post" action="./save">
               $token
@@ -309,7 +312,6 @@ internal class PlayerWeb(
               $token
               <button>Show test pattern</button>
               ${if (current == null) "" else """<button formaction="./play">Start playback</button><button formaction="./reload">Reload page</button>"""}
-              <button formaction="./logout">Sign out</button>
             </form>
             </section>
             <section id="screenshot" aria-labelledby="screenshot-heading">
@@ -329,8 +331,8 @@ internal class PlayerWeb(
             <title>Config · fluxo PLAYER</title><link rel="stylesheet" href="./player-ui.css">
             <script src="./player-ui.js" defer></script></head>
             <body><header aria-label="fluxo PLAYER">$logoSvg</header>
-            <main>$content<p id="pending" role="status" hidden>Applying changes …</p></main>
-            <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/player-app">fluxo.systems</a> · ${escape(version)}</footer>
+            <main>$content<p id="pending" class="status-warning" role="status" hidden>Applying changes …</p></main>
+            <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/fluxo-signage/">fluxo.systems</a> · ${escape(version)}</footer>
             </body></html>
         """.trimIndent())
     }
@@ -367,7 +369,9 @@ internal class PlayerWeb(
         }
         return """
             <section><h2>Display</h2>
-            <p class="display-signal"><strong>Active signal</strong> $active</p>
+            <p class="display-signal"><strong>Display signal</strong>
+              <span class="status-badge status-${if (state.activeMode == null) "warning" else "good"}">$active</span>
+            </p>
             <form method="post" action="./display-output">
               $token
               <label>Output mode<select id="display-mode" name="mode">

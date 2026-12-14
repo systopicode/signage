@@ -1,4 +1,4 @@
-"""PIN-protected Server Config on the maintenance HTTPS origin."""
+"""Password-protected Server Config on the maintenance HTTPS origin."""
 import hmac
 import json
 import re
@@ -145,7 +145,9 @@ class ServerConfig:
             return request.reply(503, b"Server Config is unavailable.", HEADERS)
         if not signed_in:
             # The fixed header contains the shared CSS and logo. The protected body stays on the server.
-            feedback = f'<p class="fault" role="status">{error}</p>' if error else ""
+            feedback = f'<p class="status-error" role="status">{error}</p>' if error else ""
+            _, footer_start, footer_and_rest = html.partition(b"<footer>")
+            footer_content, footer_end, _ = footer_and_rest.partition(b"</footer>")
             html = html.partition(b"<main>")[0] + f"""
   <main>
     <h1>Sign in to Server</h1>
@@ -156,6 +158,5 @@ class ServerConfig:
       <button class="primary">Sign in</button>
     </form>
   </main>
-  <footer>fluxo SERVER</footer>
-</body></html>""".encode()
+""".encode() + footer_start + footer_content + footer_end + b"\n</body></html>"
         return request.reply(status, html, HEADERS, "text/html", server_page=True)

@@ -64,6 +64,7 @@ if (screenshotForm) {
     clearPreview();
     button.disabled = true;
     status.hidden = false;
+    status.className = "status-warning";
     status.textContent = "Taking screenshot …";
     try {
       const response = await fetch(screenshotForm.action, {
@@ -85,9 +86,13 @@ if (screenshotForm) {
       previewUrl = URL.createObjectURL(frame);
       image.src = previewUrl;
       image.hidden = false;
+      status.className = "status-good";
       status.textContent = "Screenshot captured.";
     } catch {
-      if (!status.hidden) status.textContent = "No playback image is available. Try again.";
+      if (!status.hidden) {
+        status.className = "status-error";
+        status.textContent = "No playback image is available. Try again.";
+      }
     } finally {
       clearTimeout(timeout);
       request = undefined;

@@ -109,17 +109,19 @@ Netzen ist per Paketfilter gesperrt.
    HTTP 503. Die Ausspielseite kann dann ihren lokalen Ersatz anzeigen.
    Verwende öffentliche Feeds ohne Zugangsdaten. Die freigegebenen
    JSON-Inhalte sind innerhalb des Player-LANs abrufbar.
-2. Unter **Players** öffnest du **External website** direkt am Gerät,
-   trägst die öffentliche HTTPS-Startseite ein und ergänzt bei Bedarf die
-   exakten Hostnamen für deren Ressourcen, etwa für ein CDN. Dann
-   aktivierst du den Eintrag. Der Player wechselt nach dem nächsten
+2. Unter **Players** aktivierst du **Allow external website** direkt
+   am Gerät. Unter **Website access** trägst du die öffentliche
+   HTTPS-Startseite und bei Bedarf exakte Hostnamen für ihre Ressourcen
+   ein, etwa für ein CDN. Bestätige mit **Save website access**.
+   Der Player wechselt nach dem nächsten
    Kontakt auf die Webseite. Der Server zeigt den Wiedergabemodus und den
    zuletzt blockierten Host an. Bei Widerruf, Verbindungsfehlern oder
    ausbleibender Richtlinie kehrt der Player zum lokal zugewiesenen
    Inhalt zurück. Ohne lokale Zuweisung zeigt er die integrierte Demo.
 
-Zum Speichern und Deaktivieren brauchst du zusätzlich die
-16-stellige Netzwerk-Admin-PIN. Änderungen werden im Journal von
+Die 16-stellige Netzwerk-Admin-PIN berechtigt dazu, Live-Datenquellen
+hinzuzufügen, zu ändern oder abzuschalten und den HTTPS-Zugriff
+einzelner Player freizugeben oder zu widerrufen. Änderungen werden im Journal von
 `fluxo-player-settings.service` protokolliert. Die abgesicherte Verbindung
 bleibt erforderlich. Beide Funktionen prüfen öffentliche IPv4-Ziele.
 Der Live-Datenabruf folgt keinen HTTP-Weiterleitungen und begrenzt
@@ -147,7 +149,10 @@ a Server Config password interactively or `--rotate` to generate a new
 credential. Both end existing Config sessions. The separate SSH password
 controls operating system access. The service reads the credentials from
 root-only files. Incorrect attempts are rate limited and sessions expire
-after 15 minutes.
+after 15 minutes. Both web interfaces show **Sign out** beside the Config heading.
+The Player uses its own 6–10 digit Device PIN for browser sign-in and for
+unlocking Config with the remote at the display. **Lock Config and resume playback**
+ends local access to that Player’s Android Config.
 The bare server address opens Config
 until a homepage is published. Config shows service checks, WireGuard,
 Player contact and display mode, content delivery and free disk space.
