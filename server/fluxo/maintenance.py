@@ -1,0 +1,185 @@
+"""Site consent and bounded delivery for the CMS maintenance mailbox."""
+import base64
+from contextlib import closing
+import http.client
+import ipaddress
+import json
+import re
+import secrets
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+from . import host, player_admin
+from .media import atomic_write
+
+MAX_IMAGE = 768 * 1024
+GRANT_SECONDS = 600
+ACTIONS = {"screenshot", "startDemo", "endDemo", "display"}
+
+
+def read(path, limit=65536):
+    try:
+        with path.open("rb") as stream:
+            data = json.loads(stream.read(limit))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def grant_path():
+    return host.CMS_PAIRED_CONFIG.parent / "maintenance.json"
+
+
+def grant():
+    value = read(grant_path(), 4096)
+    return value if type(value.get("until")) is int and value["until"] > time.time() else {}
+
+
+def routes():
+    report = read(host.PLAYER_SETTINGS_ROUTES)
+    if type(report.get("updated_at")) is not int or not 0 <= time.time() - report["updated_at"] <= 95:
+        return {}
+    return report.get("routes", {})
+
+
+def configure(request, connected):
+    if request.get("operation") == "maintenance-off":
+        grant_path().unlink(missing_ok=True)
+        return {"grant": None}
+    if request.get("operation") == "maintenance-status":
+        return {"grant": grant() or None}
+    if not connected:
+        raise ValueError("Connect this server to the CMS first.")
+    player, key, server = (request.get(field) for field in ("player", "key", "server"))
+    verified_players = (read(host.DEVICE_STATUS, 384 * 1024).get("player_admin") or [])
+    if (type(server) is not int or not 1 <= server <= 2147483647
+            or not isinstance(key, str) or re.fullmatch(r"[0-9a-f]{64}", key) is None
+            or not isinstance(player, str) or re.fullmatch(r"[0-9]{4}", player) is None
+            or player not in routes() or not any(isinstance(row, dict) and row.get("id") == player
+                                                 and row.get("site_maintenance") is True for row in verified_players)):
+        raise ValueError("Paste the CMS maintenance key and select an online Player's four-digit ID.")
+    value = {"id": secrets.token_hex(16), "player": player, "key": key,
+             "until": int(time.time()) + GRANT_SECONDS, "server": server}
+    atomic_write(grant_path(), json.dumps(value))
+    return {"grant": value}
+
+
+def verified(order, server, window):
+    if not isinstance(order, dict) or type(server) is not int or window.get("server") != server:
+        return None
+    payload, signature = order.get("payload"), order.get("signature")
+    if (not isinstance(payload, str) or len(payload) > 2048 or not isinstance(signature, str)
+            or re.fullmatch(r"[0-9a-f]{128}", signature) is None):
+        return None
+    try:
+        data = base64.b64decode(payload, validate=True)
+        command = json.loads(data)
+        if not isinstance(command, dict):
+            return None
+        now = time.time()
+        issued, expires = command.get("issued"), command.get("expires")
+        if (type(issued) is not int or type(expires) is not int or not issued <= now + 5
+                or not now < expires <= min(issued + 40, window["until"])
+                or command.get("server") != server or command.get("device") != window.get("player")
+                or command.get("grant") != window.get("id") or command.get("action") not in ACTIONS
+                or not re.fullmatch(r"[0-9a-f]{32}", command.get("id", ""))
+                or not re.fullmatch(r"[0-9a-f]{64}", command.get("target", ""))
+                or not isinstance(command.get("parameters"), dict)):
+            return None
+        with tempfile.TemporaryDirectory(prefix="fluxo-maintenance-") as temporary:
+            folder = Path(temporary)
+            (folder / "public.der").write_bytes(bytes.fromhex("302a300506032b6570032100" + window["key"]))
+            (folder / "command").write_bytes(data)
+            (folder / "signature").write_bytes(bytes.fromhex(signature))
+            result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-rawin",
+                                     "-inkey", str(folder / "public.der"), "-in", str(folder / "command"),
+                                     "-sigfile", str(folder / "signature")], capture_output=True, timeout=3)
+            return command if result.returncode == 0 else None
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def execute(data, command):
+    # Resolve the address only from the fresh, locally verified device registry.
+    row = routes().get(command["device"])
+    if not isinstance(row, dict) or row.get("prefix") != "/config":
+        return False, b""
+    try:
+        address = str(ipaddress.IPv4Address(row["address"]))
+        fingerprint = row["fingerprint"]
+        if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
+            return False, b""
+        with closing(player_admin.pinned_connection(address, timeout=15)) as connection:
+            if not player_admin.connect_verified(connection, fingerprint):
+                return False, b""
+            connection.request("GET", "/health")
+            response = connection.getresponse()
+            state = json.loads(response.read(16385)) if response.status == 200 else {}
+            if (not isinstance(state, dict) or state.get("id") != command["device"]
+                    or state.get("cmsKeyHash") != command["target"] or state.get("siteMaintenance") is not True
+                    or grant().get("id") != command["grant"] or time.time() >= command["expires"]):
+                return False, b""
+        tickets = Path(data) / "maintenance-tickets"
+        tickets.mkdir(mode=0o755, exist_ok=True)
+        nonce = secrets.token_hex(32)
+        ticket = tickets / (nonce + ".json")
+        allowed = {key: command[key] for key in ("id", "device", "action", "parameters", "expires")}
+        atomic_write(ticket, json.dumps(allowed), 0o644)
+        try:
+            with closing(player_admin.pinned_connection(address, timeout=15)) as connection:
+                if not player_admin.connect_verified(connection, fingerprint):
+                    return False, b""
+                connection.request("POST", "/config/site-maintenance", urlencode({"ticket": nonce}),
+                                   {"Connection": "close", "Content-Type": "application/x-www-form-urlencoded",
+                                    "X-Fluxo-Maintenance": "1"})
+                response = connection.getresponse()
+                if command["action"] == "screenshot":
+                    image = response.read(MAX_IMAGE + 1)
+                    if (response.status == 200 and response.getheader("Content-Type") == "image/jpeg"
+                            and len(image) <= MAX_IMAGE and image.startswith(b"\xff\xd8\xff") and image.endswith(b"\xff\xd9")):
+                        return True, image
+                    return False, b""
+                return response.status == 204, b""
+        finally:
+            ticket.unlink(missing_ok=True)
+    except (OSError, ValueError, http.client.HTTPException, KeyError, TypeError):
+        return False, b""
+
+
+def result(data, command):
+    """Record the order before doing anything, including across a service restart."""
+    state = Path(data) / "maintenance-result.json"
+    previous = read(state, 2 * MAX_IMAGE)
+    if previous.get("id") == command["id"]:
+        return previous
+    outcome = {"id": command["id"], "ok": False, "image": ""}
+    ledger = Path(data) / "maintenance-ledger.json"
+    now = time.time()
+    spent = {key: expiry for key, expiry in read(ledger).items() if type(expiry) is int and expiry > now}
+    if command["id"] in spent or len(spent) >= 32:
+        return outcome
+    spent[command["id"]] = command["expires"]
+    atomic_write(ledger, json.dumps(spent))
+    atomic_write(state, json.dumps(outcome))
+    good, image = execute(data, command)
+    outcome.update(ok=good, image=base64.b64encode(image).decode())
+    atomic_write(state, json.dumps(outcome))
+    return outcome
+
+
+def clear_result(data):
+    (Path(data) / "maintenance-result.json").unlink(missing_ok=True)
+
+
+def clean(data):
+    now = time.time()
+    directory = Path(data)
+    for path in (directory / "maintenance-tickets").glob("*.json"):
+        if path.stat().st_mtime < now - 60:
+            path.unlink(missing_ok=True)
+    state = directory / "maintenance-result.json"
+    if state.is_file() and state.stat().st_mtime < now - 60:
+        clear_result(data)

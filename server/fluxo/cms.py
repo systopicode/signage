@@ -13,7 +13,7 @@ from pathlib import Path
 import urllib.request
 from urllib.parse import urlsplit
 
-from . import host
+from . import host, maintenance
 from .media import atomic_write
 
 
@@ -145,6 +145,11 @@ def serve_pairing(stream, output):
             reply = {"connected": registered_config() is not None}
         elif request.get("operation") == "connect":
             reply = pair_browser(request.get("link"))
+        elif request.get("operation") in {"maintenance-status", "maintenance-on", "maintenance-off"}:
+            try:
+                reply = maintenance.configure(request, registered_config() is not None)
+            except ValueError as error:
+                raise PairingError(str(error)) from None
         else:
             raise PairingError("Unknown CMS pairing request.")
     except PairingError as error:

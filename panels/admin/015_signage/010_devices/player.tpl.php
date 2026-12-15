@@ -5,6 +5,7 @@ use Systopic\Signage\Gui\Activity as ActivityView;
 use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Gui\ServerState;
+use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Hub\ScreenshotRoutes;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -28,6 +29,11 @@ $reportedPage = $this->reportedPage($player, $published);
 $screenshot = ScreenshotRoutes::forPlayer($player);
 $playerConfig = $screenshot === null ? null : substr($screenshot, 0, -strlen('#screenshot'));
 $origin = ScreenshotRoutes::applianceOrigin($server);
+$actor = Signage::mayOperateDevices() ? Signage::userId() : null;
+$grant = $actor === null ? null : Maintenance::target($player);
+$maintenance = $actor === null || $grant === null ? null : Maintenance::view($player, $actor);
+$displayModes = $seen['display_modes'] ?? [];
+$busy = ($maintenance['state'] ?? '') === 'pending';
 $commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
     '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s"><i class="cmsIcon cmsIcon-%s" aria-hidden="true"></i><span>%s</span></button>',
     (int) $player->id,
@@ -84,9 +90,6 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <?php if ($node !== null) { ?>
             <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check playback</span></button>
         <?php } ?>
-        <?php if ($screenshot !== null) { ?>
-            <a class="button" href="<?= $e($playerConfig . '#maintenance') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i><span>Test pattern</span></a>
-        <?php } ?>
         <?php if ($server !== null && !$server->contentOnly && Signage::mayOperateDevices()) { ?>
             <?= $commandButton('identify', 'Identify') ?>
             <?= $commandButton('reload', 'Reload') ?>
@@ -105,13 +108,25 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <?php if ($player->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
         <?php } ?>
-        <?php if ($screenshot !== null) { ?>
+        <?php if ($grant !== null) { ?>
             <div class="cmsBoxActions is-start">
-                <a class="button" href="<?= $e($screenshot) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Screenshot</span></a>
+                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="screenshot" data-focus-id="maintenance-screenshot"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Take screenshot</span></button>
+                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="startDemo" data-focus-id="maintenance-start-demo"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start demo</span></button>
+                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="endDemo" data-focus-id="maintenance-end-demo"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-stop" aria-hidden="true"></i><span>End demo</span></button>
             </div>
-            <p class="tagsHint">Sign in with the Player PIN and choose Take screenshot to capture the current output.</p>
-        <?php } elseif ($server?->contentOnly) { ?>
-            <p class="tagsHint">Screenshot becomes available after the connected Player reports its settings. On site, you can also open Player Config from Server Config.</p>
+            <?php if ($maintenance !== null) { ?>
+                <p class="tagsHint" role="status"><?= $e(match ($maintenance['state']) {
+                    'pending' => 'Waiting for the Player. Use Check playback to check again.',
+                    'applied' => isset($maintenance['image']) ? 'Screenshot captured.' : 'The Player applied the change.',
+                    'expired' => 'The Player did not confirm the action in time.',
+                    default => 'The Player could not apply the action. Check its current settings and try again.',
+                }) ?></p>
+                <?php if (isset($maintenance['image'])) { ?>
+                    <img src="data:image/jpeg;base64,<?= $e($maintenance['image']) ?>" alt="Current Player output" style="max-width:100%;max-height:65vh;width:auto;height:auto">
+                <?php } ?>
+            <?php } ?>
+        <?php } elseif ($server?->contentOnly && $actor !== null) { ?>
+            <p class="tagsHint">Open CMS maintenance for this device in Server Config to take a screenshot or control the demo here.</p>
         <?php } ?>
         <?php if (!empty($seen['error']) || !empty($seen['url'])) { ?>
         <details class="cmsBox">
@@ -149,21 +164,52 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <summary><h2>Display and interaction</h2></summary>
             <div class="cmsBoxBody fieldGrid is-stack">
                 <?php if ($server?->contentOnly) { ?>
-                    <?php if (!isset($seen['display']) && !isset($seen['rotation']) && !isset($seen['page_scrolling'])) { ?>
+                    <?php if (!isset($seen['display']) && !isset($seen['rotation'])
+                        && !isset($seen['page_scrolling']) && !isset($seen['playback_area'])) { ?>
                         <p class="tagsHint">Waiting for the player to report its display and scrolling settings.</p>
                     <?php } else { ?>
                         <div class="cmsBoxSplit">
                             <div class="field"><span>Display signal</span><div><?= $e($seen['display'] ?? 'Not reported') ?></div></div>
+                            <?php if (isset($seen['playback_area']['width'], $seen['playback_area']['height'])) { ?>
+                                <div class="field"><span>Playback size</span><div><?= (int) $seen['playback_area']['width'] ?> × <?= (int) $seen['playback_area']['height'] ?> px</div></div>
+                            <?php } ?>
                             <div class="field"><span>System rotation</span><div><?= $e($seen['rotation'] ?? 'Unavailable') ?></div></div>
                             <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
                         </div>
                     <?php } ?>
+                    <?php if ($grant !== null && $displayModes !== []) { ?>
+                        <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay">
+                            <div class="cmsBoxSplit">
+                                <label class="field"><span>Output mode</span>
+                                    <select name="mode" required>
+                                        <option value="auto">Automatic</option>
+                                        <?php foreach ($displayModes as $mode) { ?>
+                                            <option value="<?= $e($mode['key']) ?>"<?= ($seen['preferred_display_mode'] ?? null) === $mode['key'] ? ' selected' : '' ?>><?= (int) $mode['width'] ?> × <?= (int) $mode['height'] ?> · <?= $e(rtrim(rtrim(number_format($mode['millihertz'] / 1000, 3, '.', ''), '0'), '.')) ?> Hz</option>
+                                        <?php } ?>
+                                    </select>
+                                </label>
+                                <?php if (isset($seen['display_rotation'])) { ?>
+                                    <label class="field"><span>System rotation</span>
+                                        <select name="rotation">
+                                            <option value="">Keep current rotation</option>
+                                            <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
+                                                <option value="<?= $i ?>"><?= $degrees ?>°</option>
+                                            <?php } ?>
+                                        </select>
+                                    </label>
+                                <?php } ?>
+                            </div>
+                            <div class="cmsBoxActions is-start">
+                                <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>>Apply to Player</button>
+                            </div>
+                        </form>
+                    <?php } elseif ($playerConfig !== null) { ?>
+                        <p class="tagsHint">Open CMS maintenance to change this Player’s supported output modes here.</p>
+                    <?php } ?>
                     <?php if ($playerConfig !== null) { ?>
                         <div class="cmsBoxActions is-start">
-                            <a class="button" href="<?= $e($playerConfig . '#display') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i><span>Change display output</span></a>
                             <a class="button" href="<?= $e($playerConfig . '#device-settings') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Change page scrolling</span></a>
                         </div>
-                        <p class="tagsHint">Sign in with the Player PIN to apply display and scrolling changes directly on this Player.</p>
                     <?php } ?>
                     <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>
                 <?php } else { ?>

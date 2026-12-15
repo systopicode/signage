@@ -13,6 +13,7 @@ use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Commands\Model as Command;
 use Systopic\Signage\Tables\Commands\Operator as CommandOperator;
+use Systopic\Signage\Tables\Events\Operator as EventOperator;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Versions\Model as Version;
 
@@ -103,6 +104,22 @@ final class Endpoint
         $versions = Versions::of($scope);
         $versionOf = static fn(int $n): ?Version => $versions->version($server, $n);
 
+        if ($method === 'POST' && $server->contentOnly && preg_match('~^maintenance/([0-9a-f]{32})$~D', $call, $id)) {
+            $status = $_SERVER['HTTP_X_FLUXO_RESULT'] ?? '';
+            if (!in_array($status, ['applied', 'failed'], true)) {
+                Send::json(['error' => 'Invalid maintenance result.'], 400);
+            }
+            $ok = $status === 'applied';
+            $body = (string) file_get_contents('php://input', false, null, 0, Maintenance::MAX_IMAGE + 1);
+            $result = Maintenance::complete($server, $id[1], $ok, $body);
+            if ($result === null) Send::json(['error' => 'The maintenance request is no longer available.'], 409);
+            $player = Devices::of($scope)->player((int) $result['player']);
+            $event = EventOperator::create($ok ? 'done' : 'failed', $result['action'] . ' · ' . $id[1], $server,
+                $player?->relationId('server') === (int) $server->id ? $player : null, (int) $result['actor']);
+            $scope->save($event);
+            Send::json(['ok' => true]);
+        }
+
         if ($call === 'status' && $method === 'POST') {
             if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > self::MAX_REPORT_BYTES) {
                 Send::json(['error' => 'report too large'], 413);
@@ -135,7 +152,14 @@ final class Endpoint
                 $scope->save(...$save);
             }
             Intake::seen($scope, $seen, $now);
-            Send::json(self::instructions($server, $versions) + ['commands' => array_map(CommandOperator::forAgent(...), $open)]);
+            try {
+                $maintenance = $server->contentOnly ? Maintenance::order($server) : null;
+            } catch (\RuntimeException) {
+                $maintenance = null;
+            }
+            Send::json(self::instructions($server, $versions) + [
+                'commands' => array_map(CommandOperator::forAgent(...), $open), 'maintenance' => $maintenance,
+            ]);
         }
         if ($call === 'status' && $method === 'GET') {
             Send::json(self::instructions($server, $versions));
@@ -192,6 +216,9 @@ final class Endpoint
         }
         if (($fields['contentOnly'] ?? false) && ($routes = ScreenshotRoutes::validate($report['screenshotRoutes'] ?? null)) !== null) {
             $fields['screenshotRoutes'] = $routes;
+        }
+        if (($fields['contentOnly'] ?? false) && ($grant = Maintenance::grant($report['maintenanceGrant'] ?? null)) !== null) {
+            $fields['maintenanceGrant'] = $grant;
         }
         return $fields;
     }

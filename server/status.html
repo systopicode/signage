@@ -55,6 +55,19 @@
       <p id="cms-pairing-status" role="status">Checking CMS connection…</p>
       <button id="cms-pairing-retry" type="button" hidden>Try again</button>
     </section>
+    <details id="cms-maintenance">
+      <summary>CMS maintenance</summary>
+      <div class="detail-body">
+        <p>Allow the CMS to capture the screen, run a test pattern or change the display of one Player for ten minutes.</p>
+        <form id="cms-maintenance-form">
+          <label>CMS maintenance key<input name="key" required maxlength="240" autocomplete="off" spellcheck="false"></label>
+          <label>Player<select name="player" required></select></label>
+          <button class="primary" disabled>Open maintenance</button>
+        </form>
+        <p id="cms-maintenance-status" role="status">Checking maintenance …</p>
+        <button id="cms-maintenance-close" type="button" hidden>End maintenance</button>
+      </div>
+    </details>
     <details>
       <summary>Device settings</summary>
       <div class="detail-body">
@@ -206,6 +219,42 @@
     pairingRetry.addEventListener('click', () => cmsConnection());
     cmsConnection();
 
+    const maintenanceForm = document.getElementById('cms-maintenance-form');
+    const maintenanceStatus = document.getElementById('cms-maintenance-status');
+    const maintenanceClose = document.getElementById('cms-maintenance-close');
+    let maintenanceTimer;
+    async function cmsMaintenance(operation) {
+      try {
+        const options = {cache: 'no-store', signal: AbortSignal.timeout(6000)};
+        if (operation) {
+          const fields = operation === 'maintenance-on' ? JSON.parse(maintenanceForm.elements.key.value) : {};
+          options.method = 'POST';
+          options.headers = {'Content-Type': 'application/json'};
+          options.body = JSON.stringify({...fields, player: maintenanceForm.elements.player.value, operation});
+        }
+        const response = await fetch('./cms-maintenance', options);
+        if (response.status === 401) return window.location.replace('./');
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        const grant = result.grant;
+        maintenanceForm.hidden = Boolean(grant);
+        maintenanceClose.hidden = !grant;
+        maintenanceStatus.className = grant ? 'status-good' : 'note';
+        maintenanceStatus.textContent = grant
+          ? 'Player fluxo-' + grant.player + ' can be maintained until ' + new Date(grant.until * 1000).toLocaleString() + '.'
+          : 'CMS maintenance is closed.';
+        if (grant) maintenanceForm.elements.key.value = '';
+        clearTimeout(maintenanceTimer);
+        if (grant) maintenanceTimer = setTimeout(() => cmsMaintenance(), Math.max(1000, grant.until * 1000 - Date.now()));
+      } catch (error) {
+        maintenanceStatus.className = 'status-error';
+        maintenanceStatus.textContent = error instanceof SyntaxError ? 'Paste the complete maintenance key from the CMS.' : error.message;
+      }
+    }
+    maintenanceForm.addEventListener('submit', event => { event.preventDefault(); cmsMaintenance('maintenance-on'); });
+    maintenanceClose.addEventListener('click', () => cmsMaintenance('maintenance-off'));
+    cmsMaintenance();
+
     function badge(text, state) {
       const label = document.createElement('span');
       label.className = 'status-badge status-' + state;
@@ -284,6 +333,12 @@
     function showPlayers(status) {
       const players = Array.isArray(status?.player_contacts) ? status.player_contacts : [];
       const verified = Array.isArray(status?.player_admin) ? status.player_admin : [];
+      const maintenancePlayers = maintenanceForm.elements.player;
+      const selected = maintenancePlayers.value;
+      const choices = verified.filter(player => player.site_maintenance && player.settings_id === player.id);
+      maintenancePlayers.replaceChildren(new Option('Choose a Player', '', false, !selected),
+        ...choices.map(player => new Option(player.label || 'fluxo-' + player.id, player.id, false, selected === player.id)));
+      maintenanceForm.querySelector('button').disabled = choices.length === 0;
       document.getElementById('player-summary').textContent = !status ? 'Player information is unavailable.'
         : verified.length ? verified.length + (verified.length === 1 ? ' verified Player' : ' verified Players')
         : players.length ? 'Players have checked in. Their Config is unavailable.'

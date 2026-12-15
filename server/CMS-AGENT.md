@@ -96,8 +96,8 @@ external data sources with no notification interface still use their own
 refresh interval.
 
 See [Remote maintenance security](REMOTE-MAINTENANCE-SECURITY.md) for the
-current command safeguards and the controls required before enabling CMS
-maintenance on an appliance.
+local approval flow and safeguards for direct screenshots, the timed demo
+and supported Android display settings.
 
 The appliance verifies the CMS manifest checksum and each asset before
 activating a version. It keeps the active version and any delivery awaiting

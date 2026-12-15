@@ -5,6 +5,7 @@
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Cleanup;
 use Systopic\Signage\Gui\DevServer;
+use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Hub\ManagedPlayers;
 use Systopic\Signage\Hub\Pairing;
 use Systopic\Signage\Hub\Push;
@@ -32,6 +33,53 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
 }
 
 switch ($this->action) {
+    case 'maintenanceKey':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $kind !== 'server' || !$object?->contentOnly) break;
+        try {
+            $this->maintenanceKey = Maintenance::setup($object);
+        } catch (\RuntimeException $error) {
+            \message::error($error->getMessage());
+        }
+        $this->redraw();
+        break;
+
+    case 'maintenanceOrder':
+    case 'maintenanceDisplay':
+        $actor = Signage::userId();
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null || $kind !== 'player' || $object?->server === null) break;
+        $action = $this->action === 'maintenanceDisplay' ? 'display' : (string) \http::dataset('operation', '');
+        $parameters = [];
+        if ($action === 'display') {
+            $mode = (string) \http::posted('mode', '');
+            $rotation = (string) \http::posted('rotation', '');
+            $reported = $object->reported;
+            if (($mode !== 'auto' && !in_array($mode, array_column((array) ($reported['display_modes'] ?? []), 'key'), true))
+                || ($rotation !== '' && (!isset($reported['display_rotation']) || !in_array($rotation, ['0', '1', '2', '3'], true)))) {
+                \message::error('Choose an output mode and rotation supported by the Player.');
+                break;
+            }
+            $parameters = ['mode' => $mode];
+            if ($rotation !== '') $parameters['rotation'] = $rotation;
+        }
+        try {
+            $id = Maintenance::queue($object, $actor, $action, $parameters);
+        } catch (\RuntimeException $error) {
+            \message::error($error->getMessage());
+            $this->redraw();
+            break;
+        }
+        Activity::prepare($this->scope);
+        $this->scope->save(EventOperator::create('command', $action . ' · ' . $id, $object->server, $object, $actor));
+        \http::sessionWriteClose();
+        $deadline = microtime(true) + 22;
+        do {
+            $current = Maintenance::view($object, $actor);
+            if (($current['state'] ?? null) !== 'pending') break;
+            usleep(300000);
+        } while (microtime(true) < $deadline && !connection_aborted());
+        $this->redraw();
+        break;
+
     case 'filterEvents':
         $server = $this->server;
         if (\http::method() !== 'PUT' || $server === null || $kind !== 'server' || $id !== (int) $server->id) {

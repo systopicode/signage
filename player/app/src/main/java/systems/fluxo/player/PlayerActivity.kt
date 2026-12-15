@@ -63,6 +63,9 @@ class PlayerActivity : Activity() {
     private var officeProfile: PlayerOfficeProfile? = null
     private var playerWeb: PlayerWeb? = null
     @Volatile private var cmsPlayback: CmsPlaybackReport? = null
+    @Volatile private var playbackArea: Pair<Int, Int>? = null
+    private val endSiteDemo = Runnable { if (screen == Screen.Demo) endDemo() }
+    private var siteDemoReady: ((String?) -> Unit)? = null
 
     private fun configuredPlayback(): StartAddress? = settings.startAddress ?: officeProfile?.playbackAddress(settings)
 
@@ -125,6 +128,7 @@ class PlayerActivity : Activity() {
                         getString(R.string.state_waiting_for_cms) to PlaybackSummary.Loading.style
                     } else getString(summary.label) to summary.style
                 },
+                viewport = { playbackArea },
                 cmsPlayback = { cmsPlayback },
                 capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
             ) { action, fields, reply ->
@@ -240,7 +244,8 @@ class PlayerActivity : Activity() {
         demoExit = panels.actionButton(R.string.exit_demo, primary = true, action = ::endDemo)
             .apply { visibility = View.GONE }
         root.addView(demoExit, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            playbackArea = (right - left) to (bottom - top)
             val position = demoExit.layoutParams as FrameLayout.LayoutParams
             val margin = maxOf(panels.dp(24), (bottom - top) / 12)
             if (position.topMargin != margin) {
@@ -316,6 +321,26 @@ class PlayerActivity : Activity() {
             "/display-output" -> officeDisplay.apply(fields["mode"], fields["rotation"], reply)
             "/demo" -> {
                 startDemo()
+                reply(null)
+            }
+            "/site-demo-start" -> {
+                if (screen == Screen.Demo) {
+                    handler.removeCallbacks(endSiteDemo)
+                    handler.postDelayed(endSiteDemo, 90_000)
+                    reply(null)
+                    return
+                }
+                startDemo()
+                siteDemoReady = reply
+                handler.postDelayed({
+                    if (siteDemoReady === reply) {
+                        siteDemoReady = null
+                        reply("The test pattern did not start in time.")
+                    }
+                }, 8_000)
+            }
+            "/site-demo-end" -> {
+                if (screen == Screen.Demo) endDemo()
                 reply(null)
             }
             "/play", "/reload" -> {
@@ -1141,16 +1166,27 @@ class PlayerActivity : Activity() {
         val demo = playback?.address == demoAddress
         if (foreground && settings.deviceId != null) kiosk.enter()
         show(if (demo) Screen.Demo else Screen.Playback)
-        if (demo) demoExit.requestFocus() else playback?.requestFocus()
+        if (demo) {
+            demoExit.requestFocus()
+            siteDemoReady?.let { reply ->
+                siteDemoReady = null
+                handler.postDelayed(endSiteDemo, 90_000)
+                reply(null)
+            }
+        } else playback?.requestFocus()
     }
 
     private fun startDemo(playbackUnavailable: Boolean = false) {
+        handler.removeCallbacks(endSiteDemo)
         settingsUnlocked = false
         demoExit.setText(if (playbackUnavailable) R.string.retry_playback else R.string.exit_demo)
         play(demoAddress)
     }
 
     private fun endDemo() {
+        handler.removeCallbacks(endSiteDemo)
+        siteDemoReady?.invoke("The test pattern was stopped.")
+        siteDemoReady = null
         demoFallback = false
         retryConfiguredPlayback()
     }

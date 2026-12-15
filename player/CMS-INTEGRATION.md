@@ -66,6 +66,8 @@ in die Inhaltsversion übernimmt. Diese Auswahl greift beim nächsten Publiziere
 - Prüfen, dass abgelaufene Player-Sitzungen und falsch zugeordnete Zertifikate
   keine geschützte Config-Aktion ausführen können.
 
-Die direkte Fernwartung aus dem CMS mit signierten Aufträgen ist separat
-spezifiziert. Die erste Abnahme dafür umfasst Screenshot und zeitbegrenztes
-Testbild. [Fernwartung und Abnahmekriterien](../server/REMOTE-MAINTENANCE-SECURITY.md)
+Nach Freigabe in Server Config kann das CMS direkt einen Screenshot aufnehmen,
+das Testbild starten oder beenden und von Android gemeldete Ausgabemodi wählen.
+Die gemessene Wiedergabefläche erscheint separat. Systemrotation ist auf Geräten
+mit der erforderlichen Android-Berechtigung verfügbar.
+[Fernwartung und Abnahmekriterien](../server/REMOTE-MAINTENANCE-SECURITY.md)

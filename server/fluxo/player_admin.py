@@ -51,8 +51,8 @@ def probe(address, fingerprint):
         response = connection.getresponse()
         if response.status != 200:
             return None
-        body = response.read(4097)
-        if len(body) > 4096:
+        body = response.read(16385)
+        if len(body) > 16384:
             return None
         state = json.loads(body)
         if not isinstance(state, dict) or state.get("service") != "fluxo-player":
@@ -66,12 +66,30 @@ def probe(address, fingerprint):
         player = {"address": address, "id": number, "label": label}
         if state.get("config") == "/config/":
             player["prefix"] = "/config"
+            if state.get("siteMaintenance") is True:
+                player["site_maintenance"] = True
             for key in ("display", "rotation"):
                 value = state.get(key)
                 if isinstance(value, str) and 0 < len(value) <= 80 and value.isprintable():
                     player[key] = value
             if isinstance(state.get("pageScrolling"), bool):
                 player["page_scrolling"] = state["pageScrolling"]
+            area = state.get("playbackArea")
+            if (isinstance(area, dict) and all(type(area.get(key)) is int and 1 <= area[key] <= 16384
+                                               for key in ("width", "height"))):
+                player["playback_area"] = {key: area[key] for key in ("width", "height")}
+            modes = state.get("displayModes")
+            if isinstance(modes, list):
+                player["display_modes"] = [mode for mode in modes[:64] if isinstance(mode, dict)
+                    and isinstance(mode.get("key"), str) and re.fullmatch(r"[1-9][0-9]{0,4}x[1-9][0-9]{0,4}:[1-9][0-9]{0,9}", mode["key"])
+                    and all(type(mode.get(key)) is int and 1 <= mode[key] <= limit
+                            for key, limit in (("width", 16384), ("height", 16384), ("millihertz", 1000000)))]
+                selected = state.get("preferredDisplayMode")
+                if any(mode["key"] == selected for mode in player["display_modes"]):
+                    player["preferred_display_mode"] = selected
+            rotation = state.get("displayRotation")
+            if type(rotation) is int and 0 <= rotation <= 3:
+                player["display_rotation"] = rotation
         managed = state.get("managedPlayer")
         if (state.get("config") == "/config/" and isinstance(managed, str)
                 and re.fullmatch(r"fx-[0-9a-f]{28}", managed)):

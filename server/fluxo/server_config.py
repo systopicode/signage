@@ -64,6 +64,10 @@ class ServerConfig:
             if not signed_in:
                 return json_reply(request, 401, {"error": "Sign in to Server Config."})
             return self.cms_connection(request)
+        if action == "cms-maintenance":
+            if not signed_in:
+                return json_reply(request, 401, {"error": "Sign in to Server Config."})
+            return self.cms_maintenance(request)
         if action == "network" and self.network is not None:
             if not signed_in:
                 return request.reply(401, b"Sign in to Server Config.", HEADERS)
@@ -138,6 +142,24 @@ class ServerConfig:
             values = {"operation": "connect", "link": link}
         else:
             return json_reply(request, 405, {"error": "Unsupported method."})
+        return ServerConfig.cms_helper(request, values)
+
+    @staticmethod
+    def cms_maintenance(request):
+        if request.command == "GET":
+            return ServerConfig.cms_helper(request, {"operation": "maintenance-status"})
+        if request.command != "POST":
+            return json_reply(request, 405, {"error": "Unsupported method."})
+        try:
+            payload = json_input(request)
+            if not isinstance(payload, dict) or payload.get("operation") not in {"maintenance-on", "maintenance-off"}:
+                raise ValueError("Invalid maintenance request.")
+        except (ValueError, RecursionError, TypeError):
+            return json_reply(request, 400, {"error": "Invalid maintenance request."})
+        return ServerConfig.cms_helper(request, payload)
+
+    @staticmethod
+    def cms_helper(request, values):
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as helper:
                 helper.settimeout(26)

@@ -139,13 +139,14 @@ final class Intake
                 'display' => self::text($info['display'] ?? null, 80),
                 'rotation' => self::text($info['rotation'] ?? null, 80),
                 'page_scrolling' => is_bool($info['page_scrolling'] ?? null) ? $info['page_scrolling'] : null,
-            ];
+            ] + self::displayReport($info);
             $was = $player->lastSeen;
             // the time of its last word alone is nothing new: it says the same every minute
             $old = $player->reported;
             $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null,
                 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null, 'display' => $old['display'] ?? null,
-                'rotation' => $old['rotation'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null];
+                'rotation' => $old['rotation'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null]
+                + self::displayReport($old);
             $same = $old === array_diff_key($info, ['time' => 0]);
             if (!empty($info['online'])) {
                 if ($was === null) {
@@ -167,6 +168,31 @@ final class Intake
             $save[] = $player;
         }
         return ['save' => $save, 'seen' => $seen];
+    }
+
+    private static function displayReport(array $info): array
+    {
+        $size = static fn(mixed $value, int $max = 16384): bool => is_int($value) && $value >= 1 && $value <= $max;
+        $area = is_array($info['playback_area'] ?? null) ? $info['playback_area'] : [];
+        $modes = [];
+        foreach (array_slice((array) ($info['display_modes'] ?? []), 0, 64) as $mode) {
+            if (!is_array($mode) || !is_string($mode['key'] ?? null)
+                || !preg_match('~^[1-9][0-9]{0,4}x[1-9][0-9]{0,4}:[1-9][0-9]{0,9}$~D', $mode['key'])
+                || !$size($mode['width'] ?? null) || !$size($mode['height'] ?? null)
+                || !$size($mode['millihertz'] ?? null, 1000000)) {
+                continue;
+            }
+            $modes[$mode['key']] = array_intersect_key($mode, array_flip(['key', 'width', 'height', 'millihertz']));
+        }
+        $selected = $info['preferred_display_mode'] ?? null;
+        $rotation = $info['display_rotation'] ?? null;
+        return [
+            'playback_area' => $size($area['width'] ?? null) && $size($area['height'] ?? null)
+                ? ['width' => $area['width'], 'height' => $area['height']] : null,
+            'display_modes' => array_values($modes),
+            'preferred_display_mode' => is_string($selected) && isset($modes[$selected]) ? $selected : null,
+            'display_rotation' => is_int($rotation) && $rotation >= 0 && $rotation <= 3 ? $rotation : null,
+        ];
     }
 
     /**

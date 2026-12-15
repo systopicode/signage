@@ -29,6 +29,7 @@ internal class PlayerWeb(
     private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
     private val status: () -> Pair<String, String>,
+    private val viewport: () -> Pair<Int, Int>?,
     private val cmsPlayback: () -> CmsPlaybackReport? = { null },
     private val capture: ((PlayerCommandResult) -> Unit) -> Unit,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
@@ -43,6 +44,8 @@ internal class PlayerWeb(
     private var nextLoginAt = 0L
     private val loginTokens = linkedSetOf<String>()
     private val formTokens = linkedSetOf<String>()
+    private val siteMaintenance = SiteMaintenance(profile, settings)
+    private var siteRequestInProgress = false
     private data class Notice(val message: String, val style: String, val session: String?, val expiresAt: Long)
     private val notices = linkedMapOf<String, Notice>()
     private var actionInProgress = false
@@ -106,11 +109,23 @@ internal class PlayerWeb(
         if (request.method == Method.GET && request.uri == "/health") {
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
-                .put("config", "/config/").put("screenshot", true)
+                .put("config", "/config/").put("screenshot", true).put("siteMaintenance", siteMaintenance.available)
             val output = display()
             state.put("display", output.activeMode?.officeLabel() ?: "No active display")
             state.put("rotation", output.rotation?.label(output.activeMode))
             state.put("pageScrolling", settings.pageScrolling)
+            viewport()?.let { (width, height) ->
+                if (width > 0 && height > 0) {
+                    state.put("playbackArea", JSONObject().put("width", width).put("height", height))
+                }
+            }
+            val modes = output.modes.take(64).map {
+                JSONObject().put("key", it.officeKey()).put("width", it.physicalWidth)
+                    .put("height", it.physicalHeight).put("millihertz", (it.refreshRate * 1000).toInt())
+            }
+            if (modes.isNotEmpty()) state.put("displayModes", org.json.JSONArray(modes))
+            output.selectedMode?.let { state.put("preferredDisplayMode", it) }
+            output.rotation?.let { state.put("displayRotation", it.rotation) }
             val saved = settings.startAddress
             val automatic = if (saved == null) profile.playbackAddress(settings) else null
             automatic?.cmsPlayerKey()?.let { key ->
@@ -156,6 +171,12 @@ internal class PlayerWeb(
             }
         }
         if (request.method != Method.POST) return reply(Response.Status.NOT_FOUND, "Page not found.")
+        if (path == "/site-maintenance") {
+            if (request.headers["origin"] != null || request.headers["x-fluxo-maintenance"] != "1") {
+                return reply(Response.Status.FORBIDDEN, "Invalid maintenance request.")
+            }
+            return siteAction(form(request)?.get("ticket").orEmpty())
+        }
         if (request.headers["origin"] != origin) return reply(Response.Status.FORBIDDEN, "Invalid request origin.")
         val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Invalid form data.")
         if (path == "/login") return login(fields["code"].orEmpty(), fields["_submission"], cookies)
@@ -245,6 +266,45 @@ internal class PlayerWeb(
         if (frame == null) return reply(Response.Status.SERVICE_UNAVAILABLE, "No playback image is available. Try again.")
         return newFixedLengthResponse(Response.Status.OK, "image/jpeg", frame.jpeg.inputStream(),
             frame.jpeg.size.toLong()).withSecurityHeaders()
+    }
+
+    private fun siteAction(ticket: String): Response {
+        synchronized(this) {
+            if (siteRequestInProgress || actionInProgress) return reply(Response.Status.CONFLICT, "The Player is busy.")
+            siteRequestInProgress = true
+        }
+        return try {
+            val order = siteMaintenance.claim(ticket) ?: return reply(Response.Status.FORBIDDEN, "No matching site order.")
+            val name = order.getString("action")
+            if (name == "screenshot") {
+                val result = CompletableFuture<PlayerCommandResult>()
+                capture(result::complete)
+                val image = result.get(8, TimeUnit.SECONDS) as? PlayerCommandResult.Captured
+                    ?: return reply(Response.Status.SERVICE_UNAVAILABLE, "No playback image is available.")
+                return newFixedLengthResponse(Response.Status.OK, "image/jpeg", image.jpeg.inputStream(),
+                    image.jpeg.size.toLong()).withSecurityHeaders()
+            }
+            val parameters = order.getJSONObject("parameters")
+            val arguments = if (name == "display") {
+                mapOf("mode" to parameters.getString("mode")).let { mode ->
+                    if (parameters.has("rotation")) mode + ("rotation" to parameters.getString("rotation")) else mode
+                }
+            } else emptyMap()
+            val path = when (name) {
+                "startDemo" -> "/site-demo-start"
+                "endDemo" -> "/site-demo-end"
+                "display" -> "/display-output"
+                else -> return reply(Response.Status.FORBIDDEN, "Unsupported maintenance action.")
+            }
+            val result = CompletableFuture<String?>()
+            action(path, arguments, result::complete)
+            val error = result.get(12, TimeUnit.SECONDS)
+            if (error == null) reply(Response.Status.NO_CONTENT, "") else reply(Response.Status.CONFLICT, error)
+        } catch (_: Exception) {
+            reply(Response.Status.SERVICE_UNAVAILABLE, "The maintenance request did not complete.")
+        } finally {
+            synchronized(this) { siteRequestInProgress = false }
+        }
     }
 
     private fun form(request: IHTTPSession): Map<String, String>? {

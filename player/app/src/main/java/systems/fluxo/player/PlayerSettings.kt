@@ -85,6 +85,17 @@ internal class PlayerSettings(context: Context) {
         get() = preferences.getString("start_url", null)?.let(StartAddress::parse)
 
     @Synchronized
+    fun consumeSiteOrder(id: String, expires: Long): Boolean {
+        if (!id.matches(Regex("[0-9a-f]{32}"))) return false
+        val now = System.currentTimeMillis() / 1000
+        val old = preferences.getStringSet("site_orders", emptySet()).orEmpty()
+        val active = old.filter { (it.substringAfterLast(':').toLongOrNull() ?: 0) > now }.toMutableSet()
+        if (active.size >= 32 || active.any { it.substringBefore(':') == id }) return false
+        active.add("$id:$expires")
+        return preferences.edit().putStringSet("site_orders", active).commit()
+    }
+
+    @Synchronized
     fun managedPlaybackKey(): String {
         preferences.getString("managed_playback_key", null)?.let { return it }
         val bytes = ByteArray(14).also(SecureRandom()::nextBytes)

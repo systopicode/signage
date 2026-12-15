@@ -95,8 +95,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
-AGENT = '0.7.6'
+AGENT = '0.7.7'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -143,6 +144,10 @@ class Agent:
         self.content_only = bool(config.get('content_only'))
         if self.content_only and (urllib.parse.urlsplit(self.hub).scheme != 'https' or config.get('insecure')):
             raise ValueError('Production content delivery requires verified HTTPS.')
+        if self.content_only:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from fluxo import maintenance
+            self.maintenance = maintenance
         self.data = config.get('data', '/var/lib/signage')
         self.centrifugo = config.get('centrifugo') or {}
         self.content_events_key = config.get('content_events_key', '') if self.content_only else ''
@@ -191,12 +196,12 @@ class Agent:
     # ---- the hub ----------------------------------------------------
 
     def request(self, call, body=None, headers=None, timeout=60):
-        data = None if body is None else json.dumps(body).encode()
+        data = body if isinstance(body, bytes) else (None if body is None else json.dumps(body).encode())
         request = urllib.request.Request(self.hub + call, data=data, method='GET' if body is None else 'POST')
         request.add_unredirected_header('X-Signage-Key', self.key)
         request.add_header('User-Agent', 'signage-agent/' + AGENT)
         if body is not None:
-            request.add_header('Content-Type', 'application/json')
+            request.add_header('Content-Type', 'application/octet-stream' if isinstance(body, bytes) else 'application/json')
         for name, value in (headers or {}).items():
             request.add_header(name, value)
         try:
@@ -236,6 +241,9 @@ class Agent:
             local = self.local_players()
             body['screenshotRoutes'] = None
             body['managedPlayers'] = {}
+            window = self.maintenance.grant()
+            if window:
+                body['maintenanceGrant'] = window
             if local is not None:
                 # Both reports use the same verified version and key lookup.
                 active_keys = {hashlib.sha256(key.encode()).hexdigest(): key for key in self.player_keys()}
@@ -282,7 +290,7 @@ class Agent:
     def local_players():
         try:
             with open(DEVICE_REPORT, 'rb') as source:
-                report = json.loads(source.read(65_537))
+                report = json.loads(source.read(384 * 1024 + 1))
             if (not isinstance(report, dict) or report.get('lan_mode') != 'isoliert'
                     or not 0 <= time.time() - report['updated_at'] <= 95):
                 return None
@@ -314,7 +322,8 @@ class Agent:
                 managed[key] = {'id': number, 'name': name}
             playback[key] = {'online': True, 'url': player.get('cms_page'),
                              'version': player.get('cms_version'), 'time': timestamp}
-            for field in ('display', 'rotation', 'page_scrolling'):
+            for field in ('display', 'rotation', 'page_scrolling', 'playback_area', 'display_modes',
+                          'preferred_display_mode', 'display_rotation'):
                 if field in player:
                     playback[key][field] = player[field]
         return ({key: value for key, value in managed.items() if key not in ambiguous},
@@ -807,6 +816,18 @@ class Agent:
 
     def round(self):
         answer = self.report()
+        if self.content_only:
+            maintenance = self.maintenance
+            maintenance.clean(self.data)
+            command = maintenance.verified(answer.get('maintenance'), (answer.get('server') or {}).get('id'), maintenance.grant())
+            if command is not None:
+                outcome = maintenance.result(self.data, command)
+                try:
+                    with self.request(f"maintenance/{outcome['id']}", base64.b64decode(outcome['image']),
+                                      {'X-Fluxo-Result': 'applied' if outcome['ok'] else 'failed'}, timeout=12):
+                        maintenance.clear_result(self.data)
+                except HubError as error:
+                    log('maintenance result:', error)
         # commands first: a fetch can take long
         done = len(self.commands['done'])
         self.carry_out(answer.get('commands'))

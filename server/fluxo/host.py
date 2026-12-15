@@ -521,6 +521,17 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	}}
 	{public_certificate}
 	{content_events_config(relay_secret)}
+	@maintenance_ticket {{
+		method GET
+		remote_ip {site.subnet}
+		path_regexp ticket ^/[.]well-known/fluxo-maintenance/([0-9a-f]{{64}})$
+	}}
+	handle @maintenance_ticket {{
+		root * {cms_site.parent / 'maintenance-tickets'}
+		rewrite * /{{re.ticket.1}}.json
+		header Cache-Control "no-store"
+		file_server
+	}}
 	@relay path /connection/websocket /connection/websocket/
 	handle @relay {{
 		rewrite * /connection/websocket

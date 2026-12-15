@@ -197,7 +197,15 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                 <?= Field::select('Activate', 'autoActivate', $server->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged'], '', 'Choose when a verified version starts playing.') ?>
                 <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
                 <?php if ($server->contentOnly) { ?>
-                    <?= Field::readonly('Mode', 'Content delivery', '', 'Use the site maintenance tools for device actions.') ?>
+                    <?= Field::readonly('Mode', 'Content delivery') ?>
+                    <?php if ($mayOperate) { ?>
+                        <div class="cmsBoxActions is-start">
+                            <button type="button" class="button" data-cms-action data-on_click="maintenanceKey"><i class="cmsIcon cmsIcon-key" aria-hidden="true"></i><span>Show CMS maintenance key</span></button>
+                        </div>
+                        <?php if ($this->maintenanceKey !== null) { ?>
+                            <?= Field::readonly('CMS maintenance key', $this->maintenanceKey, '', 'Copy this key to Server Config → CMS maintenance, then select the Player.') ?>
+                        <?php } ?>
+                    <?php } ?>
                 <?php } ?>
                 <?= Field::textarea('Notes', 'notes', $server->notes, '') ?>
             </div>

@@ -16,15 +16,28 @@ record first. An interruption can leave an unknown outcome. Check the
 device before issuing another command. The existing hub pairing key serves
 content delivery and device reports.
 
-## Requirements for enabling CMS maintenance on appliances
+## Enable CMS maintenance for one Player
+
+1. In the CMS, open **Signage → Devices → server → Advanced → Server settings**.
+   Choose **Show CMS maintenance key** and copy the displayed public key and server ID.
+2. Sign in to **Server Config → CMS maintenance**, paste the key and select
+   the paired Player. Choose **Open maintenance**. The window lasts ten
+   minutes. **End maintenance** revokes it locally.
+3. In the CMS, select that Player. Under **Screen**, take a screenshot or
+   start or end the demo. The screenshot appears in **Screen** for the operator
+   who requested it. The demo ends automatically after 90 seconds.
+4. Under **Advanced → Display and interaction**, compare the reported signal
+   and playback size. If the Player offers native display modes, select one
+   and choose **Apply to Player**. System rotation is offered where Android
+   grants the required permission. This action works independently of content publishing.
+
+## Security controls
 
 - **Site approval.** A site administrator opens a maintenance window
-  in Server Config for a specific operator scope, device and set of
-  actions. Default to disabled and cap the initial window at ten minutes.
-  The appliance enforces expiry and accepts
-  immediate local revocation. Keep content publishing and device operation
-  as separate CMS permissions. Use the site administrator's existing login
-  and the CMS operator's named, MFA-protected session.
+  in Server Config for a single device. The window defaults to disabled and
+  expires after ten minutes. The appliance accepts immediate local revocation.
+  The CMS requires an authenticated `cmsAdmin` for these operations. Enforce
+  the site's MFA policy for CMS operator accounts.
 - **Trust and transport.** The appliance initiates HTTPS to the paired hub.
   Keep inbound WAN ports closed and retain the separate WireGuard path for
   manual maintenance. Pair a distinct maintenance signing identity and
@@ -36,52 +49,32 @@ content delivery and device reports.
   the CMS operator's rights. The appliance verifies the signature and local
   grant before execution. The paired Player verifies the site's identity,
   the exact target, freshness and the permitted operation. Use explicit
-  methods for each action. Screen capture and the test pattern are the
-  first operations. Keep shell, reboot and network changes outside that
-  operation set. Limit the number of outstanding commands and screen
-  captures per appliance.
-- **Recovery.** Centrifugo carries wake-ups. The authenticated mailbox
-  remains authoritative and is checked on reconnect. Deduplicate commands
-  by pairing and command ID. Refuse an expired, revoked or ambiguous
-  request when the connection returns. Give the test pattern a local
-  deadline so the Player restores its previous playback even if the
-  connection drops. Preserve the active content version during a hub
-  outage.
+  methods for screen capture, the timed test pattern, and Android display
+  settings. The mailbox allows one pending operation per appliance.
+- **Recovery.** The appliance reads the authenticated mailbox with its outgoing
+  status report and after reconnecting. The Centrifugo wake-up for appliances
+  remains a separate transport change. Orders expire after at most 40 seconds.
+  The appliance records the command ID before execution. The app records the ID
+  before acting. The demo timer and the active content continue running locally
+  during a hub outage.
 - **Results and privacy.** Start actions through authenticated state-changing
-  requests with CSRF protection. Audit the operator, site, device, grant,
-  action, timestamps and result. Use the existing 768 KiB limit for
-  screenshots and a retention limit of five minutes. Deliver them only
-  to authorized CMS sessions over HTTPS, with caching disabled. Keep
-  screenshots and credentials out of application logs.
+  requests with CSRF protection. Audit the operator, server, device, action,
+  order ID, timestamps and result. Screenshots are at most 768 KiB and remain
+  available for five minutes to the requesting operator while the grant is open.
+  An appliance report or a new request removes or replaces expired data.
+  Screen images and credentials stay out of the event log.
 
 ## First acceptance run
 
 Start with one CMS test site, one Fluxo Server and one paired target
-Player. Use a second Player or emulator to check device isolation. Keep
-the release limited to taking a screenshot and starting or ending a timed
-test pattern. Finish the integration in this order.
-
-1. Pair the CMS maintenance verification key in Server Config. Expose a
-   separate permission in the CMS and a local ten-minute maintenance
-   grant limited to the test Player. Show when the grant expires and
-   provide a local way to end it immediately.
-2. Queue signed orders in the database and send a wake-up over the
-   appliance's outgoing Centrifugo connection. Use a short-lived,
-   subscribe-only credential for that appliance. Transmit the order via
-   the authenticated mailbox. On reconnect, the appliance checks the
-   mailbox and validates both the signature and its local grant before
-   forwarding an action.
-3. Give the paired Player a dedicated interface for these three operations
-   on the existing verified LAN connection. Authenticate the site from
-   the Player side during setup as well. Keep the PIN login for direct
-   Config use. Return the result to the CMS with its command ID so the UI
-   can show *Pending*, *Applied*, *Expired* or *Failed*.
+Player. Use a second Player or emulator to check device isolation.
 
 | Test | Expected outcome |
 |---|---|
 | Ordinary CMS editor or maintenance grant closed | The CMS cannot queue the action. The appliance rejects any stale order from a closed grant. |
 | Open the grant for Player A and request a screenshot | The CMS shows the current output of A. The response is session-protected and expires. |
 | Request a test pattern on A, then end it | A returns to playback. A second Player continues playing its assigned content. |
+| Apply a supported output mode from the CMS | The signal reported by Android matches the mode requested for playback. A rejected mode restores the previous preference. |
 | Disconnect the WAN with the test pattern running | The Player restores playback when its local timer expires. The site continues to serve its last verified content. |
 | Queue an action, revoke the grant or let it expire, then reconnect | The old action is discarded. The CMS shows the outcome without rerunning it. |
 | Use an invalid signature, a different target or a completed command ID | The device refuses the action and the result is auditable. |
