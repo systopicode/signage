@@ -3,3 +3,5 @@
 *.deb
 *.img.xz
 *.dmg
+rkdeveloptool-*
+rk3588_spl_loader_*.bin

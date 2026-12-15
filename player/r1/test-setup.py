@@ -75,18 +75,19 @@ class Setup(unittest.TestCase):
         self.assertNotEqual(self.simulate().returncode, 0)
         self.assertEqual(self.log.read_text(), "")
 
-    def test_emmc(self):
-        (self.root / "sys/block/mmcblk1/device/type").write_text("MMC")
-        result = self.simulate("sd")
+    def test_refuse_sd(self):
+        (self.root / "sys/block/mmcblk1/device/type").write_text("SD")
+        result = self.simulate("emmc")
         self.assertIn("eMMC", result.stderr)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.log.read_text(), "")
 
-    def test_sd(self):
+    def test_emmc(self):
+        (self.root / "sys/block/mmcblk1/device/type").write_text("MMC")
         (self.root / "home/signage/.Xauthority").unlink()
         (self.root / "home/signage").rmdir()
         for _ in range(2):
-            run = self.simulate("sd")
+            run = self.simulate("emmc")
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("enable fluxo-r1-preview.timer", self.log.read_text())
             self.assertEqual((self.root / "boot/armbianEnv.txt").read_text().count("panthor-gpu"), 1)
@@ -96,7 +97,7 @@ class Setup(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.target(address)
         with self.assertRaises(ValueError):
-            app.check(self.root / "install-r1.sh", DIGEST)
+            app.flash_r1.check(self.root / "install-r1.sh", DIGEST)
 
 
 STUBS = r"""

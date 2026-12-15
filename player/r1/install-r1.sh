@@ -49,22 +49,22 @@ case "$mode" in
             fail 'Insel 02 ist nicht erreichbar. Uhrzeit und Internet prüfen.'
         dpkg --dry-run --install "$pkg" || fail 'Die vorhandene Installation braucht weitere Pakete.'
         ;;
-    sd)
-        # Both / and /boot must be on the same physical SD. Never modify eMMC boot files.
+    emmc)
+        # Both / and /boot must be on the same internal eMMC.
         root=$(findmnt -rn -o MAJ:MIN -T /)
         [ "$root" = "$(findmnt -rn -o MAJ:MIN -T /boot/armbianEnv.txt)" ] || fail 'Getrenntes Bootmedium.'
         disk=$(lsblk -ndo PKNAME "/dev/block/$root")
-        [[ "$disk" =~ ^mmcblk[0-9]+$ ]] && [ "$(cat "/sys/block/$disk/device/type")" = SD ] ||
-            fail 'Das System läuft nicht auf einer microSD. Die eMMC bleibt unverändert.'
+        [[ "$disk" =~ ^mmcblk[0-9]+$ ]] && [ "$(cat "/sys/block/$disk/device/type")" = MMC ] ||
+            fail 'Das System läuft nicht auf der internen eMMC.'
         [ -f /boot/armbianEnv.txt ] && [ ! -L /boot/armbianEnv.txt ] &&
             [ -f /boot/dtb/rockchip/overlay/rockchip-rk3588-panthor-gpu.dtbo ] ||
-            fail 'GPU-Overlay fehlt auf der Karte. Bitte Bootdateien prüfen.'
-        [ -f /var/lib/fluxo-r1-sd/setup ] || {
+            fail 'GPU-Overlay fehlt auf dem R1. Bitte Bootdateien prüfen.'
+        [ -f /var/lib/fluxo-r1-emmc/setup ] || {
             ! id signage >/dev/null 2>&1 && [ ! -e /home/signage ] && [ ! -e /etc/X11/default-display-manager ] &&
                 [ ! -e /etc/systemd/system/display-manager.service ] && [ -z "$installed" ] ||
-                fail 'Bitte eine frische Armbian-Minimal-Karte verwenden.'
-            install -d -m 700 /var/lib/fluxo-r1-sd
-            touch /var/lib/fluxo-r1-sd/setup
+                fail 'Bitte eine frische Armbian-Minimal-Installation verwenden.'
+            install -d -m 700 /var/lib/fluxo-r1-emmc
+            touch /var/lib/fluxo-r1-emmc/setup
         }
         echo 'Grafikpakete werden geladen. Das kann einige Minuten dauern.'
         export DEBIAN_FRONTEND=noninteractive
@@ -82,9 +82,9 @@ autologin-user=signage
 autologin-user-timeout=0
 autologin-session=openbox
 LIGHTDM
-        # The packaged service requires a logged-in X session. Wait for it on the SD only.
+        # The packaged service requires a logged-in X session. Wait for it after a fresh install.
         install -d "/etc/systemd/system/$unit.service.d"
-        cat > "/etc/systemd/system/$unit.service.d/sd.conf" <<'UNIT'
+        cat > "/etc/systemd/system/$unit.service.d/emmc.conf" <<'UNIT'
 [Unit]
 ConditionPathExists=
 ConditionPathExists=!/run/fluxo-insel02-test
@@ -97,7 +97,7 @@ esac
 dpkg -i "$pkg"
 mkdir -p /etc/chromium/policies/managed
 systemctl daemon-reload
-if [ "$mode" = sd ]; then
+if [ "$mode" = emmc ]; then
     if ! grep -Eq '^overlays= *([^ ]+ +)*panthor-gpu( |$)' /boot/armbianEnv.txt; then
         if grep -q '^overlays=' /boot/armbianEnv.txt; then
             sed -i '/^overlays=/s/$/ panthor-gpu/' /boot/armbianEnv.txt
@@ -119,7 +119,7 @@ TIMER
     systemctl daemon-reload
     systemctl enable "$unit.timer"
     systemctl set-default graphical.target
-    echo '4/4  Karte eingerichtet. R1 kontrolliert neu starten. Danach Insel 02 am Monitor prüfen.'
+    echo '4/4  R1 eingerichtet. R1 kontrolliert neu starten. Danach Insel 02 am Monitor prüfen.'
     exit 0
 fi
 if systemctl is-active --quiet "$old"; then

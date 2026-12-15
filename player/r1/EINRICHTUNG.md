@@ -1,31 +1,29 @@
-# R1 einrichten · Grafiktest Insel 02
+# R1 V3 · Vom Mac direkt auf die eMMC
 
-**Für den vorhandenen R1 reicht der Mac.** Den R1 mit dem Büro-LAN, Monitor und Strom verbinden. Bildschirm einschalten und warten, bis der Desktop oder die Insel zu sehen ist.
+**Keine microSD erforderlich.** Dieser Testassistent ist für den vorhandenen R1 V3 mit 32 GB eMMC und Armbian vorgesehen. Das Ziel ist die Grafikvorschau von Insel 02. Für die vollständige Player Config, CMS-Kopplung und Offline-Wiedergabe ist weitere Entwicklung nötig.
 
-1. Im Ordner `r1` auf **R1 einrichten.command** doppelklicken.
-2. Zweimal die Eingabetaste drücken. Damit bleiben Option **1** und die bisherige IP eingestellt.
-3. Die angezeigte Adresse prüfen. **j** und die Eingabetaste drücken. Falls gefragt, das Gerätepasswort des R1 eingeben. Beim Tippen sieht man keine Zeichen.
-4. Bei **4/4** auf dem Bildschirm wischen, Menü öffnen und einen Film testen. Bleibt die Seite leer oder erscheint ein Fehler, die letzte Meldung fotografieren.
+## Morgen starten
 
-Auf dem Referenzgerät ersetzt der Starter einen laufenden temporären Insel-02-Test. Der Start bleibt dort manuell. Bei einer geänderten DHCP-Adresse die neue lokale IP eingeben. Der Starter prüft weiterhin den bisherigen SSH-Schlüssel. Wenn die Gerätekennung nicht passt, abbrechen und die Zuordnung prüfen.
+1. **R1 einrichten.command** doppelklicken. **2** eingeben und die Eingabetaste drücken. Der Starter prüft das Armbian-Image, die DEB und die USB-Dateien lokal.
+2. Andere Rockchip-Geräte abziehen. R1 herunterfahren und stromlos machen. Den OTG-Schalter unten auf **1** stellen. Den blauen USB-Anschluss mit dem [dedizierten R1-Datenkabel laut Hersteller](https://wiki.youyeetoo.com/en/r1/burnemmc) an den Mac anschließen. Der Hersteller nennt für den Mac ein USB-A-auf-A-Datenkabel mit USB-C-Adapter. Bei unklarer Belegung zuerst das Kabel prüfen.
+3. **Recovery** gedrückt halten, das R1-Netzteil anschließen und nach zwei bis drei Sekunden loslassen. Im Starter die Eingabetaste drücken. Erwartet wird **Loader**. Bei **Maskrom** ist ein zusätzlicher RK3588-Lader im RAM nötig. Dieser alternative Weg ist auf dem Gerät ungetestet.
+4. Die angezeigte Größe prüfen und die Sicherung mit **j** starten. Rund 36 GiB auf dem Mac freihalten. Der Assistent liest den eMMC-Nutzerspeicher zweimal. Dieser Vorgang kann länger dauern.
+5. **Erst nach erfolgreicher Sicherung** fordert der Starter zur Eingabe von **R1** auf. Das bestätigt die Neuinstallation und den Verlust des bisherigen Systems. Jede andere Eingabe bricht vor dem Schreiben ab. Strom und USB angeschlossen lassen, bis das neue Image vollständig zurückgelesen und geprüft ist.
+6. Erst nach der Erfolgsmeldung das USB-Datenkabel trennen, R1 ausschalten, OTG wieder auf HOST stellen und mit Monitor und LAN starten. Für die Ersteinrichtung ein isoliertes Testnetz mit Internet oder einen direkt am Mac angeschlossenen Ethernet-Adapter mit Internetfreigabe verwenden.
+7. Die neue IP-Adresse im Starter eingeben. Ohne Tastatur am Board die [Armbian-Erstanmeldung](https://docs.armbian.com/getting-started/first-boot-and-login/) auf dem Mac mit **j** öffnen. Die Geräteidentität am direkten Anschluss prüfen. Das Armbian-Initialpasswort beim ersten Login sofort ändern. Einen Administrator anlegen, den Namen **signage** für den Kiosk freilassen. Mit **exit** zum Assistenten zurückkehren. Bei einer Unterbrechung mit **3** fortsetzen.
+8. Den neuen Administrator angeben und die Installation bestätigen. Das Passwort kann für sudo erneut erforderlich sein. Der Assistent prüft, dass Debian auf der internen eMMC läuft, und richtet die Grafik, Chromium und den Autostart ein. Nach **4/4** kontrolliert neu starten. Insel 02, Wischen, Kapitel, Film und erneuten Start zweimal prüfen.
 
-## Frischer Aufbau auf einer zweiten Karte
+**Option 1** startet nur die Vorschau auf dem ursprünglichen R1 mit laufender X11-Sitzung und bekanntem SSH-Schlüssel. **Option 3** führt nur den LAN-Teil für das frisch installierte System aus. Beide Wege kommen ohne USB-Schreibzugriff aus.
 
-Für diesen Weg sind eine leere microSD, ein Kartenleser für den Mac, ein Bildschirm, eine USB-Tastatur für den Erststart und Internet erforderlich. Die Karte wird beim Schreiben gelöscht. Die funktionierende eMMC für den Vergleich erhalten. Auf dem einzigen Gerät erst nach einem erfolgreichen Start und einer geprüften Wiederherstellung über ein späteres Überschreiben der eMMC entscheiden.
+## Wenn etwas schiefgeht
 
-1. **R1 einrichten.command → 2** prüft das lokale Armbian-Image und den [Armbian Imager](https://github.com/armbian/imager/releases/tag/v2.5.1). Der Finder markiert die Image-Datei. Falls nötig die App in Programme ziehen und starten.
-2. Im [Imager](https://docs.armbian.com/getting-started/writing-the-image/) das markierte lokale Image für **Youyeetoo R1 V3** und ausschließlich die leere microSD wählen. Größe und Namen prüfen. Schreiben und Verifikation abwarten. Die Karte auswerfen. Eine macOS-Rückfrage zum Initialisieren der Linux-Karte ablehnen.
-3. R1 herunterfahren, stromlos machen, Karte einstecken und wieder einschalten. Falls der bisherige Desktop erscheint, anhalten. Der SD-Start auf diesem Board ist noch zu bestätigen.
-4. Beim [Armbian-Erststart](https://docs.armbian.com/getting-started/first-boot-and-login/) einen eigenen Administrator anlegen. Den Namen **signage** für den Kiosk freilassen. Am R1 mit `hostname -I` die LAN-Adresse anzeigen und mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` den Fingerabdruck ablesen.
-5. Am Mac **R1 einrichten.command → 3** wählen. IP und Administrator eingeben. Den SSH-Fingerabdruck mit der Anzeige am R1 vergleichen und nur bei Übereinstimmung bestätigen. Der Starter prüft das Startmedium und installiert die Grafikpakete. Für sudo kann das Passwort erneut erforderlich sein.
-6. Erst bei **4/4** den R1 über `sudo reboot` neu starten. Die Vorschau soll nach der grafischen Anmeldung automatisch erscheinen. Zweimal testen. Die eMMC bleibt als bisheriges System erhalten. Für die Rückkehr herunterfahren, Strom trennen, Karte entnehmen und einschalten.
+- Bei einer unerwarteten Gerätekennung oder fehlender eMMC-Erkennung anhalten. Die USB-Kennung identifiziert nur die Chipfamilie. Der Starter verlangt zusätzlich R1-Merkmale im Bootbereich und das bekannte GPT-/ext4-Layout. Leere oder anders eingerichtete Boards werden abgewiesen.
+- Bei Schreib- oder Lesefehlern USB und Strom angeschlossen lassen. Meldung und Sicherung aufheben. Keine weiteren Löschversuche starten. Die Sicherung unter `~/Library/Application Support/Fluxo/R1-Backups/` enthält private Gerätedaten und Schlüssel. Sie liegt als unverschlüsseltes Rohabbild in einem privaten lokalen Ordner. Ausschließlich auf einem geschützten Mac aufbewahren. Vollständig geprüfte Sicherungen enthalten `R1-emmc.img` und `SHA256SUMS`. Eine Datei mit Endung `.partial` ist keine abgeschlossene Sicherung.
+- Die Sicherung umfasst den adressierbaren eMMC-Nutzerspeicher einschließlich der dortigen Bootdaten. Separate Hardware-Bootpartitionen und SPI sind ausgenommen. Eine echte Rücksicherung und der erste Start stehen noch aus. Das Schreiben des neuen Images ist keine sichere Löschung aller alten Speicherblöcke.
+- Nach dem Start zeigt `journalctl -b -u fluxo-r1-preview -u lightdm -n 60` die letzten Meldungen. Kühlung vor längeren Tests montieren. Die Vorschau erfordert die erreichbare Staging-Seite.
 
-## Testumfang
+## Lokale Prüfung und Herkunft
 
-Der Starter richtet die **Grafikvorschau** ein. Sie benötigt die erreichbare Staging-Seite. Die Vorschau hat noch keine eigene CMS-Kopplung, Player Config oder Offline-Wiedergabe. Die DEB wird über eine feste SHA-256-Prüfsumme geprüft. Sie ist noch nicht separat signiert. Nur im Testnetz verwenden.
+`./R1\ einrichten.command --check` prüft die lokalen Dateien ohne Verbindung zum Gerät. Die Tests `python3 -B test-flash.py` und `python3 -B test-setup.py` benutzen temporäre Dateien und simulierte Geräte.
 
-Die SD-Einrichtung lädt Pakete aus den konfigurierten Armbian- und Debian-Quellen. Vor dem Vergleich Kernel, Mesa, Chromium und GPU-Beschleunigung mit der Referenz in README.md abgleichen. Für den Langzeittest erst die Kühlung montieren. Bei Problemen am R1 mit `journalctl -b -u fluxo-r1-preview -u lightdm -n 60` die letzten Meldungen prüfen.
-
-## Lokale Prüfung
-
-`./R1\ einrichten.command --check` prüft das DEB und die Syntax des Installers ohne SSH. Die Simulation `python3 -B test-setup.py` verwendet temporäre Verzeichnisse. Die Datei `r1.known_hosts` enthält den öffentlichen SSH-Schlüssel des Referenzgeräts. Die Dateien für SSH, DEB, Image und Imager werden separat im lokalen Testpaket abgelegt. Das Image kann alternativ im vorhandenen Mac-Archiv unter `Downloads/Fluxo-Archiv/R1-2026-12-15` bleiben.
+Das Mac-Paket enthält den mit dem NanoPi-Buildverfahren aus [Rockchip 304f073](https://github.com/rockchip-linux/rkdeveloptool/tree/304f073752fd25c854e1bcf05d8e7f925b1f4e14) erstellten ARM64-Client, den optionalen [RK3588-Loader](https://dl.radxa.com/rock5/sw/images/loader/), den öffentlichen SSH-Schlüssel der Referenz und die über SHA-256 geprüfte, separat unsignierte DEB. Das zuvor signaturgeprüfte Armbian-Image für R1 V3 liegt entweder neben dem Starter oder im Mac-Archiv unter `Downloads/Fluxo-Archiv/R1-2026-12-15`. Keine NanoPi-Firmware auf den R1 schreiben.
