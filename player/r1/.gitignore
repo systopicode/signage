@@ -1,0 +1,5 @@
+*.known_hosts
+*.known_hosts.old
+*.deb
+*.img.xz
+*.dmg
