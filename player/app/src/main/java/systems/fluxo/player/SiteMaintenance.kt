@@ -5,11 +5,11 @@ import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 
 /** Load a single order from the already paired, TLS-verified server. */
-internal class SiteMaintenance(private val profile: PlayerOfficeProfile, private val settings: PlayerSettings) {
-    val available: Boolean get() = profile.server != null && settings.deviceId != null
+internal class SiteMaintenance(private val server: StartAddress?, private val settings: PlayerSettings) {
+    val available: Boolean get() = server != null && settings.deviceId != null
 
     fun claim(ticket: String): JSONObject? {
-        val host = profile.server?.let { URI(it.url).host } ?: return null
+        val host = server?.let { URI(it.url).host } ?: return null
         val device = settings.deviceId ?: return null
         if (!ticket.matches(Regex("[0-9a-f]{64}"))) return null
         val endpoint = URI("https", null, host, -1, "/.well-known/fluxo-maintenance/$ticket", null, null)

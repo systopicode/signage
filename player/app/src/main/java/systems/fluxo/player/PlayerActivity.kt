@@ -121,7 +121,7 @@ class PlayerActivity : Activity() {
             playerWeb = null
             val web = PlayerWeb(
                 profile, settings, officeDisplay::state, DeviceProfile.appVersion(this@PlayerActivity),
-                playerWebLogo, playerWebAssets,
+                playerWebLogo, playerWebAssets, maintenanceServer = managementServer(),
                 status = {
                     val summary = playbackSummary
                     if (summary == PlaybackSummary.Playing && profile.server != null && settings.startAddress == null && cmsPlayback == null) {

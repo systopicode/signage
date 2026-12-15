@@ -30,6 +30,7 @@ internal class PlayerWeb(
     private val assets: Map<String, ByteArray>,
     private val status: () -> Pair<String, String>,
     private val viewport: () -> Pair<Int, Int>?,
+    maintenanceServer: StartAddress?,
     private val cmsPlayback: () -> CmsPlaybackReport? = { null },
     private val capture: ((PlayerCommandResult) -> Unit) -> Unit,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
@@ -44,7 +45,7 @@ internal class PlayerWeb(
     private var nextLoginAt = 0L
     private val loginTokens = linkedSetOf<String>()
     private val formTokens = linkedSetOf<String>()
-    private val siteMaintenance = SiteMaintenance(profile, settings)
+    private val siteMaintenance = SiteMaintenance(maintenanceServer, settings)
     private var siteRequestInProgress = false
     private data class Notice(val message: String, val style: String, val session: String?, val expiresAt: Long)
     private val notices = linkedMapOf<String, Notice>()
