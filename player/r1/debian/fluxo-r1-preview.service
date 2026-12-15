@@ -1,0 +1,19 @@
+[Unit]
+Description=Fluxo R1 graphics preview (Insel 02)
+After=graphical.target
+ConditionPathExists=/home/signage/.Xauthority
+ConditionPathExists=!/run/fluxo-insel02-test
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+User=signage
+WorkingDirectory=/home/signage
+Environment=DISPLAY=:0 XAUTHORITY=/home/signage/.Xauthority
+Environment=FLUXO_POLICY_FILE=/etc/chromium/policies/managed/fluxo-r1-preview.json
+RuntimeDirectory=fluxo-r1-preview
+RuntimeDirectoryMode=0700
+BindReadOnlyPaths=/usr/lib/fluxo-r1-preview/policies/managed/fluxo.json:/etc/chromium/policies/managed/fluxo-r1-preview.json
+ExecStart=/bin/sh /usr/lib/fluxo-r1-preview/preview.sh
+Restart=on-failure
+RestartSec=5s

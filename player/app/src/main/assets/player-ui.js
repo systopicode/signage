@@ -1,6 +1,12 @@
 const pending = document.querySelector("#pending");
 const playback = document.querySelector("#playback-state");
 if (playback) {
+  function showMetrics(values) {
+    for (const id of ["temperature", "storage"]) {
+      const field = document.getElementById(id);
+      if (field) field.textContent = values?.[id] || "Unavailable";
+    }
+  }
   async function refreshPlayback() {
     try {
       if (document.hidden || submitting) return;
@@ -11,10 +17,12 @@ if (playback) {
       }
       if (!response.ok) throw new Error("Status unavailable");
       const status = await response.json();
-      if (!["good", "warning", "error"].includes(status.style)) return;
+      if (!["good", "warning", "error"].includes(status.style)) throw new Error("Invalid status");
+      showMetrics(status);
       playback.className = "status-badge status-" + status.style;
       if (playback.textContent !== status.label) playback.textContent = status.label;
     } catch {
+      showMetrics(null);
       playback.className = "status-badge status-warning";
       if (playback.textContent !== "Status unavailable") playback.textContent = "Status unavailable";
     } finally {

@@ -64,6 +64,17 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <a class="button" href="<?= $e($siteOrigin . '/config/') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Server Config</span></a>
     <?php } ?>
 </header>
+<?php if (!$canPair) { ?>
+<section class="widget">
+    <header><h2>Server status</h2></header>
+    <main class="fieldGrid is-stack">
+        <?= Field::deviceMetrics($server->reported, $statusClass === 'is-online') ?>
+        <?php if ($server->lastSeen !== null) { ?>
+            <div class="field"><span>Last contact</span><time datetime="<?= $e($server->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($server->lastSeen)) ?></time></div>
+        <?php } ?>
+    </main>
+</section>
+<?php } ?>
 <?php if ($canPair) { ?>
 <section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
     <header><h2>Connect this server</h2></header>

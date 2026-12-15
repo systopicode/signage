@@ -49,6 +49,21 @@ final class Field
         return self::wrap($label, $control, $class, $hint);
     }
 
+    public static function deviceMetrics(array $report, bool $online): string
+    {
+        $data = \Systopic\Signage\Hub\DeviceMetrics::validated($report);
+        $temp = isset($data['temperatureC']) ? $data['temperatureC'] . ' °C' : 'Unavailable';
+        $disk = $data['disk'] ?? null;
+        $gib = static fn(int $bytes): string => number_format($bytes / 1073741824, 1) . '&nbsp;GiB';
+        $storage = $disk ? sprintf('%s of %s used (%d%%) · %s&nbsp;free', $gib($disk['used']), $gib($disk['total']),
+            round(100 * $disk['used'] / $disk['total']), $gib($disk['free'])) : 'Unavailable';
+        $tempLabel = !$online && isset($data['temperatureC']) ? 'Last reported CPU temperature' : 'CPU temperature';
+        $diskLabel = !$online && $disk ? 'Last reported storage' : 'Storage';
+        return '<div class="fieldGrid">'
+            . '<div class="field is-wide"><span>' . $tempLabel . '</span><div>' . $temp . '</div></div>'
+            . '<div class="field is-wide"><span>' . $diskLabel . '</span><div>' . $storage . '</div></div></div>';
+    }
+
     public static function readonly(string $label, mixed $value, string $class = '', string $hint = ''): string
     {
         $control = "<input type='text' readonly value='" . self::e($value) . "' onclick='this.select()'>";

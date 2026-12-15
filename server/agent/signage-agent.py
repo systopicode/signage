@@ -97,7 +97,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT = '0.7.7'
+AGENT = '0.7.8'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -230,7 +230,7 @@ class Agent:
             'versions': self.held(),
             'transfer': self.transfer,
             'error': self.error,
-            'disk': {'free': usage.free, 'total': usage.total},
+            'disk': {'free': usage.free, 'total': usage.total, 'used': usage.used},
             'players': players,
             'unknown': unknown,
             'done': done,
@@ -238,13 +238,15 @@ class Agent:
             **self.report_extra(),
         }
         if self.content_only:
-            local = self.local_players()
+            local = self.local_status()
+            if local and type(local.get('temperatureC')) is int:
+                body['temperatureC'] = local['temperatureC']
             body['screenshotRoutes'] = None
             body['managedPlayers'] = {}
             window = self.maintenance.grant()
             if window:
                 body['maintenanceGrant'] = window
-            if local is not None:
+            if local is not None and local['lan_mode'] == 'isoliert':
                 # Both reports use the same verified version and key lookup.
                 active_keys = {hashlib.sha256(key.encode()).hexdigest(): key for key in self.player_keys()}
                 body['screenshotRoutes'] = self.screenshot_routes(local, active_keys)
@@ -287,11 +289,11 @@ class Agent:
             return set()
 
     @staticmethod
-    def local_players():
+    def local_status():
         try:
             with open(DEVICE_REPORT, 'rb') as source:
                 report = json.loads(source.read(384 * 1024 + 1))
-            if (not isinstance(report, dict) or report.get('lan_mode') != 'isoliert'
+            if (not isinstance(report, dict) or report.get('lan_mode') not in ('isoliert', 'kundennetz')
                     or not 0 <= time.time() - report['updated_at'] <= 95):
                 return None
             if (not isinstance(report.get('device_id'), str) or not re.fullmatch(r'[0-9]{4}', report['device_id'])
@@ -323,7 +325,7 @@ class Agent:
             playback[key] = {'online': True, 'url': player.get('cms_page'),
                              'version': player.get('cms_version'), 'time': timestamp}
             for field in ('display', 'rotation', 'page_scrolling', 'playback_area', 'display_modes',
-                          'preferred_display_mode', 'display_rotation'):
+                          'preferred_display_mode', 'display_rotation', 'temperatureC', 'disk'):
                 if field in player:
                     playback[key][field] = player[field]
         return ({key: value for key, value in managed.items() if key not in ambiguous},

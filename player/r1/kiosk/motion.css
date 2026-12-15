@@ -1,0 +1,46 @@
+/* Avoid fading the cover in behind the opaque screensaver. */
+body.screensaver .splash { opacity: 0; visibility: hidden; transition: none; }
+
+/* Keep content composited while scrolling, but let the video overlay escape. */
+html[data-dekarium-scaled] [data-island=insel02] > main:not(:has(.lightbox[data-open])),
+[data-island=insel02] > header { will-change: opacity; }
+
+/* The preview has four chapters. Avoid repainting them together on long jumps. */
+[data-island=insel02] > main [data-chapter]:not(:has(.lightbox[data-open])) {
+    will-change: transform;
+}
+
+/* Closing the menu used to animate max-height during the chapter scroll. */
+[data-island=insel02] > header nav {
+    max-height: none;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .15s ease-out, visibility 0s .15s;
+}
+body.openNav [data-island=insel02] > header nav {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+
+/* Retain both independent periods without recalculating top and left per frame. */
+@media (prefers-reduced-motion: no-preference) {
+    html body.screensaver > .screensaver img {
+        top: 0;
+        left: 0;
+        animation-name: kioskX, kioskY;
+    }
+    @keyframes kioskX {
+        from { transform: translateX(0); }
+        to { transform: translateX(calc(100vw - 100%)); }
+    }
+    @keyframes kioskY {
+        from { translate: 0 0; }
+        to { translate: 0 calc(100vh - 100%); }
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-island=insel02] > header nav { transition: none; }
+}

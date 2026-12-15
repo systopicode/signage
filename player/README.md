@@ -1,4 +1,15 @@
-# fluxo PLAYER für Android
+# fluxo PLAYER
+
+Wir entwickeln beide Player parallel. Sie verwenden dieselbe [CMS-Anbindung](CMS-INTEGRATION.md).
+
+| Plattform | Stand | Einrichtung und Tests |
+|---|---|---|
+| Android · APK | Aktiver Player mit WebView und Player Config | [APK bauen und installieren](#bauen-und-installieren) |
+| Debian ARM64 · DEB | Installierbare Grafikvorschau für den R1. Der vollständige Player ist in Entwicklung. | [Testpaket und Grafiktests](r1/README.md) und [Entwicklungsplan](R1-PLAN.md) |
+
+Änderungen an Kopplung, Statusmeldungen und Wartungsaktionen für beide Plattformen prüfen. Welche Version am Standort eingesetzt wird, entscheidet der Test auf der jeweiligen Hardware.
+
+## Android
 
 Für die Grundausspielung genügt der Browser auf dem Player-Gerät. Dort
 die veröffentlichte HTTPS-Kiosk-URL öffnen, etwa

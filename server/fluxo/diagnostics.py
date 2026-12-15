@@ -1,7 +1,6 @@
 """Lokale Betriebsprüfungen für den regelmäßig erneuerten Statusbericht."""
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -149,14 +148,6 @@ def cms_delivery_state():
     if not (host.CMS_CONFIG.is_file() or host.CMS_PAIRED_CONFIG.is_file()):
         return "unconfigured"
     return "running" if service_active(host.CMS_UNIT) else "stopped"
-
-
-def storage():
-    try:
-        total, _, free = shutil.disk_usage(host.DATA)
-    except OSError:
-        return None
-    return {"total": total, "free": free}
 
 
 def collect(site):

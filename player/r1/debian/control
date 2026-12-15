@@ -1,0 +1,10 @@
+Package: fluxo-r1-preview
+Version: 0.1.0~preview1
+Section: video
+Priority: optional
+Architecture: arm64
+Maintainer: Systopic <lars@systopic.net>
+Depends: chromium, python3, libx11-6, libxfixes3, x11-xserver-utils, systemd
+Description: Fluxo R1 graphics preview for the Dekarium test display
+ Starts the Insel 02 staging kiosk on an existing X11 session on request.
+ Requires an existing signage user. Does not enable autostart or CMS pairing.

@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import __version__, access, config, diagnostics, host, player_admin, release, usb
+from . import __version__, access, config, device_metrics, diagnostics, host, player_admin, release, usb
 from .media import atomic_write, locked, publish
 
 STATIC = Path(__file__).resolve().parents[1]
@@ -553,7 +553,7 @@ def write_device_status(_args):
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
     report.update(device_id=site.device_id, wireguard=diagnostics.wireguard_state(site, now),
-                  storage=diagnostics.storage(),
+                  temperatureC=device_metrics.temperature_c(), storage=device_metrics.storage(host.DATA),
                   lan_devices=player_admin.lan_devices(site, now, neighbors),
                   player_contacts=diagnostics.player_contacts(now),
                   player_admin=[player for player, _ in verified], updated_at=now,

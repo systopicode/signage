@@ -89,6 +89,7 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private val metrics by lazy { DeviceMetrics(applicationContext) }
     private val playerWebLogo by lazy { assets.open("fluxo-logo.svg").bufferedReader().use { it.readText() } }
     private val playerWebAssets by lazy {
         mapOf(
@@ -128,6 +129,7 @@ class PlayerActivity : Activity() {
                         getString(R.string.state_waiting_for_cms) to PlaybackSummary.Loading.style
                     } else getString(summary.label) to summary.style
                 },
+                metrics = metrics,
                 viewport = { playbackArea },
                 cmsPlayback = { cmsPlayback },
                 capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
@@ -557,6 +559,9 @@ class PlayerActivity : Activity() {
                     profile.androidApi, browser.ifEmpty { getString(R.string.unknown) },
                     profile.displayWidth, profile.displayHeight, "%.1f".format(profile.displayRefreshHz),
                 ))
+                val reading = metrics.read()
+                panels.body(this, getString(R.string.cpu_temperature, reading.temperatureText))
+                panels.body(this, getString(R.string.storage_used, reading.storageText))
                 panels.body(this, getString(R.string.patch_level, profile.securityPatch.ifEmpty { getString(R.string.unknown) }))
                 if (profile.television) panels.body(this, getString(R.string.tv_mode))
                 if (kiosk.locked) panels.body(this, getString(

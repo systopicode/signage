@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Fluxo Insel 02 – scroll diagnostics",
+  "version": "1.0",
+  "content_scripts": [{
+    "matches": ["https://staging.systopic.net/projects.signage/dekarium.screens/public/insel_02/*"],
+    "js": ["raf.js"],
+    "run_at": "document_start"
+  }]
+}

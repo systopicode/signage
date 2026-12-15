@@ -13,6 +13,8 @@
     <string name="office_setup_hint">Open Server Config and select this Player to configure it.</string>
     <string name="settings">Player Config</string>
     <string name="lock_config">Back to playback</string>
+    <string name="cpu_temperature">CPU temperature · %1$s</string>
+    <string name="storage_used">Storage · %1$s</string>
     <string name="device_settings">Device settings</string>
     <string name="playback">Playback</string>
     <string name="expanded">Expanded</string>

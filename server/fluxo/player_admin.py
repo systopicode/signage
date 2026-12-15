@@ -74,6 +74,14 @@ def probe(address, fingerprint):
                     player[key] = value
             if isinstance(state.get("pageScrolling"), bool):
                 player["page_scrolling"] = state["pageScrolling"]
+            temperature = state.get("temperatureC")
+            if type(temperature) is int and -40 <= temperature <= 150:
+                player["temperatureC"] = temperature
+            disk = state.get("disk")
+            if (isinstance(disk, dict) and all(type(disk.get(k)) is int for k in ("total", "used", "free"))
+                    and 0 < disk["total"] <= 2**53 - 1 and min(disk["free"], disk["used"]) >= 0
+                    and disk["used"] + disk["free"] <= disk["total"]):
+                player["disk"] = {k: disk[k] for k in ("total", "used", "free")}
             area = state.get("playbackArea")
             if (isinstance(area, dict) and all(type(area.get(key)) is int and 1 <= area[key] <= 16384
                                                for key in ("width", "height"))):

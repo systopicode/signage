@@ -139,15 +139,15 @@ final class Intake
                 'display' => self::text($info['display'] ?? null, 80),
                 'rotation' => self::text($info['rotation'] ?? null, 80),
                 'page_scrolling' => is_bool($info['page_scrolling'] ?? null) ? $info['page_scrolling'] : null,
-            ] + self::displayReport($info);
+            ] + self::displayReport($info) + DeviceMetrics::validated($info);
             $was = $player->lastSeen;
             // the time of its last word alone is nothing new: it says the same every minute
             $old = $player->reported;
             $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null,
                 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null, 'display' => $old['display'] ?? null,
                 'rotation' => $old['rotation'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null]
-                + self::displayReport($old);
-            $same = $old === array_diff_key($info, ['time' => 0]);
+                + self::displayReport($old) + DeviceMetrics::validated($old);
+            $same = self::shown($old) === self::shown($info);
             if (!empty($info['online'])) {
                 if ($was === null) {
                     $event('online', 'Player online for the first time', $player);
@@ -229,9 +229,8 @@ final class Intake
     }
 
     /**
-     * What the CMS shows of a report of a server: not the time it was sent,
-     * not the commands it confirms (they are settled on their own), the free
-     * disk space in percent, the players without the time of their last word.
+     * Small filesystem changes must not refresh the whole Devices editor.
+     * Compare at the precision displayed in Devices.
      *
      * @param array<string, mixed> $report
      * @return array<string, mixed>
@@ -239,14 +238,10 @@ final class Intake
     private static function shown(array $report): array
     {
         unset($report['time'], $report['done']);
-        if (is_array($report['disk'] ?? null)) {
-            $total = (float) ($report['disk']['total'] ?? 0);
-            $report['disk'] = $total > 0 ? [(int) round((float) ($report['disk']['free'] ?? 0) / $total * 100), $total] : null;
-        }
-        foreach ((array) ($report['players'] ?? []) as $key => $info) {
-            if (is_array($info)) {
-                unset($report['players'][$key]['time']);
-            }
+        if (isset($report['disk'])) {
+            $disk = DeviceMetrics::validated($report)['disk'] ?? null;
+            $report['disk'] = $disk ? [round(100 * $disk['used'] / $disk['total']), $disk['total'],
+                round($disk['used'] / 1073741824, 1), round($disk['free'] / 1073741824, 1)] : null;
         }
         return $report;
     }

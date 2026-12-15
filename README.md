@@ -9,7 +9,9 @@ CMS or Internet. WireGuard provides remote maintenance.
 Playback runs in a regular browser. Open the published HTTPS kiosk URL on
 the player device to show the page assigned in the CMS. The optional
 Android app opens the same URL and adds guided setup, PIN-protected
-settings and managed kiosk features on supported devices.
+settings and managed kiosk features on supported devices. Android (APK)
+and Debian ARM64 (DEB) are parallel development targets. The R1 currently
+runs a graphics preview. Its installable Debian Player is still in development.
 
 The [implementation status and operating notes](.cursor/docs/signage.md)
 and [design plan](.cursor/plans/signage.plan.md) are in German.
@@ -51,7 +53,8 @@ The package includes the following components.
   directory on the CMS host.
 - [fluxo SERVER](server/README.md) — Debian 13 installer and operations
   guide for the NanoPi R3S-LTS.
-- [fluxo PLAYER](player/README.md) — Android project and signed APK download.
+- [fluxo PLAYER](player/README.md) — Android build and signed APK download,
+  [Debian roadmap](player/R1-PLAN.md) and [R1 test results](player/r1/README.md).
 
 ```bash
 cd <project>

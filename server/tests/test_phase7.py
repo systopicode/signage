@@ -65,22 +65,39 @@ class Phase7Test(unittest.TestCase):
                                     "data": work, "content_only": True})
             with patch.object(agent, "DEVICE_REPORT", path), patch.object(instance, "player_keys", return_value={"lobby"}):
                 path.write_text(json.dumps(report))
-                self.assertEqual(instance.screenshot_routes(instance.local_players(), {digest: "lobby"}), {"server": "1001", "players": {digest: "1002"}})
+                self.assertEqual(instance.screenshot_routes(instance.local_status(), {digest: "lobby"}), {"server": "1001", "players": {digest: "1002"}})
                 path.write_text(json.dumps(report | {"player_admin": [player, player | {"id": "1003", "settings_id": "1003"}]}))
-                self.assertEqual(instance.screenshot_routes(instance.local_players(), {digest: "lobby"}), {"server": "1001", "players": {}})
+                self.assertEqual(instance.screenshot_routes(instance.local_status(), {digest: "lobby"}), {"server": "1001", "players": {}})
                 path.write_text(json.dumps(report | {"updated_at": time.time() - 150}))
-                self.assertIsNone(instance.local_players())
+                self.assertIsNone(instance.local_status())
+
+    def test_customer_network_reports_only_server_metrics(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "device.json"
+            path.write_text(json.dumps({"lan_mode": "kundennetz", "device_id": "1001", "updated_at": time.time(),
+                                        "temperatureC": 47, "player_admin": [{"managed_key": "fx-" + "1" * 28}]}))
+            instance = agent.Agent({"hub": "https://127.0.0.1/", "key": "fixture",
+                                    "data": work, "content_only": True})
+            with (patch.object(agent, "DEVICE_REPORT", path),
+                  patch.object(instance, "request", return_value=io.StringIO("{}")) as request):
+                instance.report()
+            report = request.call_args.args[1]
+            self.assertEqual(report["temperatureC"], 47)
+            self.assertEqual(report["players"], {})
+            self.assertEqual(report["managedPlayers"], {})
+            self.assertIsNone(report["screenshotRoutes"])
 
     def test_appliance_report_reads_active_player_keys_once_and_skips_stale_discovery(self):
         digest = hashlib.sha256(b"lobby").hexdigest()
-        local = {"device_id": "1001", "player_admin": [
-            {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest},
+        local = {"device_id": "1001", "lan_mode": "isoliert", "temperatureC": 47, "player_admin": [
+            {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest,
+             "temperatureC": 53, "disk": {"total": 100, "used": 35, "free": 60}},
         ]}
         with tempfile.TemporaryDirectory() as work:
             instance = agent.Agent({"hub": "https://127.0.0.1/", "key": "fixture",
                                     "data": work, "content_only": True})
             replies = [io.StringIO("{}"), io.StringIO("{}")]
-            with (patch.object(instance, "local_players", side_effect=[local, None]),
+            with (patch.object(instance, "local_status", side_effect=[local, None]),
                   patch.object(instance, "player_keys", return_value={"lobby"}) as player_keys,
                   patch.object(instance, "request", side_effect=replies) as request):
                 instance.report()
@@ -89,6 +106,11 @@ class Phase7Test(unittest.TestCase):
             first, second = [call.args[1] for call in request.call_args_list]
             self.assertEqual(first["screenshotRoutes"]["players"], {digest: "1002"})
             self.assertIn("lobby", first["players"])
+            self.assertEqual(first["players"]["lobby"]["temperatureC"], 53)
+            self.assertEqual(first["players"]["lobby"]["disk"]["used"], 35)
+            self.assertEqual(first["temperatureC"], 47)
+            self.assertNotIn("temperatureC", second)
+            self.assertIn("used", first["disk"])
             self.assertEqual(second["players"], {})
             self.assertIsNone(second["screenshotRoutes"])
 

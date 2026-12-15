@@ -28,6 +28,7 @@ internal class PlayerWeb(
     private val version: String,
     private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
+    private val metrics: DeviceMetrics,
     private val status: () -> Pair<String, String>,
     private val viewport: () -> Pair<Int, Int>?,
     maintenanceServer: StartAddress?,
@@ -107,10 +108,12 @@ internal class PlayerWeb(
         if (request.headers["host"] != authority || (query.isNotEmpty() && noticeToken == null)) {
             return reply(Response.Status.BAD_REQUEST, "Invalid address.")
         }
+        if (request.method == Method.GET && request.uri == "/favicon.ico") return reply(Response.Status.NO_CONTENT, "")
         if (request.method == Method.GET && request.uri == "/health") {
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
                 .put("config", "/config/").put("screenshot", true).put("siteMaintenance", siteMaintenance.available)
+            metrics.read().reportTo(state)
             val output = display()
             state.put("display", output.activeMode?.officeLabel() ?: "No active display")
             state.put("rotation", output.rotation?.label(output.activeMode))
@@ -150,7 +153,10 @@ internal class PlayerWeb(
                 if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
                 val (label, style) = status()
                 return response(Response.Status.OK, "application/json",
-                    JSONObject().put("label", label).put("style", style).toString())
+                    with(metrics.read()) {
+                        JSONObject().put("label", label).put("style", style)
+                            .put("temperature", temperatureText).put("storage", storageText).toString()
+                    })
             }
             if (isHome) {
                 val (signedIn, message) = synchronized(this) {
@@ -422,6 +428,10 @@ internal class PlayerWeb(
             ${if (current == null) deviceForm else """
             <section><h2>Playback</h2>
             <p><span id="playback-state" class="status-badge status-$playbackStyle" role="status">${escape(playbackLabel)}</span></p>
+            <dl class="device-metrics">
+              <div><dt>CPU temperature</dt><dd id="temperature">${escape(metrics.read().temperatureText)}</dd></div>
+              <div><dt>Storage</dt><dd id="storage">${escape(metrics.read().storageText)}</dd></div>
+            </dl>
             <form class="actions" method="post" action="./play">
               $token
               <button class="primary">Start playback</button>

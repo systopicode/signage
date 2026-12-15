@@ -134,7 +134,8 @@
         <div><dt>Software version</dt><dd>$software_version</dd></div>
         <div><dt>Active content version</dt><dd id="content-version">–</dd></div>
         <div><dt>CMS delivery</dt><dd id="cms-delivery">–</dd></div>
-        <div><dt>Storage available</dt><dd id="storage">–</dd></div>
+        <div><dt>CPU temperature</dt><dd id="temperature">–</dd></div>
+        <div><dt>Storage</dt><dd id="storage">–</dd></div>
       </dl>
       <h2>Service checks</h2>
       <dl id="service-checks"><div><dt>Server</dt><dd>–</dd></div></dl>
@@ -589,8 +590,16 @@
         : badge(vpn === 'inactive' ? 'Not configured' : 'Unavailable', 'warning'));
       const storage = status?.storage;
       const gib = bytes => (bytes / (1024 ** 3)).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' GiB';
-      document.getElementById('storage').textContent = storage
-        ? gib(storage.free) + ' free of ' + gib(storage.total) : 'Unavailable';
+      const temp = status?.temperatureC;
+      document.getElementById('temperature').textContent =
+        Number.isInteger(temp) && temp >= -40 && temp <= 150 ? temp + ' °C' : 'Unavailable';
+      const used = storage?.used ?? (storage?.total - storage?.free);
+      document.getElementById('storage').textContent =
+        Number.isSafeInteger(storage?.total) && storage.total > 0 && Number.isSafeInteger(used)
+        && used >= 0 && used <= storage.total && Number.isSafeInteger(storage.free)
+        && storage.free >= 0 && storage.free <= storage.total - used
+          ? gib(used) + ' of ' + gib(storage.total) + ' used (' + Math.round(100 * used / storage.total)
+            + '%) · ' + gib(storage.free) + ' free' : 'Unavailable';
       showPlayers(status);
       showLanDevices(status);
       showChecks(status);

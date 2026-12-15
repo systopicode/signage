@@ -13,7 +13,7 @@ use Systopic\Signage\Tables\Players\Model as Player;
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $player = $this->player;
 $server = $player->server;
-[, $status] = Signage::playerStatus($player);
+[$statusClass, $status] = Signage::playerStatus($player);
 $servers = array_map(static fn($s): string => (string) $s->name, $this->serversById());
 $pages = $this->pages;
 $node = $player->relationId('node');
@@ -105,6 +105,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <div class="field"><span><?= $playbackClass === 'playing' ? 'On screen' : 'Last reported on screen' ?></span>
             <div><?= $e($reportedPage ?? 'No playback reported') ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
         </div>
+        <?= Field::deviceMetrics($seen, $statusClass === 'is-online') ?>
         <?php if ($player->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
         <?php } ?>

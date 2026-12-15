@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from fluxo import access, cli, config, diagnostics, host, player_admin, usb
+from fluxo import access, cli, config, device_metrics, diagnostics, host, player_admin, usb
 from fluxo.media import active_version, prune_releases, publish
 
 
@@ -313,13 +313,14 @@ class WireGuardSetupTest(unittest.TestCase):
             with (self.subTest(route=route, link=link, handshake=handshake),
                   mock.patch.object(host, "load_site", return_value=site),
                   mock.patch.object(diagnostics, "collect", return_value={"checks": {"lan": "ok"}}),
-                  mock.patch.object(diagnostics, "storage", return_value={"total": 1024, "free": 512}),
+                  mock.patch.object(device_metrics, "temperature_c", return_value=47),
+                  mock.patch.object(device_metrics, "storage", return_value={"total": 1024, "used": 480, "free": 512}),
                   mock.patch.object(diagnostics, "command", side_effect=execute),
                   mock.patch.object(cli.time, "time", return_value=1000), mock.patch.object(cli, "atomic_write") as write):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                     {"device_id": SITE.device_id, "wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
-                                  "storage": {"total": 1024, "free": 512},
+                                  "temperatureC": 47, "storage": {"total": 1024, "used": 480, "free": 512},
                                   "player_contacts": [], "player_admin": [], "lan_devices": [],
                                   "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})
 
@@ -358,6 +359,43 @@ class WireGuardSetupTest(unittest.TestCase):
 
 
 class DiagnosticsTest(unittest.TestCase):
+    def test_temperature_uses_hottest_valid_cpu_or_soc_zone(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            self.assertIsNone(device_metrics.temperature_c(root))
+            for i, (name, value) in enumerate([("gpu", "84000"), ("cpu", "n/a"), ("soc", "190000"),
+                                               ("cpu-thermal", "47550"), ("soc-thermal", "46200"),
+                                               ("bigcore0-thermal", "51200")]):
+                zone = root / f"thermal_zone{i}"
+                zone.mkdir()
+                (zone / "type").write_text(name)
+                (zone / "temp").write_text(value)
+            self.assertEqual(device_metrics.temperature_c(root), 51)
+            (zone / "temp").unlink()
+            self.assertEqual(device_metrics.temperature_c(root), 48)
+
+    def test_storage_separates_used_and_available_space(self):
+        with mock.patch.object(device_metrics.shutil, "disk_usage", return_value=(100, 30, 65)):
+            self.assertEqual(device_metrics.storage("/data"), {"total": 100, "used": 30, "free": 65})
+        with mock.patch.object(device_metrics.shutil, "disk_usage", side_effect=OSError):
+            self.assertIsNone(device_metrics.storage("/missing"))
+
+    def test_optional_player_metrics_are_bounded(self):
+        with (mock.patch.object(player_admin, "pinned_connection") as connect,
+              mock.patch.object(player_admin, "connect_verified", return_value=True)):
+            response = connect.return_value.getresponse.return_value
+            response.status = 200
+            state = {"service": "fluxo-player", "config": "/config/", "id": "1002", "label": "Lobby"}
+            disk = {"total": 100, "used": 35, "free": 60}
+            response.read.return_value = json.dumps(state | {"temperatureC": 53, "disk": disk}).encode()
+            player = player_admin.probe("172.27.73.52", "fixture")
+            self.assertEqual((player["temperatureC"], player["disk"]), (53, disk))
+            for temp, used in [(True, -1), (200, 41), ("50", True)]:
+                response.read.return_value = json.dumps(state | {"temperatureC": temp, "disk": disk | {"used": used}}).encode()
+                player = player_admin.probe("172.27.73.52", "fixture")
+                self.assertNotIn("temperatureC", player)
+                self.assertNotIn("disk", player)
+
     def test_player_configuration_links_require_a_registered_lan_certificate(self):
         with tempfile.TemporaryDirectory() as work, mock.patch.object(player_admin, "REGISTRY", Path(work)):
             address = str(next(host_address for host_address in SITE.subnet.hosts() if str(host_address) != SITE.lan_ip))

@@ -27,6 +27,30 @@ manuell gespeicherte Start-URL hat Vorrang vor der automatischen Zuordnung.
 Die Server-Anmeldung, die Player-PIN und die CMS-Hub-Zugangsdaten haben
 verschiedene Aufgaben. [Server-Kopplung und Testablauf](../server/CMS-AGENT.md)
 
+## Temperatur und Speicher
+
+Unter **Signage → Devices** stehen die Messwerte für den Server in **Server status**
+und für jeden Player in **Screen**. Offline zeigt das CMS die zuletzt gemeldeten
+Werte mit dem Zeitpunkt des letzten Kontakts. Die Meldung erfolgt unabhängig
+von einer Veröffentlichung. Lokal stehen die Werte in **Server Config → Server
+and diagnostics**, **Player Config → Playback** und auf Android unter
+**Maintenance → Device details**.
+
+Die Temperatur ist der höchste gültige CPU-Wert, unter Linux einschließlich
+SoC. Android benötigt dafür Geräteinhaberrechte und eine Firmware mit
+zugänglichen CPU-Sensoren. Bei fehlendem Messwert erscheint **Unavailable**.
+Der Speicher bezieht sich auf das Dateisystem der Inhalte bzw. App-Daten.
+Reservierter Platz kann die verfügbare Menge verringern. Für ältere Server
+ohne Belegungswert schätzt das CMS die Belegung aus Gesamtgröße minus freiem Platz.
+
+Der Player ergänzt die bestehende Antwort auf `/health` optional um
+`temperatureC` (ganze °C) und `disk` mit `total`, `used` und `free` (Bytes).
+Der NanoPi übernimmt diese Felder für verifizierte Player im isolierten Netz.
+Im CMS-Bericht stehen dieselben Felder für den Server und unter dem jeweiligen
+Player-Schlüssel. Der Debian-Player kann dafür die Funktionen
+`temperature_c()` und `storage(datenverzeichnis)` aus
+[device_metrics.py](../server/fluxo/device_metrics.py) direkt übernehmen.
+
 ## Lokales Webinterface am Player
 
 Die APK stellt **Player Config** über HTTPS bereit. **Open Player Config**

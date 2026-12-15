@@ -201,10 +201,9 @@ final class Endpoint
                 $fields[$name] = mb_substr($report[$name], 0, 512);
             }
         }
-        foreach (['transfer', 'disk'] as $name) {
-            if (is_array($report[$name] ?? null)) {
-                $fields[$name] = array_filter($report[$name], 'is_int');
-            }
+        $fields += DeviceMetrics::validated($report);
+        if (is_array($report['transfer'] ?? null)) {
+            $fields['transfer'] = array_filter($report['transfer'], 'is_int');
         }
         foreach (['versions' => 'is_int', 'unknown' => 'is_string', 'done' => 'is_array', 'players' => 'is_array'] as $name => $type) {
             if (is_array($report[$name] ?? null)) {
