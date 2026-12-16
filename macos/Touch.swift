@@ -42,7 +42,7 @@ func run() throws {
             peer: ephemeral.publicKey.x963Representation, box: combined))
     case "open":
         guard input.count <= 16384 else { throw Failure.invalid }
-        context.localizedReason = "Fluxo · " + String(args[2].prefix(21)) + " freigeben"
+        context.localizedReason = "Fluxo · " + (args[2] == "R1-Signatur" ? "PLAYER-Signatur" : String(args[2].prefix(21))) + " freigeben"
         context.localizedFallbackTitle = ""
         let item = try JSONDecoder().decode(Envelope.self, from: input)
         let hardware = try HardwareKey(dataRepresentation: item.wrapped, authenticationContext: context)

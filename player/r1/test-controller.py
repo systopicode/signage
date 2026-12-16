@@ -12,6 +12,60 @@ import certificate
 
 
 class TrialTests(unittest.TestCase):
+    def test_approval_closes_screen_and_returns_to_playback(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(controller.site_link, "profile", return_value=Path(work)):
+            player = controller.Player.__new__(controller.Player)
+            player.screen = Path(work)/"code.html"
+            player.screen.touch()
+            player.play = Mock()
+            player.local = True
+            player.retry_link = None
+            pending = player.pairing = Mock(approved=True, key="fixture")
+            player.connection(5)
+            self.assertIsNone(player.pairing)
+            self.assertFalse((Path(work)/"code.html").exists())
+            self.assertFalse(pending.pairing)
+            player.play.assert_called_once_with()
+
+    def test_pairing_poll_recovers_after_cable_change(self):
+        import subprocess
+        import threading
+        player = controller.Player.__new__(controller.Player)
+        player.invite = threading.Event()
+        player.invite_id = "a"*32
+        with patch.object(controller.site_link, "requested", side_effect=[
+                subprocess.CalledProcessError(2, "ip"), ValueError("Wrong LAN"), True]):
+            for started in (False, False, True):
+                player.polling = True
+                player.poll_invite()
+                self.assertFalse(player.polling)
+                self.assertEqual(player.invite.is_set(), started)
+
+    def test_code_only_on_screen(self):
+        import os
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, HOME=work,RUNTIME_DIRECTORY=work), \
+                patch.object(controller,"integrity",return_value="fixture"), \
+                patch.object(certificate,"START_URL",Path(__file__).parent/"start-url"), \
+                patch.object(controller.site_link,"begin",return_value=(SimpleNamespace(
+                    device="1002",expires=500,approved=False),"01234567")), \
+                patch.object(controller.site_link,"close_pending"):
+            browser=Mock(menu=False,unreachable=False)
+            player=controller.Player(browser,"seed")
+            player.last=b"old"
+            self.assertEqual(player.action(None,"/enroll",b""),{"ok":True})
+            location=player.screen
+            self.assertIn("0123 4567",location.read_text())
+            self.assertEqual(location.stat().st_mode & 0o777,0o600)
+            self.assertIsNone(player.last)
+            self.assertRaises(ValueError,player.action,None,"/screenshot",b"")
+            self.assertRaises(ValueError,player.action,None,"/enroll",b"")
+            browser.capture.assert_not_called()
+            player.connection(411)
+            self.assertFalse(location.exists())
+            player.connection(501)
+            self.assertIsNone(player.pairing)
+
     def test_portrait_rotation(self):
         import portrait
         self.assertEqual(portrait.transform("right",False),"rotate-270")
@@ -164,12 +218,25 @@ HDMI-2 disconnected
             controller.Player(browser,"seed")
             apply.assert_called_once_with(new["mode"],"normal")
 
+    def test_background_retry_checks_only_saved_https_and_rejects_error_responses(self):
+        for status in (200, 403, 503):
+            with self.subTest(status=status), patch.object(controller.http.client, "HTTPSConnection") as https:
+                response = https.return_value.getresponse.return_value
+                response.status = status
+                ready = controller.threading.Event()
+                controller.check_playback("http://fixture.invalid/", ready)
+                https.assert_not_called()
+                controller.check_playback("https://fixture.invalid/screen?q=1#section", ready)
+                https.return_value.request.assert_called_once_with("HEAD", "/screen?q=1")
+                https.return_value.close.assert_called_once()
+                self.assertEqual(ready.is_set(), status == 200)
+
     def test_wait_for_setup_and_retry_only_failed_navigation(self):
         with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
                 patch.object(controller, "integrity", return_value="fixture"), \
                 patch.object(certificate, "START_URL", Path(work)/"start-url"):
             certificate.START_URL.write_text("")
-            browser = Mock(unreachable=False)
+            browser = Mock(unreachable=False, retry=False)
             player = controller.Player(browser, "seed")
             player.default = certificate.START_URL
             player.play()
@@ -187,8 +254,18 @@ HDMI-2 disconnected
             player.connection(18)
             self.assertEqual(browser.show.call_count, 1)
             player.local = None
-            player.connection(20)
-            browser.show.assert_called_with("https://example.org/", True)
+            with patch.object(controller, "check_playback") as probe:
+                player.connection(20)
+                player.probe.join(1)
+                probe.assert_called_once()
+                self.assertEqual(browser.show.call_count, 1)
+                browser.retry = True
+                player.connection(21)
+                browser.show.assert_called_with("https://example.org/", True)
+                player.connection(22)
+                player.reachable.set()
+                player.connection(23)
+                browser.show.assert_called_with("https://example.org/", True)
 
     def test_saved_settings(self):
         with tempfile.TemporaryDirectory() as work, patch.object(Path,"home",return_value=Path(work)), \

@@ -66,7 +66,7 @@ def vpn_questions(site, choose_endpoint):
     url = (ask("WireGuard endpoint", site.vpn_endpoint, config.endpoint)
            if choose_endpoint else site.vpn_endpoint)
     key = ask("WireGuard hub public key", site.vpn_public_key, config.public_key)
-    address = ask("NanoPi tunnel IP (without /32)", site.vpn_address,
+    address = ask("SERVER tunnel IP (without /32)", site.vpn_address,
                   lambda value: str(ipaddress.IPv4Address(value)))
     gateway = ask("WireGuard hub tunnel IP (without /24)", site.vpn_gateway,
                   lambda value: str(ipaddress.IPv4Address(value)))
@@ -464,7 +464,7 @@ def wireguard(_args):
 def recovery(_args):
     print("\nNanoPi R3S-LTS USB recovery")
     print("1. From Debian, run sudo poweroff and unplug the power supply.")
-    print("2. Hold MASK and connect the NanoPi to the computer with a USB data cable. "
+    print("2. Hold MASK and connect the SERVER to the computer with a USB data cable. "
           "Hold the button for at least three seconds.")
     print("3. Flash the matching Debian 13 Core USB image using the vendor instructions. "
           "This erases the device configuration and content on the eMMC.")
@@ -561,6 +561,9 @@ def write_device_status(_args):
                          "prefix": player.pop("prefix", "")}
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
+    from . import assignment
+    if assignment.enabled():
+        report["factory_assigned"] = True
     report.update(device_id=site.device_id, wireguard=diagnostics.wireguard_state(site, now),
                   integrity=release.boot_integrity(),
                   overview=device_metrics.overview(), temperatureC=device_metrics.temperature_c(), storage=device_metrics.storage(host.DATA),
@@ -756,7 +759,7 @@ def main():
     parser = argparse.ArgumentParser(prog="fluxo-server", description="Set up and check fluxo SERVER")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
-    install = commands.add_parser("install", help="run guided setup on the NanoPi")
+    install = commands.add_parser("install", help="run guided setup on the SERVER")
     install.add_argument("--provision-ssh", metavar="MAC-IP", default="",
                          help="allow WAN SSH from this IPv4 address for up to 30 minutes during setup")
     install.add_argument("--package-cache", type=Path, metavar="ORDNER",
@@ -800,6 +803,13 @@ def main():
         operation.add_argument("signature", type=Path)
     commands.add_parser("cms-connect", help="connect this server to the CMS for content delivery")
     commands.add_parser("close-wan", help="remove temporary WAN SSH access")
+    from . import assignment
+    trust = commands.add_parser("trust-assignment-key")
+    trust.add_argument("public_key", type=Path)
+    trust.add_argument("--adopt", action="store_true")
+    assign = commands.add_parser("assign-screen")
+    assign.add_argument("order", type=Path)
+    assign.add_argument("signature", type=Path)
     confirm = commands.add_parser("confirm-player", help="confirm a code displayed in Player Config")
     confirm.add_argument("device", help="four digits of the player ID")
     register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
@@ -818,8 +828,8 @@ def main():
     if args.command in {"password", "passwort"}:
         return safe(suggest_password, args)
     if os.geteuid() != 0:
-        parser.error("Run this command with sudo on the NanoPi.")
-    handlers = {"install": lambda args: configure(args, release_key=args.release_key),
+        parser.error("Run this command with sudo on the SERVER.")
+    handlers = {"trust-assignment-key": assignment.trust, "assign-screen": assignment.install, "install": lambda args: configure(args, release_key=args.release_key),
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
                 "config-password": show_config_password, "config-pin": show_config_password, "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,

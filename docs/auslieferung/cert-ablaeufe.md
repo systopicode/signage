@@ -43,7 +43,7 @@ freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr
    oder PINs in die Übergabe kopieren.
 2. Öffentliches CA-Zertifikat aus dem bestätigten Wartungszugang beziehen und Fingerabdruck abgleichen.
    Eine bloß heruntergeladene Datei oder ein Buttondruck beweist noch nicht die Standortidentität.
-3. Am NanoPi **CERT** exportiert auf genau einen USB-Stick. **Der Taster löscht den gesamten Stick**,
+3. Am SERVER **CERT** exportiert auf genau einen USB-Stick. **Der Taster löscht den gesamten Stick**,
    formatiert FAT32 mit Label `fluxo` und schreibt `fluxo-XXXX-ca.crt`. Nur einen dafür vorgesehenen,
    entbehrlichen Stick verwenden. Drei kurze LED-Impulse bestätigen Erfolg, zwei lange einen Fehler.
    Vorher POWER und CERT anhand der Gerätezeichnung unterscheiden.
@@ -51,15 +51,15 @@ freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr
    FAT32-Partition mit Label `fluxo`; er formatiert sie nicht. `format-usb` ist ein eigener destruktiver Schritt.
    Exportiert wird ausschließlich das öffentliche Zertifikat, niemals `root.key`.
 
-## 2 · R1-Player mit Linux freigeben
+## 2 · PLAYER-Player mit Linux freigeben
 
-1. Im R1-Assistenten **5** wählen. NanoPi-Hostname und CA-Fingerabdruck über den bereits bestätigten
+1. Im PLAYER-Assistenten **5** wählen. SERVER-Hostname und CA-Fingerabdruck über den bereits bestätigten
    Wartungsweg verifizieren. Erst dann das Standortprofil im Player festlegen.
 2. USB-Stick vom SERVER am PLAYER einstecken; dort **CERT kurz drücken und loslassen**.
    Der Linux-Import erwartet genau einen noch nicht gemounteten FAT32-Stick mit Label `fluxo`.
    Er liest schreibgeschützt nur den im Profil erwarteten Dateinamen und formatiert nichts.
 3. Import prüft Größe, einzelne Zertifikatsdatei, SHA-256-Freigabe, CA-Eignung sowie eine echte
-   HTTPS-Verbindung zum erwarteten NanoPi. Fremde CAs und falsche Standorte werden nicht übernommen.
+   HTTPS-Verbindung zum erwarteten SERVER. Fremde CAs und falsche Standorte werden nicht übernommen.
 4. Das Vertrauen landet im NSS-Profil des Kiosk-Benutzers `signage`, nicht pauschal bei allen Benutzern.
    Chromium nach erfolgreichem Import neu starten und reale Wiedergabe prüfen. Eine bloße Erfolgsmeldung
    ohne abschließenden Browseraufruf ist keine End-to-End-Abnahme.
@@ -73,7 +73,7 @@ gebauten Import-Release, ein bestätigtes Standortprofil und die App als Device 
 Die App prüft CA-Hash, Gültigkeit, Eigen-Signatur und Ziel-HTTPS, bevor sie die CA über Androids
 Geräteverwaltung installiert. Bei anschließend gescheiterter Wiedergabeprüfung entfernt sie ein gerade
 neu installiertes Zertifikat wieder. Der CERT-Taster benötigt zusätzlich das passende freigegebene
-R1-ADC-Profil und Zugriff auf die Hardware; keine Unterstützung für beliebige Box-Taster versprechen.
+PLAYER-ADC-Profil und Zugriff auf die Hardware; keine Unterstützung für beliebige Box-Taster versprechen.
 Der konkrete Android-Release samt Hardware-/Berechtigungsweg ist vor Versand separat abzunehmen.
 
 ## 4 · Normalbetrieb / falsche Uhr

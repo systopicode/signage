@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Fluxo Inter";
+  src: url("./inter.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 :root {
   --petrol: #1f3a45;
   --mango: #fcb60c;
@@ -16,7 +24,7 @@ body {
   flex-direction: column;
   background: var(--background);
   color: var(--ink);
-  font: 1rem/1.5 Roboto, system-ui, sans-serif;
+  font: 1rem/1.5 "Fluxo Inter", system-ui, sans-serif;
 }
 
 header, footer {
@@ -147,7 +155,7 @@ input:not([type=checkbox],[type=hidden]), select {
   border-radius: .25rem;
   background: white;
   color: var(--ink);
-  font: 400 1rem/1.4 Roboto, system-ui, sans-serif;
+  font: 400 1rem/1.4 "Fluxo Inter", system-ui, sans-serif;
 }
 
 label:has(> select) { position: relative; }
@@ -217,3 +225,28 @@ footer a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 #manual-signal { min-inline-size:0; border:0; padding:0; margin:.75rem 0; }
 #manual-signal legend { padding:0; font-weight:650; }
 #manual-signal p { font-size:.875rem; }
+
+input[type=file]:not([type=hidden]) {
+  min-width: 0;
+  max-width: 100%;
+  padding: .25rem;
+  color: var(--muted);
+  font-size: .875rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+input[type=file]::file-selector-button {
+  margin-inline-end: .7rem;
+  padding: .5rem .75rem;
+  min-height: 38px;
+  background: var(--background);
+  color: var(--petrol);
+  border: 1px solid #c6d0d4;
+  border-radius: .25rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+input[type=file]:hover::file-selector-button { border-color: var(--petrol); }
+input[type=file]:focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }

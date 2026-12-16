@@ -57,15 +57,24 @@ function display(d) {
   rates(hz);
   $("rotation").value=d.rotation;
 }
-let codeTimer;
+
 bind($("enroll"),async()=>{
-  const result=await post("enroll");
-  clearTimeout(codeTimer);
-  codeTimer=setTimeout(()=>message($("pair-player").querySelector("[role=status]"),"Code expired."),300000);
-  return result.code+" · Valid for 5 minutes";
+  clearImage();
+  await post("enroll");
+  return "Read the code on the PLAYER display. It expires in two minutes.";
 });
 function status(data) {
   if(data.managed) $("pair-player").hidden=true;
+  $("take").disabled=$("enroll").disabled=!!data.pairing;
+  const info=$("enroll").parentElement.querySelector("p[role=status]");
+  if(data.pairing) {
+    clearImage();
+    message(info, data.playback.startsWith("Code expired") ? "Code expired. Checking for a final SERVER response." : "Enter the code in Server Config or the CMS within two minutes.");
+    info.dataset.waiting="1";
+  } else if(info.dataset.waiting) {
+    delete info.dataset.waiting;
+    message(info,data.managed?"PLAYER connected.":"Connection timed out. Request a new code.",!data.managed);
+  }
   for(const id of ["uptime","memory","usb","temperature","storage","integrity"]) $(id).textContent=data[id]||"Unavailable";
   $("playback-state").textContent=data.playback||"Status unavailable";
   $("playback-state").className="status-badge status-"+(data.good?"good":"warning");

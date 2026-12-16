@@ -1,4 +1,4 @@
-"""One-time setup on the R1. Sent over SSH, with all answers on a separate pipe."""
+"""One-time setup on the PLAYER. Sent over SSH, with all answers on a separate pipe."""
 import hashlib
 import json
 import os
@@ -30,11 +30,11 @@ def preflight(user):
             'BOARD=youyeetoo-r1-v3' in Path('/etc/armbian-release').read_text().splitlines() and
             b'youyeetoo,r1' in Path('/proc/device-tree/compatible').read_bytes().split(b'\0') and
             'VERSION_CODENAME=resolute' in Path('/etc/os-release').read_text().splitlines(),
-            'Hier läuft kein R1 V3 mit Armbian Ubuntu 26.04.')
+            'Hier läuft kein PLAYER mit Armbian Ubuntu 26.04.')
     root = output('findmnt', '-rno', 'SOURCE', '-T', '/')
     require(root == '/dev/mmcblk0p1' and Path('/sys/block/mmcblk0/device/type').read_text().strip() == 'MMC'
             and output('findmnt', '-rno', 'SOURCE', '-T', '/boot/armbianEnv.txt') == root,
-            'Der R1 muss vom internen Speicher starten.')
+            'Der PLAYER muss vom internen Speicher starten.')
     require(MARKER.is_file() and not MARKER.is_symlink() and MARKER.stat().st_size == 0
             and not Path('/root/provisioning.sh').exists() and not Path('/run/armbian-firstlogin-preset.conf').exists()
             and output('hostname') == 'youyeetoo-r1-v3'

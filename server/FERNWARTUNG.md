@@ -120,8 +120,8 @@ The new paths are `/config/` on the Server and `/config/1002/` for that
 Player. Use the Android SDK tools required by the Player updater.
 
 With a dedicated SSH profile, append
-`--ssh-config ~/.ssh/fluxo-maintenance/fluxo-1001.conf`. Enter the NanoPi
-device password when sudo prompts. The NanoPi verifies the signature
+`--ssh-config ~/.ssh/fluxo-maintenance/fluxo-1001.conf`. Enter the SERVER
+device password when sudo prompts. The SERVER verifies the signature
 using its installed Ed25519 public key before unpacking or running the
 release. It rejects older releases. The updater validates the new Caddy
 configuration and refreshes the appliance code, web configuration and
@@ -214,17 +214,17 @@ and signing certificate. It installs in place and verifies the version
 Android reports. Set `--adb`, `--aapt2` and `--apksigner` if Android SDK
 tools are not on PATH. Connect the Orbsmart by local USB or use an authorized ADB connection
 on the isolated Player LAN. For a remote site, the maintenance tunnel
-reaches the NanoPi. The NanoPi then runs ADB over its own LAN, so it
+reaches the SERVER. The SERVER then runs ADB over its own LAN, so it
 does not need to publish an ADB or forwarding port.
 
 Prepare remote maintenance before shipping. If the site's IT policy
-allows ADB, install Debian's `adb` package on the assigned NanoPi. Connect
-the Orbsmart to that NanoPi's isolated Player LAN and enable ADB over
-Ethernet. Connect as the same NanoPi user that will perform maintenance.
-At the bench, confirm the known NanoPi key on the Orbsmart and select
+allows ADB, install Debian's `adb` package on the assigned SERVER. Connect
+the Orbsmart to that SERVER's isolated Player LAN and enable ADB over
+Ethernet. Connect as the same SERVER user that will perform maintenance.
+At the bench, confirm the known SERVER key on the Orbsmart and select
 **Always allow from this computer**. Reconnect from a fresh maintenance
 session and verify that `adb devices -l` reports `device`. Check again
-after a planned setup restart before handover. Keep the assigned NanoPi
+after a planned setup restart before handover. Keep the assigned SERVER
 and maintenance account with the site. Revoking the authorization,
 resetting Android or changing the maintenance key requires a new
 approval. Sites that disallow ADB need a separately approved update
@@ -334,7 +334,7 @@ The default is **no** for a new server. Enabling it listens on the box's
 WireGuard interface and allows only the configured hub IP to reach
 TCP 443 and 8443. For an existing site, the hub administrator installs
 the updated [relay script](maintenance/hub-relay.sh) and restarts the
-relay service before updating the NanoPi. The additional listener binds
+relay service before updating the SERVER. The additional listener binds
 to the WireGuard address and uses the existing maintenance allowlist.
 The site WAN stays closed for both HTTPS ports. Limit traffic on the site's WAN and keep the
 Player LAN on its dedicated switch.

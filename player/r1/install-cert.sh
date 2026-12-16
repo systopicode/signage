@@ -16,7 +16,7 @@ cp /usr/lib/fluxo-r1/certificate.py "$work/certificate.py"
 printf '%s' "$2" | base64 -d > "$work/site.json"
 cat > "$work/fluxo-r1-cert.service" <<'UNIT'
 [Unit]
-Description=Fluxo R1 certificate button
+Description=Fluxo PLAYER certificate button
 After=local-fs.target
 [Service]
 ExecStart=/usr/bin/python3 -BI /usr/local/lib/fluxo-r1-certificate.py watch
@@ -37,7 +37,18 @@ systemctl enable fluxo-r1-cert
 systemctl restart fluxo-r1-cert
 sleep 1
 if systemctl is-active --quiet fluxo-r1-cert; then
-    echo 'Stick am laufenden R1 einstecken und CERT kurz drücken. Alternativ Menüpunkt 6 wählen.'
+    echo 'Standortprofil eingerichtet.'
 else
     echo 'CERT nicht verfügbar. Bitte über Menüpunkt 6 hochladen.'
 fi
+# Show only the public leaf digest on the authenticated workshop console.
+runuser -u signage -- python3 -BI - <<'PY'
+import socket, sys
+sys.path.insert(0,"/usr/lib/fluxo-r1")
+import site_link, certificate, json
+profile = json.loads(certificate.SITE.read_text())
+if "workshopCA" in profile:
+    certificate.install(profile["workshopCA"].encode("ascii"), workshop=True)
+print("PLAYER SHA-256", site_link.identity(site_link.profile(), socket.gethostname()))
+PY
+systemctl restart fluxo-r1

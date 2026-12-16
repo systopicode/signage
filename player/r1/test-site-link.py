@@ -20,11 +20,38 @@ from fluxo import player_admin,maintenance
 
 class Pairing(unittest.TestCase):
     def setUp(self):
-        self.player=Mock(local=None,demo=False,link=None,settings={},label="Insel",integrity="Package verified at startup")
+        self.player=Mock(local=None,pairing=None,demo=False,link=None,settings={},label="Insel",integrity="Package verified at startup")
         self.player.trial.previous=None
         self.player.write.side_effect=lambda **changes:self.player.settings.update(changes)
         self.player.browser.capture.return_value=b"\xff\xd8image\xff\xd9"
         self.order=dict(id="a"*32,device="1002",expires=int(time.time())+30,action="screenshot",parameters={})
+
+    def test_pending_blocks_remote_screenshot(self):
+        self.player.pairing=object()
+        with self.assertRaises(ValueError):
+            site_link.apply_order(self.player,self.order,"1002")
+        self.player.browser.capture.assert_not_called()
+
+    def test_factory_activation(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            pin = site_link.identity(folder, "fluxo-1003")
+            self.assertEqual(pin, site_link.identity(folder, "fluxo-1003"))
+            der = ssl.PEM_cert_to_DER_cert((folder/"player.crt").read_text())
+            with (patch.object(site_link, "profile", return_value=folder),
+                  patch.object(site_link.socket, "gethostname", return_value="fluxo-1003"),
+                  patch.object(site_link.certificate, "site", return_value=("ca","fluxo-1001.local",pin)),
+                  patch.object(site_link.certificate, "installed", return_value=True),
+                  patch.object(site_link.certificate, "nss", return_value=Mock(stdout=der)),
+                  patch.object(site_link, "route", return_value=("172.27.73.3","172.27.73.1")),
+                  patch.object(site_link, "exchange", return_value={"assigned":False}) as exchange):
+                self.assertFalse(site_link.requested("f"*32))
+                self.assertFalse((folder/"enabled").exists())
+                exchange.return_value={"assigned":True}
+                self.assertTrue(site_link.requested("f"*32))
+                self.assertEqual(exchange.call_args.args[0].fingerprint, pin)
+                self.assertRegex((folder/"enabled").read_text(), "fx-[a-f0-9]{28}")
+                self.assertEqual((folder/"ca.der").read_bytes(),der)
 
     def test_orders(self):
         for changes in ({"expires":0},{"device":"1003"},{"action":"unknown"},{"expires":time.time()+300}):

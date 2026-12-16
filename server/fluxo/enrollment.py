@@ -15,9 +15,54 @@ import time
 from . import host, player_admin
 from .media import atomic_write, locked, read_regular
 
+CODE_TTL = 120
 SOCKET = "/run/fluxo-enroll.sock"
 STATE = host.DEVICE_STATUS.with_name("enrollment.json")
 PUBLIC = host.DEVICE_STATUS.with_name("pairing-requests.json")
+
+
+# Only an authenticated management session can request the physical display.
+# Keep idle polls in memory-backed /run. Never export codes or addresses.
+READY = host.DEVICE_STATUS.with_name("pair-ready.json")
+
+
+def ready():
+    try:
+        return {k:v["id"] for k,v in json.loads(read_regular(READY, 32768)).items()
+                if v["until"] > time.monotonic()}
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def screen(site, device, request, cms):
+    now = time.monotonic()
+    try:
+        rows = json.loads(read_regular(READY, 32768))
+    except FileNotFoundError:
+        rows = {}
+    rows = {k:v for k,v in rows.items() if v["until"] > now}
+    row = rows.get(device)
+    token = request.get("id")
+    if not isinstance(token,str) or not re.fullmatch("[a-f0-9]{32}", token):
+        raise ValueError()
+    if request["screen"] == "start":
+        if not row or token != row["id"] or row.get("cooldown",0)>now or device in pending():
+            raise ValueError()
+        row.update(start=now+45, cooldown=now+CODE_TTL)
+        result = {"ok":True}
+    elif request["screen"] == "poll" and not cms:
+        address = player_admin.lan_address(site,request["address"])
+        if (player_admin.REGISTRY/address).exists() or (not row and len(rows)>=player_admin.MAX_PLAYERS):
+            raise ValueError()
+        if row and row["id"] != token:
+            raise ValueError()
+        row = rows.setdefault(device,dict(id=token))
+        row["until"] = now+60
+        result = {"start":row.pop("start",0)>now}
+    else:
+        raise ValueError()
+    atomic_write(READY,json.dumps(rows),0o644)
+    return result
 
 
 def pending():
@@ -57,6 +102,13 @@ def process(site, request, *, cms=False):
     if not isinstance(device, str) or not re.fullmatch("[0-9]{4}", device) or device == site.device_id:
         raise ValueError()
     with locked(STATE.with_suffix(".lock")):
+        from . import assignment
+        if assignment.enabled():
+            if not cms and request.get("screen") == "poll":
+                return assignment.claim(site, request)
+            raise ValueError("This SERVER requires signed assignments.")
+        if "screen" in request:
+            return screen(site,device,request,cms)
         try:
             rows = json.loads(read_regular(STATE, 32768))
         except FileNotFoundError:
@@ -76,14 +128,14 @@ def process(site, request, *, cms=False):
             if (not isinstance(fingerprint, str) or not re.fullmatch("[a-f0-9]{64}", fingerprint)
                     or (player_admin.REGISTRY / address).exists()
                     or (row and (row["address"] != address or row["fingerprint"] != fingerprint
-                                 or row["until"] - now > 285))
+                                 or row["until"] - now > CODE_TTL - 15))
                     or (not row and len(rows) >= player_admin.MAX_PLAYERS)
                     or any(k != device and v["address"] == address for k, v in rows.items())):
                 raise ValueError()
             code = f"{secrets.randbelow(100000000):08d}"
             token = secrets.token_hex(16)
             rows[device] = dict(id=token, address=address, fingerprint=fingerprint,
-                                proof=proof(token, code), until=now+300, tries=5)
+                                proof=proof(token, code), until=now+CODE_TTL, tries=5)
             save()
             return {"code": code}
 
@@ -109,6 +161,12 @@ def process(site, request, *, cms=False):
         if any(other.get("id") == device for other in player_admin.players(site)):
             raise ValueError()
         player_admin.register(site, address, row["fingerprint"], new_only=True)
+        # Wake the normal pinned health check without waiting for the status timer.
+        try:
+            subprocess.run(["systemctl", "start", "--no-block", "fluxo-status.service"],
+                           check=True, timeout=2, stdout=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            logging.warning("PLAYER registered, waiting for scheduled status refresh")
         logging.info("Player registered device=%s via=%s", device, "cms" if cms else "server")
         return {"ok": True}
 

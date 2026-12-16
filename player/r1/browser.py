@@ -22,6 +22,7 @@ class Browser:
         self.buffer = bytearray()
         self.sequence = 0
         self.menu = False
+        self.retry = False
         self.unreachable = False
         self.session = None
         self.scroll = None
@@ -31,8 +32,9 @@ class Browser:
         self.call("Page.enable")
         self.call("Runtime.enable")
         self.call("Runtime.addBinding", name="fluxoService", executionContextName="fluxo-kiosk")
+        offline = json.dumps((HERE/"offline.html").as_uri())
         self.call("Page.addScriptToEvaluateOnNewDocument", worldName="fluxo-kiosk",
-                  source=(HERE/"service.js").read_text())
+                  source=(HERE/"service.js").read_text().replace("__OFFLINE_URL__", offline))
 
     def receive(self):
         data = os.read(self.reader, 65536)
@@ -46,6 +48,9 @@ class Browser:
             if (event.get("method") == "Runtime.bindingCalled" and event.get("sessionId") == self.session
                     and event["params"].get("name") == "fluxoService" and event["params"]["payload"] == "menu"):
                 self.menu = True
+            if (event.get("method") == "Runtime.bindingCalled" and event.get("sessionId") == self.session
+                    and event["params"].get("name") == "fluxoService" and event["params"]["payload"] == "retry"):
+                self.retry = True
             if event.get("method") == "Page.frameNavigated" and event.get("sessionId") == self.session:
                 frame = event["params"]["frame"]
                 if not frame.get("parentId"):
@@ -74,6 +79,7 @@ class Browser:
         return self.reply["result"]
 
     def show(self, url, scroll=True):
+        self.retry = False
         self.unreachable = False
         if self.scroll:
             self.call("Page.removeScriptToEvaluateOnNewDocument", identifier=self.scroll)
@@ -85,6 +91,9 @@ class Browser:
         self.call("Page.navigate", url=url, wait=False)
 
     def capture(self):
+        frame = self.call("Page.getFrameTree")["frameTree"]["frame"]
+        if frame.get("url","").startswith("file:") and "/pairing-" in frame["url"]:
+            raise ValueError("Screenshots disabled during pairing.")
         rect = self.call("Page.getLayoutMetrics")["cssVisualViewport"]
         w, h = rect["clientWidth"], rect["clientHeight"]
         if not w or not h:

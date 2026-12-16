@@ -8,7 +8,7 @@
 | SERVER oder PLAYER / Device-ID | offen |
 | Boardmodell / Revision / RAM / eMMC | offen |
 | Netzteilmodell / Ausgangsdaten / Polung | offen |
-| Zusatzmodule / Antennen / Batterie | laut Nutzer nicht eingebaut oder mitgeliefert; am Einzelgerät bestätigen; R1-onboard-NFC gesondert beachten |
+| Zusatzmodule / Antennen / Batterie | laut Nutzer nicht eingebaut oder mitgeliefert; am Einzelgerät bestätigen; PLAYER-onboard-NFC gesondert beachten |
 | Gehäuse-STEP / Dateihash / Material / Kühlkörper | offen |
 | Abstandshalter / Wandorientierung / freie Lüftung | offen |
 | OS / Kernel / Browser / fluxo-Release / signierter Pakethash | offen |

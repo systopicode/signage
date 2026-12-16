@@ -31,6 +31,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal class PlayerPanels(private val context: Context, private val openWebsite: () -> Unit) {
+    private val regular = context.resources.getFont(R.font.inter)
+    private val bold = Typeface.create(regular, 700, false)
     private val petrol = context.getColor(R.color.fluxo_petrol)
     private val mango = context.getColor(R.color.fluxo_mango)
     private val ink = context.getColor(R.color.fluxo_ink)
@@ -58,6 +60,35 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
             super.onSizeChanged(w, h, oldw, oldh)
             val inset = (w - PlayerBranding.logoWidth(w, h)).coerceAtLeast(0) / 2
             setPadding(inset, 0, inset, 0)
+        }
+    }
+
+    fun notice(title: String, message: String?, content: LinearLayout.() -> Unit): View {
+        val metrics = context.resources.displayMetrics
+        val short = min(metrics.widthPixels, metrics.heightPixels) / metrics.density
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            val logoWidth = dp((short * .28f).coerceIn(112f, 340f).roundToInt())
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.fluxo_logo)
+                contentDescription = context.getString(R.string.app_name)
+            }, LinearLayout.LayoutParams(logoWidth, logoWidth * 3 / 10).apply { bottomMargin = dp(20) })
+            addView(text(title, (short * .05f).coerceIn(26f, 60f), true).apply {
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+            })
+            if (!message.isNullOrBlank()) addView(text(message, (short * .0225f).coerceIn(16f, 30f)).apply {
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(224, 234, 239))
+            }, spaced(12))
+            content()
+        }
+        return ScrollView(context).apply {
+            isFillViewport = true
+            setBackgroundColor(petrol)
+            addView(panel, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
     }
 
@@ -147,6 +178,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
             id = View.generateViewId()
             setSingleLine()
             inputType = type
+            typeface = regular
             if (type == PIN_INPUT) transformationMethod = PasswordTransformationMethod.getInstance()
             setTextColor(ink)
             setHintTextColor(muted)
@@ -207,6 +239,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
     fun actionButton(label: Int, primary: Boolean, action: () -> Unit): Button = Button(context).apply {
         setText(label)
         isAllCaps = false
+        typeface = bold
         minHeight = dp(48)
         setTextColor(if (primary) ink else petrol)
         backgroundTintList = ColorStateList(
@@ -221,7 +254,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
         text = value
         textSize = size
         setTextColor(if (emphasized) ink else muted)
-        if (emphasized) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = if (emphasized) bold else regular
         setLineSpacing(dp(2).toFloat(), 1f)
     }
 

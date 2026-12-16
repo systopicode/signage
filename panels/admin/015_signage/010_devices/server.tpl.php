@@ -85,7 +85,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <main class="fieldGrid is-stack">
         <?= Field::text('Server name', 'name', $server->name) ?>
         <?php if ($this->pairingLink === null) { ?>
-            <p class="tagsHint">Open the Server Config address from the NanoPi setup on its local network. Get a one-time link here to connect it to the CMS.</p>
+            <p class="tagsHint">Open the Server Config address from the SERVER setup on its local network. Get a one-time link here to connect it to the CMS.</p>
             <div class="cmsBoxActions is-start">
                 <button type="button" class="button submit" data-cms-action data-on_click="createPairingLink"><i class="cmsIcon cmsIcon-link" aria-hidden="true"></i><span>Get connection link</span></button>
                 <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check connection</span></button>
@@ -150,20 +150,41 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <?php } ?>
     <?php if (!$canPair) { ?>
         <main>
-            <?php $requests = $online && $server->contentOnly ? Pairing::requests($server->reported['pairRequests'] ?? null) : []; ?>
-            <?php if ($requests && $mayOperate) { ?>
-                <?php foreach ($requests as $device => $token) { ?>
-                    <form class="fieldGrid is-stack" method="put" action="confirmPlayer" data-signal>
-                        <input type="hidden" name="device" value="<?= $e($device) ?>">
-                        <label class="field"><span>One-time code · fluxo-<?= $e($device) ?></span>
-                            <input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required>
-                        </label>
-                        <button class="button submit">Connect player</button>
-                    </form>
+            <?php
+            $requests = $online && $server->contentOnly ? Pairing::requests($server->reported['pairRequests'] ?? null) : [];
+            $ready = $online && $server->contentOnly ? Pairing::requests($server->reported['pairReady'] ?? null) : [];
+            $candidates = array_unique(array_merge($hints, array_map(static fn($id) => "fluxo-$id", array_keys($requests + $ready))));
+            if ($candidates) {
+                foreach ($candidates as $label) {
+                    $device = substr($label, 6);
+                    $pending = isset($requests[$device]);
+                    $available = isset($ready[$device]);
+                    ?>
+                    <?php if (($server->reported['factoryAssigned'] ?? false) === true) { ?>
+                        <p><strong><?= $e($label) ?></strong> · Unverified</p>
+                        <p class="tagsHint">Only factory-assigned players connect automatically. Check the assignment with Fluxo.</p>
+                    <?php } elseif ($mayOperate && ($pending || $available)) { ?>
+                        <form class="fieldGrid is-stack" method="put" action="<?= $pending ? 'confirmPlayer' : 'startPlayer' ?>" data-signal>
+                            <input type="hidden" name="device" value="<?= $e($device) ?>">
+                            <div><strong><?= $e($label) ?></strong> · Unverified</div>
+                            <?php if ($pending) { ?>
+                                <label class="field"><span>One-time code · <?= $e($label) ?></span>
+                                    <input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required>
+                                </label>
+                                <button class="button submit">Connect player</button>
+                                <span class="tagsHint">Enter the code within two minutes. The PLAYER connects automatically.</span>
+                            <?php } else { ?>
+                                <button class="button submit" aria-label="Connect <?= $e($label) ?>">Connect</button>
+                                <span class="tagsHint">Read the code on the PLAYER display.</span>
+                            <?php } ?>
+                        </form>
+                    <?php } else { ?>
+                        <p><strong><?= $e($label) ?></strong> · Unverified
+                            <?php if ($mayOperate) { ?><button type="button" class="button" disabled>Connect</button><?php } ?>
+                        </p>
+                        <?php if ($mayOperate) { ?><p class="tagsHint">Waiting for the PLAYER. Check the SERVER certificate on the PLAYER and refresh the list.</p><?php } ?>
+                    <?php } ?>
                 <?php } ?>
-            <?php } elseif ($hints !== []) { ?>
-                <p><strong><?= $e(implode(', ', $hints)) ?></strong> · Unverified</p>
-                <p class="tagsHint">Found on the player network by name. Open Player Config and select Get connection code. Then check for players here. On older R1 installations use option C in setup.</p>
             <?php } elseif (!$online) { ?>
                 <p class="tagsHint">Waiting for the server to reconnect. Discovery needs a current report.</p>
             <?php } elseif ($server->contentOnly && !isset($server->reported['playerHints'])) { ?>

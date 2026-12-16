@@ -22,7 +22,9 @@ class Entry(unittest.TestCase):
                 target = folder / stub
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text('echo "START $0 $*"\n')
-            for answer, expected in (("3\n2", "server/setup.sh "), ("3\n3", "server/setup.sh install"),
+            (folder/"server/assign-screen.py").write_text('print("START server/assign-screen.py")')
+            for answer, expected in (("5", "server/assign-screen.py"), ("4", "player/setup-player.sh --standalone"),
+                                     ("3\n2", "server/setup.sh "), ("3\n3", "server/setup.sh install"),
                                      ("1", "player/r1/R1 einrichten.command "), ("2\nn", "player/setup-player.sh "),
                                      ("2\nj", "player/setup-player.sh --r1-cert-button"), ("3\n", ""), ("", "")):
                 result = subprocess.run(["/bin/bash", str(menu)], input=answer+"\n", text=True,

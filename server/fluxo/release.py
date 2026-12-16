@@ -38,6 +38,14 @@ def trust_key(public_key):
         if (parsed.returncode or len(parsed.stdout) != len(ED25519_PUBLIC_KEY) + 32
                 or not parsed.stdout.startswith(ED25519_PUBLIC_KEY)):
             raise ValueError("Provide the approved Ed25519 public key in PEM format.")
+        from . import assignment
+        from .assignment_key import PUBLIC_KEY
+        for authority in [PUBLIC_KEY] + ([read_regular(assignment.authority(), 8192)] if assignment.authority().exists() else []):
+            if parsed.stdout == subprocess.run(
+                [OPENSSL, "pkey", "-pubin", "-outform", "DER"],
+                input=authority, capture_output=True, check=True,
+            ).stdout:
+                raise ValueError("A separate release key is required.")
         if destination.exists() and read_regular(destination, 8192) != key:
             raise ValueError("A different release key is already installed. Use the approved key rotation procedure.")
         atomic_write(destination, key, 0o644)

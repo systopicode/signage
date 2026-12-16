@@ -9,7 +9,7 @@ def player_config_assets():
         assets = Path(__file__).resolve().parents[2] / "player/app/src/main/assets"
         if not assets.is_dir():
             return {}
-        return {name: (assets / name).read_bytes() for name in ("player-ui.css", "player-ui.js")}
+        return {name: (assets / name).read_bytes() for name in ("player-ui.css", "player-ui.js", "inter.woff2", "Inter-OFL.txt")}
     return PLAYER_ASSETS
 
 

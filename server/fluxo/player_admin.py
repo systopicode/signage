@@ -28,6 +28,9 @@ def lan_address(site, value):
 
 
 def register(site, address, fingerprint, *, new_only=False):
+    from . import assignment
+    if not new_only and assignment.enabled():
+        raise ValueError("This SERVER requires signed assignments.")
     address = lan_address(site, address)
     if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
         raise ValueError("Enter the Player certificate SHA-256 fingerprint.")
@@ -164,8 +167,20 @@ def players(site, *, with_fingerprints=False):
             continue
     if not entries:
         return []
+    from . import assignment
+    assigned = assignment.records() if assignment.enabled() else None
+    if assigned:
+        ca = assignment.root_pin()
+        assigned = {k:v for k,v in assigned.items() if not v.get("retired") and
+                    v["ca"] == ca and v["server"] == site.device_id}
     def verified(entry):
+        if assigned is not None and not any(not r.get("retired") and r["pin"] == entry[1] for r in assigned.values()):
+            return None
         player = probe(*entry)
+        if assigned is not None and player:
+            row = assigned.get(player.get("id"))
+            if not row or row.get("retired") or row["pin"] != entry[1] or not player.get("managed_key"):
+                return None
         return (player, entry[1]) if player is not None else None
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:

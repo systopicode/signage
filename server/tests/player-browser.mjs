@@ -113,6 +113,10 @@ try {
         await preview.getByText('Waiting for a page', {exact: true}).waitFor();
         assert.equal(await preview.getByText(newPlayer, {exact: true}).count(), 0);
         assert.equal(await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const box = preview.locator('.signage-notice');
+        assert.equal(await box.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(31, 58, 69)');
+        assert.ok(await box.evaluate(e => getComputedStyle(e, '::before').backgroundImage.includes('image/svg+xml')));
+        if (process.env.FLUXO_SCREEN_DIR) await preview.screenshot({path:join(process.env.FLUXO_SCREEN_DIR, 'waiting'+width+'.png')});
         await preview.close();
         // The only remaining Player misses the activation while its relay is disconnected.
         version = 2;

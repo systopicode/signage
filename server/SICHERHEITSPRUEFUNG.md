@@ -14,7 +14,7 @@ Zertifizierung und Abnahme am Standort stehen aus.
 ## Standortsperre
 
 Die folgenden Schritte sind für die autorisierte Standortadministration
-auf dem NanoPi vorgesehen. Vor dem Anschluss an das Kundennetz durchführen.
+auf dem SERVER vorgesehen. Vor dem Anschluss an das Kundennetz durchführen.
 
 1. In **Server Config → Network and certificate → Other devices on the
    Player LAN** alle Haken entfernen, auch bei inaktiven Geräten.
@@ -58,7 +58,7 @@ entfernen. Anschließend den Statusdienst erneut starten.
 | Entzug | Eine bestehende TCP-Verbindung über NAT konnte nach dem Widerruf keine Daten mehr übertragen. DHCP entfernte Gateway und externe DNS-Server bei der nächsten Lease des Testclients. |
 | Ausfälle | Bei ausgebliebener Erneuerung waren nach 92 Sekunden die auf 90 Sekunden begrenzten Einträge leer. Die temporäre VM nutzte für den Statusdienst den Aufruf der Freigabelogik unter dessen Dienstbeschränkungen. Beschädigte Regeln und Dienstfehler wurden zusätzlich mit Testdateien geprüft. |
 | Update | Migration der geprüften Firewall-Vorlagen, Abbruch bei fremden oder unsicheren Dateien und Wiederherstellung der alten Firewall bei fehlgeschlagenem Dienststart mit Testdaten geprüft. Die explizite Neueinrichtung ist ein eigener Vorgang. |
-| CMS und Player | Acht signierte Testaufträge mit Ziel- und Signaturprüfung, Empfangsbestätigung, CMS-Protokollbereinigung und Offline-Neustart mit Versionsrückkehr geprüft. Player-Proxy mit TLS-Testgerät geprüft. R1-Einrichtung, Flash und Zertifikatsimport verwendeten Testdaten. Android Release-Lint ergab 0 Fehler und 8 Warnungen zu API-Nutzung, Ressourcen und Darstellung. |
+| CMS und Player | Acht signierte Testaufträge mit Ziel- und Signaturprüfung, Empfangsbestätigung, CMS-Protokollbereinigung und Offline-Neustart mit Versionsrückkehr geprüft. Player-Proxy mit TLS-Testgerät geprüft. PLAYER-Einrichtung, Flash und Zertifikatsimport verwendeten Testdaten. Android Release-Lint ergab 0 Fehler und 8 Warnungen zu API-Nutzung, Ressourcen und Darstellung. |
 
 Der Geräteabgleich nutzt IP- und MAC-Adressen. Ein gültiger DHCP-Eintrag
 oder eine aktuell erreichbare statische Adresse ermöglicht die Erteilung.

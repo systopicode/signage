@@ -159,6 +159,7 @@ final class Endpoint
                 $maintenance = null;
             }
             try {
+                $start = $server->contentOnly ? Pairing::takeStart($server, $report) : null;
                 $confirmation = $server->contentOnly ? Pairing::takeConfirmation($server, $report) : null;
             } catch (\RuntimeException) {
                 $confirmation = null;
@@ -173,7 +174,7 @@ final class Endpoint
                 }
             }
             Send::json(self::instructions($server, $versions) + [
-                'denialsAck' => $ack, 'confirmPlayer' => $confirmation,
+                'denialsAck' => $ack, 'confirmPlayer' => $confirmation, 'startPlayer' => $start ?? null,
                 'commands' => array_map(CommandOperator::forAgent(...), $open), 'maintenance' => $maintenance,
             ]);
         }
@@ -227,6 +228,8 @@ final class Endpoint
             }
         }
         if (($fields['contentOnly'] ?? false) && is_array($report['managedPlayers'] ?? null)) {
+            if (($report['factoryAssigned'] ?? false) === true) $fields['factoryAssigned'] = true;
+            if (isset($report['pairReady'])) $fields['pairReady'] = Pairing::requests($report['pairReady']);
             if (isset($report['pairRequests'])) $fields['pairRequests'] = Pairing::requests($report['pairRequests']);
             $fields['managedPlayers'] = ManagedPlayers::validated($report['managedPlayers']);
             if (is_array($report['playerHints'] ?? null)) {

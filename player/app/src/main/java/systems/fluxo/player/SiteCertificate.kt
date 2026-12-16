@@ -72,7 +72,7 @@ internal class SiteCertificate(private val context: Context, private val profile
             cert.verify(cert.publicKey)
             cert
         } catch (_: Exception) { return "Invalid or unapproved site CA. Check the device clock and SHA-256." }
-        if (!runCatching { probe(ca) }.getOrDefault(false)) return "Could not verify the configured NanoPi over HTTPS."
+        if (!runCatching { probe(ca) }.getOrDefault(false)) return "Could not verify the configured SERVER over HTTPS."
         val manager = context.getSystemService(DevicePolicyManager::class.java)
             ?: return "Device management is unavailable."
         if (!manager.isDeviceOwnerApp(context.packageName)) return "Managed Player required."
@@ -99,10 +99,10 @@ internal class SiteCertificate(private val context: Context, private val profile
 
     fun upload(encoded: String) = accept { Base64.getDecoder().decode(encoded) }
 
-    // Only the commissioned R1 ADC line. No keyboard shortcuts or long-press action.
+    // Only the commissioned PLAYER ADC line. No keyboard shortcuts or long-press action.
     fun watch(notify: (String) -> Unit): Thread? {
         if (!available || !profile.r1Button || Build.VERSION.SDK_INT < 30) return null
-        return kotlin.concurrent.thread(name = "R1 CERT", isDaemon = true) {
+        return kotlin.concurrent.thread(name = "PLAYER CERT", isDaemon = true) {
             try {
                 val adc = File("/sys/bus/iio/devices").listFiles()?.filter {
                     it.name.startsWith("iio:device") && runCatching {

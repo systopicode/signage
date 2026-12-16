@@ -234,9 +234,11 @@ class ConfigTest(unittest.TestCase):
                   mock.patch.object(host, "config_password", return_value="123456789012"),
                   mock.patch.object(host, "prepare_lan"),
                   mock.patch.object(host, "set_hostname"),
+                  mock.patch("fluxo.assignment.provision") as provision,
                   mock.patch.object(host, "run", side_effect=system)):
                 with self.assertRaises(subprocess.CalledProcessError):
                     host.write_runtime(SITE, None, cli.STATIC, "192.0.2.4")
+                provision.assert_called_once_with()
         write.assert_any_call(host.WG_SERVICE_OVERRIDE, host.WG_START_POLICY, 0o644)
         self.assertIn(("nft", "add", "element", *host.WAN_SETUP_TABLE,
                        "{", "192.0.2.4", "timeout", "30m", "}"), events[-3:-1])

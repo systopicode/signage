@@ -2,7 +2,7 @@
 
 ## Was bei der Einrichtung passiert
 
-1. **Vorprüfung.** Das Programm prüft Debian 13, ARM64 und die NanoPi-Kennung,
+1. **Vorprüfung.** Das Programm prüft Debian 13, ARM64 und die SERVER-Kennung,
    richtet das Konto `fluxo-####` ein und führt durch den SSH- und
    sudo-Zugangstest. Danach prüft er die Ports und das gewählte
    LAN-Subnetz. Beim Anwenden werden die Herstellerkennwörter gesperrt.
@@ -14,7 +14,7 @@
 3. **Konfiguration.** Das Programm erzeugt Dienstdateien, validiert
    Anbieter-Konfigurationen und speichert Geräte- und Netzparameter. Der
    private WireGuard-Schlüssel und die Relay-Schlüssel bleiben auf dem
-   NanoPi und werden bei Wiederholung weiterverwendet.
+   SERVER und werden bei Wiederholung weiterverwendet.
 4. **Aktivierung.** Der Paketfilter startet vor den Fluxo-Netzdiensten.
    Der WAN-Pfad bleibt der Debian-Standardroute vorbehalten. Fluxo setzt
    die feste LAN-Adresse. Auf unterstützten Debian-Basissystemen bleibt
@@ -102,7 +102,7 @@ Weiterleitung standardmäßig.
    Player LAN** das Gerät anhand von Name und Adresse prüfen.
 2. **Allow internet** anhaken. Name und IP im Dialog kontrollieren und
    die Freigabe mit dem Serverpasswort bestätigen. Abbrechen ändert nichts.
-   DHCP-Geräte kurz neu verbinden. Sie erhalten den NanoPi als Gateway
+   DHCP-Geräte kurz neu verbinden. Sie erhalten den SERVER als Gateway
    und die öffentlichen DNS-Server `1.1.1.1` und `9.9.9.9`. Dadurch
    können lokale Kurznamen entfallen. Bei fester IP das Gateway und einen
    öffentlichen DNS-Server am Gerät eintragen.
@@ -180,7 +180,7 @@ password vault. Authorized administrators retrieve it with
 interactively or `--rotate` to generate a new password. Both end existing
 Server Config sessions.
 
-The **NanoPi device password** is used by `sudo` and the local console.
+The **SERVER device password** is used by `sudo` and the local console.
 SSH sign-in uses an SSH key. Each **Player PIN** has 6–10 digits and
 unlocks that Player’s Config in the browser or at the display. **Back to
 playback** locks the local Android Config again.
@@ -228,9 +228,9 @@ to obtain a first copy if the browser cannot yet establish HTTPS.
 The USB button erases the inserted drive. The private key stays on
 the server.
 
-### Zertifikat auf den R1 übertragen
+### Zertifikat auf den PLAYER übertragen
 
-Am laufenden R1 den exportierten Stick einstecken und **CERT (Recovery)** kurz drücken. Beim Einschalten die Taste frei lassen. Alternativ dieselbe öffentliche Datei in **Player Config → Server certificate** hochladen. Der R1 vergleicht den Fingerabdruck mit der Freigabe aus der Einrichtung und prüft den konfigurierten Server über HTTPS. Private Schlüssel bleiben auf dem NanoPi. Die Einrichtung unterscheidet sich für [Debian und Ubuntu](../player/r1/EINRICHTUNG.md#zertifikat-des-nanopi) und [verwaltetes Android](../player/README.md#zertifikatsimport-am-verwalteten-r1).
+Am laufenden PLAYER den exportierten Stick einstecken und **CERT (Recovery)** kurz drücken. Beim Einschalten die Taste frei lassen. Alternativ dieselbe öffentliche Datei in **Player Config → Server certificate** hochladen. Der PLAYER vergleicht den Fingerabdruck mit der Freigabe aus der Einrichtung und prüft den konfigurierten Server über HTTPS. Private Schlüssel bleiben auf dem SERVER. Die Einrichtung unterscheidet sich für [Debian und Ubuntu](../player/r1/EINRICHTUNG.md#zertifikat-des-nanopi) und [verwaltetes Android](../player/README.md#zertifikatsimport-am-verwalteten-r1).
 
 ### Zertifikatsrotation
 
@@ -309,7 +309,7 @@ the VPN is unavailable.
    prüfen, ob der Tunnel von selbst zurückkommt.
 4. Am Prüfaufbau einmal den üblichen Betriebsablauf simulieren. Während
    der Wiedergabe die Stromversorgung trennen und wieder einschalten. Den
-   Power-Knopf dabei unberührt lassen. Prüfen, ob NanoPi und Player von
+   Power-Knopf dabei unberührt lassen. Prüfen, ob SERVER und Player von
    selbst starten, der Tunnel zurückkommt und dieselbe Inhaltsversion
    wieder abgespielt wird. Einen weiteren Durchlauf bei getrenntem WAN
    durchführen und prüfen, ob der Player lokal starten kann.
@@ -365,14 +365,14 @@ PYTHONPATH=. python3 tests/smoke_relay.py /pfad/zum/verifizierten/centrifugo
 
 ## Abgewiesene Zugriffe und Speicher
 
-Ab Server 0.1.52 protokolliert der NanoPi neue abgewiesene TCP- und
+Ab Server 0.1.52 protokolliert der SERVER neue abgewiesene TCP- und
 UDP-Zugriffe auf eigene Adressen am WAN mit Quell-IP im Systemjournal.
 Die Firewall begrenzt diese Meldungen auf sechs pro Minute mit einer
 anfänglichen Reserve von zehn Paketen. Mehrfachversuche können mehrere
 Einträge erzeugen. Pakete, die bereits der Router verwirft, sieht der
-NanoPi nicht. Unter Last bleibt die Sperre auch ohne weiteren Logeintrag aktiv.
+SERVER nicht. Unter Last bleibt die Sperre auch ohne weiteren Logeintrag aktiv.
 
-Für Server Config und die über den NanoPi aufgerufene Player Config erfasst
+Für Server Config und die über den SERVER aufgerufene Player Config erfasst
 der Dienst HTTP 401, 403, 429 und erfolglose Android-Login-Weiterleitungen.
 Er speichert die vom lokalen Proxy gesetzte Gegenstelle und den Statuscode,
 höchstens zwölf Meldungen pro Minute je Dienstprozess. Bei einem vorgeschalteten
@@ -394,7 +394,7 @@ mit den Standortvorgaben abgleichen.
 
 ### Zugriff im CMS
 
-Nach der Kopplung sendet der NanoPi über die bestehende HTTPS-Verbindung
+Nach der Kopplung sendet der SERVER über die bestehende HTTPS-Verbindung
 höchstens 48 Einträge pro Meldung. Übertragen werden Zeitpunkt, Quelle
 (WAN, Config oder fehlgeschlagene SSH-Anmeldung) und Gegenstellen-IP.
 Journaltexte, Benutzernamen und Passwörter bleiben außen vor. Die lokalen
@@ -424,7 +424,7 @@ Der Android-Player prüft beim Prozessstart das Zertifikat gegen den
 freigegebenen Fingerabdruck. Beim ersten Start einer neuen Versionsnummer
 speichert er den Hash der APK-Dateien lokal. Weitere Starts vergleichen
 diesen Wert. Bei gelöschten App-Daten entfällt die bisherige Referenz.
-Player Config zeigt den Status unter **Playback**. Der NanoPi übernimmt ihn
+Player Config zeigt den Status unter **Playback**. Der SERVER übernimmt ihn
 von den verbundenen, verifizierten Playern im isolierten LAN.
 
 Eine Warnung unterbricht die Wiedergabe nicht. Für die unabhängige Kontrolle
@@ -444,7 +444,7 @@ sudo fluxo-server verify-release server.tar.gz server.tar.gz.sig
 Beim Android-Player das freigegebene APK derselben Version mit
 `player/update-player.py` ohne `--apply` vergleichen. Nur die Bestätigung
 der bereits installierten identischen Version zählt als Dateiabgleich.
-Beim R1 die [Prüfung der Vorschau](../player/r1/EINRICHTUNG.md) nutzen.
+Beim PLAYER die [Prüfung der Vorschau](../player/r1/EINRICHTUNG.md) nutzen.
 
 Das sind punktuelle Vergleiche mit einer vertrauenswürdigen Vorlage. System,
 Startkette, generierte Dateien, Abhängigkeiten, laufender Speicher, Python-Caches

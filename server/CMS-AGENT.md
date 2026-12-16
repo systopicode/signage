@@ -1,8 +1,11 @@
 # CMS content delivery
 
+[Werksfreigabe und Gerätetausch](../EINRICHTUNG.md) · Neue isolierte Standorte nutzen die signierte Zuordnung. Ein Ersatzgerät erhält eine eigene ID und eine separate CMS-Zuweisung. Der Einmalcode gilt nur für Bestandsstandorte ohne Werksfreigabe.
+
+
 ## Set up a Fluxo appliance before shipping
 
-1. Set up the NanoPi. The setup shows the Server Config address and its
+1. Set up the SERVER. The setup shows the Server Config address and its
    password. From a computer on the Player LAN, open that HTTPS address,
    for example `https://fluxo-1001.local/config/`, and sign in. The page is
    available before CMS pairing. Use the site CA and verify its fingerprint
@@ -16,20 +19,23 @@
    address and one-time code. Both options redeem the same invitation. The link can be used once within ten
    minutes. Return to the CMS and choose **Check connection** after the
    appliance confirms the connection.
-4. Connect the Android or R1 player to the isolated Player LAN. Select
+4. Connect the Android or PLAYER to the isolated Player LAN. Select
    **Check for players** to read the latest report. Allow up to a minute
    for the next network inventory and CMS report. From Server 0.1.53 the
    agent also reports up to 32 unverified DHCP names matching `fluxo-####`.
    A lease may remain after unplugging a device. A name alone grants no
    access. Verify the player certificate and complete registration first.
-   With Server 0.1.55, R1 0.1.1 or Android 0.1.64, open Player Config
-   with the PIN and choose **Get connection code**. The R1 requires the
+   With SERVER 0.1.61 and PLAYER 0.1.8 or Android 0.1.69, select
+   **Connect** next to the correct unverified ID in Server Config or CMS → Devices.
+   Alternatively select **Show code on PLAYER** in PIN-protected Player Config. This only requests a code on the physical display.
+   Screenshots are disabled while the code is visible. The PLAYER requires the
    approved site CA. Android requires the managed office profile and an
    empty manual Start URL. Match the device ID and enter the eight digits
    in **Connect player** in Server Config or the CMS. The code expires
-   after five minutes, five wrong entries or one successful use.
+   after two minutes, five wrong entries or one successful use.
+   The SERVER consumes the code before registration. The form closes on success and the device list refreshes automatically. The PLAYER connects automatically and closes the code screen upon confirmation. Allow 40 seconds for the SERVER to collect a CMS request. Server Config waits up to 60 seconds for the PLAYER connection report.
    For terminal access, use e.g. `sudo fluxo-server confirm-player 1002`
-   and enter the code at the prompt. R1 setup option **C** remains available.
+   and enter the code at the prompt. PLAYER setup option **C** remains available.
    On the server's CMS page, choose **Add player** under **Discovered players**.
    Choose **Choose a page** next to the newly added player, select the page
    from **Page to display**, and choose **Publish all on this server**. The build includes
@@ -37,7 +43,7 @@
    Start URL uses its CMS assignment automatically. The device tree shows
    **Hub → Server → Player**. Expand the hub and server to find the assigned
    player again later. The Player uses its local network connection to the
-   NanoPi and does not need a CMS connection link of its own.
+   SERVER and does not need a CMS connection link of its own.
 5. In the CMS, wait for **Playing**. Under **Screen**, compare **Active on server**
    with the page and version under **On screen**. **Last contact** shows when the
    player was reachable. If playback is waiting, the player’s last reported
@@ -132,13 +138,13 @@ For diagnostics run `systemctl status fluxo-cms-agent` or
 
 ## Separate DEV server
 
-The development setup runs on Debian 12 (NanoPi R6S or a Debian VM). It
+The development setup runs on Debian 12 (SERVER R6S or a Debian VM). It
 fetches its per-server content versions from the hub, switches to them in one
 step and serves its players. No PHP, no database.
 
 Use a separate DEV host or VM in a restricted network for this
 installation. The DEV Caddy listener serves HTTP on port 80. The
-[fluxo SERVER installer](README.md) sets up the NanoPi R3S-LTS, including
+[fluxo SERVER installer](README.md) sets up the SERVER, including
 its own Caddy configuration, HTTPS, WireGuard and the local player network.
 Use the appliance connection described above on that device.
 
@@ -192,7 +198,7 @@ features documented below.
    Players do not ask for the active version. If the hub disconnects,
    local playback continues from the active files.
 4. **Consolidate** makes a new complete version without relying on earlier
-   folders. Use it for a self-contained NanoPi import or before retiring
+   folders. Use it for a self-contained SERVER import or before retiring
    the old version chain.
 
 The Phase 7 agent requires manifest format 2. Keep any existing legacy

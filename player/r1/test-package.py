@@ -49,7 +49,7 @@ def main(root):
                 override.write_text(url + "\n")
             result = subprocess.run(["/bin/sh", lib / "player.sh"], env=env | {"FLUXO_FRAME_PROBE": probe},
                                     capture_output=True, timeout=10, check=True)
-            assert b"R1 CPU" in result.stdout
+            assert b"PLAYER CPU" in result.stdout
             (tmp / "background").unlink()
             args = flags.read_text().splitlines()
             assert {"--window-size=1920,1080", "--hide-scrollbars", "--blink-settings=hideScrollbars=true", "--disable-pinch", "--kiosk"} <= set(args)

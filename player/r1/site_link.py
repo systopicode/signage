@@ -1,4 +1,4 @@
-"""Opt-in NanoPi link. Only the pinned site can issue short-lived orders."""
+"""Opt-in SERVER link. Only the pinned site can issue short-lived orders."""
 import secrets
 import hashlib
 import http.client
@@ -113,6 +113,8 @@ def apply_order(player, order, device):
     elif action=="reload":
         player.action(None,"/reload",b"")
     elif action=="screenshot":
+        if player.pairing is not None:
+            raise ValueError("Screenshots disabled during pairing.")
         return player.browser.capture()
     else:
         raise ValueError()
@@ -266,8 +268,48 @@ def route(host):
     return local, peer
 
 
-def exchange(link, check):
-    body = json.dumps(dict(device=link.device, fingerprint=link.fingerprint, check=check)).encode()
+def identity(folder, device):
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    key, cert = folder/"player.key", folder/"player.crt"
+    if not cert.exists() and not key.exists():
+        subprocess.run(["openssl","req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
+            "-nodes","-days","1825","-subj","/CN="+device,"-keyout",key,"-out",cert],
+            capture_output=True,check=True,timeout=4)
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
+
+
+def requested(token):
+    from types import SimpleNamespace
+    _,host,digest = certificate.site()
+    if not certificate.installed(certificate.kiosk_db(),digest):
+        return False
+    der = certificate.nss(certificate.kiosk_db(),"-L","-n","Fluxo "+digest,"-r").stdout
+    if hashlib.sha256(der).hexdigest()!=digest:
+        return False
+    _,peer=route(host)
+    ca=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ca.load_verify_locations(cadata=der)
+    device=socket.gethostname()
+    if not re.fullmatch("fluxo-[0-9]{4}",device):
+        return False
+    folder = profile()
+    pin = identity(folder, device)
+    ca.load_cert_chain(folder/"player.crt",folder/"player.key")
+    link=SimpleNamespace(device=device[-4:],host=host,peer=peer,ca=ca,fingerprint=pin)
+    result = exchange(link,True,token)
+    if result.get("assigned") is True:
+        sitekey = folder/(digest+".id")
+        if not sitekey.exists():
+            sitekey.write_text("fx-"+secrets.token_hex(14))
+        (folder/"ca.der").write_bytes(der)
+        (folder/"enabled.tmp").write_text(json.dumps({"key": sitekey.read_text()}))
+        (folder/"enabled.tmp").replace(folder/"enabled")
+        return True
+    return result.get("start") is True
+
+
+def exchange(link, check, poll=None):
+    body = json.dumps(dict(device=link.device, fingerprint=link.fingerprint, check=check, **({"poll":poll} if poll else {}))).encode()
     client = http.client.HTTPSConnection(link.host, context=link.ca, timeout=3)
     try:
         client.connect()
@@ -280,7 +322,7 @@ def exchange(link, check):
             raise ValueError("Check the server version and registration. Retry after 15 seconds.")
         return json.loads(response.read(512))
     except http.client.HTTPException:
-        raise ValueError("Check the NanoPi connection.") from None
+        raise ValueError("Check the SERVER connection.") from None
     finally:
         client.close()
 
@@ -290,31 +332,30 @@ def begin():
     if (ROOT/"enabled").exists() or (folder/"enabled").exists():
         raise ValueError("Already connected.")
     _, host, digest = certificate.site()
+    if not certificate.installed(certificate.kiosk_db(),digest):
+        raise ValueError("Import the SERVER certificate under Server certificate first.")
     der = certificate.nss(certificate.kiosk_db(),"-L","-n","Fluxo "+digest,"-r").stdout
-    if hashlib.sha256(der).hexdigest()!=digest or not certificate.installed(certificate.kiosk_db(),digest):
+    if hashlib.sha256(der).hexdigest()!=digest:
         raise ValueError("Import the approved site certificate first.")
     device = socket.gethostname()
     if not re.fullmatch("fluxo-[0-9]{4}",device):
         raise ValueError("Check device ID.")
     local, peer = route(host)
-    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    pin = identity(folder,device)
     key, cert = folder/"player.key", folder/"player.crt"
-    if not cert.exists() or not key.exists():
-        subprocess.run(["openssl","req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
-            "-nodes","-days","1825","-subj","/CN="+device,"-keyout",key,"-out",cert],
-            capture_output=True,check=True,timeout=4)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(cert,key)
     ca = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ca.load_verify_locations(cadata=der)
+    ca.load_cert_chain(cert,key)
     sitekey = folder/(digest+".id")
     if not sitekey.exists():
         sitekey.write_text("fx-"+secrets.token_hex(14))
     link = Link((local,8765),peer,host,device[-4:],sitekey.read_text(),tls,ca)
-    link.fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
+    link.fingerprint = pin
     link.pairing = True
-    link.expires = time.monotonic()+390
+    link.expires = time.monotonic()+120+90
     link.approved = False
     link.stop = threading.Event()
     try:
@@ -329,7 +370,7 @@ def begin():
         raise
 
     def wait():
-        while not link.stop.wait(8) and time.monotonic()<link.expires:
+        while not link.stop.wait(1 if time.monotonic() < link.expires-90 else 5) and time.monotonic()<link.expires:
             try:
                 if exchange(link,True).get("ok") is True:
                     link.approved=True

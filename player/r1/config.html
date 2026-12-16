@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Config · fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css"><link rel="stylesheet" href="/config.css">
+<title>PLAYER · fluxo Config</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmY2I2MGMiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+IDxwYXRoIHN0cm9rZT0ibm9uZSIgZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIgLz4gPHBhdGggZD0iTTMgNWExIDEgMCAwIDEgMSAtMWgxNmExIDEgMCAwIDEgMSAxdjEwYTEgMSAwIDAgMSAtMSAxaC0xNmExIDEgMCAwIDEgLTEgLTF2LTEwIiAvPiA8cGF0aCBkPSJNNyAyMGgxMCIgLz4gPHBhdGggZD0iTTkgMTZ2NCIgLz4gPHBhdGggZD0iTTE1IDE2djQiIC8+IDwvc3ZnPg=="><link rel="stylesheet" href="/player-ui.css"><link rel="stylesheet" href="/config.css">
 <script defer src="/config.js"></script></head><body>
 <header aria-label="fluxo PLAYER"><img src="/fluxo-logo.svg" width="180" height="54" alt="fluxo"></header>
 <main>
@@ -31,7 +31,7 @@
 </section>
 <section id="pair-player" hidden><h2>Connect player</h2>
 <p>Enter the code in the CMS or Server Config. Confirmation switches playback to the CMS.</p>
-<button id="enroll">Get connection code</button><p role="status" hidden></p></section>
+<button class="primary" id="enroll">Show code on PLAYER</button><p role="status" hidden></p></section>
 <details id="device-settings"><summary>Device settings</summary><div class="detail-body">
 <form id="save"><label>Device ID<input id="player" readonly></label>
 <label>Device name (optional)<input id="label" maxlength="80"></label>
@@ -59,16 +59,16 @@
 <div id="trial" hidden><p>Keep this display setting? Previous settings return in 15 seconds.</p>
 <div class="actions"><button class="primary" data-action="keep">Keep changes</button><button data-action="restore">Revert</button></div><p role="status" hidden></p></div>
 </div></details>
-<section id="screenshot"><h2>Screenshot</h2><button id="take">Take screenshot</button>
+<section id="screenshot"><h2>Screenshot</h2><button class="primary" id="take">Take screenshot</button>
 <p role="status" hidden></p><img id="screenshot-image" alt="Current Player output" hidden></section>
 <details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
-<button data-action="demo">Show test pattern</button><p role="status" hidden></p>
+<button class="primary" data-action="demo">Show test pattern</button><p role="status" hidden></p>
 <section><h2>Server certificate</h2>
-<p id="missing">Confirm the NanoPi in step 5 of the R1 setup assistant to enable certificate import.</p>
+<p id="missing">Confirm the SERVER in step 5 of the setup assistant to enable certificate import.</p>
 <form id="upload" hidden><p><strong id="host"></strong> · <span id="state"></span></p>
 <code class="certificate-hash" id="digest"></code>
 <label><span id="filename"></span><input type="file" accept=".crt,.pem,.cer" required></label>
-<button>Verify and import</button><p role="status" hidden></p></form></section>
+<button class="primary">Verify and import</button><p role="status" hidden></p></form></section>
 </div></details></div>
 <p id="notice" role="status" hidden></p>
 </main><footer>© 2026 systopic GmbH · fluxo.systems · __VERSION__</footer></body></html>

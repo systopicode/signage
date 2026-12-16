@@ -1,12 +1,14 @@
-# fluxo SERVER · Installation auf dem NanoPi
+# fluxo SERVER · Installation auf dem SERVER
 
-Der Installationsassistent richtet einen **NanoPi R3S-LTS mit Debian 13 Core
+[Einrichtung, Werksfreigabe und Übergabe](../EINRICHTUNG.md)
+
+Der Installationsassistent richtet einen **SERVER mit Debian 13 Core
 (ARM64)** als fluxo SERVER ein. Nach Geräte-ID und optionalem Namen legt
 er das passende Administratorkonto an. Danach übernimmt er die
 Debian-Updates und richtet Netz, HTTPS, Centrifugo und WireGuard ein.
 Systemd startet die Dienste bei jedem Neustart.
 
-Der NanoPi kann CMS-Inhalte automatisch per HTTPS abrufen. Den Server
+Der SERVER kann CMS-Inhalte automatisch per HTTPS abrufen. Den Server
 nach der Einrichtung einmal im CMS unter **Signage → Devices → Add server**
 anlegen. Den dort erzeugten Verbindungslink in **Server Config → Connect to CMS**
 einfügen. [CMS-Auslieferung und DEV-Installation](CMS-AGENT.md)
@@ -20,7 +22,7 @@ internen Speicher schreiben. Danach stellt `bootstrap.sh` einmalig das
 Kommando `sudo fluxo-server install` bereit. Der Assistent richtet die
 Dienste ein und erzeugt die Schlüssel für diese Box.
 
-Im [gemeinsamen Büroablauf](../EINRICHTUNG.md) am Mac **3 → 2** für die USB-Neuinstallation wählen. Läuft bereits frisches Debian mit aktivem Werkzugang `pi`, mit **3 → 3** oder `sh server/setup.sh install` direkt zur Netzwerkeinrichtung gehen. Der Mac sucht die IP-Adresse. Eine bekannte IP kannst du mit `sh server/setup.sh install 192.168.2.4` direkt übergeben. Die Beispieladresse durch die Adresse des NanoPi ersetzen. Bei bereits gesperrtem Werkzugang über das Wartungskonto mit `sudo fluxo-server check` prüfen und bei Bedarf mit `sudo fluxo-server install` fortsetzen.
+Im [gemeinsamen Büroablauf](../EINRICHTUNG.md) am Mac **3 → 2** für die USB-Neuinstallation wählen. Läuft bereits frisches Debian mit aktivem Werkzugang `pi`, mit **3 → 3** oder `sh server/setup.sh install` direkt zur Netzwerkeinrichtung gehen. Der Mac sucht die IP-Adresse. Eine bekannte IP kannst du mit `sh server/setup.sh install 192.168.2.4` direkt übergeben. Die Beispieladresse durch die Adresse des SERVER ersetzen. Bei bereits gesperrtem Werkzugang über das Wartungskonto mit `sudo fluxo-server check` prüfen und bei Bedarf mit `sudo fluxo-server install` fortsetzen.
 
 ## 1. Debian auf dem Gerät vorbereiten
 
@@ -46,17 +48,17 @@ RK3566 angeschlossen sein. Nach Bestätigung schreibt der Assistent auf
 den internen Speicher. Unter Windows öffnet er das mitgelieferte
 RKDevTool. Dort den Schreibvorgang ausführen und nach Erfolg das Fenster
 schließen. Die USB-Schreibfolge ist auf der jeweiligen Plattform mit
-dem NanoPi abzunehmen.
+dem SERVER abzunehmen.
 
 **Nach dem Flashen** das Terminal offen lassen und die dort angezeigten
 Schritte ausführen.
 
-1. USB-Datenkabel abziehen und das Netzteil des NanoPi anschließen.
+1. USB-Datenkabel abziehen und das Netzteil des SERVER anschließen.
 2. Die Buchse **WAN** per Netzwerkkabel direkt mit der Ethernet-Buchse
    oder dem Ethernet-Adapter des Einrichtungsrechners verbinden.
-   Die Buchse **LAN** am NanoPi bleibt bis zum Ende der Einrichtung frei.
+   Die Buchse **LAN** am SERVER bleibt bis zum Ende der Einrichtung frei.
 3. Die Internetverbindung des Einrichtungsrechners für genau diesen
-   Ethernet-Anschluss freigeben. Der NanoPi bekommt darüber eine IP-Adresse
+   Ethernet-Anschluss freigeben. Der SERVER bekommt darüber eine IP-Adresse
    und Internetzugang. Die Adresse zeigt die Debian-Konsole mit
    `ip -br -4 addr` an.
 4. Im wartenden Terminal nur die IP-Adresse eingeben. Der Assistent
@@ -65,7 +67,7 @@ Schritte ausführen.
 
 Am Mac beginnt die Suche nach der Adresse automatisch, sobald der
 Schritt zum Netzwerkkabel angezeigt wird. Findet die Internetfreigabe
-genau einen passenden NanoPi, wartet der Assistent bis SSH antwortet
+genau einen passenden SERVER, wartet der Assistent bis SSH antwortet
 und schlägt dessen Adresse zur Bestätigung vor. Falls er nach 90 Sekunden
 keine eindeutige Adresse findet, kannst du noch einmal suchen oder eine
 Adresse eingeben.
@@ -79,7 +81,7 @@ wieder ausschalten. [Apple-Anleitung zur Internetfreigabe](https://support.apple
 
 Alternativ kann **WAN** an einen Router angeschlossen werden, mit dem
 auch der Einrichtungsrechner verbunden ist. In diesem Fall steht die
-IPv4-Adresse des NanoPi in der Geräteliste des Routers.
+IPv4-Adresse des SERVER in der Geräteliste des Routers.
 
 Eine vorhandene ZIP lässt sich mit `--archive PFAD_ZUR_ZIP` verwenden.
 Bei einem Abbruch steht die heruntergeladene ZIP für einen weiteren Versuch
@@ -91,7 +93,7 @@ Für die einzelnen Schritte stehen `prepare` und, bei installiertem
 
 Sobald das frisch geflashte Debian am WAN-Port per SSH erreichbar ist,
 das lokale Serverpaket übertragen und den Fluxo-Assistenten starten.
-Die IP des NanoPi einsetzen. Für Windows ist auch der OpenSSH-Client
+Die IP des SERVER einsetzen. Für Windows ist auch der OpenSSH-Client
 erforderlich.
 
 Mit diesem Befehl kannst du nach einem Verbindungsfehler an der
@@ -103,24 +105,24 @@ python3 server/setup-host.py install NANOPI_IP
 
 ### Herstellerweg und manuelle Einrichtung
 
-Der NanoPi startet Debian und Fluxo vom internen eMMC. microSD ist als
+Der SERVER startet Debian und Fluxo vom internen eMMC. microSD ist als
 spätere Erweiterung für Inhalte vorgesehen. USB-A dient dem
 Zertifikatsexport. Am USB-C-Anschluss wird bei der Einrichtung das
 Herstellerimage per USB übertragen.
 
-1. Das offizielle **Debian 13 Core USB-Upgrade-Paket** für den NanoPi R3S
+1. Das offizielle **Debian 13 Core USB-Upgrade-Paket** für den SERVER
    herunterladen und entpacken.
    [FriendlyELEC · Debian-13-USB-Upgrade](https://drive.google.com/file/d/1VfDdDBXfs18_QL_0vZgBXlX6y5ms9MZX/view)
-2. Den ausgeschalteten NanoPi bei gedrückter MASK-Taste über ein
+2. Den ausgeschalteten SERVER bei gedrückter MASK-Taste über ein
    USB-Datenkabel mit dem Rechner verbinden. Die Taste laut FriendlyELEC
    mindestens drei Sekunden halten und bei leuchtender Status-LED loslassen.
    Die Herstelleranleitung verwendet `RKDevTool.exe` unter Windows.
    Die Installation **überschreibt den internen eMMC**. Nach dem Flashen
-   den NanoPi vom eMMC starten und über das 5-V-Netzteil versorgen.
+   den SERVER vom eMMC starten und über das 5-V-Netzteil versorgen.
    [FriendlyELEC · Installation per USB](https://wiki.friendlyelec.com/wiki/index.php/NanoPi_R3S#Option_3:_Install_OS_via_USB)
 3. WAN mit dem Router oder direkt mit dem Mac verbinden. Beim Mac muss die
    Internetfreigabe vom aktiven Internetanschluss auf den verwendeten
-   Ethernet-Adapter laufen. Das versorgt den NanoPi mit DHCP und Internet
+   Ethernet-Adapter laufen. Das versorgt den SERVER mit DHCP und Internet
    für die Paketinstallation. LAN während der Grundinstallation physisch
    vom Kundennetz getrennt lassen.
 4. IP-Adresse im Router, über die lokale Debian-Konsole oder an der
@@ -132,7 +134,7 @@ Herstellerimage per USB übertragen.
    richtet der Fluxo-Assistent ein.
    [FriendlyELEC · Debian Core](https://wiki.friendlyelec.com/wiki/index.php/NanoPi_R3S#Work_with_Debian_Core)
 
-Für den direkten Mac-Anschluss zuerst auf dem NanoPi prüfen:
+Für den direkten Mac-Anschluss zuerst auf dem SERVER prüfen:
 
 ```sh
 cat /etc/os-release
@@ -186,7 +188,7 @@ Ordner ablegen und vor dem Kopieren prüfen.
 shasum -a 256 -c fluxo-server-installer-0.1.19.tar.gz.sha256
 ```
 
-Nach erfolgreicher Prüfung das Archiv vom Mac auf den NanoPi kopieren.
+Nach erfolgreicher Prüfung das Archiv vom Mac auf den SERVER kopieren.
 `NANOPI_IP` durch
 seine aktuelle IP ersetzen. Beim direkten Anschluss an Dekarium war es
 `192.168.2.2`. Die Adresse vor dem Kopieren prüfen.
@@ -201,7 +203,7 @@ sudo fluxo-server --version
 sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install
 ```
 
-Alternativ auf dem NanoPi direkt aus einem Signage-Checkout
+Alternativ auf dem SERVER direkt aus einem Signage-Checkout
 `sudo sh server/bootstrap.sh` ausführen. Die getestete Archivversion
 0.1.19 stammt aus [Commit `f64da9f`](https://github.com/systopicode/signage/commit/f64da9f).
 Für eine manuelle Aktualisierung das neue
@@ -211,7 +213,7 @@ damit neue Dienste und Einstellungen aktiv werden. Die Geräte-ID bleibt
 erhalten. Anschließend Version und `sudo fluxo-server check` prüfen.
 
 **Direkt am Mac per WAN-SSH** zeigt
-`printf '%s\n' "$SSH_CONNECTION"` auf dem NanoPi als erstes Feld die
+`printf '%s\n' "$SSH_CONNECTION"` auf dem SERVER als erstes Feld die
 Quelladresse des Macs. Wer nach der Einrichtung noch einmal direkt
 verbinden muss, ergänzt beim letzten Befehl
 `--provision-ssh MAC_ETHERNET_IP`. Die Firewall akzeptiert neue
@@ -272,7 +274,7 @@ Zufallsvorschlag an. Das gewählte Passwort gehört in den Team-Tresor.
    Die Passwörter von `pi` und `root` werden gesperrt. Das neue Passwort
    bleibt für `sudo` und die lokale Gerätekonsole gültig.
 3. Für die Wartung den vorgesehenen Zugang über den WireGuard-Hub
-   prüfen und erst danach den NanoPi beim Kunden anschließen. Im
+   prüfen und erst danach den SERVER beim Kunden anschließen. Im
    Geräteverzeichnis stehen SSH-Benutzer, Zugangsstatus und Tresorverweis.
    Player-PINs gehören ebenfalls in den Team-Tresor.
 
@@ -319,7 +321,7 @@ to `deb.debian.org` and keeps the original as
 An isolated Player LAN advertises `https://fluxo-5873.local/` and any
 site alias such as `https://lobby-display.local/` through mDNS. The
 short names are also available through dnsmasq. Android DHCP clients
-receive the NanoPi as a router so their mDNS resolver can reach the
+receive the SERVER as a router so their mDNS resolver can reach the
 multicast address. By default, other DHCP clients receive no default route
 and forwarding is blocked. In Server Config, **Other devices on the Player LAN**
 allows individual non-Player devices to reach the public IPv4 Internet.
@@ -388,7 +390,7 @@ for Player detection, adding another Player and certificate verification.
   muss zum Server im direkt erreichbaren LAN führen. Ab zwei Minuten ohne
   Meldung entfernt die nächste Serverprüfung die ID aus der Liste.
 - Am isolierten LAN einen Rechner als DHCP-Client anschließen. Er sollte
-  eine Adresse aus dem gewählten Pool erhalten und den NanoPi anpingen
+  eine Adresse aus dem gewählten Pool erhalten und den SERVER anpingen
   können. Ohne Freigabe muss der Internetzugriff über die Box gesperrt sein.
   Nur im freigegebenen Testnetz **Allow internet** für den Testrechner
   mit dem Serverpasswort bestätigen, DHCP erneuern und den Internetzugriff
@@ -405,7 +407,7 @@ for Player detection, adding another Player and certificate verification.
 Der Assistent wiederholt den USB-Hinweis in der Abschlussübersicht.
 Danach kann er die Anleitung für die USB-Wiederherstellung anzeigen.
 Später ist sie mit `sudo fluxo-server recovery` verfügbar. Der Befehl
-zeigt die Schritte an. Der USB-Modus wird am NanoPi mit MASK gestartet.
+zeigt die Schritte an. Der USB-Modus wird am SERVER mit MASK gestartet.
 - Das exportierte öffentliche Stammzertifikat auf dem Player als
   vertrauenswürdig installieren. Bestehende Geräte können dieselbe CA
   nach dem Update weiterverwenden. Danach im isolierten LAN
@@ -442,7 +444,7 @@ möchtest. Bereits vorbereitete Sticks mit dem früheren Namen `FLUXO`
 funktionieren weiter. Über den Zertifikatstaster wird der Stick bei jedem Tastendruck
 neu vorbereitet. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
 
-### Deliver content on the NanoPi
+### Deliver content on the SERVER
 
 For an appliance connected to the CMS, open **Signage → Devices** and
 select the server. Open each Player and set **Page to play**. Back on the
@@ -454,7 +456,7 @@ Use **Advanced → Versions** to build without publishing, preview a version
 on an isolated browser origin configured for the CMS, or roll back.
 [Connect the server to the CMS](CMS-AGENT.md)
 
-### Publish content manually on a standalone NanoPi
+### Publish content manually on a standalone SERVER
 
 In **Signage → Devices → server**, select the CMS page and navigation scope
 for each Player. Run **Build** under **Advanced → Versions** and use
@@ -463,14 +465,14 @@ versions. If it does, use **Consolidate** before taking it to a site that
 uses manual publishing.
 
 Copy the complete version folder from
-`var/signage/hub/servers/<server>/v<number>/` to the NanoPi via the
-maintenance SSH alias. Include the manifest. Then publish it on the NanoPi.
+`var/signage/hub/servers/<server>/v<number>/` to the SERVER via the
+maintenance SSH alias. Include the manifest. Then publish it on the SERVER.
 
 ```sh
 sudo fluxo-server publish --cms-export /path/to/cms-version dekarium-v7
 ```
 
-The NanoPi checks the manifest, sizes, hashes, page layers and Player
+The SERVER checks the manifest, sizes, hashes, page layers and Player
 assignments. It serves the verified files under their versioned paths and
 switches to the new version only after validation. The active release stays
 available if import fails. The appliance retains previously published
@@ -497,11 +499,11 @@ sudo fluxo-server publish /path/to/static-content 2026-12-11.1
 
 After a successful manual publication, the server keeps the new active
 version and the previous active version for rollback. Keep the approved
-original exports outside the NanoPi for any older rollback.
+original exports outside the SERVER for any older rollback.
 
 ## Update an installed server
 
-Use the maintenance SSH update command for an installed NanoPi. The
+Use the maintenance SSH update command for an installed SERVER. The
 first-install flow flashes or prepares a new appliance, while the
 [maintenance update](FERNWARTUNG.md#software-updates-over-the-maintenance-tunnel)
 preserves its role, data and network configuration. Update the Player
@@ -515,9 +517,9 @@ more devices. Check the prepared kiosk URL and the assigned page on the
 Android app. Verify navigation, display settings and contact under `/config/`.
 
 For unattended handover, disconnect WAN and remove power from both devices.
-Test starting the NanoPi first and the Player first. Verify the previously
+Test starting the SERVER first and the Player first. Verify the previously
 activated content starts without an operator, including a fresh HTTPS page
-load and navigation from the Player LAN. The NanoPi R3S-LTS needs its RTC
+load and navigation from the Player LAN. The SERVER needs its RTC
 backup battery to retain the correct time while powered off. Check the clock
 before reconnecting WAN. [FriendlyELEC R3S-LTS hardware specifications](https://www.friendlyelec.com/index.php?path=69&product_id=311&route=product%2Fproduct)
 
@@ -529,7 +531,7 @@ Reconnect WAN afterward to test approved maintenance HTTPS and SSH separately.
 Use the previous approved content to test rollback after a second publish.
 
 For CMS-managed sites, test **Deliver**, **Activate** and **Roll back** on
-the NanoPi using the [CMS delivery guide](CMS-AGENT.md). The optional DEV
+the SERVER using the [CMS delivery guide](CMS-AGENT.md). The optional DEV
 relay provides browser commands in its separate environment. Follow the
 [operating guide](BETRIEB.md) and [remote maintenance guide](FERNWARTUNG.md)
 for the network acceptance checks.

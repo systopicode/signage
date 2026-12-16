@@ -1,4 +1,4 @@
-"""Mac USB installer for the 32 GB Youyeetoo R1 V3 reference unit."""
+"""Mac USB installer for the 32 GB Youyeetoo PLAYER reference unit."""
 import hashlib
 import lzma
 import os
@@ -62,7 +62,7 @@ def unpack(image, raw):
         shutil.copyfileobj(reader, writer, BLOCK)
     check(raw, RAW_HASH)
     if raw.stat().st_size != RAW_SIZE:
-        raise ValueError("Unerwartete Größe des R1-Images.")
+        raise ValueError("Unerwartete Größe des PLAYER-Images.")
 
 
 def identify(output):
@@ -70,7 +70,7 @@ def identify(output):
     match = re.fullmatch(r"DevNo=1\s+Vid=0x2207,\s*Pid=0x350b,\s*LocationID=([0-9a-f]+)\s+(Loader|Maskrom)",
                          rows[0], re.I) if len(rows) == 1 else None
     if not match:
-        raise ValueError("Bitte genau einen R1 V3 im USB-Recovery-Modus anschließen. Kabel und OTG prüfen.")
+        raise ValueError("Bitte genau einen PLAYER im USB-Recovery-Modus anschließen. Kabel und OTG prüfen.")
     return match[1].lower(), match[2].lower()
 
 
@@ -80,7 +80,7 @@ class Rockchip:
         self.work = work
         self.port, mode = identify(self.run("ld"))
         if mode == "maskrom":
-            print("Maskrom erkannt. Der alternative RK3588-Lader von Radxa ist auf diesem R1 noch ungetestet.")
+            print("Maskrom erkannt. Der alternative RK3588-Lader von Radxa ist auf diesem PLAYER noch ungetestet.")
             if input("USB-Lader nur in den Arbeitsspeicher laden? [j/N]  ").strip().lower() not in ("ja", "j"):
                 raise ValueError("Bitte mit Recovery im Loader-Modus neu verbinden.")
             self.guard("maskrom")
@@ -103,7 +103,7 @@ class Rockchip:
         output = proc.stdout + proc.stderr
         if proc.returncode or (success and success not in output):
             if args[0] == "ld":
-                raise ValueError("Kein R1 erkannt. Blauen USB-Anschluss, OTG-Schalter und Recovery prüfen.")
+                raise ValueError("Kein PLAYER erkannt. Blauen USB-Anschluss, OTG-Schalter und Recovery prüfen.")
             raise ValueError(f"USB-Schritt {args[0]} fehlgeschlagen. {output.strip()[-200:]}")
         return output
 
@@ -133,10 +133,10 @@ def reference(usb):
     # The USB PID identifies the chip family. Require R1 U-Boot and the known ext4 layout too.
     data = usb.read(0, 32772).read_bytes()
     if len(data) == 32772 * SECTOR and data[0] in (0, 255) and data.count(data[0]) == len(data):
-        raise ValueError("Leerer Bootbereich. Der USB-Chip allein identifiziert das R1 V3 nicht. Kein Schreibzugriff.")
+        raise ValueError("Leerer Bootbereich. Der USB-Chip allein identifiziert das PLAYER nicht. Kein Schreibzugriff.")
     if (data[512:520] != b"EFI PART" or b"youyeetoo,r1" not in data[:16 * BLOCK] or
             data[16 * BLOCK + 1080:16 * BLOCK + 1082] != b"\x53\xef"):
-        raise ValueError("Die vorhandene R1-Installation wurde nicht erkannt. Kein Schreibzugriff.")
+        raise ValueError("Die vorhandene PLAYER-Installation wurde nicht erkannt. Kein Schreibzugriff.")
     return hashlib.sha256(data).digest()
 
 
@@ -174,12 +174,12 @@ def backup(usb, directory):
 
 def flash(usb, raw, directory):
     before = reference(usb)
-    print(f"R1 V3 · USB {usb.port} · eMMC {usb.sectors * SECTOR / GIB:.1f} GiB")
+    print(f"PLAYER · USB {usb.port} · eMMC {usb.sectors * SECTOR / GIB:.1f} GiB")
     if input("Sicherung starten? [j/N]  ").strip().lower() not in ("ja", "j"):
         return False
     saved = backup(usb, directory)
-    print("ACHTUNG: Die Neuinstallation ersetzt System, Konten und Daten auf dem R1.")
-    if input("Zum Überschreiben der internen eMMC jetzt R1 eingeben  ").strip() != "R1":
+    print("ACHTUNG: Die Neuinstallation ersetzt System, Konten und Daten auf dem PLAYER.")
+    if input("Zum Überschreiben der internen eMMC jetzt PLAYER eingeben  ").strip() != "PLAYER":
         return False
     check(raw, RAW_HASH)
     check(directory / "R1-emmc.img", saved)
@@ -206,12 +206,12 @@ def flash(usb, raw, directory):
 
 def setup(folder):
     image = prepare(folder)
-    print("Nur den R1 V3 anschließen. Andere Rockchip-Geräte abziehen. Keine Speicherkarte einlegen.")
-    print("R1 ausschalten. Stick abziehen. OTG unten auf 1. Rechner mit USB-C auf USB-A-Buchse:")
-    print("USB-A-auf-A-Flashkabel vom Adapter zum blauen R1-Port. Kein normales A-auf-C-Kabel.")
+    print("Nur den PLAYER anschließen. Andere Rockchip-Geräte abziehen. Keine Speicherkarte einlegen.")
+    print("PLAYER ausschalten. Stick abziehen. OTG unten auf 1. Rechner mit USB-C auf USB-A-Buchse:")
+    print("USB-A-auf-A-Flashkabel vom Adapter zum blauen PLAYER-Port. Kein normales A-auf-C-Kabel.")
     print("Nur im OTG-Gerätemodus verbinden. Recovery gedrückt halten, Strom")
     print("anschließen und nach 2 bis 3 Sekunden loslassen.")
-    input("Wenn der R1 verbunden ist, Eingabetaste drücken. ")
+    input("Wenn der PLAYER verbunden ist, Eingabetaste drücken. ")
     os.umask(0o077)
     BACKUPS.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BACKUPS) as tmp:
@@ -220,12 +220,12 @@ def setup(folder):
         if shutil.disk_usage(work).free < usb.sectors * SECTOR + 5 * GIB:
             raise ValueError("Für Image und Sicherung bitte mindestens 36 GiB auf dem Rechner freigeben.")
         raw = work / "armbian.img"
-        print("Entpacke und prüfe das R1-Image.")
+        print("Entpacke und prüfe das PLAYER-Image.")
         unpack(image, raw)
         directory = Path(tempfile.mkdtemp(prefix=time.strftime("R1-%Y%m%d-%H%M-"), dir=BACKUPS))
         if not flash(usb, raw, directory):
             print("Abgebrochen. Die eMMC wurde nicht beschrieben.")
             return False
-    print("Image geschrieben und geprüft. USB-Datenkabel abziehen, R1 ausschalten,")
+    print("Image geschrieben und geprüft. USB-Datenkabel abziehen, PLAYER ausschalten,")
     print("OTG zurück auf HOST stellen und mit LAN und Monitor neu starten.")
     return True

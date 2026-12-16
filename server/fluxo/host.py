@@ -317,13 +317,13 @@ def default_wan():
 
 def verify_host():
     if os.uname().sysname != "Linux":
-        raise ValueError("Run setup on the NanoPi with Debian and systemd.")
+        raise ValueError("Run setup on the SERVER with Debian and systemd.")
     release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
     if release.get("ID", "").strip('"') != "debian" or release.get("VERSION_ID", "").strip('"') != "13":
         raise ValueError("Install FriendlyELEC Debian 13 Core (ARM64) first.")
     compatible = Path("/proc/device-tree/compatible")
     if os.uname().machine != "aarch64" or not compatible.exists() or b"nanopi-r3s" not in compatible.read_bytes():
-        raise ValueError("This installer requires the ARM64 NanoPi R3S-LTS.")
+        raise ValueError("This installer requires the ARM64 SERVER.")
     if not Path("/run/systemd/system").is_dir():
         raise ValueError("The system must boot with systemd.")
     if Path("/etc/signage/agent.json").is_file() or service_active("signage-agent"):
@@ -477,7 +477,11 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 }}
 {names} {{
 	bind {site.lan_ip}
-	tls internal
+	tls internal {{
+        client_auth {{
+            mode request
+        }}
+    }}
 	log {{
 		output file {player_contact_log} {{
 			roll_size 1MiB
@@ -523,6 +527,7 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
         header Cache-Control "no-store"
         reverse_proxy 127.0.0.1:{settings_port} {{
             header_up X-Fluxo-LAN-Peer {{http.request.remote.host}}
+            header_up X-Fluxo-TLS-Pin {{http.request.tls.client.fingerprint}}
         }}
     }}
     handle /.well-known/fluxo-live/* {{
@@ -863,7 +868,7 @@ def install_wireguard_tools(package_cache):
 
 def install_dependencies(site, package_cache=None, *, apt_env=None):
     if service_active("caddy") or service_active("dnsmasq"):
-        raise ValueError("A Caddy or dnsmasq service is already running. Use a fresh NanoPi installation.")
+        raise ValueError("A Caddy or dnsmasq service is already running. Use a fresh SERVER installation.")
     # Das Debian-Paket soll vor dem Schreiben der Fluxo-Konfiguration
     # keinen eigenen Webdienst mit Default-Konfiguration öffnen.
     run("systemctl", "mask", "caddy.service")
@@ -1144,6 +1149,10 @@ def write_runtime(site, previous, static, setup_ssh=""):
         run("chown", "fluxo-dns:fluxo-dns", str(dhcp_home))
     stage = CONFIG / "staging"
     stage.mkdir(exist_ok=True, mode=0o700)
+    if previous is None and site.mode == "isoliert":
+        from . import assignment
+        atomic_write(CONFIG / "factory-required", "1\n", 0o644)
+        assignment.provision()
     config_password(create=True)
     keys = relay_keys()
     artifacts = {

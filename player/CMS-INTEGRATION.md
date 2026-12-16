@@ -1,18 +1,40 @@
 # fluxo PLAYER · CMS-Anbindung und Wartung
 
-Der NanoPi verbindet sich ausgehend über geprüftes HTTPS mit dem CMS-Hub. Der
-Player arbeitet im Standortnetz mit dem NanoPi und spielt dessen aktive
+[Werksfreigabe und Gerätetausch](../EINRICHTUNG.md) · Neue isolierte Standorte nutzen die signierte Zuordnung. Ein Ersatzgerät erhält eine eigene ID und eine separate CMS-Zuweisung. Der Einmalcode gilt nur für Bestandsstandorte ohne Werksfreigabe.
+
+
+Der SERVER verbindet sich ausgehend über geprüftes HTTPS mit dem CMS-Hub. Der
+Player arbeitet im Standortnetz mit dem SERVER und spielt dessen aktive
 Inhaltsversion ab.
+
+## Betriebsarten und Schutz
+
+**SERVER mit PLAYER** ist die Standardinstallation. Das isolierte Standortnetz,
+die Zugriffsregeln am Gateway und der eingerichtete Wartungszugang über VPN
+gehören zum SERVER. Die Geräteerkennung allein erteilt keine Berechtigung.
+[PLAYER über den Bildschirm koppeln](r1/EINRICHTUNG.md#player-mit-einmalcode-verbinden).
+
+**Einzelner PLAYER** kann eine externe HTTPS-Startseite anzeigen.
+Ohne SERVER entfallen dessen Netztrennung, Gateway-Regeln und VPN.
+Die Geräte-PIN und die Signaturprüfung bleiben erforderlich. Die lokale
+Verwaltung darf nicht ins Internet weitergeleitet werden. Eine externe
+Startseite stellt noch keine Verbindung zur Geräteverwaltung im CMS her.
+
+Für eine direkte CMS-Anbindung ist ein eigener, widerrufbarer Zugang pro
+PLAYER vorgesehen. Der PLAYER soll die Verbindung ausgehend aufbauen und nur
+den eigenen Status melden. Keine SERVER-Schlüssel auf dem PLAYER speichern.
+Bei einem Verbindungsfehler darf ein verwalteter PLAYER nicht automatisch
+in den Einzelbetrieb wechseln.
 
 ## Verbindung und Identität
 
 1. Im CMS unter **Signage → Devices** einen Server im lokalen Hub anlegen.
    **Get connection link → Copy connection link** wählen und den kompletten
    Einmallink in **Server Config → Connect to CMS** einfügen. Der Link gilt
-   zehn Minuten und kann einmal verwendet werden. Danach speichert der NanoPi
+   zehn Minuten und kann einmal verwendet werden. Danach speichert der SERVER
    die Zugangsdaten des Hubs für Inhaltsabruf und Statusmeldungen.
 2. Die signierte APK mit dem [Büroassistenten](README.md#android-im-büro-einrichten)
-   auf dem Android-Player installieren. Der Assistent hinterlegt beim NanoPi
+   auf dem Android-Player installieren. Der Assistent hinterlegt beim SERVER
    die Adresse und den SHA-256-Fingerabdruck des Player-Zertifikats.
 3. In **Server Config** den vorbereiteten Player öffnen, die vierstellige
    Geräte-ID und die Player-PIN setzen. Für CMS-gesteuerte Wiedergabe die manuelle
@@ -53,7 +75,7 @@ ohne Belegungswert schätzt das CMS die Belegung aus Gesamtgröße minus freiem 
 
 Der Player ergänzt die bestehende Antwort auf `/health` optional um
 `temperatureC` (ganze °C) und `disk` mit `total`, `used` und `free` (Bytes).
-Der NanoPi übernimmt diese Felder für verifizierte Player im isolierten Netz.
+Der SERVER übernimmt diese Felder für verifizierte Player im isolierten Netz.
 Im CMS-Bericht stehen dieselben Felder für den Server und unter dem jeweiligen
 Player-Schlüssel. Der Debian-Player kann dafür die Funktionen
 `temperature_c()` und `storage(datenverzeichnis)` aus
@@ -88,7 +110,7 @@ jeweiligen Players. Im Wartungsfenster stehen dort die vom Gerät
 angebotenen Ausgabemodi, gegebenenfalls Systemrotation und bei gemeldeter
 Unterstützung das Ein- und Ausschalten des Scrollens bereit. Der Server
 prüft die Fähigkeiten nochmals am Gerät. Änderungen benötigen keinen Publish.
-Mit **Output mode → Custom…** Breite, Höhe und Bildrate eingeben. Das CMS übernimmt nur einen vom Player gemeldeten Modus. Die Android-App prüft den Modus beim Anwenden erneut. Eine zusätzliche HDMI-Auflösung lässt sich im R1 unter Ubuntu lokal über **Display → Resolution → Custom…** testen. Der [R1-Assistent](r1/EINRICHTUNG.md#cms-verbinden) koppelt Ubuntu über Menü C mit dem NanoPi. Die CMS-Fernwartung verwendet dieselben zeitlich begrenzten Aufträge wie Android. Die Player Config des R1 öffnet sich direkt am Gerät oder im SSH-Tunnel über Menü 6.
+Mit **Output mode → Custom…** Breite, Höhe und Bildrate eingeben. Das CMS übernimmt nur einen vom Player gemeldeten Modus. Die Android-App prüft den Modus beim Anwenden erneut. Eine zusätzliche HDMI-Auflösung lässt sich im PLAYER unter Ubuntu lokal über **Display → Resolution → Custom…** testen. Der [PLAYER-Assistent](r1/EINRICHTUNG.md#cms-verbinden) koppelt Ubuntu über Menü C mit dem SERVER. Die CMS-Fernwartung verwendet dieselben zeitlich begrenzten Aufträge wie Android. Die Player Config des PLAYER öffnet sich direkt am Gerät oder im SSH-Tunnel über Menü 6.
 
 Ab Server 0.1.52 und Android 0.1.63 zeigen die Statusansichten zusätzlich die Betriebszeit, den verfügbaren und gesamten Arbeitsspeicher sowie erkannte USB-Geräteklassen. Die Angaben zum Player erfordern eine verifizierte Verbindung. USB-Klassen beschreiben die vom System erkannten Geräte. Auch intern angeschlossene Komponenten können erscheinen. Ein Ladekabel, ein Gerät ohne Datenverbindung und eine freie Buchse sind nicht zuverlässig unterscheidbar. Die Übersicht enthält weder Seriennummern noch Dateinamen.
 
@@ -103,7 +125,7 @@ in die Inhaltsversion übernimmt. Diese Auswahl greift beim nächsten Publiziere
 - Während der Wiedergabe den WAN-Zugang trennen. Die zuletzt aktivierte
   Version und ihre Medien müssen über das lokale Netz weiter erreichbar sein.
 - Den Player bei getrenntem WAN neu starten. Danach im CMS einen Rollback
-  auslösen und prüfen, dass der NanoPi nach Wiederherstellung der Verbindung
+  auslösen und prüfen, dass der SERVER nach Wiederherstellung der Verbindung
   die fehlenden Dateien lädt und zur gewünschten Version wechselt.
 - Prüfen, dass abgelaufene Player-Sitzungen und falsch zugeordnete Zertifikate
   keine geschützte Config-Aktion ausführen können.
@@ -116,21 +138,20 @@ mit der erforderlichen Android-Berechtigung verfügbar.
 
 ## Player mit Einmalcode verbinden
 
-Ab Server 0.1.55 und R1 0.1.1 bzw. Android 0.1.64 im isolierten Player-LAN.
-Am R1 zuerst das geprüfte Standortzertifikat importieren. Android benötigt
+Ablauf mit SERVER 0.1.61 und PLAYER 0.1.8 bzw. Android 0.1.69 im isolierten Player-LAN.
+Am PLAYER zuerst das geprüfte Standortzertifikat importieren. Android benötigt
 das Office-Profil des Standorts und eine leere manuelle Start-URL.
 
-1. Player Config öffnen (am Gerät siebenmal tippen), PIN eingeben und
-   **Get connection code** wählen.
+1. In Server Config oder CMS → Devices neben der geprüften ID **Connect** wählen. Alternativ Player Config öffnen (am Gerät siebenmal tippen), PIN eingeben und
+   **Show code on PLAYER** wählen.
 2. In **Server Config** oder im CMS unter **Devices** den richtigen Server
    und die Geräte-ID prüfen. Den achtstelligen Code unter **Connect player**
    bestätigen. Alternativ am Server z. B. `sudo fluxo-server confirm-player 1002`
    ausführen und den Code bei der Abfrage eingeben.
-3. Der Code gilt fünf Minuten, einmalig und für höchstens fünf Fehlversuche.
-   Bei Fehlern die Geräte-ID und den Standort prüfen. Die Bestätigung am R1
-   schaltet die Wiedergabe auf das CMS um. Bis zum nächsten Statusbericht
-   kann etwa eine Minute vergehen.
+3. Der Code gilt zwei Minuten, einmalig und für höchstens fünf Fehlversuche.
+   Bei Fehlern die Geräte-ID und den Standort prüfen. Der PLAYER verbindet sich automatisch und schließt die Codeanzeige nach der Rückmeldung.
+   Im CMS hat der SERVER 40 Sekunden zum Abholen der Anfrage. Server Config wartet nach der Codeannahme bis zu 60 Sekunden auf die Rückmeldung des PLAYER. Bleibt sie aus, Netzwerk und Gerätestatus prüfen.
 4. Im CMS **Add player** wählen, Seite zuweisen und **Publish all on this server**
    wählen. Das veröffentlicht alle zugewiesenen Seiten dieses Servers.
 
-Für Android beim Einrichten mit dem Office-Rechner `--pair-by-code` wählen. Ohne diese Option bleibt die direkte Registrierung über SSH erhalten. Die Ersteinrichtung des Office-Profils benötigt weiterhin den Wartungszugang.
+Auf Altstandorten ohne Werksfreigabe verwendet Android den Einmalcode. Für die direkte Registrierung über SSH explizit `--register-via-ssh` wählen. Die Ersteinrichtung des Office-Profils benötigt weiterhin den Wartungszugang.

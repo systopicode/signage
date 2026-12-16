@@ -1,4 +1,4 @@
-"""Short, attended X11 benchmark on the R1. Run as signage with an offline export or the Insel 02 staging page."""
+"""Short, attended X11 benchmark on the PLAYER. Run as signage with an offline export or the Insel 02 staging page."""
 import argparse
 import base64
 from collections import defaultdict

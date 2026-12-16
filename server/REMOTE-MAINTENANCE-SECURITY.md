@@ -87,7 +87,7 @@ Player. Use a second Player or emulator to check device isolation.
 | Approve a fresh order after reconnecting | It reaches the intended Player through the same outgoing connection. |
 
 Run the cases first with a disposable CMS and an Android emulator. Repeat
-the same cases on the NanoPi and target APK over the site network before
+the same cases on the SERVER and target APK over the site network before
 handing the change to IT.
 
 ## Evidence for site IT approval

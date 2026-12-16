@@ -262,12 +262,12 @@ def office_ca(directory):
     return key, cert
 
 
-def profile(address, ca_key, ca_cert, server_url, site_name, ca_hash, r1_button):
+def profile(address, ca_key, ca_cert, server_url, site_name, ca_hash, r1_button, site_ca=None):
     password, code = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     with tempfile.TemporaryDirectory(prefix=".player-", dir=ca_key.parent) as work:
         folder = Path(work)
         ext = folder / "leaf.ext"
-        ext.write_text(f"subjectAltName=IP:{address}\nextendedKeyUsage=serverAuth\n"
+        ext.write_text(f"subjectAltName=IP:{address}\nextendedKeyUsage=serverAuth,clientAuth\n"
                        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n")
         leaf, key, bundle = folder / "player.crt", folder / "player.key", folder / "player.p12"
         run("openssl", "req", "-new", "-nodes", "-newkey", "rsa:2048", "-subj", f"/CN={address}",
@@ -280,7 +280,7 @@ def profile(address, ca_key, ca_cert, server_url, site_name, ca_hash, r1_button)
         fingerprint = hashlib.sha256(run("openssl", "x509", "-in", str(leaf), "-outform", "DER")).hexdigest()
         payload = json.dumps({"address": address, "keystore": base64.b64encode(bundle.read_bytes()).decode(),
                               "password": password, "code": code, "server": server_url,
-                              "siteName": site_name, "caHash": ca_hash, "r1Button": r1_button}).encode()
+                              "siteCa": base64.b64encode(site_ca or b"").decode(), "siteName": site_name, "caHash": ca_hash, "r1Button": r1_button}).encode()
     return base64.b64encode(payload).decode(), fingerprint, code
 
 
@@ -304,6 +304,33 @@ def install_profile(adb, serial, encoded):
 def choose(label, current=None):
     value = input(f"{label} [{current}]: " if current else f"{label}: ").strip()
     return value or current or ""
+
+
+UNIVERSAL = "fluxo-player-0.1.70.apk"
+RELEASE_HASHES = {
+    UNIVERSAL: "6597d6bbc1326c412f3223a67350b70b3cfcfa753a0091b08bb63d6f5aa098a7",
+    "fluxo-player-0.1.70-fluxo-1001.apk": "f6f2abe92e03865f676f3292925332f01b577b7b0967d0d927605c005c61779b",
+}
+
+
+def standalone(args):
+    if args.adb_address or args.server or args.r1_cert_button or args.pair_by_code is not None:
+        raise ValueError("Standalone setup requires a local Android device without SERVER options.")
+    if not args.adb:
+        prepare_office(args.ca_directory)
+        args.adb = download_adb(args.ca_directory)
+    devices = authorized_devices(args.adb)
+    serial = args.serial or (devices[0] if len(devices) == 1 else None)
+    if not serial or serial not in devices or ":" in serial:
+        raise ValueError("Connect one authorized USB device or select a local emulator with --serial.")
+    adb = (args.adb, "-s", serial)
+    if "package:" + PACKAGE in run(*adb, "shell", "pm", "list", "packages", PACKAGE).decode().splitlines():
+        raise ValueError("PLAYER already installed. Use update-player.py.")
+    apk = args.apk or Path(__file__).resolve().parent / "releases" / UNIVERSAL
+    with verified_apk(apk, RELEASE_HASHES[UNIVERSAL]) as (snapshot, _):
+        run(*adb, "install", str(snapshot))
+    run(*adb, "shell", "am", "start", "-W", "-n", PACKAGE + "/.PlayerActivity")
+    print("Set ID, PIN and external HTTPS start URL. Disable USB debugging after setup.")
 
 
 def latest_apk():
@@ -419,22 +446,27 @@ def main():
     target.add_argument("--adb-address", type=ipaddress.IPv4Address, help="device IPv4 address for ADB over Ethernet")
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--apk-sha256", help="expected SHA-256 from the approved signed release handover")
-    parser.add_argument("--pair-by-code", action="store_true", help="confirm a new player in Server Config or the CMS after provisioning")
+    pairing = parser.add_mutually_exclusive_group()
+    pairing.add_argument("--register-via-ssh", dest="pair_by_code", action="store_false", default=None)
+    pairing.add_argument("--pair-by-code", action="store_true", default=None, help="confirm a new player in Server Config or the CMS after provisioning")
     parser.add_argument("--address")
     parser.add_argument("--server", help="fluxo SERVER SSH target")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     parser.add_argument("--status-url", help="override the automatically selected Server Config URL")
     operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--standalone", action="store_true", help="install the universal APK without a SERVER")
     operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
     operation.add_argument("--handover-check", action="store_true", help="check the configured Player over LAN without SSH")
     operation.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
-    parser.add_argument("--r1-cert-button", action="store_true", help="enable CERT for a verified R1 V3 only")
+    parser.add_argument("--r1-cert-button", action="store_true", help="enable CERT for a verified PLAYER only")
     parser.add_argument("--site-ca", type=Path, help="verified public site CA for the LAN handover check")
     parser.add_argument("--ca-directory", type=Path, default=office_directory())
     args = parser.parse_args()
     os.umask(0o077)
     office = args.ca_directory = args.ca_directory.expanduser()
     print("fluxo PLAYER · Setup", flush=True)
+    if args.standalone:
+        return standalone(args)
     if args.handover_check:
         if not args.status_url or args.site_ca is None:
             parser.error("--handover-check requires --status-url and the verified --site-ca.")
@@ -469,7 +501,7 @@ def main():
     status_url = select_status_url(site_name, tls, args.status_url, saved.get("status_url") if same_site else None)
     roots = tls.get_ca_certs(binary_form=True)
     if len(roots) != 1:
-        raise ValueError("Expected exactly one verified NanoPi CA.")
+        raise ValueError("Expected exactly one verified SERVER CA.")
     ca_hash = hashlib.sha256(roots[0]).hexdigest()
     office_certificate = office / "office-ca.crt"
     report = json.loads(read_remote(read_ssh, "cat /run/fluxo-status/status.json"))
@@ -477,6 +509,8 @@ def main():
         address = str(ipaddress.IPv4Address(args.address)) if args.address else None
         verify_settings(status_url, tls, address, report)
         return
+    if args.pair_by_code is None:
+        args.pair_by_code = report.get("lan_mode") == "isoliert"
     if args.pair_by_code and report.get("lan_mode") != "isoliert":
         raise ValueError("Code pairing requires an isolated Player LAN.")
     _, settings_origin = settings_report(status_url, tls, report)
@@ -524,15 +558,22 @@ def main():
         raise ValueError("The selected box does not have this IP address.")
     saved_apk = Path(saved["apk"]) if saved.get("apk") else None
     apk = args.apk or latest_apk()
+    if not args.apk and apk and args.r1_cert_button:
+        site_apk = apk.with_name(f"{apk.stem}-{site_name.removesuffix('.local')}.apk")
+        if site_apk.is_file():
+            apk = site_apk
     if not apk:
         apk = saved_apk if saved_apk and saved_apk.is_file() else Path(choose("Path to the signed fluxo PLAYER APK"))
     if not apk.is_file():
         raise ValueError("No APK found at that path.")
     apk_path = str(apk.resolve())
     saved_hash = saved.get("apk_sha256") if saved.get("apk") == apk_path else None
-    expected_sha256 = args.apk_sha256 or saved_hash or choose("Approved APK SHA-256")
+    pinned = RELEASE_HASHES.get(apk.name)
+    if pinned and args.apk_sha256 and args.apk_sha256.lower() != pinned:
+        raise ValueError("The supplied digest differs from the approved release.")
+    expected_sha256 = pinned or args.apk_sha256 or saved_hash or choose("Approved APK SHA-256")
     reapprove = None
-    if saved_hash and not args.apk_sha256 and sys.stdin.isatty():
+    if not pinned and saved_hash and not args.apk_sha256 and sys.stdin.isatty():
         def reapprove():
             print("The APK at this path has changed. Check the new release handover.")
             return choose("Approved SHA-256 for the new APK")
@@ -555,15 +596,19 @@ def main():
     ca_key, ca_cert = office_ca(office)
     if new_ca:
         print(f"For direct access on a customer-managed LAN, trust the verified office CA once: {ca_cert}", flush=True)
-    payload, fingerprint, code = profile(address, ca_key, ca_cert, status_url, site_name, ca_hash, args.r1_cert_button)
+    payload, fingerprint, code = profile(address, ca_key, ca_cert, status_url, site_name, ca_hash, args.r1_cert_button, roots[0])
     install_profile(args.adb, serial, payload)
     run(*adb, "shell", "am", "start", "-W", "-f", "0x10008000", "-n", PACKAGE + "/.PlayerActivity")
     print("On a new box, accept Add to Home screen if Android asks.", flush=True)
     print("On the display, choose Got it if Android shows a full-screen notice.", flush=True)
     print(f"Setup code for a device without a PIN: {code}", flush=True)
+    print(f"Factory assignment · PLAYER SHA-256 {fingerprint} · SERVER CA {ca_hash}")
+    if report.get("factory_assigned") is True:
+        print("In the workshop set the new PLAYER ID and PIN, leave the manual start URL empty and sign the ID and fingerprint using assign-screen.py.")
+        return
     if args.pair_by_code:
         print("Open Player Config on the device, set its ID and PIN, and leave the manual Start URL empty.")
-        print("Select Get connection code. Confirm the ID and eight digits in Server Config or CMS → Devices.")
+        print("Verify the site certificate. In Server Config or CMS → Devices, select Connect next to the correct ID and enter the eight digits shown on the PLAYER.")
         print("Check registration with --verify-only before handover.")
         open_status(status_url)
         return

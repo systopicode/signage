@@ -14,7 +14,7 @@ if [ "${3:-}" = --init ]; then
     for target in "$priv" "$pub" "$pin"; do
         if [ -e "$target" ]; then echo "Schlüssel existiert bereits. Abbruch."; exit 1; fi
     done
-    echo "Neues R1-Signierpasswort in Passbolt sichern. Zweimal eingeben, dann zum Signieren erneut eingeben."
+    echo "Neues PLAYER-Signierpasswort in Passbolt sichern. Zweimal eingeben, dann zum Signieren erneut eingeben."
     openssl genpkey -algorithm ED25519 -aes-256-cbc -out "$tmp/key" -outpubkey "$tmp/pub"
     grep -qx -- '-----BEGIN ENCRYPTED PRIVATE KEY-----' "$tmp/key"
     cp -n "$tmp/key" "$priv"
@@ -33,4 +33,4 @@ fi
 openssl pkeyutl -sign -rawin -inkey "$priv" -in "$deb" -out "$tmp/sig"
 openssl pkeyutl -verify -rawin -pubin -inkey "$pin" -in "$deb" -sigfile "$tmp/sig"
 cp "$tmp/sig" "$deb.sig"
-echo 'R1-Paket signiert und geprüft.'
+echo 'PLAYER-Paket signiert und geprüft.'

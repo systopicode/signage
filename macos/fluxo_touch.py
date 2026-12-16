@@ -29,6 +29,7 @@ def vault(action, name, data):
 
 
 def credential(name, import_service=None):
+    label = "PLAYER-Signatur" if name == "R1-Signatur" else name
     path = HOME / (name + ".box")
     if path.exists():
         secret = vault("open", name, path.read_bytes())
@@ -40,7 +41,7 @@ def credential(name, import_service=None):
         else:
             if not sys.stdin.isatty():
                 raise ValueError("Bitte im Terminal starten.")
-            secret = getpass.getpass(name[:10] + " · einmalig Passwort für Touch ID: ").encode()
+            secret = getpass.getpass(label[:10] + " · einmalig Passwort für Touch ID: ").encode()
         new = vault("seal", name, secret)
     if not secret or any(c in secret for c in (b"\r", b"\n", b"\0")):
         raise ValueError("Ungültige Eingabe.")
@@ -49,7 +50,7 @@ def credential(name, import_service=None):
         if new is not None:
             with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as file:
                 file.write(new)
-            print("Touch ID eingerichtet · " + name[:21], flush=True)
+            print("Touch ID eingerichtet · " + label[:21], flush=True)
     return secret + b"\n", save
 
 
@@ -123,7 +124,7 @@ def sign(product, keys, package, output=None, pin_file=None):
     if product not in ("r1", "server", "player"):
         raise ValueError("Unbekanntes Produkt.")
     name = {"r1":"R1-Signatur", "server":"Server-Signatur", "player":"APK-Signatur"}[product]
-    print(name + " · " + package.name, flush=True)
+    print(("PLAYER-Signatur" if product == "r1" else name) + " · " + package.name, flush=True)
     if not package.is_file():
         raise ValueError("Paket fehlt.")
     secret, save = credential(name, None if product == "r1" else f"systems.fluxo.{product}.release")

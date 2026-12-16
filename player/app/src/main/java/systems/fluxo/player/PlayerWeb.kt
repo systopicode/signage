@@ -35,6 +35,8 @@ internal class PlayerWeb(
     private val viewport: () -> Pair<Int, Int>?,
     maintenanceServer: StartAddress?,
     private val cmsPlayback: () -> CmsPlaybackReport? = { null },
+    private val pairing: () -> Boolean,
+    private val showCode: (String, String) -> Unit,
     private val capture: ((PlayerCommandResult) -> Unit) -> Unit,
     private val action: (String, Map<String, String>, (String?) -> Unit) -> Unit,
 ) : NanoHTTPD(profile.address, PlayerOfficeProfile.PORT) {
@@ -114,7 +116,7 @@ internal class PlayerWeb(
         if (request.method == Method.GET && request.uri == "/health") {
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
-                .put("config", "/config/").put("screenshot", true).put("siteMaintenance", siteMaintenance.available)
+                .put("config", "/config/").put("screenshot", !pairing()).put("siteMaintenance", siteMaintenance.available)
             metrics.read().reportTo(state)
             state.put("integrity", Integrity.state)
             val output = display()
@@ -217,15 +219,19 @@ internal class PlayerWeb(
         }
         if (rejection != null) return redirect(rejection, cookies)
         if (path == "/enroll") {
+            val device = settings.deviceId
             val code = try {
-                settings.deviceId?.takeIf { settings.startAddress == null }?.let { profile.connectionCode(it) }
+                device?.takeIf { !pairing() && settings.startAddress == null }?.let { profile.connectionCode(it) }
             } finally {
                 synchronized(this) { actionInProgress = false }
             }
             return synchronized(this) {
                 if (!authenticated(cookies)) redirect("Sign in again.")
                 else if (code == null) redirect("Check the server certificate, connection and registration.", cookies)
-                else redirect("$code · Valid for 5 minutes. Enter in the CMS or Server Config.", cookies, "good")
+                else {
+                    showCode(requireNotNull(device), code)
+                    redirect("Read the code on the PLAYER display.", cookies, "good")
+                }
             }
         }
         val result = CompletableFuture<String?>()
@@ -454,7 +460,7 @@ internal class PlayerWeb(
             ${certificateForm(token)}
             ${if (current != null && managedAvailable && settings.startAddress == null) """
                 <section><h2>Connect player</h2>
-                <form method="post" action="./enroll">$token<button>Get connection code</button></form>
+                <form method="post" action="./enroll">$token<button class="primary">Show code on PLAYER</button></form>
                 </section>
             """ else ""}
             ${if (current == null) deviceForm else """
@@ -480,19 +486,19 @@ internal class PlayerWeb(
               <h2 id="screenshot-heading">Screenshot</h2>
               <form id="take-screenshot" method="post" action="./screenshot">
                 $token
-                <button>Take screenshot</button>
+                <button class="primary">Take screenshot</button>
               </form>
               <p id="screenshot-status" role="status" hidden></p>
               <img id="screenshot-image" alt="Current Player output" hidden>
             </section>
             <details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
-              <form method="post" action="./demo">$token<button>Show test pattern</button></form>
+              <form method="post" action="./demo">$token<button class="primary">Show test pattern</button></form>
             </div></details>"""}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>Config · fluxo PLAYER</title><link rel="stylesheet" href="./player-ui.css">
+            <title>PLAYER · fluxo Config</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmY2I2MGMiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+IDxwYXRoIHN0cm9rZT0ibm9uZSIgZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIgLz4gPHBhdGggZD0iTTMgNWExIDEgMCAwIDEgMSAtMWgxNmExIDEgMCAwIDEgMSAxdjEwYTEgMSAwIDAgMSAtMSAxaC0xNmExIDEgMCAwIDEgLTEgLTF2LTEwIiAvPiA8cGF0aCBkPSJNNyAyMGgxMCIgLz4gPHBhdGggZD0iTTkgMTZ2NCIgLz4gPHBhdGggZD0iTTE1IDE2djQiIC8+IDwvc3ZnPg=="><link rel="stylesheet" href="./player-ui.css">
             <script src="./player-ui.js" defer></script></head>
             <body><header aria-label="fluxo PLAYER">$logoSvg</header>
             <main>$content<p id="pending" class="status-warning" role="status" hidden>Applying changes …</p></main>
@@ -526,7 +532,7 @@ internal class PlayerWeb(
                 $token<input type="hidden" name="certificate">
                 <label>${certificate.filename}<input type="file" accept=".crt,.pem,.cer" required></label>
                 <p role="status">${escape(certificate.result)}</p>
-                <button>Verify and import</button>
+                <button class="primary">Verify and import</button>
               </form>
             </div></details>
         """
@@ -591,12 +597,13 @@ internal class PlayerWeb(
         addHeader("Cache-Control", "no-store")
         addHeader("X-Content-Type-Options", "nosniff")
         addHeader("Referrer-Policy", "same-origin")
-        addHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+        addHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     }
 
     companion object {
         private val NOTICE_QUERY = Regex("notice=([a-zA-Z0-9_-]{22})")
         private val ASSET_TYPES = mapOf(
+            "/inter.woff2" to "font/woff2",
             "/player-ui.css" to "text/css; charset=utf-8",
             "/player-ui.js" to "application/javascript; charset=utf-8",
         )

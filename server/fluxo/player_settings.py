@@ -21,7 +21,7 @@ from .egress import EgressServer
 from .server_config import ServerConfig
 from .theme import config_template, player_config_assets
 
-ASSETS = {"/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
+ASSETS = {"/inter.woff2": "font/woff2", "/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
 ACTIONS = {"/certificate", "/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
 SCREENSHOT = "/screenshot"
@@ -49,7 +49,7 @@ def server_resources():
         return "'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'"
 
     return (f"style-src {digest('style')}; script-src {digest('script')}; "
-            "connect-src 'self'; form-action 'self'")
+            "font-src 'self'; img-src data:; connect-src 'self'; form-action 'self'")
 
 
 def clean_address(peer):
@@ -140,6 +140,17 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 payload = json_input(self)
                 if not isinstance(payload, dict):
                     raise ValueError()
+                # Only the loopback proxy sets this value, from the TLS handshake.
+                pins = self.headers.get_all("X-Fluxo-TLS-Pin", [])
+                if (len(pins) != 1 or not re.fullmatch("[a-f0-9]{64}", pins[0])
+                        or pins[0] != payload.get("fingerprint")):
+                    raise ValueError()
+                if "poll" in payload:
+                    result = enrollment.call(dict(address=self.peer_address(), device=payload["device"],
+                                                  screen="poll", id=payload["poll"], fingerprint=pins[0]))
+                    if result.get("assigned") is True:
+                        return json_reply(self, 200, {"assigned":True,"address":self.peer_address()})
+                    return json_reply(self, 200, {"start":result.get("start") is True})
                 if payload.get("check") is True:
                     routes = json.loads(host.PLAYER_SETTINGS_ROUTES.read_text())
                     route = routes["routes"].get(payload["device"], {})
@@ -154,6 +165,11 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 pass
             return json_reply(self, 403, {"error": "Pairing unavailable."})
         if not match:
+            if self.command == "GET" and self.path == host.CONFIG_URL_PATH + "inter.woff2" and self.server.config is not None:
+                font = self.server.assets.get("inter.woff2")
+                if not font:
+                    return self.reply(503, b"Configuration font unavailable.")
+                return self.reply(200, font, kind="font/woff2")
             if url.path.startswith(host.CONFIG_URL_PATH) and self.server.config is not None:
                 return self.server.config.serve(self, url)
             if self.server.network is not None and self.command == "GET" and not url.query:
@@ -290,7 +306,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             # Both host and prefix were checked against the route registry.
             scope = f"https://{self.headers['Host']}{player_prefix}/"
             resources = (f"style-src {scope}player-ui.css; script-src {scope}player-ui.js; "
-                         f"img-src blob:; connect-src {scope}; form-action {scope}")
+                         f"font-src {scope}inter.woff2; img-src blob: data:; connect-src {scope}; form-action {scope}")
         self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
                          + resources)
         for name, value in (headers or {}).items():

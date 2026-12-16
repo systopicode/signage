@@ -1,4 +1,4 @@
-"""R1 site CA. Only the button watcher needs access to block devices."""
+"""PLAYER site CA. Only the button watcher needs access to block devices."""
 import fcntl
 import getpass
 import hashlib
@@ -36,7 +36,7 @@ def site():
     return name + "-ca.crt", host, digest
 
 
-def verify(data, host, digest):
+def verify(data, host, digest, *, workshop=False):
     if not 0 < len(data) <= LIMIT:
         raise ValueError("Choose one public certificate up to 4 KiB.")
     der = data
@@ -48,17 +48,22 @@ def verify(data, host, digest):
         except (ValueError, UnicodeError):
             raise ValueError("Invalid public certificate.") from None
     if hashlib.sha256(der).hexdigest() != digest:
-        raise ValueError("Certificate does not match the approved NanoPi.")
+        raise ValueError("Certificate does not match the approved SERVER.")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     tls.load_verify_locations(cadata=der)
     if tls.cert_store_stats()["x509_ca"] != 1:
         raise ValueError("A CA certificate is required.")
+    if workshop:
+        # Only the local, root-provisioned setup file may supply an offline CA.
+        if data != json.loads(SITE.read_text())["workshopCA"].encode("ascii"):
+            raise ValueError("Unexpected workshop certificate.")
+        return der
     conn = http.client.HTTPSConnection(host, timeout=5, context=tls)
     try:
         conn.request("GET", "/.well-known/fluxo-health")
         response = conn.getresponse()
         if response.status != 200 or response.read(3) != b"ok":
-            raise ValueError("NanoPi did not confirm playback HTTPS.")
+            raise ValueError("SERVER did not confirm playback HTTPS.")
     finally:
         conn.close()
     return der
@@ -91,9 +96,9 @@ def installed(db, digest):
     return True
 
 
-def install(data):
+def install(data, *, workshop=False):
     _, host, digest = site()
-    der = verify(data, host, digest)
+    der = verify(data, host, digest, workshop=workshop)
     db = kiosk_db()
     db.mkdir(mode=0o700, parents=True, exist_ok=True)
     label = "Fluxo " + digest
@@ -171,7 +176,7 @@ def watch():
     channels = [p for p in Path("/sys/bus/iio/devices").glob("iio:device*/in_voltage1_raw")
                 if "saradc" in (p.parent / "name").read_text().lower()]
     if len(channels) != 1:
-        raise ValueError("No unique R1 SARADC. Use Player Config.")
+        raise ValueError("No unique PLAYER SARADC. Use Player Config.")
     button = Button()
     while True:
         if button.pressed(int(channels[0].read_text()), time.monotonic()):
@@ -279,7 +284,7 @@ class Config(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
-                         "img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                         "img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -291,8 +296,8 @@ class Config(BaseHTTPRequestHandler):
             return self.reply(403, "Invalid address.")
         if self.path == "/favicon.ico":
             return self.reply(204, "")
-        if self.path == "/roboto.woff2":
-            return self.reply(200, (ASSETS/"roboto.woff2").read_bytes(), "font/woff2")
+        if self.path == "/inter.woff2":
+            return self.reply(200, (ASSETS/"inter.woff2").read_bytes(), "font/woff2")
         files = {"/":"config.html", "/player-ui.css":"player-ui.css", "/config.css":"config.css",
                  "/config.js":"config.js", "/fluxo-logo.svg":"fluxo-logo.svg"}
         if self.path not in files:
@@ -325,7 +330,7 @@ class Config(BaseHTTPRequestHandler):
                 data.update(server.player.status())
             auth.failures = 0
         except (OSError, ValueError, KeyError):
-            return self.reply(503, "Check the approved NanoPi in setup step 5.")
+            return self.reply(503, "Check the approved SERVER in setup step 5.")
         if server.local:
             server.deadline = time.monotonic()+180
         server.token = None
@@ -340,7 +345,7 @@ class Config(BaseHTTPRequestHandler):
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
                 or not secrets.compare_digest(self.headers.get("Authorization", "").encode(),
                                               ("Bearer " + expected).encode())):
-            return self.reply(403, "Open Player Config from the R1 setup assistant.")
+            return self.reply(403, "Open Player Config from the setup assistant.")
         length = self.headers.get("Content-Length", "")
         if (not re.fullmatch("[1-9][0-9]{0,3}", length) or int(length) > LIMIT
                 or self.headers.get("Transfer-Encoding") or self.headers.get_content_type() != "application/octet-stream"):
@@ -373,13 +378,13 @@ class Config(BaseHTTPRequestHandler):
                 return self.reply(503, "Reconnect when the player is running.")
             return self.reply(200, json.dumps(visible), "application/json")
         if not SITE.exists():
-            return self.reply(409, "Confirm the NanoPi in setup step 5 first.")
+            return self.reply(409, "Confirm the SERVER in setup step 5 first.")
         try:
             result = install(data)
         except ValueError as exc:
             return self.reply(400, str(exc))
         except (OSError, http.client.HTTPException, subprocess.SubprocessError):
-            return self.reply(503, "Check the NanoPi, device clock and kiosk certificate store.")
+            return self.reply(503, "Check the SERVER, device clock and kiosk certificate store.")
         self.reply(200, result)
 
 
@@ -418,4 +423,4 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["web"] and os.geteuid() != 0:
         web()
     else:
-        sys.exit("Use the R1 setup assistant.")
+        sys.exit("Use the setup assistant.")

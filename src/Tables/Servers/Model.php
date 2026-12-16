@@ -13,7 +13,7 @@ use Systopic\Signage\Tables\Hubs\Model as Hub;
 use Systopic\Signage\Tables\Versions\Model as Version;
 
 /**
- * A server — `signage_servers`. The device in the target network (a NanoPi
+ * A server — `signage_servers`. The device in the target network (a SERVER
  * with two LAN ports): connected to a hub, it receives its versions,
  * switches to them atomically and serves its players.
  *

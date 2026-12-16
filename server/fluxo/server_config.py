@@ -79,6 +79,13 @@ class ServerConfig:
             from . import enrollment
             try:
                 value = json_input(request)
+                if value.get("start") is True:
+                    device = value["device"]
+                    if device in enrollment.pending():
+                        return json_reply(request, 200, {"ok": True, "pending": True})
+                    if enrollment.call(dict(screen="start",device=device,id=enrollment.ready()[device])).get("ok"):
+                        return json_reply(request, 200, {"ok": True})
+                    raise ValueError()
                 if enrollment.confirm(value["device"], value["code"]).get("ok"):
                     return json_reply(request, 200, {"ok": True})
             except (OSError, KeyError, TypeError, ValueError, RecursionError):

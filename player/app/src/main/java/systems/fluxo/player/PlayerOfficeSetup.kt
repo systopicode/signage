@@ -19,7 +19,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 
 internal class PlayerOfficeProfile(
-    val address: String,
+    var address: String,
     val accessCode: String,
     val tls: SSLContext,
     val server: StartAddress?,
@@ -28,12 +28,16 @@ internal class PlayerOfficeProfile(
     val r1Button: Boolean,
     private val playerFingerprint: String,
 ) {
-    fun connectionCode(device: String): String? = runCatching {
+    @Volatile var assignedAddress: String? = null
+        private set
+
+    fun connectionCode(device: String, poll: String? = null, check: Boolean = false): String? = runCatching {
         require(device.matches(Regex("[0-9]{4}")))
         val host = URI(requireNotNull(server).url).host
         val endpoint = URI("https", host, "/.well-known/fluxo-enroll", null).toURL()
         val connection = endpoint.openConnection(java.net.Proxy.NO_PROXY) as javax.net.ssl.HttpsURLConnection
         try {
+            connection.sslSocketFactory = tls.socketFactory
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 4000
             connection.readTimeout = 4000
@@ -42,7 +46,9 @@ internal class PlayerOfficeProfile(
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("X-Fluxo-Enroll", "1")
-            val payload = JSONObject().put("device", device).put("fingerprint", playerFingerprint).toString().encodeToByteArray()
+            val payload = JSONObject().put("device", device).put("fingerprint", playerFingerprint)
+                .apply { if (poll != null) put("poll", poll)
+                    if (check || poll != null) put("check", true) }.toString().encodeToByteArray()
             connection.setFixedLengthStreamingMode(payload.size)
             connection.outputStream.use { it.write(payload) }
             require(connection.responseCode == 200)
@@ -55,6 +61,22 @@ internal class PlayerOfficeProfile(
                 }
                 require(data.length < 256)
                 data.toString()
+            }
+            if (check) return@runCatching "paired".takeIf { JSONObject(body).optBoolean("ok") }
+            if (poll != null) {
+                val reply = JSONObject(body)
+                if (reply.optBoolean("assigned")) {
+                    val local = reply.getString("address")
+                    require(local.split('.').let { parts -> parts.size == 4 && parts.all {
+                        part -> part.toIntOrNull()?.let { it in 0..255 && it.toString() == part } == true
+                    } })
+                    val ip = java.net.InetAddress.getByName(local)
+                    require(!ip.isLoopbackAddress && !ip.isAnyLocalAddress &&
+                        java.net.NetworkInterface.getByInetAddress(ip) != null)
+                    assignedAddress = local
+                    return@runCatching "assigned"
+                }
+                return@runCatching "start".takeIf { reply.optBoolean("start") }
             }
             JSONObject(body).getString("code").takeIf { it.matches(Regex("[0-9]{8}")) }
         } finally {
@@ -111,7 +133,23 @@ internal class PlayerOfficeProfile(
                 val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
                 keys.init(store, password)
                 val tls = SSLContext.getInstance("TLS")
-                tls.init(keys.keyManagers, null, null)
+                val siteCa = profile.optString("siteCa")
+                val trust = if (siteCa.isEmpty()) null else {
+                    val der = Base64.decode(siteCa, Base64.NO_WRAP)
+                    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(der)
+                        .joinToString("") { "%02x".format(it.toInt() and 255) }
+                    require(digest == profile.getString("caHash"))
+                    val ca = java.security.cert.CertificateFactory.getInstance("X.509")
+                        .generateCertificate(ByteArrayInputStream(der)) as java.security.cert.X509Certificate
+                    require(ca.basicConstraints >= 0)
+                    val roots = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                        load(null, null)
+                        setCertificateEntry("site", ca)
+                    }
+                    javax.net.ssl.TrustManagerFactory.getInstance(
+                        javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()).apply { init(roots) }.trustManagers
+                }
+                tls.init(keys.keyManagers, trust, null)
                 val server = StartAddress.parse(profile.optString("server"))
                 val name = profile.optString("siteName")
                 val hash = profile.optString("caHash")

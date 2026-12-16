@@ -47,7 +47,7 @@
     <string name="cms_player_key_invalid">Use 4 to 64 letters, digits, hyphens or underscores.</string>
     <string name="use_start_url">Use this start URL</string>
     <string name="cert_title">Server certificate</string>
-    <string name="cert_help">Use Server certificate in Player Config to upload the exported NanoPi CA. On a prepared R1, insert the USB drive and briefly press CERT while the Player is running. Check the SHA-256 from office setup. The Player must be managed and configured for this site.</string>
+    <string name="cert_help">Use Server certificate in Player Config to upload the exported SERVER CA. On a prepared PLAYER, insert the USB drive and briefly press CERT while the Player is running. Check the SHA-256 from office setup. The Player must be managed and configured for this site.</string>
     <string name="cert_enter_url">Enter the HTTPS start URL first.</string>
     <string name="cert_check">Check HTTPS</string>
     <string name="cert_checking">Checking HTTPS …</string>
@@ -129,5 +129,5 @@
     <string name="loss_of_browser">No usable Android WebView is installed on this device.</string>
     <string name="state_origin">The page redirects to a different domain or port.</string>
     <string name="state_waiting_for_cms">Waiting for content from the CMS. The Player will try again automatically.</string>
-    <string name="connection_code">Get connection code</string>
+    <string name="connection_code">Show code on PLAYER</string>
 </resources>

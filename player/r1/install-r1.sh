@@ -5,7 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 fail() { printf 'Stopp – %s\n' "$*" >&2; exit 1; }
 mode=$1
 unit=fluxo-r1
-version='0.1.3'
+version='0.1.9'
 old=fluxo-insel02-test
 [ "$(id -u)" = 0 ] || fail 'Administratorrechte fehlen.'
 grep -qx 'BOARD=youyeetoo-r1-v3' /etc/armbian-release &&
@@ -13,7 +13,7 @@ grep -qx 'BOARD=youyeetoo-r1-v3' /etc/armbian-release &&
       { grep -qx 'ID=ubuntu' /etc/os-release && grep -qx 'VERSION_CODENAME=resolute' /etc/os-release; }; } &&
     [ "$(dpkg --print-architecture)" = arm64 ] &&
     tr '\0' '\n' < /proc/device-tree/compatible | grep -Fxq 'youyeetoo,r1' ||
-    fail 'Hier läuft kein unterstützter R1 V3 mit Armbian Ubuntu 26.04 oder Debian 13.'
+    fail 'Hier läuft kein unterstützter PLAYER mit Armbian Ubuntu 26.04 oder Debian 13.'
 exec 9>/run/fluxo-r1-install.lock
 flock -n 9 || fail 'Eine Einrichtung läuft bereits.'
 work=$(mktemp -d)
@@ -23,7 +23,7 @@ trust=/etc/fluxo-r1-release.pub
 printf %s '@R1_PUBLIC@' | base64 -d > "$work/pub"
 printf %s '@R1_SIGNATURE@' | base64 -d > "$work/sig"
 if [ -e "$trust" ]; then
-    cmp -s "$trust" "$work/pub" || fail 'Abweichender R1-Signierschlüssel.'
+    cmp -s "$trust" "$work/pub" || fail 'Abweichender PLAYER-Signierschlüssel.'
 fi
 if [ "$3" = staged ]; then
     [[ "$2" =~ ^[0-9a-f]{64}$ ]] || fail 'Prüfsumme fehlt.'
@@ -34,11 +34,11 @@ fi
 verify_release() {
     openssl pkeyutl -verify -rawin -pubin -inkey "$work/pub" -in "$1" -sigfile "$2"
 }
-verify_release "$pkg" "$work/sig" || fail 'Ungültige R1-Signatur.'
+verify_release "$pkg" "$work/sig" || fail 'Ungültige PLAYER-Signatur.'
 printf '%s  %s\n' "$2" "$pkg" | sha256sum --status -c - &&
     [ "$(dpkg-deb -f "$pkg" Package)" = "$unit" ] &&
     [ "$(dpkg-deb -f "$pkg" Version)" = "$version" ] &&
-    [ "$(dpkg-deb -f "$pkg" Architecture)" = arm64 ] || fail 'Paketprüfung auf dem R1 fehlgeschlagen.'
+    [ "$(dpkg-deb -f "$pkg" Architecture)" = arm64 ] || fail 'Paketprüfung auf dem PLAYER fehlgeschlagen.'
 installed=$(dpkg-query -W -f='${Version}' "$unit" 2>/dev/null || true)
 legacy=fluxo-r1-preview
 migrate=no
@@ -83,12 +83,12 @@ if [ "$mode" = verify ] || [ "$mode" = handover ]; then
             fail 'Player-Software läuft nicht stabil. Journal von lightdm und fluxo-r1 prüfen.'
         fingerprint=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
         label=$(hostnamectl --pretty)
-        printf '\nGeräteübergabe · zum Kopieren\nGerät  fluxo PLAYER · R1 V3 · Player-Software\n'
+        printf '\nGeräteübergabe · zum Kopieren\nGerät  fluxo PLAYER · Player-Software\n'
         printf 'ID  %s\nName  %s\nHostname und SSH-Konto  %s\n' "${5#fluxo-}" "${label:-–}" "$5"
         printf 'IP beim Test  %s\nSSH-Geräteschlüssel  %s\nVersion  %s\nPassbolt-Verweis  %s\n' "$7" "$fingerprint" "$installed" "$5"
         echo 'Wartungszugang geprüft · Root gesperrt · Player Config über Menü 6'
         echo 'Player aktiv · Menü C verbindet den Player mit dem CMS'
-        echo 'Am Bildschirm Startseite, Wischen, Kapitel und Film prüfen. NanoPi über Menü 5 bestätigen.'
+        echo 'Am Bildschirm Startseite, Wischen, Kapitel und Film prüfen. SERVER über Menü 5 bestätigen.'
     fi
     exit 0
 fi
@@ -101,7 +101,7 @@ screen() {
     runuser -u signage -- env DISPLAY=:0 XAUTHORITY=/home/signage/.Xauthority xrandr --current |
         grep -E ' connected (primary )?[0-9]+x[0-9]+\+'
 }
-echo '3/4  R1 erkannt. Prüfe Startmedium und Bildschirm.'
+echo '3/4  PLAYER erkannt. Prüfe Startmedium und Bildschirm.'
 url_file=/etc/fluxo-r1-start-url
 url=${4:-}
 if [ -n "$url" ]; then
@@ -114,7 +114,7 @@ case "$mode" in
         if [ "$mode" = update ]; then
             [ -n "$installed" ] && [ -f /etc/fluxo-r1-pin ] &&
                 [ -f "/etc/systemd/system/$active.service.d/emmc.conf" ] &&
-                systemctl is-active --quiet "$active" || fail 'Nur eingerichtete, laufende R1 aktualisieren.'
+                systemctl is-active --quiet "$active" || fail 'Nur eingerichtete, laufende PLAYER aktualisieren.'
         fi
         id signage >/dev/null 2>&1 && [ -f /home/signage/.Xauthority ] && screen ||
             fail 'Monitor einschalten und die Grafiksitzung von signage starten.'
@@ -145,7 +145,7 @@ case "$mode" in
             fail 'Das System läuft nicht auf der internen eMMC.'
         [ -f /boot/armbianEnv.txt ] && [ ! -L /boot/armbianEnv.txt ] &&
             [ -f /boot/dtb/rockchip/overlay/rockchip-rk3588-panthor-gpu.dtbo ] ||
-            fail 'GPU-Overlay fehlt auf dem R1. Bitte Bootdateien prüfen.'
+            fail 'GPU-Overlay fehlt auf dem PLAYER. Bitte Bootdateien prüfen.'
         [ -f /var/lib/fluxo-r1-emmc/setup ] || {
             ! id signage >/dev/null 2>&1 && [ ! -e /home/signage ] && [ ! -e /etc/X11/default-display-manager ] &&
                 [ ! -e /etc/systemd/system/display-manager.service ] && [ -z "$installed" ] ||
@@ -295,7 +295,7 @@ WALLPAPER
     # The preview runs after graphical.target. Pulling it in from that target would create a cycle.
     cat > "/etc/systemd/system/$unit.timer" <<'TIMER'
 [Unit]
-Description=Start the R1 player after boot
+Description=Start the PLAYER after boot
 [Timer]
 OnBootSec=15s
 AccuracySec=1s

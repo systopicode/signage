@@ -21,6 +21,11 @@ $take = static fn(array $report) => Intake::take(
 );
 $discovery = ['contentOnly' => true, 'managedPlayers' => [],
     'playerHints' => ['fluxo-1002', 'fluxo-1002', '<script>', '172.27.73.76', ['key' => 'fake']]];
+$take($discovery + ['factoryAssigned' => true]);
+if (($server->reported['factoryAssigned'] ?? false) !== true
+    || isset($filter->invoke(null, $discovery + ['factoryAssigned' => 'true'])['factoryAssigned'])) {
+    throw new RuntimeException('Invalid factory assignment report');
+}
 $take($discovery);
 if (($server->reported['playerHints'] ?? null) !== ['fluxo-1002']
     || $server->reported['managedPlayers'] !== []

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Config · $hostname</title>
+  <title>SERVER · $hostname</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmY2I2MGMiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+IDxwYXRoIHN0cm9rZT0ibm9uZSIgZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIgLz4gPHBhdGggZD0iTTMgN2EzIDMgMCAwIDEgMyAtM2gxMmEzIDMgMCAwIDEgMyAzdjJhMyAzIDAgMCAxIC0zIDNoLTEyYTMgMyAwIDAgMSAtMyAtM3YtMiIgLz4gPHBhdGggZD0iTTMgMTVhMyAzIDAgMCAxIDMgLTNoMTJhMyAzIDAgMCAxIDMgM3YyYTMgMyAwIDAgMSAtMyAzaC0xMmEzIDMgMCAwIDEgLTMgLTNsMCAtMiIgLz4gPHBhdGggZD0iTTcgOGwwIC4wMSIgLz4gPHBhdGggZD0iTTcgMTZsMCAuMDEiIC8+IDwvc3ZnPg==">
   <style>
     /* shared-config-css */
     main { width: min(100%, 720px); }
@@ -13,6 +14,12 @@
     dd { margin: 0; overflow-wrap: anywhere; }
     .note { font-size: .875rem; }
     #updated:not(.status-error) { padding: 0; border: 0; background: transparent; }
+    #enroll { display: grid; gap: .75rem; }
+    #enroll > button { justify-self: start; }
+    #enroll [role=status]:empty { display: none; }
+    .player-id { display: flex; align-items: center; }
+    .player-id input { flex: 1; min-width: 0; margin: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .player-id span { display: flex; align-items: center; align-self: stretch; padding: 0 .7rem; font-size: 1rem; background: #eff3f4; border: 1px solid #819097; border-right: 0; border-radius: .25rem 0 0 .25rem; }
     .contacts { margin: 0; padding: 0; list-style: none; }
     .contacts > li { overflow-wrap: anywhere; padding: .65rem 0; }
     .contact-name { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
@@ -90,10 +97,12 @@
       <p class="note" id="player-summary">Loading Players …</p>
       <ul class="contacts" id="player-contacts"></ul>
       <ul class="contacts" id="player-candidates"></ul>
+      <p id="pair-result" class="status-good" role="status" hidden></p>
       <details id="connect-player"><summary>Connect player</summary><div class="detail-body">
-        <p class="note">Sign in to Player Config and select Get connection code. Only enter a code shown on the intended player.</p>
+        <p class="note">Check the ID on the PLAYER display before entering its eight-digit code.</p>
         <form id="enroll">
-          <label>Player ID<input name="device" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" required></label>
+          <label>Player ID<span class="player-id"><span>fluxo-</span><input name="device" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" required></span></label>
+          <button type="button" class="primary" id="start-pair">Show code on PLAYER</button>
           <label>One-time code<input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required></label>
           <button class="primary">Connect player</button>
           <p role="status"></p>
@@ -133,7 +142,7 @@
         <summary>HTTPS root certificate</summary>
         <div class="detail-body">
           <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. The server's USER/CRT button can export it to an empty USB stick. The export erases the stick.</p>
-          <p class="note">On a prepared R1, insert the exported drive and briefly press CERT while the Player is running. Alternatively, upload $ca_filename in Player Config → Server certificate. Never hold Recovery during power-up for this procedure.</p>
+          <p class="note">On a prepared PLAYER, insert the exported drive and briefly press CERT while the Player is running. Alternatively, upload $ca_filename in Player Config → Server certificate. Never hold Recovery during power-up for this procedure.</p>
           <a class="action" href="/$ca_filename" download>Download root certificate</a>
         </div>
       </details>
@@ -209,11 +218,45 @@
     const nameForm = document.getElementById('device-name-form');
 
     const enroll = document.getElementById('enroll');
+    const startPair = document.getElementById('start-pair');
+    const pairResult = document.getElementById('pair-result');
+    const justVerified = new Map();
+    let refreshTimer, currentRequest;
+    function pairingBusy(busy) {
+      enroll.elements.device.readOnly = busy;
+      startPair.disabled = enroll.querySelector('button.primary:not([type=button])').disabled = busy;
+    }
+    enroll.elements.device.oninput = () => {
+      enroll.elements.code.value = '';
+      enroll.querySelector('[role=status]').textContent = '';
+    };
+    startPair.onclick = async () => {
+      if (startPair.disabled || !enroll.elements.device.reportValidity()) return;
+      const feedback = enroll.querySelector('[role=status]');
+      pairingBusy(true);
+      feedback.className = '';
+      feedback.textContent = 'Requesting a code on fluxo-' + enroll.elements.device.value + '…';
+      enroll.elements.code.value = '';
+      try {
+        const response = await fetch('./enroll', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({device:enroll.elements.device.value,start:true}),signal:AbortSignal.timeout(12000)});
+        if (response.status === 401) return location.replace('./');
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw Error();
+        feedback.className='status-good';
+        feedback.textContent = result.pending ? 'Enter the code already shown on the PLAYER.' :
+          'Look at the PLAYER display. The code should appear within 30 seconds.';
+        enroll.elements.code.focus();
+      } catch {
+        feedback.className='status-error';
+        feedback.textContent='Check the PLAYER ID, site certificate and network. An active code lasts two minutes.';
+      } finally { pairingBusy(false); }
+    };
     enroll.onsubmit = async event => {
       event.preventDefault();
-      const button = enroll.querySelector('button');
+      if (startPair.disabled) return;
       const feedback = enroll.querySelector('[role=status]');
-      button.disabled = true;
+      pairingBusy(true);
       feedback.textContent = 'Verifying player…';
       try {
         const response = await fetch('./enroll', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -221,14 +264,21 @@
           signal:AbortSignal.timeout(12000)});
         if (response.status === 401) return location.replace('./');
         if (!response.ok || !(await response.json()).ok) throw Error();
-        feedback.textContent = 'Player verified. Allow up to a minute for it to appear in the CMS.';
-        feedback.className = 'status-good';
+        const id = enroll.elements.device.value;
+        justVerified.set(id, Date.now() + 60000);
+        pairResult.hidden = false;
+        pairResult.className = 'note';
+        pairResult.textContent = 'Code accepted. Waiting for fluxo-' + id + ' to connect automatically (up to 60 seconds).';
+        feedback.textContent = '';
         enroll.reset();
+        document.getElementById('connect-player').open = false;
+        showLanDevices(lastReport);
+        refreshStatus();
       } catch {
         feedback.className = 'status-error';
         feedback.textContent = 'Check the player ID, connection and one-time code.';
       } finally {
-        button.disabled = false;
+        pairingBusy(false);
         enroll.elements.code.value = '';
       }
     };
@@ -426,8 +476,8 @@
           ? [player.label, 'fluxo-' + player.id].filter(Boolean).join(' · ')
           : 'Player awaiting setup';
         row.name.textContent = label;
-        const reachable = validIPv4(address);
-        row.presence.replaceChildren(reachable ? badge('Config reachable', 'good')
+        const reachable = validIPv4(address) && !player.registration_pending;
+        row.presence.replaceChildren(player.registration_pending ? badge(justVerified.has(player.id) ? 'Waiting for PLAYER connection' : 'Connection incomplete', 'warning') : reachable ? badge('Config reachable', 'good')
           : contact ? badge('App check-in only', 'warning') : badge(status ? 'Offline' : 'Status unavailable', status ? 'error' : 'warning'));
         if (reachable) row.presence.append(' · ' + address);
         if (contact?.last_seen) {
@@ -444,7 +494,7 @@
         const settingsId = player.settings_id;
         const hasRoute = typeof settingsId === 'string' &&
           (/^[0-9]{4}$$/.test(settingsId) || settingsId === address);
-        row.link.hidden = !validIPv4(address) || !hasRoute;
+        row.link.hidden = !reachable || !hasRoute;
         if (!row.link.hidden) {
           row.link.href = './' + settingsId + '/';
           row.link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address + ' (new tab)');
@@ -656,7 +706,7 @@
       const devices = access?.devices || [];
       const candidates = document.getElementById('player-candidates');
       candidates.replaceChildren();
-      document.getElementById('connect-player').hidden = status?.lan_mode !== 'isoliert';
+      document.getElementById('connect-player').hidden = status?.lan_mode !== 'isoliert' || status.factory_assigned === true;
       const pending = new Set();
       if (status?.lan_mode === 'isoliert' && networkRules.isolated !== false) {
         const observed = access && !access.stale ? devices : status.lan_devices || [];
@@ -664,14 +714,33 @@
           if (!validIPv4(device.address) || verified.has(device.address) || pending.has(device.address)
               || device.dhcp !== true || typeof device.label !== 'string'
               || !/^fluxo-[0-9]{4}$$/.test(device.label) || device.label === 'fluxo-' + status.device_id) continue;
+          if (justVerified.has(device.label.slice(6))) continue;
           pending.add(device.address);
           const row = document.createElement('li');
           const name = document.createElement('strong');
           name.textContent = device.label + ' · ' + device.address;
           const note = document.createElement('p');
           note.className = 'note';
-          note.append(badge('Unverified', 'warning'), ' Found by DHCP name. Select Get connection code in Player Config, then Connect player below.');
-          row.append(name, note);
+          note.append(badge('Unverified', 'warning'), ' Found by DHCP name.');
+          const connect = document.createElement('button');
+          connect.type = 'button';
+          connect.className = 'primary';
+          connect.textContent = 'Connect';
+          connect.setAttribute('aria-label', 'Connect ' + device.label);
+          connect.onclick = () => {
+            if (startPair.disabled) return;
+            document.getElementById('connect-player').open = true;
+            enroll.elements.device.value = device.label.slice(6);
+            enroll.scrollIntoView({block:'center'});
+            startPair.click();
+          };
+          const identity = document.createElement('div');
+          identity.append(name, note);
+          row.className = 'player-header';
+          row.append(identity);
+          if (status.factory_assigned === true) {
+            note.append(' Only factory-assigned players connect automatically. Check the assignment with Fluxo.');
+          } else row.append(connect);
           candidates.append(row);
         }
       }
@@ -798,8 +867,10 @@
       showChecks(status);
     }
     async function refreshStatus() {
+      clearTimeout(refreshTimer);
+      currentRequest?.abort();
       let report = null;
-      const request = new AbortController();
+      const request = currentRequest = new AbortController();
       const timeout = setTimeout(() => request.abort(), 5000);
       try {
         const response = await fetch('./status.json', { cache: 'no-store', signal: request.signal });
@@ -820,8 +891,21 @@
       } finally {
         clearTimeout(timeout);
       }
+      if (request !== currentRequest) return;
+      for (const player of report?.player_admin ?? []) {
+        if (!player.registration_pending && justVerified.delete(player.id)) {
+          pairResult.className = 'status-good';
+          pairResult.textContent = 'PLAYER fluxo-' + player.id + ' connected.';
+        }
+      }
+      for (const [id, until] of justVerified) {
+        if (Date.now() < until) continue;
+        justVerified.delete(id);
+        pairResult.className = 'status-error';
+        pairResult.textContent = 'Code accepted. No connection report from fluxo-' + id + ' within 60 seconds. Check the network.';
+      }
       showReport(report);
-      setTimeout(refreshStatus, 30000);
+      refreshTimer = setTimeout(refreshStatus, justVerified.size ? 2000 : 30000);
     }
     refreshStatus();
     readRules();

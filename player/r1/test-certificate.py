@@ -162,9 +162,15 @@ class Certificates(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cert.install(der)
                 self.assertFalse((folder/'.pki').exists())
+                profile.write_text(json.dumps(dict(name='fluxo-1001',host='fluxo-1001.local',
+                    sha256=hashlib.sha256(der).hexdigest(),workshopCA=path.read_text())))
+                tls.reset_mock()
+                with self.assertRaises(ValueError):
+                    cert.install(der,workshop=True)
+                self.assertIn('Imported',cert.install(path.read_bytes(),workshop=True))
+                tls.assert_not_called()
                 response.status = 200
                 response.read.return_value = b'ok'
-                self.assertIn('Imported', cert.install(path.read_bytes()))
                 self.assertIn('Already imported', cert.install(der))
                 for invalid in (path.read_bytes() * 2, path.read_bytes() + b"extra", b"key" + der):
                     with self.assertRaises(ValueError):

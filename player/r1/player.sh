@@ -20,7 +20,7 @@ cmp -s "$here/policies/managed/fluxo.json" "${FLUXO_POLICY_FILE:-/etc/chromium/p
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 if [ -r "$here/device_metrics.py" ]; then
-  (cd "$here" && python3 -B -E -s -c 'import device_metrics as m; print("R1 CPU (°C)", m.temperature_c(), "disk (bytes)", m.storage("/"))') || :
+  (cd "$here" && python3 -B -E -s -c 'import device_metrics as m; print("PLAYER CPU (°C)", m.temperature_c(), "disk (bytes)", m.storage("/"))') || :
 fi
 profile=$(mktemp -d "$RUNTIME_DIRECTORY/chromium.XXXXXXXX")
 mkdir "$profile/Default"

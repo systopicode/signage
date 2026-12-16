@@ -254,7 +254,7 @@ def main():
     parser.add_argument("--signed-release", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if os.geteuid() != 0:
-        raise ValueError("Run the appliance update with sudo on the NanoPi.")
+        raise ValueError("Run the appliance update with sudo on the SERVER.")
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     with locked(SETUP_LOCK):
         host.verify_host()

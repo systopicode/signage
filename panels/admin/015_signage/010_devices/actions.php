@@ -207,16 +207,27 @@ switch ($this->action) {
         $this->redraw();
         break;
 
+    case 'startPlayer':
     case 'confirmPlayer':
         $actor = Signage::userId();
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
             || $kind !== 'server' || !$object || $this->server?->id !== $object->id) break;
         try {
             $device = (string) \http::posted('device', '');
+            if ($this->action === 'startPlayer') {
+                Pairing::start($object, $device);
+                Activity::prepare($this->scope);
+                $this->scope->save(EventOperator::create('command', 'Request pairing display fluxo-' . $device, $object, null, $actor));
+                Push::poke($object);
+                \message::info('Request sent. Check the PLAYER display, then refresh the device list.');
+                $this->redraw();
+                break;
+            }
             Pairing::confirm($object, $device, trim((string) \http::posted('code', '')));
             Activity::prepare($this->scope);
             $this->scope->save(EventOperator::create('command', 'Confirm player fluxo-' . $device, $object, null, $actor));
-            \message::info('Confirmation sent. Check for players in a minute. Only verified players can be added.');
+            Push::poke($object);
+            \message::info('Confirmation sent. The SERVER has 40 seconds to collect it. The PLAYER connects automatically. Check for players in a minute.');
         } catch (\RuntimeException $error) {
             \message::error('Check the code and try again after the next server report.');
         }

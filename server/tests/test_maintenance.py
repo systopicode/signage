@@ -168,9 +168,15 @@ class MaintenanceTest(unittest.TestCase):
                     patch.object(setup, "run", return_value=b"systems.fluxo.player/admin DeviceOwner") as adb, \
                     patch.object(setup, "wait_for_player_report"), patch.object(setup, "verify_settings") as verify, \
                     patch.object(setup, "open_status") as browser, patch.object(setup, "choose") as ask:
+                with patch.object(setup, "read_remote", return_value='{"lan_mode":"isoliert","player_settings_port":8443}'):
+                    setup.main()
+                    transport.run.assert_not_called()
+                    browser.assert_called_once_with(status_url)
+                transport.run.reset_mock()
+                browser.reset_mock()
                 setup.main()
             ask.assert_not_called()
-            self.assertEqual(profile.call_args.args[-3:], ("fluxo-1001", hashlib.sha256(b"fixture certificate").hexdigest(), False))
+            self.assertEqual(profile.call_args.args[-4:], ("fluxo-1001", hashlib.sha256(b"fixture certificate").hexdigest(), False, b"fixture certificate"))
             self.assertIn("install", adb.call_args_list[0].args)
             transport.run.assert_called_once()
             self.assertIn("register-player 172.27.73.195", transport.run.call_args.args[0][-1])

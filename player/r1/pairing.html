@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" class="signage-loading"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Connect PLAYER</title>
+<style>
+@font-face{font-family:Inter;src:url(file:///usr/lib/fluxo-r1/inter.woff2);font-weight:400 700}
+/* fluxoscreen */
+.signage-notice {user-select:none}
+html.signage-loading .signage-notice strong{font-variant-numeric:tabular-nums;font-size:min(15vw,22vh);letter-spacing:.015em;line-height:1.2;color:#fcb60c;white-space:nowrap}
+time{font-variant-numeric:tabular-nums}
+</style>
+<main class="signage-notice">
+<h1>Connect PLAYER · <span style="white-space:nowrap">fluxo-DEVICE</span></h1>
+<strong>PAIRCODE</strong>
+<p>Enter this code in the CMS or Server Config.</p>
+<p>Expires in <time>2:00</time></p></main>
+<script>
+const end=Date.now()+120000;
+function tick(){
+ const n=Math.max(0,Math.ceil((end-Date.now())/1000));
+ document.querySelector('time').textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+ if(n>0)setTimeout(tick,500);else document.querySelector('strong').textContent='Expired';
+}
+tick();
+</script></html>

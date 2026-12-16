@@ -1,10 +1,10 @@
-# Fluxo Player · R1
+# Fluxo Player · PLAYER
 
-Für die [Einrichtung](EINRICHTUNG.md) zuerst Ubuntu auf dem R1 V3 testen.
+Für die [Einrichtung](EINRICHTUNG.md) zuerst Ubuntu auf dem PLAYER testen.
 Android bleibt als APK für bestehende Geräte verfügbar. Die Wahl des
 Produktionssystems folgt nach dem Vergleich auf demselben Bildschirm.
 
-Die signierte DEB enthält die Player Config und den CMS-Dienst für den NanoPi. Der Assistent richtet Autostart und Wartungszugang ein. Ohne Start-URL und CMS-Zuordnung erscheint die lokale Einrichtung. Die Kundenabnahme einschließlich Ausfalltest steht aus.
+Die signierte DEB enthält die Player Config und den CMS-Dienst für den SERVER. Der Assistent richtet Autostart und Wartungszugang ein. Ohne Start-URL und CMS-Zuordnung erscheint die lokale Einrichtung. Die Kundenabnahme einschließlich Ausfalltest steht aus.
 
 Paket lokal mit `dpkg-deb` bauen und ohne Zugriff auf ein Board prüfen. Aus `player/r1/` in einem frischen Ausgabeverzeichnis ausführen.
 
@@ -15,7 +15,7 @@ dpkg-deb --extract "$out"/*.deb "$out/root"
 python3 -B test-package.py "$out/root"
 ```
 
-Zur Installation den [Assistenten](EINRICHTUNG.md) mit der signierten DEB verwenden. Menü **U** prüft die Signatur vor der Übertragung und auf dem R1. Die direkte Installation mit apt oder dpkg umgeht diese Prüfung. Menü **4** vergleicht den installierten Stand mit der signierten Vorlage.
+Zur Installation den [Assistenten](EINRICHTUNG.md) mit der signierten DEB verwenden. Menü **U** prüft die Signatur vor der Übertragung und auf dem PLAYER. Die direkte Installation mit apt oder dpkg umgeht diese Prüfung. Menü **4** vergleicht den installierten Stand mit der signierten Vorlage.
 
 Beim Start stehen die CPU-/SoC-Temperatur und der Speicher des Root-Dateisystems im Journal. Die Übersetzungsrichtlinie wird nur für den Dienst eingebunden. Für ein Ende des Tests `sudo systemctl stop fluxo-r1` ausführen. Die X11-Einstellungen für Bildschirmschoner und DPMS bleiben bis zum Ende der Sitzung geändert. Vor Paketwechsel oder Entfernen den Dienst stoppen.
 
@@ -31,13 +31,13 @@ Der X11-Helfer hält eine Verbindung für XFixes offen. Die Player Config fragt 
 
 ## 1. Referenz und Grafik
 
-Stand 15.12.2026 · **BLOCKED** für den Kundeneinsatz. Messungen auf dem bereits installierten R1, kein neu geflashtes System. Dies ist ein Testwerkzeug für die Entwicklung. Es gehört weder in das Player-Paket noch in den Autostart.
+Stand 15.12.2026 · **BLOCKED** für den Kundeneinsatz. Messungen auf dem bereits installierten PLAYER, kein neu geflashtes System. Dies ist ein Testwerkzeug für die Entwicklung. Es gehört weder in das Player-Paket noch in den Autostart.
 
 ### Referenzgerät
 
-- Armbian meldet `youyeetoo-r1-v3`, Debian 13 ARM64, eMMC 29,1 GiB, Kernel `6.1.172-vendor-rk35xx`. Der laufende Bootloader meldet `2026.10_armbian-2026.10-S5508-P3b3f-H64e0-V2bf4-Bd800-R448a`. Device Tree kompatibel mit `youyeetoo,r1` und `rockchip,rk3588`. Das Archiv enthält die R1-DTB aus /boot und den Hash des laufenden Device Trees.
+- Armbian meldet `youyeetoo-r1-v3`, Debian 13 ARM64, eMMC 29,1 GiB, Kernel `6.1.172-vendor-rk35xx`. Der laufende Bootloader meldet `2026.10_armbian-2026.10-S5508-P3b3f-H64e0-V2bf4-Bd800-R448a`. Device Tree kompatibel mit `youyeetoo,r1` und `rockchip,rk3588`. Das Archiv enthält die PLAYER-DTB aus /boot und den Hash des laufenden Device Trees.
 - Overlay `panthor-gpu`, Mesa 25.0.7, Mali-G610 (Panfrost), Chromium 156.0.8078.149. Xorg auf :0, Benutzer signage. Beim Erstkontakt lief kein Chromium und HDMI war verbunden, aber inaktiv. Der frühere Chromium-Aufruf ist damit nicht rekonstruierbar.
-- [Armbian R1 V3](https://armbian.com/boards/youyeetoo-r1-v3), Trixie vendor minimal 26.11.3. SHA-256 der XZ-Datei `3f89a3ce4436294e1ae5ce4e2d6e6d0fe744eb438efea131a2bfb9b3b2337747`. XZ-Test und Signatur gegen [Armbians veröffentlichten Fingerabdruck](https://docs.armbian.com/getting-started/choosing-an-image/) `DF00 FAF1 C577 104B 50BF 1D00 93D6 889F 9F0E 78D5` erfolgreich.
+- [Armbian PLAYER](https://armbian.com/boards/youyeetoo-r1-v3), Trixie vendor minimal 26.11.3. SHA-256 der XZ-Datei `3f89a3ce4436294e1ae5ce4e2d6e6d0fe744eb438efea131a2bfb9b3b2337747`. XZ-Test und Signatur gegen [Armbians veröffentlichten Fingerabdruck](https://docs.armbian.com/getting-started/choosing-an-image/) `DF00 FAF1 C577 104B 50BF 1D00 93D6 889F 9F0E 78D5` erfolgreich.
 - Im privaten Mac-Archiv liegen Image, Signatur, Prüfsummen, Paketliste und ausgewählte Systemdateien. Alle elf Konfigurations- und Bootdateien wurden testweise entpackt und einzeln gegen das Gerät geprüft. Das ist keine bootfähige Kopie der eMMC. Bei einem Neuaufbau Gerätekennungen und Root-Dateisystem in armbianEnv.txt prüfen. Keine alten Partitions-UUIDs blind übernehmen.
 
 ### Kurztest wiederholen
@@ -61,7 +61,7 @@ Die erste JSON-Zeile enthält die Chromium-Grafikfunktionen. In der zweiten steh
 
 ### Abschlussprüfung auf der lokalen Fassung
 
-Zwei Läufe mit lokalen Dekarium-Dateien und GLES auf dem R1. Beide zeigten einen bewegten Schoner über die ganze Browserfläche, erfolgreiches Aufwecken per emuliertem Touch und keine Seitenfehler. In den Kernelprotokollen des aktuellen Starts fand sich kein GPU-Reset. Die vorigen Bootprotokolle decken den historischen Fehler nicht ab.
+Zwei Läufe mit lokalen Dekarium-Dateien und GLES auf dem PLAYER. Beide zeigten einen bewegten Schoner über die ganze Browserfläche, erfolgreiches Aufwecken per emuliertem Touch und keine Seitenfehler. In den Kernelprotokollen des aktuellen Starts fand sich kein GPU-Reset. Die vorigen Bootprotokolle decken den historischen Fehler nicht ab.
 
 | Messung | Lauf 1 | Lauf 2 |
 |---|---:|---:|
@@ -75,7 +75,7 @@ Im lokalen Chrome-Test wurden die Startseite, das Erreichen der unteren rechten 
 
 ### Noch offen
 
-Wiederherstellung und Start auf separatem Medium prüfen. Den bestehenden R1 unverändert als Referenz behalten. Ein Touchpanel anschließen, die physische Eingabe messen und denselben Ablauf auf Android und einem frischen Linux-Aufbau vergleichen. Ein gekühltes Gerät im Zielgehäuse mindestens 24 Stunden mit echten Inhalten testen. Den früheren GPU-Absturz weiter untersuchen. Ohne diese Nachweise bleibt Block 1 offen.
+Wiederherstellung und Start auf separatem Medium prüfen. Den bestehenden PLAYER unverändert als Referenz behalten. Ein Touchpanel anschließen, die physische Eingabe messen und denselben Ablauf auf Android und einem frischen Linux-Aufbau vergleichen. Ein gekühltes Gerät im Zielgehäuse mindestens 24 Stunden mit echten Inhalten testen. Den früheren GPU-Absturz weiter untersuchen. Ohne diese Nachweise bleibt Block 1 offen.
 
 ### Nachtest mit Insel 02 auf Staging
 
@@ -92,7 +92,7 @@ Das Werkzeug springt über die Kapitellinks ans Ende und zurück. Nach dem Schon
 
 Der zusätzliche Chrome-Test mit dem lokalen Stylesheet umfasste alle vier Kapitel, Öffnen und Schließen des ersten Films, den Logo-Anschlag am unteren rechten Rand und Aufwecken. Geprüfte Größen waren 1600 × 900, 820 × 1180, 390 × 844 und 1080 × 1920. Für die Videoansicht der Staging-Seite müssen die bestehenden Regeln für `data-dekarium-box` mitgeliefert werden.
 
-| R1, Hochformat, GLES | Staging, drei erste Läufe | Testvariante, drei abschließende Läufe |
+| PLAYER, Hochformat, GLES | Staging, drei erste Läufe | Testvariante, drei abschließende Läufe |
 |---|---:|---:|
 | Längster Bildabstand beim Kapitelwechsel | 66,67 ms | 33,40 ms |
 | Bildabstände über 25 ms beim Zurückscrollen je Lauf | 11 / 8 / 5 | 2 / 0 / 1 |
@@ -123,11 +123,11 @@ Der vollständige X11-Bildschirm wurde bei 1080 × 1920 am oberen Rand, beim Üb
 
 Die Querformat-Player-Software verwendet das Chromium-Kioskfenster im Vollbild. Beim Start als App war kurz eine Openbox-Titelleiste sichtbar. XFixes blendet den Zeiger während der Sitzung aus. Die Gesteneinstellungen liegen im Chromium-Start. Die Erweiterung setzt weder `touch-action` noch `overscroll-behavior`. Ein vertikaler Wisch soll die Insel scrollen. Für den Test auch die Mitte eines langen Kapitels ansteuern, dann im Menü zurück zum Anfang springen.
 
-Im lokalen Chrome-Test mit simulierten Berührungen funktionierten Ein-Finger-Scrollen und Kapitelwahl bei 1920 × 1080, 820 × 1180 und 390 × 844. Der Doppeltipp änderte den Zoom nicht. Ein simulierter Pinch vergrößerte trotz `--disable-pinch` auf das Dreifache. Auf dem R1 nach dem nächsten Start der geänderten Player-Software direkt am Touchscreen prüfen, ob der Zoom bei 100 Prozent bleibt, der horizontale Wisch keine Browsernavigation auslöst und das Ziehen am Seitenanfang die Seite nicht neu lädt.
+Im lokalen Chrome-Test mit simulierten Berührungen funktionierten Ein-Finger-Scrollen und Kapitelwahl bei 1920 × 1080, 820 × 1180 und 390 × 844. Der Doppeltipp änderte den Zoom nicht. Ein simulierter Pinch vergrößerte trotz `--disable-pinch` auf das Dreifache. Auf dem PLAYER nach dem nächsten Start der geänderten Player-Software direkt am Touchscreen prüfen, ob der Zoom bei 100 Prozent bleibt, der horizontale Wisch keine Browsernavigation auslöst und das Ziehen am Seitenanfang die Seite nicht neu lädt.
 
 Der auf dem Monitor fotografierte Punkt oben rechts war im X11-Bild nicht sichtbar.
 
-### R1 im Querformat, 15.12.2026
+### PLAYER im Querformat, 15.12.2026
 
 Für die Kioskvariante mit eigenem, flüchtigem Profil auf dem Board im Verzeichnis `r1/` ausführen. Die Messung benötigt einen schreibbaren Ausgabepfad. Zwischen den kurzen Läufen abkühlen lassen. Die Auswahl der Videostichprobe beeinflusst die vorherige Scrollmessung nicht.
 
@@ -148,13 +148,13 @@ Hin- und Rückweg über jeweils 4795 px. Jeder Weg wird 1,3 Sekunden lang gemess
 
 ### Scrollmonitor für Insel 02
 
-Nur für die 60-Hz-Player-Software. Das Verzeichnis `probe/` neben `player.sh` auf dem Testgerät ablegen und beim obigen `systemd-run` zusätzlich `--setenv=FLUXO_FRAME_PROBE=1` vor `/bin/sh` angeben. Ohne diese Variable bleibt die Diagnose aus. Im Terminal auf dem R1 oder über die bestehende SSH-Verbindung mitlesen.
+Nur für die 60-Hz-Player-Software. Das Verzeichnis `probe/` neben `player.sh` auf dem Testgerät ablegen und beim obigen `systemd-run` zusätzlich `--setenv=FLUXO_FRAME_PROBE=1` vor `/bin/sh` angeben. Ohne diese Variable bleibt die Diagnose aus. Im Terminal auf dem PLAYER oder über die bestehende SSH-Verbindung mitlesen.
 
 ```sh
 journalctl -b -u fluxo-insel02-test -o cat --no-pager --grep='^R1-RAF ' -n 12 -f
 ```
 
-Der Browser meldet pro Scrollbewegung die Zahl der `requestAnimationFrame`-Intervalle, deren Maximum und die Anzahl über 25 ms. Ein einzelnes Intervall über 25 ms löst eine zusätzliche Zeile aus. Die GPU-Angabe „vorher“ ist der letzte Messwert bis 24 ms vor Intervallbeginn. „Im Intervall“ zeigt den beobachteten Bereich und die Zahl der Messwerte. Fehlende Werte erscheinen als `?`. Die Uhrzeit vorne ist die lokale Meldezeit des R1. Die Zuordnung erfolgt anhand der Frame-Zeitstempel mit `performance.timeOrigin` und der Systemzeit des Boards.
+Der Browser meldet pro Scrollbewegung die Zahl der `requestAnimationFrame`-Intervalle, deren Maximum und die Anzahl über 25 ms. Ein einzelnes Intervall über 25 ms löst eine zusätzliche Zeile aus. Die GPU-Angabe „vorher“ ist der letzte Messwert bis 24 ms vor Intervallbeginn. „Im Intervall“ zeigt den beobachteten Bereich und die Zahl der Messwerte. Fehlende Werte erscheinen als `?`. Die Uhrzeit vorne ist die lokale Meldezeit des PLAYER. Die Zuordnung erfolgt anhand der Frame-Zeitstempel mit `performance.timeOrigin` und der Systemzeit des Boards.
 
 Der Monitor arbeitet lokal ohne Debug-Port. Er öffnet keinen Netzwerkdienst und verändert weder den GPU-Takt noch die Touch-Eingaben. Pointerdown, Mausrad oder Scrollen starten die Messung. Nach 160 ms Ruhe endet sie. Das Hilfsprogramm liest `cur_freq` während der Messung ungefähr alle 8 ms. Es stoppt die Abfrage auch bei fehlendem Endsignal nach 1,1 Sekunden ohne Lebenszeichen. Im Leerlauf wartet es auf der lokalen Pipe. Die Messung selbst kostet etwas Rechenzeit. Bei Browserneustart wechselt die Pipe mit dem temporären Profil.
 
@@ -170,13 +170,13 @@ Die Werte beschreiben Callback-Abstände. Der Compositor kann unabhängig scroll
 
 Beim Versuch mit höherer Untergrenze meldete der Treiber weiterhin 200 bis 600 MHz. In 19 der 42 langen Intervalle lagen alle Stichproben bei 600 MHz, darunter die längste Pause. Die Gesten waren unterschiedlich. Kein belastbarer Vorteil für eine dauerhafte Taktänderung. Höchste gemessene Temperatur im Versuch 41,6 °C. Untergrenze um 16:12:06 wieder bei 200 MHz.
 
-Die Player-Software unterbindet im Chromium-Inhaltsskript Kontextmenü, Auswahl und Ziehen. Bei Berührung eines Links ab 500 ms unterdrückt sie zusätzlich den Klick beim Loslassen. Auf dem R1 im separaten Chromium-Profil mit simulierter Berührung geprüft. Bild- und Videolink blieben nach 950 ms geschlossen, ein kurzer Tipp spielte das Video ab. Am Touchscreen noch zwei Gesten prüfen. Erst lange drücken und loslassen, dann lange drücken und seitlich ziehen. Es darf kein Menü oder geteiltes Fenster erscheinen. Danach mit einem Finger scrollen und das Video kurz antippen.
+Die Player-Software unterbindet im Chromium-Inhaltsskript Kontextmenü, Auswahl und Ziehen. Bei Berührung eines Links ab 500 ms unterdrückt sie zusätzlich den Klick beim Loslassen. Auf dem PLAYER im separaten Chromium-Profil mit simulierter Berührung geprüft. Bild- und Videolink blieben nach 950 ms geschlossen, ein kurzer Tipp spielte das Video ab. Am Touchscreen noch zwei Gesten prüfen. Erst lange drücken und loslassen, dann lange drücken und seitlich ziehen. Es darf kein Menü oder geteiltes Fenster erscheinen. Danach mit einem Finger scrollen und das Video kurz antippen.
 
 ### Wischvergleich mit und ohne Scrollbalken, 15.12.2026
 
 Die Messung vom 15.12. verwendete `--hide-scrollbars`. Beim Nachtest am 16.12. blieb der projektspezifische Scrollbalken damit sichtbar. Erst mit zusätzlichem `--blink-settings=hideScrollbars=true` belegte er in Chrome auf Insel 02 0 statt 3 Pixel. Die früheren Laufzeiten belegen daher keinen ursächlichen Zusammenhang zwischen Scrollbalken und Ruckeln. Die Seite erhält weiterhin normale Touch-Ereignisse. Keine Änderungen an Staging, CPU- oder GPU-Vorgaben.
 
-R1 im Querformat, 1920 × 1080 bei 60 Hz. Je ein frisches Chromium-Profil mit der Kiosk-Erweiterung, fünf Wischbewegungen ab (930, 860) um 630 px nach oben mit nominell 120 Eingaben/s über die lokale DevTools-Pipe. Das Nachlaufen variiert. Nur Intervalle innerhalb der Gesten zählen. Angegeben sind Abstände über 25 ms bezogen auf alle gemessenen Intervalle derselben Art.
+PLAYER im Querformat, 1920 × 1080 bei 60 Hz. Je ein frisches Chromium-Profil mit der Kiosk-Erweiterung, fünf Wischbewegungen ab (930, 860) um 630 px nach oben mit nominell 120 Eingaben/s über die lokale DevTools-Pipe. Das Nachlaufen variiert. Nur Intervalle innerhalb der Gesten zählen. Angegeben sind Abstände über 25 ms bezogen auf alle gemessenen Intervalle derselben Art.
 
 | Lauf | requestAnimationFrame | AnimationFrame::Presentation | Display::DrawAndSwap |
 |---|---:|---:|---:|
@@ -201,7 +201,7 @@ Flüchtige Player-Software mit zwei bereits geladenen Inselbildern. Die Bilder z
 
 Alle drei Läufe erreichten mehr als 3600 px. Im gesonderten ersten Versuch ab (930, 860) blieb die Seite nach dem dritten Wischen bei 1864 px stehen, während die Animation weiterlief. Ursache ungeklärt. Die Wiederholung derselben Spur erreichte 3739 px mit 5/250 langen Präsentationsintervallen. Die Kurztests zeigen keine erkennbare Verschlechterung durch diese Animationen. Sie belegen weder durchgehende 60 fps noch Reserven für andere Inhalte. Am gekühlten Gerät mit echten Touch-Gesten, dem anspruchsvollsten geplanten Inhalt und Android gegenprüfen.
 
-### Release R1
+### Release PLAYER
 
 Mit OpenSSL 3 auf dem autorisierten Build-Rechner `bash sign-r1.sh SCHLÜSSELORDNER PAKET.deb` ausführen. Nur zur einmaligen Einrichtung eines neuen Produktschlüssels dient die zusätzliche Option `--init`. Den öffentlichen Schlüssel im Quellstand belassen. Die Prüfsumme in setup-r1.py muss zur exakt signierten DEB passen. Aufbau und Grenzen sind in EINRICHTUNG.md beschrieben.
 
@@ -226,7 +226,7 @@ Auf die Außenkante, die Innenkante und die Jahreszahl achten, auch nach
 Richtungswechseln. Danach per Touch aufwecken, scrollen und das Video öffnen.
 Ein Browser-Screenshot allein erfasst keine Fehler bei der HDMI-Ausgabe.
 
-### Hochformat am R1 ab 0.1.3
+### Hochformat am PLAYER ab 0.1.3
 
 Bei Bildrissen im Hochformat auf einem HDMI-Display ohne Touch kann der
 Wartungsdienst Weston aus der Ubuntu-Paketquelle verwenden. Zuerst den

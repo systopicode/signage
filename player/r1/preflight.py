@@ -1,4 +1,4 @@
-"""Read-only prerequisites for the R1 setup computer, without connecting a device."""
+"""Read-only prerequisites for the PLAYER setup computer, without connecting a device."""
 import platform
 import re
 import shutil

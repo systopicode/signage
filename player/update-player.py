@@ -85,9 +85,9 @@ def verify_site_trust(binary, installed, update, remote):
         options, host, _folder = remote
         site_certificate = ssl.PEM_cert_to_DER_cert(output("ssh", *options, host, "cat", SITE_CA).strip())
         if hashlib.sha256(site_certificate).hexdigest() != new[1]:
-            raise ValueError("The update's site CA does not match the verified NanoPi.")
+            raise ValueError("The update's site CA does not match the verified SERVER.")
     elif old and new and old[1] != new[1]:
-        raise ValueError("Verify a rotated site CA through the NanoPi maintenance connection before updating.")
+        raise ValueError("Verify a rotated site CA through the SERVER maintenance connection before updating.")
     return new
 
 
@@ -155,13 +155,13 @@ def selected_device(args):
             raise ValueError("Use the Player LAN IPv4 address followed by :5555.")
         address = str(ipaddress.IPv4Address(address))
         if args.lan_ip is None:
-            raise ValueError("Provide the NanoPi Player-LAN address with --lan-ip.")
+            raise ValueError("Provide the SERVER Player-LAN address with --lan-ip.")
     serial = f"{address}:5555"
     routes = json.loads(output(*ssh, shlex.join(("ip", "-j", "-4", "route", "get", address))))
     if (not routes or routes[0].get("gateway") or routes[0].get("dev") in (None, "lo")
             or not routes[0].get("prefsrc")
             or (args.lan_ip is not None and routes[0]["prefsrc"] != str(args.lan_ip))):
-        raise ValueError("The Player must be directly reachable on the NanoPi's Player LAN.")
+        raise ValueError("The Player must be directly reachable on the SERVER's Player LAN.")
     output(*ssh, "adb", "connect", serial)
     remote = ".fluxo-player-update-" + uuid.uuid4().hex
     # SSH passes its operands as one command to the server's shell. The caller
@@ -243,7 +243,10 @@ def check_update(args, adb, remote):
         new_name, new_code = package(args.aapt2, update)
         if old_name != PACKAGE or new_name != PACKAGE:
             raise ValueError("The APK must use the Fluxo release package name.")
-        if signers(args.apksigner, installed) != signers(args.apksigner, update):
+        approved = signers(args.apksigner, update)
+        if approved != {"ed9c7d44b24326bd3b98d8d0562b085a88e5639e745fbb897a6a520114392e96"}:
+            raise ValueError("Unexpected Fluxo release signing certificate.")
+        if signers(args.apksigner, installed) != approved:
             raise ValueError("The update signing certificate differs from the installed release.")
         trust = verify_site_trust(args.aapt2, installed, update, remote)
         if new_code < old_code:
@@ -290,8 +293,8 @@ def main():
     parser.add_argument("--adb", default=sdk_tool("adb"))
     parser.add_argument("--aapt2", default=sdk_tool("aapt2"))
     parser.add_argument("--apksigner", default=sdk_tool("apksigner"))
-    parser.add_argument("--via", help="run ADB on the site NanoPi through its maintenance SSH alias")
-    parser.add_argument("--lan-ip", type=ipaddress.IPv4Address, help="known NanoPi Player-LAN IPv4 address with --via")
+    parser.add_argument("--via", help="run ADB on the site SERVER through its maintenance SSH alias")
+    parser.add_argument("--lan-ip", type=ipaddress.IPv4Address, help="known SERVER Player-LAN IPv4 address with --via")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile with --via")
     parser.add_argument("--apply", action="store_true", help="install after the checks pass")
     args = parser.parse_args()

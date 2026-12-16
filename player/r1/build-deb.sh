@@ -12,14 +12,29 @@ mkdir -p "$root/DEBIAN" "$root/usr/lib/systemd/system" "$root/$base"
 chmod 755 "$root"
 cp "$src/debian/control" "$root/DEBIAN/"
 cp "$src/debian/fluxo-r1.service" "$root/usr/lib/systemd/system/"
-for file in welcome.html offline.html config.html config.css roboto.woff2 Roboto-LICENSE.txt config.js controller.py site_link.py pair-cms.sh browser.py portrait.py service.js display.py certificate.py fluxo.png start-url picom.conf player.sh hide-cursor.py kiosk/manifest.json kiosk/motion.css kiosk/preload.js \
+for file in welcome.html pairing.html offline.html config.html config.css config.js controller.py site_link.py pair-cms.sh browser.py portrait.py service.js display.py certificate.py fluxo.png start-url picom.conf player.sh hide-cursor.py kiosk/manifest.json kiosk/motion.css kiosk/preload.js \
     policies/managed/fluxo.json probe/manifest.json probe/monitor.py probe/raf.js; do
     mkdir -p "$root/$base/$(dirname "$file")"
     cp "$src/$file" "$root/$base/$file"
 done
 cp "$src/../../server/fluxo/device_metrics.py" "$root/$base/"
 assets="$src/../app/src/main/assets"
-cp "$assets/player-ui.css" "$assets/fluxo-logo.svg" "$assets/demo.mp4" "$root/$base/"
+cp "$assets/inter.woff2" "$assets/Inter-OFL.txt" "$assets/player-ui.css" "$assets/fluxo-logo.svg" "$assets/demo.mp4" "$root/$base/"
+# Local file pages cannot reliably fetch adjacent web fonts in Chromium.
+python3 - "$root/$base" "$src/../../public/player/index.html" <<'PYFONT'
+import base64, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+font = 'data:font/woff2;base64,' + base64.b64encode((root/'inter.woff2').read_bytes()).decode()
+notice = Path(sys.argv[2]).read_text().split('<style>',1)[1].split('</style>',1)[0]
+css = (root/'player-ui.css').read_text().split(':root',1)[0].replace('./inter.woff2', font) + notice
+(root/'local-ui.css').write_text(css)
+for name in ('offline.html', 'welcome.html'):
+    path = root/name
+    path.write_text(path.read_text().replace('player-ui.css', 'local-ui.css'))
+pair = root/'pairing.html'
+pair.write_text(pair.read_text().replace('/* fluxoscreen */', notice).replace('font-family:Inter;', 'font-family:"Fluxo Inter";').replace('font-src file:', 'font-src data:').replace('file:///usr/lib/fluxo-r1/inter.woff2', font))
+PYFONT
 sed -e 's|data:video/mp4;base64,__FLUXO_DEMO_MP4__|demo.mp4|' \
     -e 's|    resize();$|    resize(); window.setOutputResolution(screen.width, screen.height);|' \
     "$assets/demo.html" > "$root/$base/demo.html"

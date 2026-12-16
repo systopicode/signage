@@ -89,6 +89,36 @@ final class Pairing
         return $valid;
     }
 
+    public static function start(Server $server, string $device): void
+    {
+        $id = self::requests($server->reported['pairReady'] ?? null)[$device] ?? null;
+        if (!$server->contentOnly || !$id || !$server->lastSeen
+            || time() - $server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS
+            || isset(self::requests($server->reported['pairRequests'] ?? null)[$device])) {
+            throw new RuntimeException('PLAYER unavailable.');
+        }
+        $dir = self::directory() . '/players/' . (int) $server->id;
+        Files::exclusively($dir, static function () use ($dir, $device, $id): void {
+            $file = "$dir/start.json";
+            if ((self::read($file)['until'] ?? 0) > time()) throw new RuntimeException('Request pending.');
+            Files::write($file, json_encode(compact('device','id') + ['until'=>time()+60], JSON_THROW_ON_ERROR));
+            chmod($file, 0600);
+        });
+    }
+
+    public static function takeStart(Server $server, array $report): ?array
+    {
+        $dir = self::directory() . '/players/' . (int) $server->id;
+        $file = "$dir/start.json";
+        if (!is_file($file)) return null;
+        return Files::exclusively($dir, static function () use ($report, $file): ?array {
+            $order = self::read($file);
+            if (!$order || !unlink($file) || $order['until'] <= time()
+                || (self::requests($report['pairReady'] ?? null)[$order['device']] ?? null) !== $order['id']) return null;
+            return $order;
+        });
+    }
+
     public static function confirm(Server $server, string $device, string $code): void
     {
         $token = self::requests($server->reported['pairRequests'] ?? null)[$device] ?? null;

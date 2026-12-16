@@ -1,16 +1,18 @@
 # fluxo PLAYER
 
-Der R1 wird zuerst mit Ubuntu getestet. Die Android-APK bleibt für vorhandene Android-Geräte verfügbar.
-Die Entscheidung für das R1-Seriensystem bleibt bis zum Vergleich offen.
-Die [CMS-Anbindung](CMS-INTEGRATION.md) der APK ist das Ziel für den Linux-Player.
-Im vorbereiteten Mac-Testordner startet **Fluxo einrichten.command** beide Assistenten und die NanoPi-Einrichtung.
+[Einrichtung, Werksfreigabe und Übergabe](../EINRICHTUNG.md)
 
-Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID, die Zugänge in Passbolt und die Prüfung vor der Übergabe. Für die [Einrichtung des R1](r1/EINRICHTUNG.md) mit bereits installiertem Ubuntu im gemeinsamen Menü **1 → 3** wählen.
+Der PLAYER wird zuerst mit Ubuntu getestet. Die Android-APK bleibt für vorhandene Android-Geräte verfügbar.
+Die Entscheidung für das PLAYER-Seriensystem bleibt bis zum Vergleich offen.
+Die [CMS-Anbindung](CMS-INTEGRATION.md) der APK ist das Ziel für den Linux-Player.
+Im vorbereiteten Mac-Testordner startet **Fluxo einrichten.command** beide Assistenten und die SERVER-Einrichtung.
+
+Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID, die Zugänge in Passbolt und die Prüfung vor der Übergabe. Für die [Einrichtung des PLAYER](r1/EINRICHTUNG.md) mit bereits installiertem Ubuntu im gemeinsamen Menü **1 → 3** wählen.
 
 | Plattform | Stand | Einrichtung und Tests |
 |---|---|---|
 | Android · APK | Aktiver Player mit WebView und Player Config | [APK bauen und installieren](#bauen-und-installieren) |
-| Ubuntu ARM64 · DEB | Signierter Player für R1 mit CMS-Anbindung über den NanoPi. Standortabnahme offen. | [Installation und Grafiktests](r1/README.md) und [Entwicklungsplan](R1-PLAN.md) |
+| Ubuntu ARM64 · DEB | Signierter Player für PLAYER mit CMS-Anbindung über den SERVER. Standortabnahme offen. | [Installation und Grafiktests](r1/README.md) und [Entwicklungsplan](PLAYER-PLAN.md) |
 
 Änderungen an Kopplung, Statusmeldungen und Wartungsaktionen für beide Plattformen prüfen. Welche Version am Standort eingesetzt wird, entscheidet der Test auf der jeweiligen Hardware.
 
@@ -91,14 +93,14 @@ the site's CA or Player hostname changes.
 
 Use the site build for updates to this Player as well. The updater
 checks the existing APK's exact HTTPS hostname and refuses updates
-that drop its site CA. With a NanoPi maintenance connection it compares
+that drop its site CA. With a SERVER maintenance connection it compares
 the new CA with the public root certificate retrieved through verified SSH.
 
-### Zertifikatsimport am verwalteten R1
+### Zertifikatsimport am verwalteten PLAYER
 
-1. Die öffentliche Stamm-CA aus **Server Config → Network and certificate → HTTPS root certificate** oder vom Exportstick nehmen und SHA-256 mit der bestätigten NanoPi-Übergabe vergleichen. Der Export am NanoPi löscht den Stick. Nur einen leeren Stick verwenden.
+1. Die öffentliche Stamm-CA aus **Server Config → Network and certificate → HTTPS root certificate** oder vom Exportstick nehmen und SHA-256 mit der bestätigten SERVER-Übergabe vergleichen. Der Export am SERVER löscht den Stick. Nur einen leeren Stick verwenden.
 2. Für den Import eine Standort-APK mit dem exakten Wiedergabenamen bauen. Im obigen Buildbefehl zusätzlich `-PfluxoSiteImport=true` angeben. Wie gewohnt signieren und die APK-Prüfsumme bestätigen. Diese Variante enthält den erwarteten Fingerabdruck und eine Bindung an den öffentlichen CA-Schlüssel. Die reguläre Standort-APK mit eingebauter CA benötigt keinen Import.
-3. Im gemeinsamen Starter **2 → Android** wählen und die CERT-Frage nur für einen geprüften R1 V3 mit dieser APK bejahen. Alternativ `./setup-player.sh --r1-cert-button --apk /Pfad/zur/fluxo-player.apk` verwenden. Der Assistent vergleicht Standortname und CA mit dem über SSH bestätigten NanoPi. Die App muss Device Owner sein. Für den Webupload allein kann die Taste deaktiviert bleiben.
+3. Im gemeinsamen Starter **2 → Android** wählen und die CERT-Frage nur für einen geprüften PLAYER mit dieser APK bejahen. Alternativ `./setup-player.sh --r1-cert-button --apk /Pfad/zur/fluxo-player.apk` verwenden. Der Assistent vergleicht Standortname und CA mit dem über SSH bestätigten SERVER. Die App muss Device Owner sein. Für den Webupload allein kann die Taste deaktiviert bleiben.
 4. Bei laufendem Player den Stick einstecken und **CERT (Recovery)** etwa eine halbe Sekunde drücken und loslassen. Beim Einschalten freilassen. Alternativ in **Player Config** mit Einrichtungscode oder PIN anmelden, **Server certificate** öffnen, `fluxo-1234-ca.crt` auswählen und **Verify and import** drücken. Die Geräte-ID im Dateinamen muss beim USB-Import zum Server passen. Eine einzelne öffentliche CA in PEM oder DER bis 4 KiB ist zulässig.
 5. Meldung prüfen, Wiedergabe neu laden und die echte Startseite in der WebView kontrollieren. Bei neuem Servernamen oder neuer Stamm-CA die Freigabe und den Standort-Build erneuern. Der normale Updater verhindert einen unbeabsichtigten Wechsel zur Importvariante.
 
@@ -120,7 +122,7 @@ more Players.
 1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Der orangefarbene Rahmen markiert den Bildrand. Das Referenzquadrat hat dieselbe Rahmenstärke und soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am Player die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
 2. Die vierstellige Player-ID, optional ein Gerätelabel, die Start-URL und eine Geräte-PIN hinterlegen. Bei der Ersteinrichtung sucht der Player im angeschlossenen LAN oder WLAN nach dem lokalen fluxo SERVER. Im isolierten Player-LAN schlägt die App den festen Namen `fluxo-<ID>.local` vor, sofern Android ihn auflösen kann und HTTPS verifiziert ist. Aus `Foyer links` wird zum Beispiel `https://fluxo-5873.local/foyer-links/`. Ohne Label schlägt sie `https://fluxo-5873.local/` vor. Den optionalen Standortalias kannst du manuell eintragen. Es muss einen entsprechenden veröffentlichten Inhaltspfad geben. Ohne erkannten Server bleibt das Feld leer. Eine manuelle Eingabe bleibt beim Ändern des Labels oder beim Netzwechsel erhalten. Kurzformen wie `google.de` oder `fluxo-5873.local/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
 3. Während der Wiedergabe **siebenmal rasch auf dieselbe freie Stelle** tippen. Die Geste funktioniert auf der ganzen Ausspielfläche. Mit einer Fernbedienung **Zurück etwa eine Sekunde gedrückt halten** oder die **Menütaste** verwenden, sofern das Gerät eine hat. Nach Eingabe der Geräte-PIN stoppt die Wiedergabe und die Einstellungen öffnen sich. **Speichern und schließen** übernimmt die Änderungen und lädt die Start-URL. **Zurück** lädt die bisherige Start-URL. **Player beenden** schließt die App nach einer Bestätigung.
-4. **Server-Zertifikat** zeigt die Anleitung und prüft nach Eingabe der Start-URL die HTTPS-Verbindung zum Server. Auf einem vorbereiteten R1 den [Import per CERT oder Webupload](#zertifikatsimport-am-verwalteten-r1) verwenden. Für die Standard-APK muss Android der Server-CA bereits über den Systemvertrauensspeicher vertrauen.
+4. **Server-Zertifikat** zeigt die Anleitung und prüft nach Eingabe der Start-URL die HTTPS-Verbindung zum Server. Auf einem vorbereiteten PLAYER den [Import per CERT oder Webupload](#zertifikatsimport-am-verwalteten-r1) verwenden. Für die Standard-APK muss Android der Server-CA bereits über den Systemvertrauensspeicher vertrauen.
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar. Wenn fluxo PLAYER selbst Androids Device Owner ist, steht dort ab 0.1.28 auch **Gerät neu starten**. Nach der Bestätigung startet Android neu und öffnet die gespeicherte Ausspielung im verwalteten Kiosk. [Android-API für den Geräteneustart](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName))
 
 Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/fluxo-signage/` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
@@ -169,7 +171,7 @@ APKs als Update mit derselben Paketkennung und Signatur installieren. Geräte-ID
 
 **Display → Output mode → Custom…** gleicht Breite, Höhe und Frequenz mit den Android-Modi ab. Für einen abweichenden LED-Aufbau das Eingangssignal am Controller prüfen. Der Player zeigt bei einer nicht verfügbaren Kombination eine Meldung und behält die Ausgabe bei.
 
-Ohne gespeicherte Einrichtung startet eine neue App im Setup. Ein Büroprofil ohne Wiedergabeziel kann die Demo starten. Die PIN-Seite öffnet sich nach sieben schnellen Berührungen derselben Stelle bei eingerichtetem Player. Bei einem WAN-Ausfall bleiben die auf dem NanoPi aktivierten Inhalte im Standortnetz erreichbar. Bei nicht erreichbarer Startadresse kann eine bereits geladene Seite sichtbar bleiben. Der Browsercache garantiert keine vollständige Offline-Kopie. Schlägt das Laden fehl, zeigt der Player eine Meldung und versucht die konfigurierte Adresse mit zunehmendem Abstand erneut.
+Ohne gespeicherte Einrichtung startet eine neue App im Setup. Ein Büroprofil ohne Wiedergabeziel kann die Demo starten. Die PIN-Seite öffnet sich nach sieben schnellen Berührungen derselben Stelle bei eingerichtetem Player. Bei einem WAN-Ausfall bleiben die auf dem SERVER aktivierten Inhalte im Standortnetz erreichbar. Bei nicht erreichbarer Startadresse kann eine bereits geladene Seite sichtbar bleiben. Der Browsercache garantiert keine vollständige Offline-Kopie. Schlägt das Laden fehl, zeigt der Player eine Meldung und versucht die konfigurierte Adresse mit zunehmendem Abstand erneut.
 
 ## Android im Büro einrichten
 
@@ -204,7 +206,7 @@ richtet das HTTPS-Webinterface ein und trägt den Player in der Server-Config ei
    und speichert das SSH-Ziel und den Hash der geprüften APK. Für weitere
    Boxen denselben Starter öffnen und die gewünschte Box auswählen, falls
    mehrere angeschlossen sind. Der Assistent registriert den Player und
-   prüft, ob der Link bis zur PIN-Anmeldung funktioniert. Wenn der NanoPi
+   prüft, ob der Link bis zur PIN-Anmeldung funktioniert. Wenn der SERVER
    nach seinem Gerätepasswort fragt, dieses im Starter eingeben.
 3. **Player öffnen.** Beim ersten Start fragt der Android-Launcher, ob
    **fluxo PLAYER** zum Startbildschirm hinzugefügt werden soll. Den Dialog
@@ -335,7 +337,7 @@ Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
    prüfen. Auf einem verwalteten Gerät darf der Start keine Android-Entsperrung
    erfordern.
 3. WAN trennen, beide Geräte stromlos machen und wieder einschalten. Einmal
-   den NanoPi zuerst starten und einmal den Player zuerst. Die zugewiesene
+   den SERVER zuerst starten und einmal den Player zuerst. Die zugewiesene
    Ausspielung muss jeweils ohne Klick oder PIN erscheinen. Prüfen, dass der
    Bildschirm bei Stromwiederkehr ebenfalls selbständig ein Bild zeigt.
 4. Bei laufender Ausspielung das Player-LAN kurz trennen und wieder verbinden.

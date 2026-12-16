@@ -140,6 +140,48 @@ def main():
             else:
                 raise RuntimeError("Settings fixture did not start")
             with patch.object(host, "PLAYER_SETTINGS_ROUTES", routes), patch.object(player_admin, "PORT", player.server_port):
+                def check_client(*args):
+                    return request(canonical, "/.well-known/fluxo-enroll",
+                        "-H", "X-Fluxo-Enroll: 1", "-H", "Content-Type: application/json",
+                        "-H", "X-Fluxo-TLS-Pin: " + pin,
+                        "-d", json.dumps(dict(device="1002", fingerprint=pin, check=True)),
+                        *args, port=content_port)
+                assert "403" in check_client().splitlines()[0]
+                reply = check_client("--cert", str(cert), "--key", str(key))
+                assert "200" in reply.splitlines()[0] and json.loads(reply.splitlines()[-1])["ok"], reply
+                # Exercise the actual TLS/request boundary. Substitute only the
+                # appliance's privileged socket and the isolated LAN address.
+                from fluxo import enrollment, assignment
+                from types import SimpleNamespace
+                import importlib
+                import shutil
+                office = importlib.import_module("assign-screen")
+                isolated = Site("1001","Fixture","","eth0","eth1","isoliert","172.27.73.1/24")
+                private, public = folder/"office.pem", folder/"assignment.pub"
+                subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",private],check=True)
+                subprocess.run(["openssl","pkey","-in",private,"-pubout","-out",public],check=True)
+                def dispatch(data):
+                    assert data["address"] == "127.0.0.1"
+                    return enrollment.process(isolated,dict(data,address="172.27.73.76"))
+                def poll(device):
+                    return request(canonical,"/.well-known/fluxo-enroll","--cert",str(cert),"--key",str(key),
+                         "-H","X-Fluxo-Enroll: 1","-H","Content-Type: application/json",
+                         "-d",json.dumps(dict(device=device,poll="b"*32,fingerprint=pin)),port=content_port)
+                with (patch.multiple(host,CONFIG=folder,CA=ca,load_site=lambda:isolated),
+                      patch.object(enrollment,"STATE",folder/"state"),
+                      patch.object(enrollment,"call",side_effect=dispatch),
+                      patch.object(assignment.release,"OPENSSL",shutil.which("openssl")),
+                      patch.object(player_admin,"REGISTRY",folder/"registry"),
+                      patch("fluxo.lan_access.withdraw_for_player")):
+                    assert "403" in poll("1002").splitlines()[0]
+                    order = folder/"order.json"
+                    sig = office.sign("openssl",private,order,office.order("1001",assignment.root_pin(),"1002",pin))
+                    assignment.install(SimpleNamespace(order=order,signature=sig))
+                    assert "403" in poll("1003").splitlines()[0]
+                    with patch.object(assignment,"subprocess") as services:
+                        accepted = poll("1002")
+                        assert json.loads(accepted.splitlines()[-1]) == {"assigned":True,"address":"127.0.0.1"}
+                        services.run.assert_called_once()
                 for name in names:
                     assert "Independent playback URL" in request(name, playback_route, port=content_port)
                     assert "Playback homepage" in request(name, "/", port=content_port)
@@ -180,6 +222,10 @@ def main():
                     for asset in ("player-ui.css", "player-ui.js"):
                         assert re.match(r"HTTP/[\d.]+ 503\b", request(name, prefix + asset))
                     relay.assets = player_settings.player_config_assets()
+                    assert f"font-src {scope}inter.woff2;" in page
+                    font_file = folder / "inter.woff2"
+                    request(name, prefix + "inter.woff2", "-o", str(font_file))
+                    assert font_file.read_bytes().endswith(relay.assets["inter.woff2"])
                     for asset in ("player-ui.css", "player-ui.js"):
                         resource = request(name, prefix + asset)
                         assert resource.endswith(relay.assets[asset].decode())

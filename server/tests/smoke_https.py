@@ -19,6 +19,7 @@ from fluxo.media import publish
 from fluxo.network_policy import NetworkPolicy
 from fluxo.player_settings import SettingsHandler, SettingsServer
 from fluxo.server_config import ServerConfig
+from fluxo.theme import player_config_assets
 
 
 class Relay(BaseHTTPRequestHandler):
@@ -70,7 +71,7 @@ def main(lan_client=False):
         name_file = path / "device-name"
         network = NetworkPolicy(path / "network-policy", site.lan_ip, True)
         admin = SettingsServer(("127.0.0.1", 0), SettingsHandler,
-                               ServerConfig(password, network, display_name=site.label, name_file=name_file))
+                               ServerConfig(password, network, display_name=site.label, name_file=name_file), assets=player_config_assets())
         Thread(target=admin.serve_forever, daemon=True).start()
         page_file = patch.object(host, "DEVICE_PAGE", device_page)
         status_file = patch.object(host, "DEVICE_STATUS", device_status)
@@ -128,6 +129,9 @@ def main(lan_client=False):
                 assert f"location: https://{name}:{admin_port}/config/" in root.stdout.lower(), root.stdout
                 assert "cache-control: no-store" in root.stdout.lower(), root.stdout
                 login = request(name, "/config/", target_port=admin_port).stdout
+                font_file = path / "config.woff2"
+                assert request(name, "/config/inter.woff2", "-o", str(font_file), target_port=admin_port).returncode == 0
+                assert font_file.read_bytes() == player_config_assets()["inter.woff2"]
                 assert 'name="password"' in login and "Foyer" not in login
                 assert request(name, "/config/status.json", target_port=admin_port).returncode != 0
                 assert request(name, "/config/device-name", target_port=admin_port).returncode != 0

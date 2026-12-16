@@ -1,14 +1,16 @@
 # 4 · Installation und Wiederherstellung
 
+[Einrichtung, Werksfreigabe und Übergabe](../../EINRICHTUNG.md)
+
 ## Verbindliche Unterscheidung
 
 | Ziel | System / Routine | Noch keine Freigabe für |
 |---|---|---|
-| fluxo SERVER, NanoPi R3S-LTS | Debian 13 Core, `server/setup.sh` bzw. `server/setup.cmd` | vollständigen Erstaufbau auf frisch installiertem Windows/Ubuntu einschließlich USB-Treiber |
-| fluxo PLAYER, R1 V3 mit 32 GB eMMC | aktuell Armbian Ubuntu 26.04 Minimal, `player/r1/setup-r1.sh` bzw. `.cmd` | fabrikneues Android, leere/unbekannte eMMC, Debian-13-Serienimage |
+| fluxo SERVER | Debian 13 Core, `server/setup.sh` bzw. `server/setup.cmd` | vollständigen Erstaufbau auf frisch installiertem Windows/Ubuntu einschließlich USB-Treiber |
+| fluxo PLAYER mit 32 GB eMMC | aktuell Armbian Ubuntu 26.04 Minimal, `player/r1/setup-r1.sh` bzw. `.cmd` | fabrikneues Android, leere/unbekannte eMMC, Debian-13-Serienimage |
 | fluxo PLAYER, Android | bestehendes Android plus signierte APK, `player/setup-player.py` | universelles Firmware-Flashing beliebiger Android-Boards |
 
-Der R1-USB-Assistent akzeptiert nur die bekannte R1-Armbian-Kennung und das passende Speicherlayout.
+Der PLAYER-USB-Assistent akzeptiert nur die bekannte PLAYER-Armbian-Kennung und das passende Speicherlayout.
 USB-Chip-ID und 32-GB-Speicher allein beweisen das Boardmodell nicht. Die Ablehnung eines fabrikneuen
 Boards ist beabsichtigt; keine Prüfung entfernen, um trotzdem schreiben zu können.
 
@@ -16,17 +18,17 @@ Boards ist beabsichtigt; keine Prüfung entfernen, um trotzdem schreiben zu kön
 
 1. Vollständigen, zusammengehörigen Einrichtungsordner kopieren. Firmware, Loader, signiertes Paket,
    Signatur und öffentlicher Release-Schlüssel müssen zum vorgesehenen Modell und Softwarestand passen.
-   Für den R1 gehören `preflight.py`, `certificate.py`, `flash_r1.py` und `first_boot.py` dazu.
+   Für den PLAYER gehören `preflight.py`, `certificate.py`, `flash_r1.py` und `first_boot.py` dazu.
 2. **Windows:** SERVER über `server/setup.cmd` (OpenSSH/Python-Einrichtung enthalten).
-   R1 über `player/r1/setup-r1.cmd`; dafür zuerst Ubuntu unter WSL 2 bereitstellen.
+   PLAYER über `player/r1/setup-r1.cmd`; dafür zuerst Ubuntu unter WSL 2 bereitstellen.
    WSL-LAN und USB sind getrennte Wege: Der Starter bindet kein USB-Gerät automatisch an WSL.
    Den physischen USB-Ablauf auf Windows erst nach eigener Abnahme als unterstützt ausweisen.
 3. **Ubuntu:** SERVER über `server/setup.sh`; der Starter installiert nötigenfalls Python und OpenSSH.
-   Für R1 `sudo apt install python3 bash openssh-client openssl`, dann `bash setup-r1.sh --preflight`.
+   Für PLAYER `sudo apt install python3 bash openssh-client openssl`, dann `bash setup-r1.sh --preflight`.
    Für USB zusätzlich `rkdeveloptool` aus der Paketverwaltung und passende USB-Zugriffsrechte bereitstellen.
-4. **macOS:** passende Python-Installation und SSH; R1 benötigt zur Signaturprüfung OpenSSL 3.
+4. **macOS:** passende Python-Installation und SSH; PLAYER benötigt zur Signaturprüfung OpenSSL 3.
    `brew install openssl@3`, sofern Homebrew bereits eingerichtet ist. Apple-LibreSSL genügt nicht.
-5. R1: `bash setup-r1.sh --preflight` prüft ausschließlich lokale LAN-Werkzeuge.
+5. PLAYER: `bash setup-r1.sh --preflight` prüft ausschließlich lokale LAN-Werkzeuge.
    `bash setup-r1.sh --check` prüft zusätzlich die vorhandenen Pakete, Signaturen, Firmware und USB-Dateien.
    Beide Schritte verbinden kein Gerät. Bei einer fehlenden oder veränderten Datei stoppen.
 
@@ -47,7 +49,7 @@ Boards ist beabsichtigt; keine Prüfung entfernen, um trotzdem schreiben zu kön
 
 ## Sicherung / Wiederherstellung
 
-Die vorhandene R1-Routine sichert vor dem Überschreiben den gesamten adressierbaren eMMC-Nutzerspeicher,
+Die vorhandene PLAYER-Routine sichert vor dem Überschreiben den gesamten adressierbaren eMMC-Nutzerspeicher,
 prüft ihn durch erneutes Auslesen sowie SHA-256 und vergleicht das geschriebene Image durch Rücklesen.
 Diese Sicherung kann Zugangsdaten und private Schlüssel enthalten: verschlüsselt, zugriffsbeschränkt
 und einem eindeutigen Gerät zugeordnet verwahren. Eine SHA-256-Datei ersetzt keine Signatur oder
@@ -66,7 +68,7 @@ neu freigeben, VPN-Peer und Player-Vertrauen erneuern; siehe CERT-Ablauf.
 
 - Je ein vollständiger Durchlauf auf einem frischen Windows- und Ubuntu-Rechner, einschließlich Treiber,
   Kabel/OTG, Signaturprüfung, Erstkonto, neuem PIN und geschlossenem Werkzugang.
-- Fabrikneues R1-Board statt vorhandener Armbian-Referenz: genehmigter Hersteller-Erstflashweg.
+- Fabrikneues PLAYER-Board statt vorhandener Armbian-Referenz: genehmigter Hersteller-Erstflashweg.
 - Wiederherstellung aus Sicherung auf separat identifiziertem Testgerät und Rückkehr zur Wiedergabe.
 - Kaltstart nach Stromverlust ohne Benutzeraktion, HDMI-Neuverbindung, Netz-/VPN-Unterbrechung,
   tatsächlicher Monitor und dauerhaft erreichbarer Wartungszugang.

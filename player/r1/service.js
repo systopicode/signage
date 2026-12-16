@@ -1,6 +1,11 @@
 // Runs in Chromium's isolated world. Page scripts have no access to the binding.
 (() => {
   if (window !== top) return;
+  if (location.href === __OFFLINE_URL__) {
+    addEventListener('click', e => {
+      if (e.isTrusted && e.target.id === 'retry') window.fluxoService('retry');
+    });
+  }
   let down, first, last = 0, taps = 0, suppress = false;
   function reset() { down = first = null; taps = 0; }
   addEventListener('pointerdown', e => {

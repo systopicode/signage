@@ -258,7 +258,11 @@ class Agent:
                 # Both reports use the same verified version and key lookup.
                 active_keys = {hashlib.sha256(key.encode()).hexdigest(): key for key in self.player_keys()}
                 from fluxo import enrollment
-                body["pairRequests"] = enrollment.pending()
+                if local.get("factory_assigned") is True:
+                    body["factoryAssigned"] = True
+                else:
+                    body["pairRequests"] = enrollment.pending()
+                    body["pairReady"] = enrollment.ready()
                 body['playerHints'] = self.player_hints(local)
                 body['screenshotRoutes'] = self.screenshot_routes(local, active_keys)
                 body['managedPlayers'], body['players'] = self.managed_players(local, active_keys)
@@ -267,6 +271,13 @@ class Agent:
             answer = json.load(response)
         if self.content_only:
             self.security_log.confirm(batch, answer.get('denialsAck'))
+            start = answer.get("startPlayer")
+            if isinstance(start,dict) and isinstance(start.get("device"),str) and start.get("id") and (body.get("pairReady") or {}).get(start["device"]) == start["id"]:
+                from fluxo import enrollment
+                try:
+                    enrollment.call(dict(screen="start",device=start["device"],id=start["id"]))
+                except (OSError, ValueError):
+                    log("Player pairing display unavailable")
             order = answer.get("confirmPlayer")
             if isinstance(order, dict) and isinstance(order.get("device"), str) and order.get("id") and (body.get("pairRequests") or {}).get(order.get("device")) == order["id"]:
                 from fluxo import enrollment

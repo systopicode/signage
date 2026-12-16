@@ -1,5 +1,10 @@
 """Temporary loopback sessions, opened by the SSH helper or seven taps."""
+import hashlib
+import http.client
+import ssl
 import shlex
+import secrets
+import threading
 import json
 import os
 from pathlib import Path
@@ -17,6 +22,33 @@ import certificate as config
 import device_metrics
 import site_link
 import display
+
+
+def check_playback(address, result):
+    # No cookies, credentials, redirects or response body. Never relax TLS.
+    try:
+        url = urlsplit(address)
+        if url.scheme != "https" or not url.hostname:
+            return
+        tls = ssl.create_default_context()
+        if config.SITE.is_file():
+            _, host, digest = config.site()
+            if url.hostname == host:
+                der = config.nss(config.kiosk_db(), "-L", "-n", "Fluxo "+digest, "-r").stdout
+                if hashlib.sha256(der).hexdigest() != digest:
+                    return
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                tls.load_verify_locations(cadata=der)
+        conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=5, context=tls)
+        try:
+            conn.request("HEAD", (url.path or "/") + ("?"+url.query if url.query else ""))
+            status = conn.getresponse().status
+            if 200 <= status < 400 or status == 405:
+                result.set()
+        finally:
+            conn.close()
+    except (OSError, ValueError, http.client.HTTPException, subprocess.SubprocessError):
+        pass
 
 
 def metrics():
@@ -38,6 +70,8 @@ def integrity():
 class Player:
     def __init__(self, browser, seed):
         self.browser = browser
+        self.probe = None
+        self.reachable = threading.Event()
         self.integrity = integrity()
         self.path = Path.home()/".config/fluxo-r1/settings.json"
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -62,6 +96,11 @@ class Player:
             except (OSError, ValueError, subprocess.SubprocessError):
                 print("Stored display mode unavailable.", flush=True)
         self.pairing = None
+        self.screen = None
+        self.invite = threading.Event()
+        self.polling = False
+        self.poll_at = 0
+        self.invite_id = secrets.token_hex(16)
         self.link = None
         self.retry_link = None
         self.connect_site()
@@ -94,10 +133,56 @@ class Player:
 
     def play(self, demo=False):
         self.retry_page = None
+        self.reachable = threading.Event()
         address = self.url or (HERE/"welcome.html").as_uri()
         self.browser.show((HERE/"demo.html").as_uri() if demo else address,
                           demo or self.settings.get("scroll", True))
         self.demo = demo
+
+    def poll_invite(self):
+        try:
+            if site_link.requested(self.invite_id):
+                self.invite.set()
+        except (OSError,ValueError,KeyError,AttributeError,subprocess.SubprocessError):
+            pass
+        finally:
+            self.polling = False
+
+    def show_code(self):
+        if self.link or self.pairing or self.trial.previous:
+            raise ValueError("Finish the current operation first.")
+        try:
+            pending, code = site_link.begin()
+        except socket.gaierror:
+            raise ValueError("SERVER name unavailable. Check the PLAYER LAN and site profile.") from None
+        except subprocess.SubprocessError:
+            raise ValueError("Check the SERVER certificate and local key store.") from None
+        except OSError:
+            raise ValueError("Cannot reach the SERVER. Check network, HTTPS and device time.") from None
+        self.pairing = pending
+        self.last = self.retry_page = None
+        if self.local:
+            self.local.deadline = 0
+            self.local.session = self.local.token = None
+            self.local = None
+        try:
+            template = (HERE/"pairing.html").read_text()
+            with tempfile.NamedTemporaryFile(mode="w",dir=os.environ["RUNTIME_DIRECTORY"],
+                                             prefix="pairing-",suffix=".html",delete=False) as f:
+                self.screen = Path(f.name)
+                f.write(template.replace("DEVICE",pending.device).replace("PAIRCODE",code[:4]+" "+code[4:]))
+            self.browser.show(self.screen.as_uri())
+        except Exception:
+            site_link.close_pending(pending)
+            self.pairing = None
+            self.finish_screen()
+            raise
+
+    def finish_screen(self):
+        if self.screen:
+            self.screen.unlink(missing_ok=True)
+            self.screen = None
+        self.play()
 
     def connection(self, now):
         pending = getattr(self, "pairing", None)
@@ -108,11 +193,32 @@ class Player:
             pending.stop.set()
             pending.pairing = False
             self.link, self.pairing = pending, None
-            if not self.local and not self.demo:
-                self.play()
+            self.finish_screen()
         elif pending and now >= pending.expires:
             site_link.close_pending(pending)
             self.pairing = None
+            self.finish_screen()
+        elif pending:
+            if self.screen and now >= pending.expires-90:
+                self.finish_screen()
+            return
+        if not self.link and not self.retry_link and config.SITE.is_file():
+            if self.invite.is_set() and not self.trial.previous:
+                self.invite.clear()
+                if (site_link.profile()/"enabled").exists():
+                    self.connect_site()
+                    if self.link and not self.local:
+                        self.play()
+                    return
+                try:
+                    self.show_code()
+                    return
+                except (ValueError,OSError):
+                    print("Pairing display unavailable.",flush=True)
+            if now >= self.poll_at and not self.polling:
+                self.poll_at = now+15
+                self.polling = True
+                threading.Thread(target=self.poll_invite,daemon=True).start()
         if self.retry_link is not None and now >= self.retry_link:
             self.connect_site()
             if self.link and not self.local and not self.demo:
@@ -120,9 +226,16 @@ class Player:
         if self.local or self.demo or not self.url:
             return
         if self.retry_page is not None:
-            if now >= self.retry_page:
+            if self.browser.retry or self.reachable.is_set():
+                self.browser.retry = False
                 self.play()
+            elif now >= self.retry_page:
+                self.retry_page = now + 15
+                if not self.probe or not self.probe.is_alive():
+                    self.probe = threading.Thread(target=check_playback, args=(self.url, self.reachable), daemon=True)
+                    self.probe.start()
         elif self.browser.unreachable:
+            self.reachable = threading.Event()
             self.browser.show((HERE/"offline.html").as_uri())
             self.retry_page = now + 15
 
@@ -131,7 +244,9 @@ class Player:
             screen = display.read()
         except (OSError, ValueError, subprocess.SubprocessError):
             screen = None
-        if self.demo:
+        if self.pairing:
+            playback = "Waiting for code entry" if self.screen else "Code expired · checking connection"
+        elif self.demo:
             playback = "Test pattern"
         elif self.local:
             playback = "Device settings open"
@@ -142,21 +257,16 @@ class Player:
         else:
             frame = self.browser.call("Page.getFrameTree")["frameTree"]["frame"]
             playback = "Page unavailable" if frame.get("unreachableUrl") else "Playback running"
-        return dict(**metrics(), display=screen, playback=playback, good=playback not in ("Page unavailable", "Waiting for setup"),
+        return dict(**metrics(), pairing=bool(self.pairing), display=screen, playback=playback, good=playback not in ("Page unavailable", "Waiting for setup"),
                     integrity=self.integrity, managed=bool(self.link), url=("https://"+self.link.host+"/player/" if self.link else self.url), scroll=self.settings.get("scroll", True),
                     label=self.settings.get("label", self.label))
 
     def action(self, server, path, body):
         if path == "/enroll":
-            if self.link or self.pairing and self.pairing.approved:
-                raise ValueError("Already connected.")
-            if self.pairing and time.monotonic() < self.pairing.expires - 375:
-                raise ValueError("A code was just issued. Wait 15 seconds before requesting another.")
-            if self.pairing:
-                site_link.close_pending(self.pairing)
-                self.pairing = None
-            self.pairing, code = site_link.begin()
-            return dict(code=code)
+            self.show_code()
+            return {"ok":True}
+        if self.pairing and path not in ("/status","/logout","/cancel"):
+            raise ValueError("Screenshots and changes are disabled during pairing.")
         if path == "/status":
             return self.status()
         if path == "/save":
@@ -251,7 +361,7 @@ class Player:
                     del sessions[server]
                 if self.browser.menu:
                     self.browser.menu = False
-                    if not self.local:
+                    if not self.local and not self.pairing:
                         try:
                             self.last = self.browser.capture()
                         except (OSError, ValueError):
@@ -265,11 +375,13 @@ class Player:
                     watchers.append(self.link.reader)
                 deadlines = [s.deadline for s in sessions]
                 if self.pairing:
+                    deadlines.append(now+0.5)
+                elif not self.link and config.SITE.is_file():
                     deadlines.append(now+2)
                 if self.retry_link is not None:
                     deadlines.append(self.retry_link)
                 if self.retry_page is not None and not self.local:
-                    deadlines.append(self.retry_page)
+                    deadlines.append(min(self.retry_page, now+1) if self.probe else self.retry_page)
                 if self.trial.previous:
                     deadlines.append(self.trial.until)
                 timeout = max(0, min(deadlines)-time.monotonic()) if deadlines else None

@@ -64,7 +64,7 @@ class Flash(unittest.TestCase):
         self.raw.write_bytes(b"R1" * 2048)
         self.original = app.digest(self.board.disk)
 
-    def simulate(self, answers=("j", "R1")):
+    def simulate(self, answers=("j", "PLAYER")):
         with patch("builtins.input", side_effect=answers), patch.object(app, "RAW_SIZE", 4096), \
                 patch.object(app, "RAW_HASH", hashlib.sha256(self.raw.read_bytes()).hexdigest()):
             return app.flash(self.board, self.raw, self.folder)
@@ -130,7 +130,7 @@ class Flash(unittest.TestCase):
         with self.board.disk.open("r+b") as stream:
             stream.seek(32768)
             stream.write(b"other")
-        with self.assertRaisesRegex(ValueError, "R1-Installation"):
+        with self.assertRaisesRegex(ValueError, "PLAYER-Installation"):
             self.simulate()
         self.assertEqual(self.board.writes, [])
 

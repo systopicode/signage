@@ -2,20 +2,20 @@
 
 Fluxo Signage: public screens, touch terminals and presentation walls fed
 from Fluxo CMS. The CMS builds an immutable content version for each server
-from its assigned Players. The Debian 13 NanoPi appliance fetches and verifies
+from its assigned Players. The Debian 13 SERVER appliance fetches and verifies
 these versions over HTTPS. Its active version remains available without the
 CMS or Internet. WireGuard provides remote maintenance.
 
 Playback runs in a regular browser. Open the published HTTPS kiosk URL on
 the player device to show the page assigned in the CMS. The optional
 Android app opens the same URL and adds guided setup, PIN-protected
-settings and managed kiosk features on supported devices. The next R1 test
+settings and managed kiosk features on supported devices. The next PLAYER test
 uses Armbian Ubuntu 26.04 ARM64. Its DEB provides a graphics preview.
 Full CMS pairing and offline playback for Linux are still in development.
 Follow the [office setup and handover checklist](EINRICHTUNG.md) for all three devices.
 Use [Fluxo einrichten.command](Fluxo%20einrichten.command) in the prepared
-Mac test folder to choose the [R1 preview](player/r1/EINRICHTUNG.md),
-an Android device with an existing OS, or the NanoPi server. The R1
+Mac test folder to choose the [PLAYER preview](player/r1/EINRICHTUNG.md),
+an Android device with an existing OS, or the SERVER server. The PLAYER
 and Android options require the separately distributed installation files.
 
 The [implementation status and operating notes](.cursor/docs/signage.md)
@@ -57,9 +57,9 @@ The package includes the following components.
 - `bin/publish-local.php` — places a finished export into a private, versioned
   directory on the CMS host.
 - [fluxo SERVER](server/README.md) — Debian 13 installer and operations
-  guide for the NanoPi R3S-LTS.
+  guide for the SERVER.
 - [fluxo PLAYER](player/README.md) — Android build and signed APK download,
-  [Debian roadmap](player/R1-PLAN.md) and [R1 test results](player/r1/README.md).
+  [Debian roadmap](player/R1-PLAN.md) and [PLAYER test results](player/r1/README.md).
 
 ```bash
 cd <project>

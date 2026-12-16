@@ -97,11 +97,11 @@ def prepare(args):
         firmware.rename(destination)
     print(f"Debian 13 Core verified and extracted: {destination}", flush=True)
     if args.open:
-        print("Select only the intended NanoPi in the vendor tool. "
+        print("Select only the intended SERVER in the vendor tool. "
               "Flashing erases its internal storage.", flush=True)
         open_rkdevtool(destination, wait=True)
     else:
-        print("This step prepares the files without writing to the NanoPi.")
+        print("This step prepares the files without writing to the SERVER.")
 
 
 def open_rkdevtool(firmware, *, wait):
@@ -228,22 +228,22 @@ def usb_device(tool, *, mask=False):
 
 
 def wait_usb(tool, *, mask=False):
-    print("Waiting for the NanoPi over USB …", flush=True)
+    print("Waiting for the SERVER over USB …", flush=True)
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         if usb_device(tool, mask=mask):
             return
         time.sleep(2)
-    raise ValueError("Could not identify a single NanoPi in the expected USB mode.")
+    raise ValueError("Could not identify a single SERVER in the expected USB mode.")
 
 
 def flash_native(firmware, tool):
     plan = flash_plan(firmware)
     subprocess.run(["sudo", "-p", "Computer login password for USB access: ", "-v"], check=True)
     wait_usb(tool, mask=True)
-    print("NanoPi detected. Reinstalling erases the device. "
-          "Connect only this NanoPi and remove its microSD card.", flush=True)
-    ack = input("Erase this NanoPi and reinstall Debian? [yes/No] ").strip().lower()
+    print("SERVER detected. Reinstalling erases the device. "
+          "Connect only this SERVER and remove its microSD card.", flush=True)
+    ack = input("Erase this SERVER and reinstall Debian? [yes/No] ").strip().lower()
     if ack not in {"yes", "ja"}:
         raise ValueError("Flashing canceled.")
     print("Reinstalling Debian. Keep the USB cable connected.", flush=True)
@@ -264,12 +264,12 @@ def show_network_steps(system):
     print(
         "\nStep 3 of 4 · Connect Ethernet\n"
         "Keep this terminal open.\n"
-        "1. Disconnect the USB data cable and plug in the NanoPi power supply.\n"
-        "2. Connect the NanoPi WAN port directly to the setup computer. "
+        "1. Disconnect the USB data cable and plug in the SERVER power supply.\n"
+        "2. Connect the SERVER WAN port directly to the setup computer. "
         "Use the computer's Ethernet port or adapter. "
-        "Leave the NanoPi LAN port free.\n"
+        "Leave the SERVER LAN port free.\n"
         "3. Share the setup computer's Internet connection over that Ethernet port. "
-        "This gives the NanoPi an IP address and Internet access for installation.",
+        "This gives the SERVER an IP address and Internet access for installation.",
         flush=True,
     )
     if system == "Darwin":
@@ -281,8 +281,8 @@ def show_network_steps(system):
         )
     print(
         "\nIf both devices use a router, check its device list for the "
-        "NanoPi IPv4 address. "
-        "On the NanoPi console, run ip -br -4 addr.",
+        "SERVER IPv4 address. "
+        "On the SERVER console, run ip -br -4 addr.",
         flush=True,
     )
 
@@ -309,7 +309,7 @@ def mac_address_suggestion():
 
 
 def wait_for_mac_address(timeout=90):
-    print("Looking for the NanoPi. You can connect Ethernet now.", flush=True)
+    print("Looking for the SERVER. You can connect Ethernet now.", flush=True)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         address = mac_address_suggestion()
@@ -320,7 +320,7 @@ def wait_for_mac_address(timeout=90):
             except OSError:
                 pass
         time.sleep(2)
-    print("The Mac could not identify the NanoPi. "
+    print("The Mac could not identify the SERVER. "
           "Check the cable and Internet Sharing, then try again.")
     return None
 
@@ -330,12 +330,12 @@ def ask_address(system):
     suggestion = wait_for_mac_address() if mac else None
     while True:
         if suggestion:
-            prompt = (f"Found the NanoPi at {suggestion}. "
+            prompt = (f"Found the SERVER at {suggestion}. "
                       "Press Enter to use it or enter another IP address: ")
         elif mac:
             prompt = "Press Enter to search again or enter the IP address: "
         else:
-            prompt = "NanoPi IP address: "
+            prompt = "SERVER IP address: "
         entry = input(prompt).strip() or suggestion
         if not entry and mac:
             suggestion = wait_for_mac_address()
@@ -356,10 +356,10 @@ def setup(args):
     args.cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".setup-", dir=args.cache) as work:
         firmware = extract_firmware(archive, Path(work))
-        print("\nStep 2 of 4 · Install Debian on the NanoPi\n"
-              "Hold MASK while the NanoPi is off. "
+        print("\nStep 2 of 4 · Install Debian on the SERVER\n"
+              "Hold MASK while the SERVER is off. "
               "Connect its USB data cable to this computer, wait three seconds and release MASK. "
-              "If the NanoPi is already connected in this mode, leave it connected.", flush=True)
+              "If the SERVER is already connected in this mode, leave it connected.", flush=True)
         if system == "Windows":
             print("On Windows, install the FriendlyELEC Rockchip driver DriverAssitant_v5.12.zip once. Get it "
                   "from the 05_Tools folder: https://download.friendlyelec.com/NanoPiR3S\n"
@@ -443,7 +443,7 @@ def install(args):
                          "Once Debian is reachable, resume with “install "
                          f"{address}”. You can reuse the existing Debian installation.") from exc
     ssh_options = ["-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1"]
-    print(f"Connecting to the NanoPi at {address}. If SSH shows a device fingerprint, "
+    print(f"Connecting to the SERVER at {address}. If SSH shows a device fingerprint, "
           "compare it with the Debian console before accepting it. On the console, run "
           "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub. "
           "If you see “REMOTE HOST IDENTIFICATION HAS CHANGED” after flashing, verify the new fingerprint on the device. "
@@ -471,7 +471,7 @@ def install(args):
             restart = f'{prefix}"{sys.executable}" "{Path(__file__).resolve()}" install {address}'
             raise ValueError(f"Debian is already installed. Resume Fluxo setup with:\n  {restart}")
         if result.returncode:
-            raise ValueError("NanoPi setup requires follow-up. "
+            raise ValueError("SERVER setup requires follow-up. "
                              "Read the last message above. Debian is already installed.")
 
 
@@ -488,8 +488,9 @@ def connect_cms(args):
     ssh = maintenance_ssh(args)
     print("In the CMS, open Signage → Devices → your server → Advanced → Manual setup.")
     print("Open Connect a server using the terminal and copy the connection settings.", flush=True)
-    print("Enter the NanoPi device password when sudo asks for it. Paste the CMS connection at the next prompt.", flush=True)
+    print("Enter the SERVER device password when sudo asks for it. Paste the CMS connection at the next prompt.", flush=True)
     subprocess.run(["ssh", *ssh, "-t", args.target, "sudo /usr/local/bin/fluxo-server cms-connect"], check=True)
+    print("Verify SERVER status in CMS → Devices. For a new isolated site install the Fluxo assignment public key and use assign-screen.py in the workshop. The customer only connects the cables.")
 
 
 def update(args):
@@ -521,7 +522,7 @@ def update(args):
                 import runpy
                 if runpy.run_path(str(helper))["maintenance"](["ssh", *ssh], target, f"cd {remote} && {action}"):
                     return
-            print("Enter the NanoPi device password when sudo asks for it.", flush=True)
+            print("Enter the SERVER device password when sudo asks for it.", flush=True)
             subprocess.run(["ssh", *ssh, "-t", target, f"cd {remote} && {action}"], check=True)
         finally:
             subprocess.run(["ssh", *ssh, "-o", "BatchMode=yes", target, f"rm -rf -- {remote}"], check=False)
@@ -561,14 +562,14 @@ def main():
     parser = argparse.ArgumentParser(description="fluxo SERVER · Setup from macOS, Windows or Ubuntu")
     commands = parser.add_subparsers(dest="command", required=True)
     full = commands.add_parser("setup", help="prepare and flash Debian, then install Fluxo")
-    full.add_argument("--address", help="NanoPi IPv4 address after Debian starts")
+    full.add_argument("--address", help="SERVER IPv4 address after Debian starts")
     firmware = commands.add_parser("prepare", help="download, verify and extract the Debian USB package")
     for command in (full, firmware):
         command.add_argument("--archive", type=Path, help="use a previously downloaded vendor ZIP file")
         command.add_argument("--cache", type=Path, default=Path.home() / "Downloads" / "fluxo-setup")
     firmware.add_argument("--open", action="store_true", help="open RKDevTool on Windows")
     commands.add_parser("probe", help="find the Rockchip device over USB with rkdeveloptool")
-    server = commands.add_parser("install", help="install Fluxo on a NanoPi running Debian")
+    server = commands.add_parser("install", help="install Fluxo on a SERVER running Debian")
     server.add_argument("address", metavar="NANOPI_IP", nargs="?", help="omit for guided network setup")
     upgrade = commands.add_parser("update", help="update an installed server through its maintenance SSH alias")
     upgrade.add_argument("target", metavar="SSH_ALIAS")
@@ -579,7 +580,7 @@ def main():
     upgrade.add_argument("--signature", type=Path, help="detached Ed25519 signature for --release")
     upgrade.add_argument("--player-apk", type=Path, help="approved signed APK to install after the Server check")
     upgrade.add_argument("--player-id", help="four-digit ID of the registered Player to update")
-    connection = commands.add_parser("cms-connect", help="connect a NanoPi to its CMS using the maintenance SSH alias")
+    connection = commands.add_parser("cms-connect", help="connect a SERVER to its CMS using the maintenance SSH alias")
     connection.add_argument("target", help="configured Fluxo SSH alias, for example fluxo-1001")
     connection.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")

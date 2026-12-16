@@ -34,7 +34,7 @@ for ip in (local,peer):
         raise ValueError("Check LAN")
 route=json.loads(subprocess.check_output(["ip","-j","route","get",peer]))[0]
 if route.get("prefsrc")!=local or "gateway" in route:
-    raise ValueError("Connect the R1 to the NanoPi LAN first")
+    raise ValueError("Connect the PLAYER to the SERVER LAN first")
 der=subprocess.check_output(["runuser","-u","signage","--","python3","-I","-c",
     'import sys;sys.path.insert(0,"/usr/lib/fluxo-r1");import certificate as c;sys.stdout.buffer.write(c.nss(c.kiosk_db(),"-L","-n","Fluxo "+sys.argv[1],"-r").stdout)',digest])
 if hashlib.sha256(der).hexdigest()!=digest:

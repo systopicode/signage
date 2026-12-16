@@ -95,6 +95,7 @@ class PlayerActivity : Activity() {
     private val playerWebLogo by lazy { assets.open("fluxo-logo.svg").bufferedReader().use { it.readText() } }
     private val playerWebAssets by lazy {
         mapOf(
+            "/inter.woff2" to assets.open("inter.woff2").use { it.readBytes() },
             "/player-ui.css" to assets.open("player-ui.css").use { it.readBytes() },
             "/player-ui.js" to assets.open("player-ui.js").use { it.readBytes() },
         )
@@ -135,6 +136,8 @@ class PlayerActivity : Activity() {
                 certificate = siteCertificate ?: return,
                 viewport = { playbackArea },
                 cmsPlayback = { cmsPlayback },
+                pairing = { pairingDialog != null },
+                showCode = { device, code -> handler.post { showPairing(device, code) } },
                 capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
             ) { action, fields, reply ->
                 handler.post { officeAction(action, fields, reply) }
@@ -544,15 +547,14 @@ class PlayerActivity : Activity() {
             val site = officeProfile
             if (site?.server != null && settings.startAddress == null && deviceId.isNotBlank()) {
                 val feedback = panels.body(this, "")
-                panels.button(this, R.string.connection_code) {
+                panels.button(this, R.string.connection_code, primary = true) {
                     feedback.text = "…"
                     maintenanceWorker.execute {
                         val code = site.connectionCode(deviceId)
                         handler.post {
                             if (settingsUnlocked && screen == Screen.Settings && feedback.isAttachedToWindow) {
-                                feedback.text = code?.let { "$it · Valid for 5 minutes. Enter in the CMS or Server Config." }
-                                    ?: "Check the server certificate, connection and registration."
-                                handler.postDelayed({ feedback.text = "" }, 300000)
+                                feedback.text = if (code == null) "Check the server certificate, connection and registration." else ""
+                                if (code != null) showPairing(deviceId, code)
                             }
                         }
                     }
@@ -1095,7 +1097,7 @@ class PlayerActivity : Activity() {
         val loading = when {
             address == demoAddress -> panels.splash(::endDemo)
             draft == null && settings.deviceId != null -> panels.splash()
-            else -> panels.page(R.string.app_name,
+            else -> panels.notice(getString(R.string.app_name),
                 getString(if (draft == null) R.string.state_loading else R.string.state_checking)) {
                 panels.button(this, R.string.cancel) { cancelLoading(address) }
             }
@@ -1228,8 +1230,8 @@ class PlayerActivity : Activity() {
         playbackStatus = reason
         playbackMessage = getString(reason, *arguments)
         retryAddress = address
-        val color = if (reason == R.string.state_waiting_for_cms) R.color.fluxo_status_warning else R.color.fluxo_status_error
-        show(Screen.Error, panels.page(R.string.app_name, playbackMessage, messageColor = color) {
+        val title = if (reason == R.string.state_waiting_for_cms) "Waiting for content" else "Playback unavailable"
+        show(Screen.Error, panels.notice(title, playbackMessage) {
             if (configuredPlayback() != null || webPolicy != null) {
                 panels.button(this, R.string.retry_playback, primary = true) { retryConfiguredPlayback() }.requestFocus()
             } else if (address != null) {
@@ -1487,6 +1489,99 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private val invitation = java.util.UUID.randomUUID().toString().replace("-", "")
+    @Volatile private var pairingDialog: android.app.Dialog? = null
+    private var polling = false
+    private val pairPoll = object : Runnable {
+        override fun run() {
+            if (!foreground) return
+            handler.postDelayed(this, 15000L)
+            val site = officeProfile ?: return
+            val device = settings.deviceId ?: return
+            if (polling || dialog != null || settingsUnlocked || site.server == null ||
+                settings.startAddress != null || (cmsPlayback != null && site.assignedAddress != null && playerWeb?.isAlive == true)) return
+            polling = true
+            maintenanceWorker.execute {
+                val response = site.connectionCode(device, invitation)
+                val code = if (response == "start") site.connectionCode(device) else null
+                handler.post {
+                    polling = false
+                    if (foreground && !settingsUnlocked && site === officeProfile && settings.deviceId == device &&
+                        settings.startAddress == null && dialog == null) {
+                        val address = site.assignedAddress
+                        if (response == "assigned" && address != null && address != site.address) {
+                            playerWeb?.stop()
+                            playerWeb = null
+                            site.address = address
+                            handler.removeCallbacks(openPlayerWeb)
+                            handler.post(openPlayerWeb)
+                        }
+                        if (code != null) showPairing(device, code)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showPairing(device: String, code: String) {
+        if (!foreground || isFinishing || isDestroyed || dialog != null ||
+            settings.deviceId != device || settings.startAddress != null) return
+        val prompt = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
+        prompt.setCancelable(false)
+        prompt.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE or
+            android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val timer = panels.text("", 18f).apply {
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+        }
+        prompt.setContentView(panels.notice("Connect PLAYER · fluxo-$device", null) {
+            addView(panels.text(code.chunked(4).joinToString(" "), 64f, true).apply {
+                gravity = Gravity.CENTER
+                setTextColor(getColor(R.color.fluxo_mango))
+                fontFeatureSettings = "tnum"
+                setSingleLine()
+                setAutoSizeTextTypeUniformWithConfiguration(16, 96, 2, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }, LinearLayout.LayoutParams.MATCH_PARENT, panels.dp(120))
+            addView(panels.text("Enter this code in the CMS or Server Config.", 16f).apply {
+                gravity = Gravity.CENTER
+                setTextColor(android.graphics.Color.WHITE)
+            })
+            addView(timer)
+        })
+        val end = SystemClock.elapsedRealtime() + 120000L
+        val check = object : Runnable {
+            override fun run() {
+                if (prompt !== pairingDialog) return
+                val site = officeProfile ?: return
+                maintenanceWorker.execute {
+                    val paired = site.connectionCode(device, check = true) == "paired"
+                    handler.post {
+                        if (prompt === pairingDialog) {
+                            if (paired) prompt.dismiss() else handler.postDelayed(this, 1000L)
+                        }
+                    }
+                }
+            }
+        }
+        handler.postDelayed(check, 1000L)
+        val tick = object : Runnable {
+            override fun run() {
+                val seconds = (end - SystemClock.elapsedRealtime() + 999) / 1000
+                if (seconds <= 0 || !foreground) return prompt.dismiss()
+                timer.text = "CMS / SERVER  ·  ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                handler.postDelayed(this, 1000L)
+            }
+        }
+        pairingDialog = prompt
+        openDialog(prompt) {
+            pairingDialog = null
+            handler.removeCallbacks(tick)
+            handler.removeCallbacks(check)
+            if (settingsUnlocked && foreground) returnToPlayback()
+        }
+        tick.run()
+    }
+
     private fun openDialog(prompt: android.app.Dialog, onDismiss: () -> Unit = {}) {
         captureGeneration++
         dialog = prompt
@@ -1572,6 +1667,7 @@ class PlayerActivity : Activity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        handler.post(pairPoll)
         refreshPlayerContact()
         if (settings.deviceId != null) kiosk.enter()
         offerSetupAddress?.let(gatewayDiscovery::start)
@@ -1583,6 +1679,8 @@ class PlayerActivity : Activity() {
     override fun onPause() {
         captureGeneration++
         foreground = false
+        handler.removeCallbacks(pairPoll)
+        pairingDialog?.dismiss()
         playerContact.update(null, null)
         gatewayDiscovery.stop()
         handler.removeCallbacks(retry)
