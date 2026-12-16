@@ -42,9 +42,53 @@ final class PageLinks
         return "<i class='cmsIcon cmsIcon-desktop pagePlayer' role='img' title='$title' aria-label='$title'></i>";
     }
 
+    /** Snapshot of the last report. A newly assigned page may not be in the active release. */
+    private static function reports(array $groups): array
+    {
+        $rows = [];
+        foreach ($groups as $players) {
+            $server = $players[0]->server;
+            $active = (int) ($server->reported['active'] ?? 0);
+            $version = $server->activeVersion;
+            $published = $version && (int) $version->number === $active
+                ? Publication::players($server, $version) : [];
+            foreach ($players as $player) {
+                $node = $published[$player->key]['node'] ?? null;
+                $rows[(int) $player->id] = self::status($player, $active, $node === null ? null : (int) $node);
+            }
+        }
+        return $rows;
+    }
+
+    public static function header(array $groups): string
+    {
+        if (!$groups) return '';
+        $reports = self::reports($groups);
+        $total = count($reports);
+        $playing = count(array_filter($reports, static fn($status) => str_starts_with($status, 'Playing v')));
+        $unique = array_unique($reports);
+        $label = count($unique) === 1 ? reset($unique) : "$playing/$total playing";
+        $label = match ($label) {
+            'Never seen' => 'No report yet',
+            'Assignment not confirmed', 'Online · playback unconfirmed' => 'Not confirmed',
+            default => $label,
+        };
+        $tone = match (true) {
+            $playing === $total => 'ok',
+            in_array('Offline', $reports, true), in_array('Playback error', $reports, true) => 'error',
+            default => 'pending',
+        };
+        $title = htmlspecialchars("Signage · $label · $total " . ($total === 1 ? 'player' : 'players')
+            . ' · View latest reports', ENT_QUOTES);
+        return '<button type="button" class="pageSignage" data-tone="' . $tone . '" data-on_click="sidebar/showSignage"'
+            . ' title="' . $title . '" aria-label="' . $title . '"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i>'
+            . '<span>Signage · ' . htmlspecialchars($label, ENT_QUOTES) . '</span></button>';
+    }
+
     public static function sidebar(array $groups, int $node, bool $editable): void
     {
         if (!$groups) return;
+        $reports = self::reports($groups);
         $admin = Publication::allowed();
         $e = static fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
         include __DIR__ . '/pageLinks.tpl.php';
@@ -58,6 +102,7 @@ final class PageLinks
             !Intake::playerOnline($player) => 'Offline',
             !empty($report['error']) => 'Playback error',
             ($report['screen'] ?? '') === 'off' => 'Screen off',
+            !$active => 'Awaiting release',
             $publishedNode !== $player->relationId('node') => 'Assignment not confirmed',
             Intake::confirms($player, $active) => "Playing v$active",
             default => 'Online · playback unconfirmed',

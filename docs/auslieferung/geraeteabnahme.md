@@ -25,7 +25,7 @@ Für jede Zeile PASS / FAIL / BLOCKED und tatsächlichen Nachweis ergänzen:
 - Werkzugang geschlossen; Wartung funktioniert über VPN mit dem vorgesehenen individuellen Konto.
 - Kaltstart sowie Neustart nach Stromausfall: Wiedergabe ohne Bestätigung, PIN-Eingabe oder Mausaktion.
 - Reale Zielseite und Medien: korrekte Auflösung/Hz/Rotation, Netzwerkunterbrechung und HDMI-Neuverbindung.
-- CERT-Export am SERVER mit entbehrlichem Stick: richtiges Zertifikat, nur öffentliche Daten, LED-Rückmeldung.
+- CERT-Export im SERVER-Setup und per Taste ab 0.1.67 mit einem FAT32-Teststick prüfen. Nur die öffentliche CA darf hinzukommen. Gleiche Datei erneut prüfen, abweichende Datei erhalten, mehrere Datenträger ablehnen, LED und erneute USB-Sperre prüfen.
 - CERT-Import am PLAYER: richtige CA, falsche CA abgelehnt, erneuter Import, Browserneustart, echte HTTPS-Wiedergabe.
 - Systemzeit nach stromlosem Start plausibel; TLS-Recovery und CA-Ablaufprüfung ohne Prüfungsumgehung.
 - PIN-Schutz, Speichern/Neuladen der Konfiguration ohne erneutes Formularabsenden.

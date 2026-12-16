@@ -575,8 +575,8 @@ class PasswordTest(unittest.TestCase):
         candidate = replace(SITE, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
         for attempts, answers, after_preflight in (
             ([False], ["abbrechen"], []),
-            ([True, True], ["ja", "nein", "nein"], ["ssh", "apt", "runtime", "vpn"]),
-            ([False, True, True], ["testen", "ja", "nein", "nein"], ["vpn", "ssh", "apt", "runtime", "vpn"]),
+            ([True, True], ["ja", "nein", "nein", "nein"], ["ssh", "apt", "runtime", "vpn"]),
+            ([False, True, True], ["testen", "ja", "nein", "nein", "nein"], ["vpn", "ssh", "apt", "runtime", "vpn"]),
         ):
             events = []
             results = iter(attempts)
@@ -648,7 +648,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(cli, "prepare_access", side_effect=lambda user, _: events.append(user)),
               mock.patch.object(access, "verify"),
               mock.patch.object(cli, "collect", return_value=SITE),
-              mock.patch.object(cli, "ask", side_effect=["ja", "nein"]),
+              mock.patch.object(cli, "ask", side_effect=["ja", "nein", "nein"]),
               mock.patch.object(access, "harden_ssh", side_effect=lambda _: events.append("SSH")),
               mock.patch.object(access, "lock_factory_accounts", side_effect=lambda: events.append("lock")),
               mock.patch.object(access, "install_banner", side_effect=lambda: events.append("banner")),
@@ -682,7 +682,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
               mock.patch.object(cli, "prepare_access"),
               mock.patch.object(cli, "collect", return_value=SITE),
-              mock.patch.object(cli, "ask", side_effect=["ja", "nein"]) as ask,
+              mock.patch.object(cli, "ask", side_effect=["ja", "nein", "nein"]) as ask,
               mock.patch.object(cli, "access"),
               mock.patch.object(cli, "pair_wireguard", return_value=1),
               mock.patch.object(cli, "close_wan_access") as close,
@@ -691,7 +691,7 @@ class PasswordTest(unittest.TestCase):
             self.assertEqual(cli.configure(mock.Mock(provision_ssh="192.0.2.4", package_cache=None)), 1)
         close.assert_not_called()
         system.clear_package_cache.assert_not_called()
-        self.assertEqual(ask.call_count, 2)
+        self.assertEqual(ask.call_count, 3)
         self.assertIn("Inst waiting", report.getvalue())
         self.assertIn("Setup requires follow-up", report.getvalue())
 
@@ -922,7 +922,11 @@ class USBTest(unittest.TestCase):
         tree = [{"type": "disk", "tran": "mmc", "children": [part()]},
                 *({"type": "disk", "tran": "usb", "children": [item]} for item in (target, legacy, mounted, wrong)),
                 {"type": "disk", "tran": "usb", "fstype": "iso9660", "children": [part()]}]
-        self.assertEqual(usb.usb_partitions(tree), [target, legacy])
+        self.assertEqual(usb.usb_partitions(tree), [])
+        for item in (target, legacy, wrong, part(label=None)):
+            self.assertEqual(usb.usb_partitions([tree[0],dict(type="disk",tran="usb",children=[item])]), [item])
+        for item in (mounted, part(filesystem="ext4")):
+            self.assertEqual(usb.usb_partitions([dict(type="disk",tran="usb",children=[item])]), [])
 
     def test_fat32_detection_uses_direct_probe(self):
         partition = Path("/dev/sda1")

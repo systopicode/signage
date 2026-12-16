@@ -112,7 +112,8 @@ class Certificates(unittest.TestCase):
         part = dict(type="part", path="/dev/sdb1", fstype="vfat", label="FLUXO", mountpoints=[None])
         usb = dict(type="disk", tran="usb", children=[part])
         self.assertEqual(cert.usb_device([usb]), "/dev/sdb1")
-        for disks in ([], [usb, usb], [dict(usb, tran="mmc")], [dict(usb, children=[dict(part, label="other")])],
+        self.assertEqual(cert.usb_device([dict(usb, children=[dict(part, label="other")])]), "/dev/sdb1")
+        for disks in ([], [usb, usb], [dict(usb, tran="mmc")], [dict(usb, children=[part, part])],
                       [dict(usb, children=[dict(part, mountpoints=["/mounted"])])]):
             self.assertIsNone(cert.usb_device(disks))
 
@@ -141,7 +142,7 @@ class Certificates(unittest.TestCase):
                 calls.clear()
                 mountpoint = Path(work) / "usb"
                 mountpoint.mkdir()
-                with patch.object(cert, "verify_medium"), patch.object(cert, "site", return_value=(filename, "", "")), \
+                with patch.object(cert, "site", return_value=(filename, "", "")), \
                         patch.object(cert.tempfile, "mkdtemp", return_value=str(mountpoint)), \
                         patch.object(cert.subprocess, "check_output", return_value=json.dumps(disks)), \
                         patch.object(cert.subprocess, "run", side_effect=simulate):

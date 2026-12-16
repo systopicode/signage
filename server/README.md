@@ -2,7 +2,7 @@
 
 [Einrichtung, Werksfreigabe und Übergabe](../EINRICHTUNG.md)
 
-Für SERVER 0.1.66 vor der ersten CMS-Wartung [Projektfreigabe und Schlüsselzuordnung](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) durchführen. Die Erstfreigabe erfolgt im CMS-Profil. Der SERVER erhält nur den öffentlichen Schlüssel.
+Ab SERVER 0.1.66 vor der ersten CMS-Wartung [Projektfreigabe und Schlüsselzuordnung](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) durchführen. Die Erstfreigabe erfolgt im CMS-Profil. Der SERVER erhält nur den öffentlichen Schlüssel.
 
 Der Installationsassistent richtet einen **SERVER mit Debian 13 Core
 (ARM64)** als fluxo SERVER ein. Nach Geräte-ID und optionalem Namen legt
@@ -398,13 +398,13 @@ for Player detection, adding another Player and certificate verification.
   mit dem Serverpasswort bestätigen, DHCP erneuern und den Internetzugriff
   testen. Haken entfernen und sofortige Sperre prüfen. Für restriktive
   Standorte die [Standortsperre](SICHERHEITSPRUEFUNG.md#standortsperre) prüfen.
-- Den in der Werkstatt unter **6** signierten FLUXO-Stick in USB-A stecken und den **Zert-Knopf** drücken. Die Box prüft die Standortsignatur und schreibt das öffentliche
+- Im Setup nach der Übergabe den Export wählen. Falls nötig USBGuard bei abgezogenen USB-Geräten über eingebautes LAN einrichten und die Regeln nach Prüfung mit `APPLY` bestätigen. Einen USB-Stick mit genau einer FAT32-Partition direkt am SERVER anschließen. Später den **Zert-Knopf** drücken oder `sudo fluxo-server export-cert` verwenden. Der SERVER schreibt das öffentliche
   Zertifikat als `fluxo-5873-ca.crt` für die Beispiel-ID `5873`.
   Die rote System-LED blinkt schnell während des Exports. Drei deutliche
   rote Pulse nach dem Aushängen zeigen den Erfolg an. Zwei lange Pulse
   melden einen Fehler. Das Einstecken allein löst keine Formatierung aus.
 
-Der Assistent wiederholt den USB-Hinweis in der Abschlussübersicht.
+Ab SERVER 0.1.67 ist der Stickname frei. Bei älteren Ständen kann CERT den Stick löschen.
 Danach kann er die Anleitung für die USB-Wiederherstellung anzeigen.
 Später ist sie mit `sudo fluxo-server recovery` verfügbar. Der Befehl
 zeigt die Schritte an. Der USB-Modus wird am SERVER mit MASK gestartet.
@@ -439,7 +439,7 @@ sudo fluxo-server format-usb /dev/sda
 Der Befehl erzeugt eine FAT32-Partition mit dem Namen `fluxo`.
 `export-cert` schreibt die öffentliche CA-Datei auf einen vorbereiteten
 Stick, wenn du am Terminal gezielt ohne weitere Formatierung exportieren
-möchtest. Vor dem ersten Export den Stick am Bürorechner mit Option **6** signieren. Auch nach einer Formatierung ist eine neue Freigabe nötig. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
+möchtest. Für den Export genügt eine ausgehängte FAT32-Partition ohne besondere Bezeichnung. Nur einen reinen USB-Massenspeicher anschließen. Bei einer gleichnamigen Datei mit anderem Inhalt bricht der Export ab. Die Signatur der Software und die Prüfung der Standort-CA am PLAYER bleiben erforderlich.
 
 ### Deliver content on the SERVER
 

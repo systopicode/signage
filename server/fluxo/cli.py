@@ -215,6 +215,44 @@ def config_access_handover(site, *, first_setup):
         print("Retrieve the Server Config password with sudo fluxo-server config-password.")
 
 
+def setup_certificate(site, apt_env):
+    print(f"\nPLAYER HTTPS · {site.ca_filename}")
+    print("Use Server Config to download the public certificate, or export it here. "
+          "The button never formats the drive. Verify the SHA-256 fingerprint in the handover.")
+    if ask("Export to a USB drive on the SERVER now (yes/no)", "nein", choice("ja", "nein")) != "ja":
+        print("Later, with USB protection configured, use CERT (USER/CRT) or sudo fluxo-server export-cert.")
+        return True
+    policy = usb.usb_policy
+    try:
+        if not policy.configured():
+            if any(path.exists() for path in (policy.CONFIG, policy.DROPIN, policy.RULES, Path(policy.GUARD))):
+                raise ValueError("Existing USB settings need review. Configure the SERVER USB policy first.")
+            print("Disconnect USB devices and use built-in Ethernet. USBGuard blocks external USB devices, "
+                  "including keyboards and network adapters. Keep the drive unplugged until prompted.")
+            if ask("Install USBGuard and configure the SERVER policy (yes/no)", "nein", choice("ja", "nein")) != "ja":
+                raise ValueError("USB protection was not enabled.")
+            host.run("apt-get", *host.APT_INSTALL_OPTIONS, "--no-install-recommends", "install", "usbguard", env=apt_env)
+            if not policy.configure(False):
+                raise ValueError("USB protection was not configured.")
+        print("Insert one USB drive with one FAT32 partition directly into this SERVER. "
+              "No special label is needed. A different file with the same name will be preserved.")
+        while True:
+            if ask("Drive connected and ready to write (yes/no)", "nein", choice("ja", "nein")) != "ja":
+                print("Export skipped. Use CERT later.")
+                return True
+            try:
+                usb.export()
+                print("Remove the drive. On the prepared PLAYER, insert it and briefly press CERT.")
+                return True
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                print(f"Export failed. Check the drive and USB protection. {exc}")
+                if ask("Try another export (yes/no)", "nein", choice("ja", "nein")) != "ja":
+                    return False
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"Could not prepare USB export. {exc}")
+        return False
+
+
 def configure(args, *, release_key=None):
     with locked(SETUP_LOCK):
         host.verify_host()
@@ -350,12 +388,12 @@ def configure(args, *, release_key=None):
             result = 1
         if result:
             print("Setup requires follow-up. Complete the checks above.")
+        handover(None)
+        if not setup_certificate(site, apt_env):
+            print("USB export pending. After checking USB protection run sudo fluxo-server export-cert.")
+            result = 1
         if not pending:
             host.clear_package_cache()
-        handover(None)
-        print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with the signed FLUXO drive inserted (workshop setup option 6). "
-              f"The button never formats the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
-              "on the Player or test computer.")
         if ask("Show recovery instructions now (yes/no)", "nein", choice("ja", "nein")) == "ja":
             recovery(None)
         else:

@@ -35,15 +35,40 @@ class Factory(unittest.TestCase):
         self.first = office.order("1001","d"*64,"1002","a"*64)
         self.request = dict(device="1002",screen="poll",address="172.27.73.76",fingerprint="a"*64)
 
+    def test_setup_usb_choices(self):
+        from fluxo import cli, usb
+        from unittest.mock import Mock
+        for answers, failures, expected, calls in (
+            (["nein"], [], True, 0), (["ja","nein"], [], True, 0),
+            (["ja","ja"], [None], True, 1),
+            (["ja","ja","nein"], [ValueError("drive missing")], False, 1),
+            (["ja","ja","ja","ja"], [OSError("full"),None], True, 2),
+        ):
+            with self.subTest(answers=answers), patch.object(cli, "ask", side_effect=answers), \
+                    patch.object(usb.usb_policy,"configured",return_value=True), \
+                    patch.object(usb,"export",side_effect=failures) as export:
+                self.assertEqual(cli.setup_certificate(SITE,None),expected)
+                self.assertEqual(export.call_count,calls)
+        policy = Mock(GUARD=str(self.base/"guard"))
+        policy.configured.return_value = False
+        for path in (policy.CONFIG,policy.DROPIN,policy.RULES):
+            path.exists.return_value=False
+        with patch.object(usb,"usb_policy",policy), patch.object(cli,"ask",return_value="ja"), \
+                patch.object(host,"run") as apt, patch.object(usb,"export") as export:
+            self.assertTrue(cli.setup_certificate(SITE,None))
+            self.assertIn("usbguard",apt.call_args.args)
+            policy.configure.assert_called_once_with(False)
+            export.assert_called_once()
+            policy.CONFIG.exists.return_value=True
+            self.assertFalse(cli.setup_certificate(SITE,None))
+            self.assertEqual(export.call_count,1)
+
     def test_button_export_never_formats(self):
-        import contextlib, hashlib, ssl
+        import contextlib, ssl
         from fluxo import usb
         medium = self.base/"media"
         medium.mkdir()
         pem = ssl.DER_cert_to_PEM_cert(b"fixture").encode()
-        digest = hashlib.sha256(b"fixture").hexdigest()
-        with patch("os.path.ismount", return_value=True):
-            office.prepare_cert(medium, SITE.name, digest, "openssl", self.base/"factory")
         modes = []
         def mount(command,*args):
             if command == "mount":
@@ -58,8 +83,7 @@ class Factory(unittest.TestCase):
             stack.enter_context(patch.object(usb.usb_policy, "storage", contextlib.nullcontext))
             original = tempfile.mkdtemp
             folder = self.base/"mount"
-            stack.enter_context(patch.multiple(usb, CERT_OPENSSL=shutil.which("openssl"),
-                CERT_KEY=(self.base/"factory.pub").read_bytes(),
+            stack.enter_context(patch.multiple(usb,
                 locked=lambda *_: contextlib.nullcontext(), export_led=contextlib.nullcontext,
                 block_devices=lambda: [], usb_partitions=lambda _: [dict(fstype="vfat")],
                 block_device=lambda _: Path("/dev/fixture"), verify_fat32=lambda _: None,
@@ -70,38 +94,25 @@ class Factory(unittest.TestCase):
             (medium/"preserve").write_bytes(b"untouched")
             usb.export()
             self.assertEqual((medium/SITE.ca_filename).read_bytes(), pem)
-            (medium/SITE.ca_filename).unlink()
-            (medium/"fluxo-cert.sig").write_bytes(b"x"*64)
-            with self.assertRaises(subprocess.CalledProcessError):
-                usb.export()
-            self.assertEqual([x.split(",")[0] for x in modes], ["ro","remount","ro"])
-            self.assertEqual(modes[1], "remount,rw,nodev,nosuid,noexec")
-            self.assertFalse((medium/SITE.ca_filename).exists())
-            self.assertEqual((medium/"preserve").read_bytes(),b"untouched")
-
-    def test_cert_media(self):
-        from fluxo import usb
-        player = runpy.run_path(str(Path(__file__).resolve().parents[2]/"player/r1/certificate.py"))
-        verify = player["verify_medium"]
-        self.assertEqual(player["CERT_KEY"], usb.CERT_KEY)
-        key = (self.base/"factory.pub").read_bytes()
-        with patch("os.path.ismount", return_value=True):
-            office.prepare_cert(self.base, SITE.name, "d"*64, "openssl", self.base/"factory")
-            with self.assertRaises(FileExistsError):
-                office.prepare_cert(self.base, SITE.name, "d"*64, "openssl", self.base/"factory")
-        for check in [usb.verify_medium, verify]:
-            with patch.dict(check.__globals__, CERT_OPENSSL=shutil.which("openssl"), CERT_KEY=key):
-                check(self.base, SITE.name, "d"*64)
-                for name, digest in [("fluxo-1002","d"*64), (SITE.name, "e"*64)]:
-                    with self.assertRaises(subprocess.CalledProcessError):
-                        check(self.base, name, digest)
-        proof = self.base/"fluxo-cert.sig"
-        proof.write_bytes(proof.read_bytes()+b"x")
-        for check in [usb.verify_medium, verify]:
+            usb.export()  # Reusing a drive with the identical certificate is safe.
+            (medium/SITE.ca_filename).write_bytes(b"other")
             with self.assertRaises(ValueError):
-                check(self.base, SITE.name, "d"*64)
-            with self.assertRaises(FileNotFoundError):
-                check(self.base/"missing", SITE.name, "d"*64)
+                usb.export()
+            self.assertEqual([x.split(",")[0] for x in modes], ["ro","remount","ro","ro"])
+            self.assertEqual(modes[1], "remount,rw,nodev,nosuid,noexec")
+            self.assertEqual((medium/SITE.ca_filename).read_bytes(), b"other")
+            self.assertEqual((medium/"preserve").read_bytes(),b"untouched")
+            self.assertEqual(len(list(medium.iterdir())), 2)
+
+    def test_export_read_is_bounded_and_rejects_links(self):
+        from fluxo import usb
+        source = self.base / "oversize.crt"
+        source.write_bytes(b"a" * 8192)
+        self.assertEqual(len(usb.read_export(source)), 4097)
+        link = self.base / "linked.crt"
+        link.symlink_to(source)
+        with self.assertRaises(OSError):
+            usb.read_export(link)
 
     def issue(self, row, key="factory"):
         path = self.base/"assignment.json"

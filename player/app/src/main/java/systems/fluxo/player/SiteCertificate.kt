@@ -138,31 +138,19 @@ internal class SiteCertificate(private val context: Context, private val profile
     private fun usb(): String? {
         if (Build.VERSION.SDK_INT < 30) return "Use the certificate upload in Player Config."
         val usb = context.getSystemService(UsbManager::class.java) ?: return null
-        if (usb.deviceList.values.count { device ->
+        val storage = usb.deviceList.values.filter { device ->
             device.deviceClass == UsbConstants.USB_CLASS_MASS_STORAGE ||
                 (0 until device.interfaceCount).any {
                     device.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE
                 }
-        } != 1) return null
+        }.singleOrNull() ?: return "Connect one USB storage device."
+        if (storage.interfaceCount != 1 || storage.getInterface(0).interfaceClass != UsbConstants.USB_CLASS_MASS_STORAGE)
+            return "Use a USB drive without additional functions."
         val volume = context.getSystemService(StorageManager::class.java)?.storageVolumes
             ?.filter { it.isRemovable && it.state in listOf("mounted", "mounted_ro") }?.singleOrNull()
             ?: return null
         val root = volume.directory ?: return null
         accept {
-            val proof = File(root, "fluxo-cert.sig")
-            require(proof.canonicalFile == proof.absoluteFile && proof.isFile && proof.length() == 64L)
-            val signature = ByteArray(64)
-            java.io.DataInputStream(proof.inputStream()).use {
-                it.readFully(signature)
-                require(it.read() == -1)
-            }
-            val key = java.security.KeyFactory.getInstance("Ed25519").generatePublic(
-                java.security.spec.X509EncodedKeySpec(Base64.getDecoder().decode(
-                    "MCowBQYDK2VwAyEAt21+vyEBo6y31rsP9++nuDHUYPxxXKpCoYE3lw4jMt4=")))
-            val verifier = java.security.Signature.getInstance("Ed25519")
-            verifier.initVerify(key)
-            verifier.update("fluxo-cert-v1 ${profile.siteName} ${profile.caHash}".toByteArray(Charsets.US_ASCII))
-            require(verifier.verify(signature))
             val file = File(root, filename)
             require(file.canonicalFile == file.absoluteFile && file.isFile && file.length() in 1..4096)
             file.inputStream().use { input ->

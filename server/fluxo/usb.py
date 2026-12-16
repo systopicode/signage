@@ -1,7 +1,5 @@
 """Exportiert das öffentliche Zertifikat und bereitet USB-Sticks vor."""
 import contextlib
-import hashlib
-import ssl
 import json
 import logging
 import os
@@ -12,7 +10,6 @@ import time
 from pathlib import Path
 
 from . import host, usb_policy
-from .assignment_key import PUBLIC_KEY as CERT_KEY
 from .media import locked
 
 USB_LOCK = Path("/run/lock/fluxo-usb.lock")
@@ -27,19 +24,18 @@ def block_devices():
 
 
 def usb_partitions(tree):
-    targets = []
-    for disk in tree:
-        if disk["type"] != "disk" or disk.get("tran") != "usb" or disk.get("ro"):
-            continue
-        parts = disk.get("children") or []
-        if disk.get("fstype") or len(parts) != 1:
-            continue
-        item = parts[0]
-        if (item.get("type") == "part" and item.get("fstype") == "vfat"
-                and item.get("label") in (CERT_LABEL, CERT_LABEL.upper())
-                and not (any(item.get("mountpoints") or []) or item.get("ro"))):
-            targets.append(item)
-    return targets
+    disks = [d for d in tree if d.get("type") == "disk" and d.get("tran") == "usb"]
+    if len(disks) != 1:
+        return []
+    disk = disks[0]
+    parts = disk.get("children") or []
+    if disk.get("ro") or disk.get("fstype") or any(disk.get("mountpoints") or []) or len(parts) != 1:
+        return []
+    item = parts[0]
+    if (item.get("type") != "part" or item.get("fstype") != "vfat" or item.get("children")
+            or any(item.get("mountpoints") or []) or item.get("ro")):
+        return []
+    return [item]
 
 
 def format_target(tree, device):
@@ -175,53 +171,52 @@ def export_led():
             logging.warning("Could not restore the normal LED state: %s", exc)
 
 
-CERT_OPENSSL = "/usr/bin/openssl"
-
-
-def verify_medium(root, name, digest):
-    with os.fdopen(os.open(root / "fluxo-cert.sig", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
-        signature = f.read(65)
-    if len(signature) != 64:
-        raise ValueError("Invalid CERT signature.")
-    with tempfile.TemporaryDirectory() as work:
-        data, sig, key = (Path(work) / x for x in ("request", "signature", "key"))
-        data.write_bytes(f"fluxo-cert-v1 {name} {digest}".encode("ascii"))
-        sig.write_bytes(signature)
-        key.write_bytes(CERT_KEY)
-        subprocess.run([CERT_OPENSSL, "pkeyutl", "-verify", "-rawin", "-pubin",
-                        "-inkey", str(key), "-in", str(data), "-sigfile", str(sig)],
-                       check=True, capture_output=True, timeout=5)
+def read_export(target):
+    # Reject special files and read at most one byte beyond the allowed size.
+    with open(target, "rb", opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("The certificate must be a regular file.")
+        return stream.read(4097)
 
 
 def export():
     with locked(USB_LOCK), export_led(), usb_policy.storage():
         site = host.load_site()
         cert = host.public_ca()
+        if len(cert) > 4096:
+            raise ValueError("Certificate exceeds the PLAYER import limit.")
         filename = site.ca_filename
         targets = usb_partitions(block_devices())
         if len(targets) != 1:
-            raise ValueError(f"Insert exactly one FAT32 USB drive labeled {CERT_LABEL}. "
-                             "Use workshop setup option 6 to sign the site drive.")
+            raise ValueError("Insert one writable, unmounted USB drive with one FAT32 partition.")
         selected = targets[0]
         device = block_device(selected)
         verify_fat32(device)
         mountpoint = Path(tempfile.mkdtemp(prefix="fluxo-cert-", dir="/run"))
         mounted = False
-        stage = mountpoint / (os.urandom(12).hex() + ".tmp")
+        target = mountpoint / filename
         try:
             host.run("mount", "-t", selected["fstype"], "-o",
                      "ro,nodev,nosuid,noexec,uid=0,gid=0,fmask=0133,dmask=0022",
                      str(device), str(mountpoint))
             mounted = True
-            digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.decode("ascii"))).hexdigest()
-            verify_medium(mountpoint, site.name, digest)
-            host.run("mount", "-o", "remount,rw,nodev,nosuid,noexec", str(mountpoint))
-            with stage.open("xb") as stream:
-                stream.write(cert)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(stage, mountpoint / filename)
-            host.run("sync", "-f", str(mountpoint))
+            # Keep existing files intact, including a previous CA with the same name.
+            try:
+                existing = read_export(target)
+            except FileNotFoundError:
+                host.run("mount", "-o", "remount,rw,nodev,nosuid,noexec", str(mountpoint))
+                with target.open("xb") as stream:
+                    try:
+                        stream.write(cert)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    except OSError:
+                        target.unlink(missing_ok=True)
+                        raise
+                host.run("sync", "-f", str(mountpoint))
+                existing = read_export(target)
+            if existing != cert:
+                raise ValueError(f"Cannot verify {filename}. Check the file or use a different USB drive.")
         finally:
             if mounted:
                 host.run("umount", str(mountpoint))

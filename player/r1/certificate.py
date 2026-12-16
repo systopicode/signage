@@ -119,37 +119,19 @@ def install(data, *, workshop=False):
 
 
 def usb_device(disks):
-    matches = []
-    for disk in disks:
-        if disk.get("type") != "disk" or disk.get("tran") != "usb":
-            continue
-        for part in disk.get("children") or []:
-            path = part.get("path", "")
-            if (part.get("type") == "part" and part.get("fstype") == "vfat"
-                    and (part.get("label") or "").lower() == "fluxo" and not any(part.get("mountpoints") or [])
-                    and re.fullmatch(r"/dev/sd[a-z]+[1-9][0-9]*", path)):
-                matches.append(path)
-    return matches[0] if len(matches) == 1 else None
-
-
-CERT_KEY = b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAt21+vyEBo6y31rsP9++nuDHUYPxxXKpCoYE3lw4jMt4=\n-----END PUBLIC KEY-----\n'
-
-CERT_OPENSSL = "/usr/bin/openssl"
-
-
-def verify_medium(root, name, digest):
-    with os.fdopen(os.open(root / "fluxo-cert.sig", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
-        signature = f.read(65)
-    if len(signature) != 64:
-        raise ValueError("Invalid CERT signature.")
-    with tempfile.TemporaryDirectory() as work:
-        data, sig, key = (Path(work) / x for x in ("request", "signature", "key"))
-        data.write_bytes(f"fluxo-cert-v1 {name} {digest}".encode("ascii"))
-        sig.write_bytes(signature)
-        key.write_bytes(CERT_KEY)
-        subprocess.run([CERT_OPENSSL, "pkeyutl", "-verify", "-rawin", "-pubin",
-                        "-inkey", str(key), "-in", str(data), "-sigfile", str(sig)],
-                       check=True, capture_output=True, timeout=5)
+    drives = [d for d in disks if d.get("type") == "disk" and d.get("tran") == "usb"]
+    if len(drives) != 1:
+        return None
+    disk = drives[0]
+    parts = disk.get("children") or []
+    if len(parts) != 1 or disk.get("fstype") or any(disk.get("mountpoints") or []):
+        return None
+    part = parts[0]
+    path = part.get("path", "")
+    if (part.get("type") == "part" and part.get("fstype") == "vfat" and not part.get("children")
+            and not any(part.get("mountpoints") or []) and re.fullmatch(r"/dev/sd[a-z]+[1-9][0-9]*", path)):
+        return path
+    return None
 
 
 def usb_window():
@@ -158,7 +140,7 @@ def usb_window():
 
 
 def from_usb():
-    filename, _, digest = site()
+    filename, _, _ = site()
     disks = subprocess.check_output(["lsblk", "-J", "-o", "PATH,TYPE,TRAN,LABEL,FSTYPE,MOUNTPOINTS",
                                      "--tree"], timeout=4)
     device = usb_device(json.loads(disks)["blockdevices"])
@@ -169,7 +151,6 @@ def from_usb():
         subprocess.run(["mount", "-t", "vfat", "-o", "ro,nosuid,nodev,noexec", device, folder],
                        check=True, timeout=6)
         try:
-            verify_medium(folder, filename[:-7], digest)
             with os.fdopen(os.open(Path(folder) / filename, os.O_RDONLY | os.O_NOFOLLOW), "rb") as source:
                 data = source.read(LIMIT+1)
         finally:

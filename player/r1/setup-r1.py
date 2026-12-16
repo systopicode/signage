@@ -25,8 +25,8 @@ import flash_r1
 import preflight
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1_0.1.12_arm64.deb"
-PACKAGE_HASH = "65ea812f510bd086aad32d0c24915cc7629303d667d5cfdfca5b741604fddae0"
+DEB = "fluxo-r1_0.1.13_arm64.deb"
+PACKAGE_HASH = "527ce3240d326185be6911f7807adb1c496c8bc9a8a92d5a07b5361adb9f5c5b"
 REFERENCE = "192.168.10.217"
 
 

@@ -74,7 +74,7 @@ Fehlt der Code, zuerst Standortzertifikat, Geräte-ID und Netzwerk prüfen. Alte
 
 ### Android aktualisieren
 
-Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-0.1.74.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
+Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-VERSION.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. `VERSION` durch die signierte Version aus der Übergabe ersetzen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
 
 ### SERVER vom CMS trennen und erneut koppeln
 
@@ -108,12 +108,17 @@ Vor der Umstellung über die eingebaute LAN-Schnittstelle anmelden. Eine USB-Net
 4. CERT erlaubt vorübergehend genau einen reinen USB-Massenspeicher (08:06:50). Die Sperre wird nach dem Vorgang wieder gesetzt. Ein separater Timer fordert sie nach 115 Sekunden an. Ohne eingerichtete Richtlinie bleibt die Linux-CERT-Funktion gesperrt. Android prüft die Standortsignatur beim Import, die APK allein kontrolliert keine physischen USB-Anschlüsse.
 
 ### CERT-Stick bei der SERVER-Einrichtung
-Erst SERVER und PLAYER auf die Version mit signierter CERT-Freigabe aktualisieren, einschließlich des separaten Importdienstes. Bei älteren SERVER-Versionen löscht der Taster den Stick!
+Für diesen Ablauf SERVER ab 0.1.67 und PLAYER ab 0.1.13 (Linux einschließlich Importdienst) oder 0.1.75 (verwaltetes Android) verwenden. **Bei Altständen kann CERT den Stick löschen.** Die Versionsnummern und den SHA-256-Fingerabdruck aus der SERVER-Übergabe prüfen.
 
-1. Einen eigenen FAT32-Stick mit einer Partition namens FLUXO am Bürorechner einhängen. Den SSH-Alias des SERVER und den SHA-256-Fingerabdruck aus der Übergabe bereithalten.
-2. Im Hauptmenü **6** wählen oder im Paketordner unter Windows mit py -3 server/assign-screen.py --cert, unter macOS und Ubuntu mit python3 server/assign-screen.py --cert starten. SERVER-ID und Laufwerk angeben. Fingerabdruck vergleichen und mit dem Werksfreigabeschlüssel signieren.
-3. Der Assistent schreibt nur die Datei fluxo-cert.sig. Eine vorhandene Datei wird nicht ersetzt. Die Freigabe ist kopierbar und gilt für diese SERVER-ID und diese CA. Nach CA-Wechsel einen neuen Stick vorbereiten.
-4. Stick auswerfen und am SERVER CERT drücken, sobald der Stick eingesteckt ist. Drei LED-Pulse abwarten. Am vorbereiteten PLAYER den Stick einstecken und CERT drücken. Status in Player Config prüfen. Bei Android ohne Ed25519-Unterstützung den authentifizierten Upload verwenden.
+1. Im SERVER-Setup nach der Übergabe **Export to a USB drive on the SERVER now** mit `yes` beantworten. Ohne Stick oder bei reinem Webdownload mit `no` überspringen.
+2. Falls der Assistent USBGuard anbietet, die eingebaute LAN-Verbindung verwenden, alle USB-Geräte abziehen und die angezeigten Regeln prüfen. Erst dann mit `APPLY` übernehmen. Vorhandene abweichende USB-Regeln separat prüfen.
+3. Auf Aufforderung genau einen USB-Massenspeicher mit einer beschreibbaren FAT32-Partition direkt am SERVER einstecken und mit `yes` bestätigen. Der Name ist frei wählbar. Nach erfolgreicher Prüfung und Aushängen abziehen. Nur die öffentliche Datei `fluxo-XXXX-ca.crt` wird geschrieben. Eine abweichende gleichnamige Datei bleibt erhalten und der Export bricht ab.
+4. Später geht das auch mit **CERT (USER/CRT)** am laufenden SERVER oder `sudo fluxo-server export-cert`. Menü **6** erklärt den Ablauf. Drei kurze LED-Impulse bestätigen den Export, zwei lange melden einen Fehler.
+5. Am vorbereiteten PLAYER den Stick einstecken und im Betrieb **CERT** kurz drücken. Den Status in **Player Config → Maintenance → Server certificate** kontrollieren. Alternativ die Datei über die freigeschaltete Player Config importieren. Der Fingerabdruck im Standortprofil und die HTTPS-Prüfung entscheiden über das Vertrauen.
+
+### Signage in Pages
+
+Bei einer direkt zugewiesenen Seite zeigt das Display-Symbol am Titel die letzte gemeldete Wiedergabe. Bei unterschiedlichen Meldungen steht dort die Anzahl bestätigter PLAYER. Antippen öffnet **Publishing → Signage** mit Meldung und letztem Kontakt je PLAYER. Mit dem Pfeilkreis aktualisieren. **Page release** steuert die Freigabe der Seite. Das Veröffentlichen am SERVER betrifft alle dort zugewiesenen Seiten.
 
 ### Projektfreigaben für Wartung und Veröffentlichung
 

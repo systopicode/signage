@@ -64,33 +64,12 @@ def initialize(openssl, private):
     print("Öffentlicher Schlüssel · SHA-256",hashlib.sha256(pem).hexdigest())
 
 
-def prepare_cert(root, target, ca, openssl, private):
-    root = root.expanduser().resolve(strict=True)
-    if not os.path.ismount(root) or root == root.parent and os.name != "nt":
-        raise ValueError("Das Stammverzeichnis des eingehängten USB-Sticks auswählen.")
-    dest = root / "fluxo-cert.sig"
-    with tempfile.TemporaryDirectory() as work:
-        data, sig = Path(work)/"request", Path(work)/"signature"
-        data.write_bytes(f"fluxo-cert-v1 {target} {ca}".encode("ascii"))
-        subprocess.run([openssl,"pkeyutl","-sign","-inkey",str(private),"-rawin",
-                        "-in",str(data),"-out",str(sig)],check=True)
-        proof = sig.read_bytes()
-        if len(proof) != 64:
-            raise ValueError("Ungültige Signatur.")
-        with dest.open("xb") as out:
-            out.write(proof)
-            out.flush()
-            os.fsync(out.fileno())
-    print("Stick auswerfen, am SERVER einstecken und CERT drücken. Drei LED-Pulse bestätigen den Export.")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--key", type=Path, help="Encrypted assignment key outside the checkout")
     parser.add_argument("--ssh-config", type=Path)
     parser.add_argument("--openssl", default="openssl")
     parser.add_argument("--init",action="store_true")
-    parser.add_argument("--cert", action="store_true", help="Standort-Stick für CERT vorbereiten")
     args = parser.parse_args()
     if os.name == "posix":
         os.umask(0o077)
@@ -106,9 +85,8 @@ def main():
     if not args.key.is_file() or args.key.read_bytes().splitlines()[:1] != [b"-----BEGIN ENCRYPTED PRIVATE KEY-----"]:
         raise ValueError("Verschlüsselten Werksfreigabeschlüssel auswählen.")
     server = number(input("SERVER · fluxo-"))
-    if not args.cert:
-        device = number(input("Neuer PLAYER · fluxo-"))
-        pin = input("SHA-256 vom neuen PLAYER aus dem Setup  ").strip()
+    device = number(input("Neuer PLAYER · fluxo-"))
+    pin = input("SHA-256 vom neuen PLAYER aus dem Setup  ").strip()
     target = "fluxo-"+server
     options = ["-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=8"]
     config = args.ssh_config or Path.home()/".ssh"/"fluxo-maintenance"/(target+".conf")
@@ -120,12 +98,6 @@ def main():
     if name != target:
         raise ValueError("Falscher SERVER.")
     ca = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem.strip())).hexdigest()
-    if args.cert:
-        root = Path(input("FAT32-Stick FLUXO am Bürorechner · Pfad zum Laufwerk  ").strip())
-        print(target, ca, root)
-        if input("SERVER, SHA-256 und Laufwerk geprüft? CERT-Freigabe schreiben? [j/N] ").lower() == "j":
-            prepare_cert(root, target, ca, args.openssl, args.key)
-        return
     directory = args.key.parent / "assignments" / ca
     directory.mkdir(mode=0o700,parents=True,exist_ok=True)
     saved = directory/(device+".json")

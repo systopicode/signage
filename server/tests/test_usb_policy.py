@@ -13,7 +13,8 @@ def device(number, interfaces, action="block"):
 class UsbPolicy(unittest.TestCase):
     def setUp(self):
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.multiple(policy, CONFIG=base/"config", DROPIN=base/"service"))
+        self.enterContext(patch.multiple(policy, CONFIG=base/"config", DROPIN=base/"service", RULES=base/"rules"))
+        policy.RULES.write_text("block\n")
         policy.CONFIG.write_text(policy.DAEMON)
         policy.DROPIN.write_text(policy.SERVICE)
         self.calls = []
@@ -51,7 +52,7 @@ class UsbPolicy(unittest.TestCase):
     def test_failure_closes(self):
         with self.assertRaises(ValueError):
             with policy.storage():
-                raise ValueError("invalid signature")
+                raise ValueError("write failed")
         self.assertEqual(self.calls[-2],(policy.GUARD,"block-device","13"))
 
     def test_reject_ambiguous_mixed_and_missing_policy(self):

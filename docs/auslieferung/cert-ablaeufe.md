@@ -1,5 +1,7 @@
 # CERT · Standortvertrauen und Lebensdauer
 
+Ab SERVER 0.1.67, Ubuntu-PLAYER 0.1.13 mit aktualisiertem Importdienst und Android 0.1.75 dient der USB-Stick ausschließlich dem Transport. Vorher den Softwarestand prüfen. Ältere SERVER können den Stick löschen.
+
 ## Entscheidung zur Laufzeit
 
 Die vorhandene Konfiguration verwendet Caddy `tls internal`, ohne eigene Laufzeitverlängerung.
@@ -43,27 +45,23 @@ freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr
    oder PINs in die Übergabe kopieren.
 2. Öffentliches CA-Zertifikat aus dem bestätigten Wartungszugang beziehen und Fingerabdruck abgleichen.
    Eine bloß heruntergeladene Datei oder ein Buttondruck beweist noch nicht die Standortidentität.
-3. Am SERVER **CERT** exportiert auf genau einen USB-Stick. **Der Taster löscht den gesamten Stick**,
-   formatiert FAT32 mit Label `fluxo` und schreibt `fluxo-XXXX-ca.crt`. Nur einen dafür vorgesehenen,
-   entbehrlichen Stick verwenden. Drei kurze LED-Impulse bestätigen Erfolg, zwei lange einen Fehler.
-   Vorher POWER und CERT anhand der Gerätezeichnung unterscheiden.
-4. Alternativ schreibt `sudo fluxo-server export-cert` auf eine bereits vorbereitete, ungemountete
-   FAT32-Partition mit Label `fluxo`; er formatiert sie nicht. `format-usb` ist ein eigener destruktiver Schritt.
-   Exportiert wird ausschließlich das öffentliche Zertifikat, niemals `root.key`.
+3. Im Setup den Export nach der Übergabe wählen. Bei Bedarf USBGuard über das eingebaute LAN mit abgezogenen USB-Geräten einrichten und die Regeln prüfen. Auf Aufforderung genau einen USB-Massenspeicher mit einer FAT32-Partition direkt am SERVER anschließen. Ein bestimmter Name ist nicht erforderlich.
+4. Für spätere Exporte **CERT** kurz drücken oder `sudo fluxo-server export-cert` verwenden. Drei kurze LED-Impulse bestätigen den Export von `fluxo-XXXX-ca.crt`, zwei lange melden einen Fehler. Die Datei wird zurückgelesen. Eine abweichende gleichnamige Datei bleibt erhalten.
+5. Nach dem Aushängen abziehen. Bei einem Wechsel der CA das unabhängige Standortprofil des PLAYER aktualisieren und den Fingerabdruck abgleichen.
 
 ## 2 · PLAYER-Player mit Linux freigeben
 
 1. Im PLAYER-Assistenten **5** wählen. SERVER-Hostname und CA-Fingerabdruck über den bereits bestätigten
    Wartungsweg verifizieren. Erst dann das Standortprofil im Player festlegen.
 2. USB-Stick vom SERVER am PLAYER einstecken; dort **CERT kurz drücken und loslassen**.
-   Der Linux-Import erwartet genau einen noch nicht gemounteten FAT32-Stick mit Label `fluxo`.
+   Der Linux-Import erwartet genau einen noch nicht gemounteten FAT32-Stick mit einer Partition.
    Er liest schreibgeschützt nur den im Profil erwarteten Dateinamen und formatiert nichts.
 3. Import prüft Größe, einzelne Zertifikatsdatei, SHA-256-Freigabe, CA-Eignung sowie eine echte
    HTTPS-Verbindung zum erwarteten SERVER. Fremde CAs und falsche Standorte werden nicht übernommen.
 4. Das Vertrauen landet im NSS-Profil des Kiosk-Benutzers `signage`, nicht pauschal bei allen Benutzern.
    Chromium nach erfolgreichem Import neu starten und reale Wiedergabe prüfen. Eine bloße Erfolgsmeldung
    ohne abschließenden Browseraufruf ist keine End-to-End-Abnahme.
-5. Alternativ über die per SSH weitergeleitete, PIN-geschützte Player Config importieren. Den einmaligen
+5. Alternativ über die per SSH weitergeleitete Player Config mit Geräte-PIN anmelden, unter Maintenance das separate Web-Adminpasswort für zehn Minuten freigeben und danach importieren. Den einmaligen
    lokalen Link nicht weitergeben; er ersetzt die Player-PIN nicht.
 
 ## 3 · Android-Player freigeben

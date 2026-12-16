@@ -102,7 +102,7 @@ def configure(player):
     policy = rules(report, choose(report, player))
     print(policy)
     if input("Apply this USB policy on the appliance? Type APPLY: ") != "APPLY":
-        return
+        return False
     write(RULES, policy)
     write(CONFIG, DAEMON)
     write(DROPIN, SERVICE)
@@ -110,11 +110,18 @@ def configure(player):
     run("systemctl", "enable", "usbguard.service")
     run("systemctl", "restart", "usbguard.service")
     print(run(GUARD, "list-devices"))
+    return True
+
+
+def configured():
+    return (CONFIG.is_file() and CONFIG.read_text() == DAEMON
+            and DROPIN.is_file() and DROPIN.read_text() == SERVICE
+            and RULES.is_file() and RULES.read_text().splitlines()[-1:] == ["block"])
 
 
 @contextlib.contextmanager
 def storage():
-    if not CONFIG.is_file() or CONFIG.read_text() != DAEMON or DROPIN.read_text() != SERVICE:
+    if not configured():
         raise ValueError("Configure the workshop USB policy before using CERT.")
     choices = []
     for number, action, attrs in devices(run(GUARD, "list-devices")):

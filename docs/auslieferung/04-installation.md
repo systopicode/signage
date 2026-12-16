@@ -44,7 +44,7 @@ Boards ist beabsichtigt; keine Prüfung entfernen, um trotzdem schreiben zu kön
   Rockchip-OTG-Flashing und normales Android-ADB sind unterschiedliche Verfahren.
 - Erstzugang nur direkt oder im isolierten Einrichtungsnetz. SSH-Gerätefingerabdruck prüfen.
   Neue Device-ID, Wartungszugang und Player-PIN im Assistenten festlegen; Geheimnisse in den Passworttresor.
-- Signierte Software installieren, CERT-Standortfreigabe vornehmen, CMS verbinden, reale Zielseite setzen.
+- Signierte Software installieren, öffentliche CA im SERVER-Setup auf FAT32-Stick exportieren und am PLAYER gegen das freigegebene Standortprofil prüfen, CMS verbinden, reale Zielseite setzen.
   Standardsystem, Konten und Zertifikate nicht von der aktuellen Referenzinstallation voraussetzen.
 - Vor Versand Werkzugang schließen, temporäre Freigaben entfernen und Wartung über WireGuard prüfen.
   Ein Standortbenutzer darf nach einem normalen Kaltstart nichts bestätigen oder öffnen müssen.
