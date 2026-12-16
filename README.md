@@ -9,9 +9,14 @@ CMS or Internet. WireGuard provides remote maintenance.
 Playback runs in a regular browser. Open the published HTTPS kiosk URL on
 the player device to show the page assigned in the CMS. The optional
 Android app opens the same URL and adds guided setup, PIN-protected
-settings and managed kiosk features on supported devices. Android (APK)
-and Debian ARM64 (DEB) are parallel development targets. The R1 currently
-runs a graphics preview. Its installable Debian Player is still in development.
+settings and managed kiosk features on supported devices. The next R1 test
+uses Armbian Ubuntu 26.04 ARM64. Its DEB provides a graphics preview.
+Full CMS pairing and offline playback for Linux are still in development.
+Follow the [office setup and handover checklist](EINRICHTUNG.md) for all three devices.
+Use [Fluxo einrichten.command](Fluxo%20einrichten.command) in the prepared
+Mac test folder to choose the [R1 preview](player/r1/EINRICHTUNG.md),
+an Android device with an existing OS, or the NanoPi server. The R1
+and Android options require the separately distributed installation files.
 
 The [implementation status and operating notes](.cursor/docs/signage.md)
 and [design plan](.cursor/plans/signage.plan.md) are in German.
@@ -38,7 +43,7 @@ The package includes the following components.
   `bin/build.php` does the same from the command line. *Open* plays a
   version in the browser on the isolated preview host (`signage/preview/<server id>/<number>/`,
   `src/Preview/`).
-- *Publish to players* builds and queues the assigned content for all the
+- *Publish all on this server* builds and queues the assigned content for all the
   players of the selected server. *Deliver*, *Activate* and *Roll back*
   remain available under *Advanced → Versions*. These actions use the
   CMS hub protocol (`signage/hub/v1/`, `src/Hub/Endpoint.php`). For a manual
@@ -129,3 +134,12 @@ avoids sharing a cookie domain without relying on a public suffix list.
 
 With no isolated origin and signing key, the CMS leaves the **Open**
 links unavailable. A live Player uses the site's regular kiosk URL.
+
+### Signage in Pages
+
+A monitor icon marks pages assigned directly to a Player. In **Pages →
+Publishing**, the Signage section groups those Players by Server and shows
+the last reported version and playback state. CMS administrators with edit
+access can publish a released page from here. Confirming publishes **all
+assigned pages for all Players on the selected Server**. Other Servers are
+unaffected. Use the regular page controls to change visibility or dates.

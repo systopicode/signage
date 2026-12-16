@@ -8,19 +8,20 @@ import shutil
 import subprocess
 import tempfile
 import time
+import sys
 
 TOOL = "rkdeveloptool-304f073752fd-arm64-libusb1.0.30"
 TOOL_HASH = "9a350ef5c52977b50d5fac34b84c1050b636152681ed6dd4de3fa8907ec42c17"
 LOADER = "rk3588_spl_loader_v1.15.113.bin"
 LOADER_HASH = "26baab70e6b915364f7d73d88298366db1bfc346e34683e95d3d11b52492047f"
-IMAGE = "Armbian_26.11.3_Youyeetoo-r1-v3_trixie_vendor_6.1.172_minimal.img.xz"
-IMAGE_HASH = "3f89a3ce4436294e1ae5ce4e2d6e6d0fe744eb438efea131a2bfb9b3b2337747"
-RAW_HASH = "04cda0ee10b9d8ac4605c8fbd6a2c5e2ddd0ca663719c3767f271bc274287f1a"
+IMAGE = "Armbian_26.11.3_Youyeetoo-r1-v3_resolute_vendor_6.1.172_minimal.img.xz"
+IMAGE_HASH = "739f263539a404fb3da6d4e1fc05e07a74f7200ef9a56895f02c247ce5464f71"
+RAW_HASH = "bcb7a0e4c0ff1d0a7b3a1fa4b93647b3f47aa25e41bc91c887b7cbea1210e7fd"
 RAW_SIZE = 2030043136
 SECTOR = 512
 GIB = 1024 ** 3
 BLOCK = 1024 ** 2
-BACKUPS = Path.home() / "Library/Application Support/Fluxo/R1-Backups"
+BACKUPS = Path.home() / ("Library/Application Support/Fluxo/R1-Backups" if sys.platform == "darwin" else "Fluxo/R1-Backups")
 
 
 def digest(path):
@@ -36,12 +37,22 @@ def check(path, expected):
         raise ValueError(f"{path.name} ist verändert. Bitte das geprüfte Paket erneut kopieren.")
 
 
+def usb_tool(folder):
+    if sys.platform.startswith("linux"):
+        tool = Path("/usr/bin/rkdeveloptool")
+        if not tool.is_file() or tool.stat().st_uid or tool.stat().st_mode & 0o022:
+            raise ValueError("Bitte rkdeveloptool aus der Ubuntu-Paketverwaltung installieren.")
+        return tool
+    check(folder / TOOL, TOOL_HASH)
+    return folder / TOOL
+
+
 def prepare(folder):
     image = folder / IMAGE
     if not image.exists():
         image = Path.home() / "Downloads/Fluxo-Archiv/R1-2026-12-15" / IMAGE
     check(image, IMAGE_HASH)
-    check(folder / TOOL, TOOL_HASH)
+    usb_tool(folder)
     check(folder / LOADER, LOADER_HASH)
     return image
 
@@ -65,7 +76,7 @@ def identify(output):
 
 class Rockchip:
     def __init__(self, folder, work):
-        self.tool = folder / TOOL
+        self.tool = usb_tool(folder)
         self.work = work
         self.port, mode = identify(self.run("ld"))
         if mode == "maskrom":
@@ -121,6 +132,8 @@ class Rockchip:
 def reference(usb):
     # The USB PID identifies the chip family. Require R1 U-Boot and the known ext4 layout too.
     data = usb.read(0, 32772).read_bytes()
+    if len(data) == 32772 * SECTOR and data[0] in (0, 255) and data.count(data[0]) == len(data):
+        raise ValueError("Leerer Bootbereich. Der USB-Chip allein identifiziert das R1 V3 nicht. Kein Schreibzugriff.")
     if (data[512:520] != b"EFI PART" or b"youyeetoo,r1" not in data[:16 * BLOCK] or
             data[16 * BLOCK + 1080:16 * BLOCK + 1082] != b"\x53\xef"):
         raise ValueError("Die vorhandene R1-Installation wurde nicht erkannt. Kein Schreibzugriff.")
@@ -145,7 +158,7 @@ def backup(usb, directory):
     path = directory / "R1-emmc.img"
     partial = path.with_suffix(".partial")
     size = usb.sectors * SECTOR
-    print("Sichere den eMMC-Nutzerspeicher auf dem Mac. Bitte angeschlossen lassen.")
+    print("Sichere den eMMC-Nutzerspeicher auf dem Rechner. Bitte angeschlossen lassen.")
     with partial.open("xb") as writer:
         expected = transfer(usb, size, writer)
         writer.flush()
@@ -172,7 +185,7 @@ def flash(usb, raw, directory):
     check(directory / "R1-emmc.img", saved)
     if usb.storage() != usb.sectors or reference(usb) != before:
         raise ValueError("Das Ziel stimmt nicht mehr mit der Sicherung überein.")
-    print("Schreibe Armbian. Strom und USB angeschlossen lassen.", flush=True)
+    print("Schreibe Armbian Ubuntu 26.04. Strom und USB angeschlossen lassen.", flush=True)
     usb.guard()
     usb.run("wl", 0, raw)
     print("Vergleiche das komplette geschriebene Image mit der Vorlage.")
@@ -194,8 +207,9 @@ def flash(usb, raw, directory):
 def setup(folder):
     image = prepare(folder)
     print("Nur den R1 V3 anschließen. Andere Rockchip-Geräte abziehen. Keine Speicherkarte einlegen.")
-    print("R1 ausgeschaltet lassen. OTG unten auf 1. Das passende Datenkabel vom Mac")
-    print("in den blauen USB-Anschluss stecken. Recovery gedrückt halten, Strom")
+    print("R1 ausschalten. Stick abziehen. OTG unten auf 1. Rechner mit USB-C auf USB-A-Buchse:")
+    print("USB-A-auf-A-Flashkabel vom Adapter zum blauen R1-Port. Kein normales A-auf-C-Kabel.")
+    print("Nur im OTG-Gerätemodus verbinden. Recovery gedrückt halten, Strom")
     print("anschließen und nach 2 bis 3 Sekunden loslassen.")
     input("Wenn der R1 verbunden ist, Eingabetaste drücken. ")
     os.umask(0o077)
@@ -204,7 +218,7 @@ def setup(folder):
         work = Path(tmp)
         usb = Rockchip(folder, work)
         if shutil.disk_usage(work).free < usb.sectors * SECTOR + 5 * GIB:
-            raise ValueError("Für Image und Sicherung bitte mindestens 36 GiB auf dem Mac freigeben.")
+            raise ValueError("Für Image und Sicherung bitte mindestens 36 GiB auf dem Rechner freigeben.")
         raw = work / "armbian.img"
         print("Entpacke und prüfe das R1-Image.")
         unpack(image, raw)

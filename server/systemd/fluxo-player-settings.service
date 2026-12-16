@@ -2,12 +2,14 @@
 Description=Fluxo Server and Player Config
 After=fluxo-status.service fluxo-lan.service
 Wants=fluxo-lan.service
+Wants=fluxo-internet.socket
+After=fluxo-internet.socket
 
 [Service]
 WorkingDirectory=/usr/local/lib/fluxo-server
 ExecStart=/usr/bin/python3 -BEs -m fluxo.player_settings
 DynamicUser=yes
-SupplementaryGroups=fluxo-pairing
+SupplementaryGroups=fluxo-pairing fluxo-internet
 LoadCredential=config-password:/etc/fluxo-server/config-pin
 LoadCredential=site:/etc/fluxo-server/site.json
 StateDirectory=fluxo-network

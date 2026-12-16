@@ -18,7 +18,7 @@
 4. Connect an office-provisioned Android Player to the isolated Player LAN.
    On the server's CMS page, choose **Add player** under **Discovered players**.
    Choose **Choose a page** next to the newly added player, select the page
-   from **Page to display**, and choose **Publish to players**. The build includes
+   from **Page to display**, and choose **Publish all on this server**. The build includes
    the assigned pages for the whole server. A provisioned Player with no manual
    Start URL uses its CMS assignment automatically. The device tree shows
    **Hub → Server → Player**. Expand the hub and server to find the assigned
@@ -250,3 +250,17 @@ the next report preserves that outcome for review.
 `signage` exactly these two `systemctl` calls. *Screen off* lays black over
 the page (kept over reloads); switching the display off (HDMI-CEC) needs
 something on the player itself (plan E4).
+
+### Access and startup reports
+
+Paired content-only appliances can include a single pending `denials` batch
+in the authenticated HTTPS status request. The object contains an opaque
+64-character lowercase hex `id` and 1–48 rows of UTC microseconds, service
+(`wan`, `config`, `ssh`) and IP. The hub stores only the validated rows in
+private per-server daily files, separately from device and activity records.
+Only a matching `denialsAck` advances the persistent delivery position.
+Older hubs ignore this optional field. See [retention and troubleshooting](BETRIEB.md#zugriff-im-cms).
+
+The optional device field `integrity` reports `unchanged`, `changed` or
+`unverified`. This is a local check against the installation baseline.
+A privileged attacker could also alter the checker or its report.

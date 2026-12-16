@@ -44,3 +44,9 @@ body.openNav [data-island=insel02] > header nav {
 @media (prefers-reduced-motion: reduce) {
     [data-island=insel02] > header nav { transition: none; }
 }
+
+/* The scaled island reserves three reference pixels for a scrollbar that
+   Chromium hides in the kiosk. Let the cover and content fill the canvas. */
+html[data-dekarium-scaled] .island:has(> .splash) {
+    --dekarium-content-width: var(--dekarium-canvas-width);
+}

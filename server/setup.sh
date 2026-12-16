@@ -29,4 +29,7 @@ case "$(uname -s)" in
         ;;
 esac
 
-exec "$python" "$setup_dir/setup-host.py" setup "$@"
+if [ "${1:-}" = install ]; then
+    exec "$python" -B "$setup_dir/setup-host.py" "$@"
+fi
+exec "$python" -B "$setup_dir/setup-host.py" setup "$@"

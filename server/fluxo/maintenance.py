@@ -17,7 +17,7 @@ from .media import atomic_write
 
 MAX_IMAGE = 768 * 1024
 GRANT_SECONDS = 600
-ACTIONS = {"screenshot", "startDemo", "endDemo", "display"}
+ACTIONS = {"screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "reload", "play", "label"}
 
 
 def read(path, limit=65536):
@@ -65,6 +65,27 @@ def configure(request, connected):
              "until": int(time.time()) + GRANT_SECONDS, "server": server}
     atomic_write(grant_path(), json.dumps(value))
     return {"grant": value}
+
+
+def supported(state, action, parameters):
+    if action not in ACTIONS or not isinstance(parameters, dict):
+        return False
+    if action == "label":
+        name = parameters.get("name")
+        return (state.get("playbackControls") is True and set(parameters) == {"name"}
+                and isinstance(name, str) and name.isprintable() and 1 <= len(name) <= 80)
+    if action == "display":
+        modes = state.get("displayModes")
+        if not isinstance(modes, list) or not modes:
+            return False
+        mode = parameters.get("mode")
+        rotation = parameters.get("rotation")
+        return (set(parameters) <= {"mode", "rotation"} and isinstance(mode, str)
+                and (mode == "auto" or any(isinstance(m, dict) and m.get("key") == mode for m in modes[:64]))
+                and ("rotation" not in parameters or (type(state.get("displayRotation")) is int
+                     and state["displayRotation"] in range(4) and rotation in ("0", "1", "2", "3"))))
+    return not parameters and (action in ("screenshot", "startDemo", "endDemo")
+                               or state.get("playbackControls") is True)
 
 
 def verified(order, server, window):
@@ -119,6 +140,7 @@ def execute(data, command):
             response = connection.getresponse()
             state = json.loads(response.read(16385)) if response.status == 200 else {}
             if (not isinstance(state, dict) or state.get("id") != command["device"]
+                    or not supported(state, command["action"], command["parameters"])
                     or state.get("cmsKeyHash") != command["target"] or state.get("siteMaintenance") is not True
                     or grant().get("id") != command["grant"] or time.time() >= command["expires"]):
                 return False, b""

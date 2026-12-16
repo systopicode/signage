@@ -97,7 +97,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT = '0.7.8'
+AGENT = '0.7.9'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -146,7 +146,8 @@ class Agent:
             raise ValueError('Production content delivery requires verified HTTPS.')
         if self.content_only:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-            from fluxo import maintenance
+            from fluxo import maintenance, security_log
+            self.security_log = security_log
             self.maintenance = maintenance
         self.data = config.get('data', '/var/lib/signage')
         self.centrifugo = config.get('centrifugo') or {}
@@ -238,7 +239,14 @@ class Agent:
             **self.report_extra(),
         }
         if self.content_only:
+            batch = self.security_log.pending()
+            if batch:
+                body['denials'] = {key: batch[key] for key in ('id', 'rows')}
             local = self.local_status()
+            if local and local.get('integrity') in ('unchanged', 'changed', 'unverified'):
+                body['integrity'] = local['integrity']
+            if local and isinstance(local.get('overview'), dict):
+                body['overview'] = local['overview']
             if local and type(local.get('temperatureC')) is int:
                 body['temperatureC'] = local['temperatureC']
             body['screenshotRoutes'] = None
@@ -254,6 +262,8 @@ class Agent:
         # short: without the hub the round ends quickly, the players play on
         with self.request('status', body, timeout=20) as response:
             answer = json.load(response)
+        if self.content_only:
+            self.security_log.confirm(batch, answer.get('denialsAck'))
         if done:
             # the hub has them now
             self.commands['done'] = [d for d in self.commands['done'] if d not in done]
@@ -324,8 +334,8 @@ class Agent:
                 managed[key] = {'id': number, 'name': name}
             playback[key] = {'online': True, 'url': player.get('cms_page'),
                              'version': player.get('cms_version'), 'time': timestamp}
-            for field in ('display', 'rotation', 'page_scrolling', 'playback_area', 'display_modes',
-                          'preferred_display_mode', 'display_rotation', 'temperatureC', 'disk'):
+            for field in ('display', 'rotation', 'page_scrolling', 'playback_controls', 'label', 'playback_area', 'display_modes',
+                          'preferred_display_mode', 'display_rotation', 'temperatureC', 'disk', 'integrity', 'overview'):
                 if field in player:
                     playback[key][field] = player[field]
         return ({key: value for key, value in managed.items() if key not in ambiguous},

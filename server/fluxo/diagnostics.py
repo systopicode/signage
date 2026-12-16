@@ -4,7 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import host
+from . import host, lan_access
 from .media import active_version
 
 CERT_BUTTON_READY = Path("/run/fluxo-zert/ready")
@@ -63,6 +63,29 @@ def firewall_loaded():
 def ip_forwarding_disabled():
     return all(command("/usr/sbin/sysctl", "-n", setting) == "0" for setting in
                ("net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding"))
+
+
+def device_internet_locked(site):
+    """Verify the optional site lock, stored permissions and real forwarding state."""
+    if site.mode != "isoliert":
+        return False
+    try:
+        state = lan_access.snapshot()
+        if (not lan_access.site_disabled() or not state or not state.get("disabled")
+                or state["grants"] or lan_access.read_grants()):
+            return False
+        if not config_matches("firewall.nft", host.firewall(site)) or not firewall_loaded():
+            return False
+        for interface in ("all", site.lan, site.wan):
+            for family in ("ipv4", "ipv6"):
+                path = Path("/proc/sys/net") / family / "conf" / interface / "forwarding"
+                if path.read_text().strip() != "0":
+                    return False
+        table = json.loads(command("nft", "-j", "list", "table", "inet", "fluxo_server"))
+        sets = {row["set"]["name"]: row["set"] for row in table["nftables"] if "set" in row}
+        return all(not sets[name].get("elem") for name in ("internet_clients", "internet_replies"))
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
 
 
 def adb_listener_local(sockets):

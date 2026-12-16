@@ -262,7 +262,7 @@ def office_ca(directory):
     return key, cert
 
 
-def profile(address, ca_key, ca_cert, server_url):
+def profile(address, ca_key, ca_cert, server_url, site_name, ca_hash, r1_button):
     password, code = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
     with tempfile.TemporaryDirectory(prefix=".player-", dir=ca_key.parent) as work:
         folder = Path(work)
@@ -279,7 +279,8 @@ def profile(address, ca_key, ca_cert, server_url):
             input_data=(password + "\n").encode())
         fingerprint = hashlib.sha256(run("openssl", "x509", "-in", str(leaf), "-outform", "DER")).hexdigest()
         payload = json.dumps({"address": address, "keystore": base64.b64encode(bundle.read_bytes()).decode(),
-                              "password": password, "code": code, "server": server_url}).encode()
+                              "password": password, "code": code, "server": server_url,
+                              "siteName": site_name, "caHash": ca_hash, "r1Button": r1_button}).encode()
     return base64.b64encode(payload).decode(), fingerprint, code
 
 
@@ -343,6 +344,18 @@ def verified_apk(apk, expected, *, reapprove=None):
         if not secrets.compare_digest(actual, expected):
             raise ValueError("The APK SHA-256 does not match the approved release. Nothing was installed.")
         yield snapshot, expected
+
+
+def check_site_import(apk, host, digest, button):
+    try:
+        with zipfile.ZipFile(apk) as archive:
+            if "assets/site-import.txt" in archive.namelist():
+                if archive.read("assets/site-import.txt") != f"{host} {digest}".encode("ascii"):
+                    raise ValueError("The import APK does not match the verified site CA and playback name.")
+            elif button:
+                raise ValueError("CERT requires a site import APK. Nothing was installed.")
+    except zipfile.BadZipFile as exc:
+        raise ValueError("Invalid Player APK.") from exc
 
 
 def find_adb():
@@ -414,6 +427,7 @@ def main():
     operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
     operation.add_argument("--handover-check", action="store_true", help="check the configured Player over LAN without SSH")
     operation.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
+    parser.add_argument("--r1-cert-button", action="store_true", help="enable CERT for a verified R1 V3 only")
     parser.add_argument("--site-ca", type=Path, help="verified public site CA for the LAN handover check")
     parser.add_argument("--ca-directory", type=Path, default=office_directory())
     args = parser.parse_args()
@@ -452,6 +466,10 @@ def main():
     read_ssh = [*ssh, "-o", "BatchMode=yes", server]
     site_name, tls = site_identity(read_ssh)
     status_url = select_status_url(site_name, tls, args.status_url, saved.get("status_url") if same_site else None)
+    roots = tls.get_ca_certs(binary_form=True)
+    if len(roots) != 1:
+        raise ValueError("Expected exactly one verified NanoPi CA.")
+    ca_hash = hashlib.sha256(roots[0]).hexdigest()
     office_certificate = office / "office-ca.crt"
     report = json.loads(read_remote(read_ssh, "cat /run/fluxo-status/status.json"))
     if args.verify_only:
@@ -479,19 +497,12 @@ def main():
             devices = authorized_devices(args.adb)
     elif not devices:
         print(
-            "ADB access is not authorized. On a new Orbsmart S89L:\n"
-            "1. Connect power to USB-C, the display to HDMI and Ethernet to the Player LAN. "
-            "Use the Orbsmart remote or plug a mouse into the USB host port.\n"
-            "2. Open Settings → Device Preferences → Inputs & Devices → USB. "
-            "Set USB Mode to Device.\n"
-            "3. Open Settings → Device Preferences → Additional settings.\n"
-            "   If Developer options is missing under System, return to the main settings list.\n"
-            "   Tap Build number seven times under About device or About tablet.\n"
-            "   Enable USB debugging under System → Developer options.\n"
-            "4. Connect the USB OTG port directly to this computer with a data cable. "
-            "Accept Allow USB debugging? on the box. If the prompt does not appear, "
-            "check USB Mode, reconnect the cable and try a different data cable if needed.",
-            flush=True,
+            "ADB access is not authorized.\n"
+            "1. Connect the Android device to the Player LAN. Unlock its display.\n"
+            "2. Enable USB debugging in Developer options. If hidden, tap Build number seven times in About.\n"
+            "3. Use a USB data cable and the device or OTG port. If available, set USB Mode to Device.\n"
+            "4. Accept Allow USB debugging? on the device for this computer. "
+            "If the prompt is missing, check the USB port, mode and cable.",
         )
         if sys.stdin.isatty():
             input("After accepting, press Enter to look for the box again. ")
@@ -524,6 +535,7 @@ def main():
             return choose("Approved SHA-256 for the new APK")
     adb = (args.adb, "-s", serial)
     with verified_apk(apk, expected_sha256, reapprove=reapprove) as (snapshot, expected_sha256):
+        check_site_import(snapshot, urlsplit(status_url).hostname, ca_hash, args.r1_cert_button)
         save_preferences(preferences, {"server": server, "ssh_config": config, "status_url": status_url,
                                        "apk": apk_path, "apk_sha256": expected_sha256})
         print(f"Verified and installing {apk.name} on {serial}.", flush=True)
@@ -540,7 +552,7 @@ def main():
     ca_key, ca_cert = office_ca(office)
     if new_ca:
         print(f"For direct access on a customer-managed LAN, trust the verified office CA once: {ca_cert}", flush=True)
-    payload, fingerprint, code = profile(address, ca_key, ca_cert, status_url)
+    payload, fingerprint, code = profile(address, ca_key, ca_cert, status_url, site_name, ca_hash, args.r1_cert_button)
     install_profile(args.adb, serial, payload)
     run(*adb, "shell", "am", "start", "-W", "-f", "0x10008000", "-n", PACKAGE + "/.PlayerActivity")
     print("On a new box, accept Add to Home screen if Android asks.", flush=True)

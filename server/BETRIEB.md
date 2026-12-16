@@ -93,8 +93,42 @@ WAN-SSH-Verbindungen brauchen während der Einrichtung die ausdrücklich
 gesetzte IPv4-Ausnahme. Sie gilt höchstens 30 Minuten ab Aktivierung und
 erlischt beim Neustart oder Neuladen der Fluxo-Firewall. Im
 WireGuard-Tunnel sind SSH und Ping erlaubt.
-Die Schnittstellen werden nicht gebrückt, und IP-Weiterleitung zwischen
-Netzen ist per Paketfilter gesperrt.
+Die Schnittstellen werden nicht gebrückt. Die Firewall sperrt die
+Weiterleitung standardmäßig.
+
+### Internet für einzelne Geräte freigeben
+
+1. In **Server Config → Network and certificate → Other devices on the
+   Player LAN** das Gerät anhand von Name und Adresse prüfen.
+2. **Allow internet** anhaken. Name und IP im Dialog kontrollieren und
+   die Freigabe mit dem Serverpasswort bestätigen. Abbrechen ändert nichts.
+   DHCP-Geräte kurz neu verbinden. Sie erhalten den NanoPi als Gateway
+   und die öffentlichen DNS-Server `1.1.1.1` und `9.9.9.9`. Dadurch
+   können lokale Kurznamen entfallen. Bei fester IP das Gateway und einen
+   öffentlichen DNS-Server am Gerät eintragen.
+3. Zum Sperren den Haken entfernen. Die Firewall sperrt die Weiterleitung
+   sofort, auch für bestehende Verbindungen. DHCP erneut beziehen, um den
+   lokalen DNS wieder zu verwenden. Gespeicherte Freigaben lassen sich
+   auch bei abwesenden Geräten entfernen.
+
+Die Freigabe gilt im **isolierten Player-LAN** für ausgehenden öffentlichen
+IPv4-Verkehr auf allen Ports. Sie öffnet keine eingehenden Ports. Private
+Zielnetze, direkt angeschlossene Netze, weitere spezifische Routen, VPN und
+IPv6 bleiben von der Weiterleitung ausgeschlossen. Im Kundennetz regelt
+die Standort-IT den Zugang. Für registrierte Player gelten weiterhin die
+eigenen Regeln. Die Freigabe wird ausschließlich in Server Config verwaltet.
+
+Die Berechtigung bleibt beim Neustart gespeichert. Sie greift nur bei
+passender IP- und MAC-Adresse. Nach einem Adresswechsel die alte Freigabe
+löschen und das Gerät erneut freigeben. Die Adressen können nachgeahmt
+werden. Deshalb nur in einem vertrauenswürdigen, getrennten LAN einsetzen.
+Der Statusdienst prüft die Zuordnung alle 30 Sekunden. Ohne Erneuerung
+verfallen die aktiven Firewall-Einträge nach 90 Sekunden.
+
+Für Standorte mit restriktiven Netzvorgaben empfiehlt sich die
+[Standortsperre mit Abnahmeprüfung](SICHERHEITSPRUEFUNG.md#standortsperre).
+Sie betrifft nur die allgemeine Weiterleitung für weitere LAN-Geräte.
+Freigaben für Live-Daten und Player-Webseiten separat prüfen.
 
 ### Live-Daten und externe Webseiten
 
@@ -186,13 +220,17 @@ relay. Repeat Player setup for each box with its own device ID and
 a stable LAN address. Move or remove the registration if its LAN address
 changes. Use `sudo fluxo-server remove-player PLAYER_IP` when retiring one.
 
-The **HTTPS certificate** section downloads the public server CA as
+The **HTTPS root certificate** section downloads the public server CA as
 `fluxo-NNNN-ca.crt`. It is independent of the current content package.
 Compare its SHA-256 fingerprint with `sudo fluxo-server handover` before
 trusting it. Use the USER/CRT USB export or a verified SSH connection
 to obtain a first copy if the browser cannot yet establish HTTPS.
 The USB button erases the inserted drive. The private key stays on
 the server.
+
+### Zertifikat auf den R1 übertragen
+
+Am laufenden R1 den exportierten Stick einstecken und **CERT (Recovery)** kurz drücken. Beim Einschalten die Taste frei lassen. Alternativ dieselbe öffentliche Datei in **Player Config → Server certificate** hochladen. Der R1 vergleicht den Fingerabdruck mit der Freigabe aus der Einrichtung und prüft den konfigurierten Server über HTTPS. Private Schlüssel bleiben auf dem NanoPi. Die Einrichtung unterscheidet sich für [Debian und Ubuntu](../player/r1/EINRICHTUNG.md#zertifikat-des-nanopi) und [verwaltetes Android](../player/README.md#zertifikatsimport-am-verwalteten-r1).
 
 ### Zertifikatsrotation
 
@@ -324,3 +362,91 @@ python3 -m unittest discover -s tests -v
 PYTHONPATH=. python3 tests/smoke_https.py
 PYTHONPATH=. python3 tests/smoke_relay.py /pfad/zum/verifizierten/centrifugo
 ```
+
+## Abgewiesene Zugriffe und Speicher
+
+Ab Server 0.1.52 protokolliert der NanoPi neue abgewiesene TCP- und
+UDP-Zugriffe auf eigene Adressen am WAN mit Quell-IP im Systemjournal.
+Die Firewall begrenzt diese Meldungen auf sechs pro Minute mit einer
+anfänglichen Reserve von zehn Paketen. Mehrfachversuche können mehrere
+Einträge erzeugen. Pakete, die bereits der Router verwirft, sieht der
+NanoPi nicht. Unter Last bleibt die Sperre auch ohne weiteren Logeintrag aktiv.
+
+Für Server Config und die über den NanoPi aufgerufene Player Config erfasst
+der Dienst HTTP 401, 403, 429 und erfolglose Android-Login-Weiterleitungen.
+Er speichert die vom lokalen Proxy gesetzte Gegenstelle und den Statuscode,
+höchstens zwölf Meldungen pro Minute je Dienstprozess. Bei einem vorgeschalteten
+Tunnel kann die Gegenstelle der Tunnelendpunkt sein. Direkte Anmeldungen am
+Android-Gerät und Abbrüche vor der HTTP-Anfrage fallen nicht darunter.
+
+```sh
+sudo journalctl --since "24 hours ago" --grep='fluxo-(wan|config)-denied'
+sudo journalctl -u ssh --since "24 hours ago"
+sudo journalctl --disk-usage
+```
+
+Die bestehende Journal-Konfiguration setzt 14 Tage Aufbewahrung, 64 MiB
+für das persistente Journal, 16 MiB im RAM und 128 MiB freien Speicher als
+Reserve. Die Werte gelten gemeinsam für alle Dienste. Einträge können früher
+rotieren, aktive Journaldateien können bis zur Rotation länger bestehen.
+Die IT sollte Aufbewahrungsfrist und Zugriff auf IP-Adressen vor dem Einsatz
+mit den Standortvorgaben abgleichen.
+
+### Zugriff im CMS
+
+Nach der Kopplung sendet der NanoPi über die bestehende HTTPS-Verbindung
+höchstens 48 Einträge pro Meldung. Übertragen werden Zeitpunkt, Quelle
+(WAN, Config oder fehlgeschlagene SSH-Anmeldung) und Gegenstellen-IP.
+Journaltexte, Benutzernamen und Passwörter bleiben außen vor. Die lokalen
+Grenzen gelten weiter. Bei längeren Ausfällen oder vollem Journal können
+noch ausstehende Einträge verloren gehen.
+
+Superuser sehen unter **Signage → Devices → Server → Activity → Denied access**
+die letzten 40 gemeldeten Zugriffe. „Clear log“ betrifft nur allgemeine
+Ereignisse. Die Tagesdateien unter `var/signage/denials` im privaten
+Projektverzeichnis sind auf 4 MiB pro Server und UTC-Tag begrenzt.
+Die Systemwartung `signage-access` entfernt Tagesdateien älter als 90 Tage.
+Den Wartungslauf und seine letzte erfolgreiche Ausführung im CMS kontrollieren.
+Bei Schreibfehlern oder vollem Tageskontingent bleibt die Bestätigung aus.
+Die Inhaltsauslieferung läuft weiter.
+
+## Programmdateien prüfen
+
+Bei Einrichtung und Update entsteht ein lokaler SHA-256-Vergleichswert
+für die statischen Serverdateien. Der erste Statuslauf nach einem Start
+oder Installationswechsel prüft ihn. Server Config zeigt das Ergebnis unter
+**Server and diagnostics**, das CMS unter **Devices** am Gerät. Abweichungen
+erscheinen zusätzlich in der Übersicht, auf dem Dashboard und als Ereignis.
+„Unverified“ bedeutet, dass die Prüfung fehlt oder nicht möglich war.
+Ältere Installationen erhalten die Referenz beim nächsten Update.
+
+Der Android-Player prüft beim Prozessstart das Zertifikat gegen den
+freigegebenen Fingerabdruck. Beim ersten Start einer neuen Versionsnummer
+speichert er den Hash der APK-Dateien lokal. Weitere Starts vergleichen
+diesen Wert. Bei gelöschten App-Daten entfällt die bisherige Referenz.
+Player Config zeigt den Status unter **Playback**. Der NanoPi übernimmt ihn
+von den verbundenen, verifizierten Playern im isolierten LAN.
+
+Eine Warnung unterbricht die Wiedergabe nicht. Für die unabhängige Kontrolle
+die freigegebene Version aus dem Release-Archiv verwenden.
+
+
+Auf dem Server ab 0.1.52 die zur installierten Version gehörenden Dateien
+verwenden. Der Prüfbefehl kontrolliert die Signatur mit dem hinterlegten
+öffentlichen Schlüssel und vergleicht die ausgelieferten Verzeichnisse
+`fluxo`, `agent`, `systemd` und `status.html`. Eine Abweichung beendet die Prüfung
+mit einem Fehler. Es erfolgt kein Update oder Neustart.
+
+```sh
+sudo fluxo-server verify-release server.tar.gz server.tar.gz.sig
+```
+
+Beim Android-Player das freigegebene APK derselben Version mit
+`player/update-player.py` ohne `--apply` vergleichen. Nur die Bestätigung
+der bereits installierten identischen Version zählt als Dateiabgleich.
+Beim R1 die [Prüfung der Vorschau](../player/r1/EINRICHTUNG.md) nutzen.
+
+Das sind punktuelle Vergleiche mit einer vertrauenswürdigen Vorlage. System,
+Startkette, generierte Dateien, Abhängigkeiten, laufender Speicher, Python-Caches
+und Einstellungen sind davon ausgenommen. Bei Verdacht auf einen kompromittierten
+Administratorzugang die Prüfung von einem unabhängigen System aus durchführen.

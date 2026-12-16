@@ -5,6 +5,7 @@
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Cleanup;
 use Systopic\Signage\Gui\DevServer;
+use Systopic\Signage\Gui\Publication;
 use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Hub\ManagedPlayers;
 use Systopic\Signage\Hub\Pairing;
@@ -53,7 +54,11 @@ switch ($this->action) {
             $mode = (string) \http::posted('mode', '');
             $rotation = (string) \http::posted('rotation', '');
             $reported = $object->reported;
-            if (($mode !== 'auto' && !in_array($mode, array_column((array) ($reported['display_modes'] ?? []), 'key'), true))
+            if ($mode === 'custom') {
+                $mode = Maintenance::matchMode((array) ($reported['display_modes'] ?? []),
+                    (string) \http::posted('width', ''), (string) \http::posted('height', ''), (string) \http::posted('hz', ''));
+            }
+            if (empty($reported['display_modes']) || ($mode !== 'auto' && !in_array($mode, array_column((array) ($reported['display_modes'] ?? []), 'key'), true))
                 || ($rotation !== '' && (!isset($reported['display_rotation']) || !in_array($rotation, ['0', '1', '2', '3'], true)))) {
                 \message::error('Choose an output mode and rotation supported by the Player.');
                 break;
@@ -259,6 +264,7 @@ switch ($this->action) {
     case 'publishAssignment':
     case 'publish':
     case 'build':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) break;
         $fromPlayer = $this->action === 'publishAssignment';
         $server = $fromPlayer ? ($kind === 'player' ? $object?->server : null) : ($kind === 'server' ? $object : null);
         if ($server === null) {
@@ -279,61 +285,7 @@ switch ($this->action) {
                 $this->scope->save($object);
             }
         }
-        // A first build copies all media and makes missing image formats.
-        set_time_limit(0);
-        ignore_user_abort(true);
-        \http::sessionWriteClose();
-        $publish = $this->action !== 'build';
-        $queue = $publish ? function (Version $version) use ($server, $devices): void {
-            $exported = $this->publishedPlayers($server, $version);
-            foreach ($devices->playersOf($server) as $player) {
-                $node = $player->relationId('node');
-                if ($node !== null && (int) ($exported[(string) $player->key]['node'] ?? 0) !== $node) {
-                    throw new \RuntimeException('The assigned page for ' . $player->name
-                        . ' could not be exported. Check its publishing status in Pages.');
-                }
-            }
-            $number = (int) $version->number;
-            $active = (int) ($server->reported['active'] ?? 0);
-            $requested = (int) ($server->activateVersion?->number ?? 0);
-            if ($active === $number && ($requested === 0 || $requested === $number)) {
-                \message::info("The current content is already active on the server (v$number).");
-                return;
-            }
-            if ($requested === $number) {
-                \message::info("v$number is already queued. The server checks and activates it when ready.");
-                return;
-            }
-            $problem = ServerOperator::activate($server, $version);
-            if ($problem !== null) {
-                throw new \RuntimeException($problem);
-            }
-            Activity::prepare($this->scope);
-            $event = EventOperator::create('activate', "Published v$number", $server, null, Signage::userId());
-            $this->scope->save($server, $event);
-            \message::info("v$number is queued. The server checks and activates it when ready.");
-        } : null;
-        $builder = Builder::forProject($this->scope, (string) \http::$siteUrl);
-        $notesOf = static fn(Builder $b): string => implode('<br>', array_map(static fn(string $n): string => htmlspecialchars($n, ENT_QUOTES), $b->notes));
-        try {
-            $version = $builder->build($server, Signage::userId(), $queue);
-        } catch (\Throwable $e) {
-            $notes = $notesOf($builder);
-            \message::error(($publish ? 'Publish failed: ' : 'Build failed: ') . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ($notes !== '' ? "<br>$notes" : ''));
-            $this->redraw();
-            break;
-        }
-        $notes = $notesOf($builder);
-        if ($publish) {
-            if ($notes !== '' && $version !== null) {
-                \message::warning($notes);
-            }
-        } elseif ($version === null) {
-            \message::info($notes !== '' ? $notes : 'Nothing changed.');
-        } else {
-            $summary = 'v' . (int) $version->number . ' built: ' . (int) $version->files . ' files, ' . \str::formatbytes((int) ($version->size?->value ?? 0)) . '.';
-            $notes === '' ? \message::info($summary) : \message::warning($summary . '<br>' . $notes);
-        }
+        Publication::run($this->scope, $server, $this->action !== 'build');
         $this->redraw();
         break;
 

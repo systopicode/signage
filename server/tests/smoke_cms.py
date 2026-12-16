@@ -139,6 +139,20 @@ def main():
                 else:
                     raise AssertionError("The hub accepted a wrong key.")
                 instance = agent.Agent(config)
+                batch = {'id': 'a'*64, 'rows': [[int(time.time()*1e6), 'ssh', '192.0.2.1']],
+                         'next': 123, 'paired': 456}
+                local = {'integrity': 'changed', 'lan_mode': 'kundennetz'}
+                with (patch.object(instance.security_log, 'pending', return_value=batch),
+                      patch.object(instance.security_log, 'ACK', path/'receipt'),
+                      patch.object(instance, 'local_status', return_value=local)):
+                    instance.report()
+                    assert reports[-1]['integrity'] == 'changed'
+                    assert reports[-1]['denials'] == {'id': batch['id'], 'rows': batch['rows']}
+                    assert not (path/'receipt').exists()
+                    instructions['denialsAck'] = batch['id']
+                    instance.report()
+                    assert instance.security_log.acknowledged() == {'id': batch['id'], 'next': 123}
+                    del instructions['denialsAck']
                 instance.round()
                 assert json.loads(served("/current.json"))["version"] == 1
                 assert json.loads(served("/current.json"))["pollOnly"] is True

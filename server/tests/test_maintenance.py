@@ -146,14 +146,16 @@ class MaintenanceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             apk = folder / "release.apk"
-            apk.write_bytes(b"approved package")
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("classes.dex", b"approved package")
+            tls = SimpleNamespace(get_ca_certs=lambda binary_form: [b"fixture certificate"])
             digest = hashlib.sha256(apk.read_bytes()).hexdigest()
             defaults = {"server": "fluxo-1001", "apk": str(apk.resolve()), "apk_sha256": digest}
             (folder / "setup.json").write_text(json.dumps(defaults))
             status_url = "https://fluxo-1001.local/config/"
             with patch.object(setup.sys, "argv", ["setup-player.py", "--ca-directory", work,
                                                   "--apk", str(apk), "--adb", "adb"]), \
-                    patch.object(setup, "site_identity", return_value=("fluxo-1001", None)), \
+                    patch.object(setup, "site_identity", return_value=("fluxo-1001", tls)), \
                     patch.object(setup, "select_status_url", return_value=status_url), \
                     patch.object(setup, "read_remote", return_value='{"player_settings_port":8443}'), \
                     patch.object(setup, "settings_report", return_value=({}, "https://fluxo-1001.local:8443")), \
@@ -161,13 +163,14 @@ class MaintenanceTest(unittest.TestCase):
                     patch.object(setup, "authorized_devices", return_value=["orbsmart"]), \
                     patch.object(setup, "known_addresses", return_value=["172.27.73.195"]), \
                     patch.object(setup, "office_ca", return_value=(None, None)), \
-                    patch.object(setup, "profile", return_value=("profile", "a" * 64, "fixture-code")), \
+                    patch.object(setup, "profile", return_value=("profile", "a" * 64, "fixture-code")) as profile, \
                     patch.object(setup, "install_profile"), patch.object(setup, "subprocess") as transport, \
                     patch.object(setup, "run", return_value=b"systems.fluxo.player/admin DeviceOwner") as adb, \
                     patch.object(setup, "wait_for_player_report"), patch.object(setup, "verify_settings") as verify, \
                     patch.object(setup, "open_status") as browser, patch.object(setup, "choose") as ask:
                 setup.main()
             ask.assert_not_called()
+            self.assertEqual(profile.call_args.args[-3:], ("fluxo-1001", hashlib.sha256(b"fixture certificate").hexdigest(), False))
             self.assertIn("install", adb.call_args_list[0].args)
             transport.run.assert_called_once()
             self.assertIn("register-player 172.27.73.195", transport.run.call_args.args[0][-1])
@@ -196,6 +199,8 @@ class MaintenanceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             site = Path(work) / "site.apk"
             generic = Path(work) / "generic.apk"
+            with zipfile.ZipFile(generic, "w") as archive:
+                archive.writestr("classes.dex", b"fixture")
             with zipfile.ZipFile(site, "w") as archive:
                 archive.writestr("res/short.der", b"fixture certificate")
 
@@ -212,6 +217,36 @@ class MaintenanceTest(unittest.TestCase):
                     update.verify_site_trust("aapt2", site, generic, None)
                 self.assertEqual(update.verify_site_trust("aapt2", generic, site, ([], "fluxo-1001", "fixture"))[0],
                                  "fluxo-1001.local")
+
+    def test_import_only_site_must_match_before_install_and_during_update(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        update = load("update_player", PLAYER / "update-player.py")
+        host = "fluxo-1001.local"
+        digest = "a" * 64
+        with tempfile.TemporaryDirectory() as work:
+            apk = Path(work) / "import.apk"
+            generic = Path(work) / "generic.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("assets/site-import.txt", host + " " + digest)
+            with zipfile.ZipFile(generic, "w") as archive:
+                archive.writestr("classes.dex", b"fixture")
+            setup.check_site_import(apk, host, digest, True)
+            for args in [(apk, host, "b" * 64), (apk, "fluxo-1002.local", digest), (generic, host, digest)]:
+                with self.assertRaises(ValueError):
+                    setup.check_site_import(*args, True)
+            resources = "    resource 0x7f0d0002 xml/network_security\n      () (file) res/short.xml type=XML"
+            tree = """          A: includeSubdomains=false
+            T: 'fluxo-1001.local'
+              A: src="user"
+            E: pin-set (line=10)
+"""
+            def read(*command):
+                return resources if command[2] == "resources" else tree
+            with patch.object(update, "output", side_effect=read):
+                self.assertEqual(update.verify_site_trust("aapt2", apk, apk, None), (host, digest, "import"))
+                for old, new in [(generic, apk), (apk, generic)]:
+                    with self.assertRaises(ValueError):
+                        update.verify_site_trust("aapt2", old, new, None)
 
     def test_player_update_waits_for_existing_cms_playback(self):
         update = load("update_player", PLAYER / "update-player.py")
@@ -329,7 +364,7 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(entry_point.read_bytes(), (SERVER / "maintenance/update_runtime.py").read_bytes())
                 activations.append(entry_point)
 
-            args = SimpleNamespace(archive=archive, signature=signature)
+            args = SimpleNamespace(command="apply-release", archive=archive, signature=signature)
             config = folder / "config"
             with (patch.object(host, "CONFIG", config), patch.object(release, "LOCK", folder / "release.lock"),
                   patch.object(release, "OPENSSL", openssl), patch.object(release.signal, "signal"),
@@ -341,6 +376,21 @@ class MaintenanceTest(unittest.TestCase):
                     release.trust_key(public_keys[1])
                 release.apply_release(args)
                 self.assertFalse(activations[0].exists())
+                runtime = folder / "runtime"
+                release.unpack_release(archive, runtime)
+                args.command = "verify-release"
+                with patch.object(release, "__file__", str(runtime / "fluxo/release.py")):
+                    release.apply_release(args)
+                    extra = runtime / "agent/extra.py"
+                    extra.write_text("extra")
+                    with self.assertRaisesRegex(ValueError, "Unexpected"):
+                        release.apply_release(args)
+                    extra.unlink()
+                    (runtime / "fluxo/config.py").write_text("different")
+                    with self.assertRaisesRegex(ValueError, "mismatch"):
+                        release.apply_release(args)
+                self.assertEqual(len(activations), 1)
+                args.command = "apply-release"
                 release.release_key().write_bytes(public_keys[1].read_bytes())
                 with self.assertRaisesRegex(ValueError, "signature does not match"):
                     release.apply_release(args)
@@ -404,6 +454,43 @@ class MaintenanceTest(unittest.TestCase):
                 client.write_private(config, "different")
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)
 
+    def test_upgrade_requires_managed_firewall_before_any_live_changes(self):
+        updater = load("update_runtime", SERVER / "maintenance/update_runtime.py")
+        # Digests of the 0.1.51 templates for this exact fixture.
+        with (tempfile.TemporaryDirectory() as work, patch.object(host, "CONFIG", Path(work)),
+              patch.object(host, "run") as run, patch.object(host, "config_password") as password):
+            rules = Path(work) / "firewall.nft"
+            for mode, digest in (
+                ("isoliert", "ab64ef5c375cc377dcb7d5c077d26c4d379620bd3ffb81f788e635a8d285d6e9"),
+                ("kundennetz", "a19728da518f4edb5d885e7b6fbaa8756ed00aeab8a5c37453a97bba593064ff"),
+            ):
+                site = Site("1001", "Fixture", "", "eth0", "eth1", mode, "172.27.73.1/24")
+                legacy = host.firewall(site, legacy=True).encode()
+                self.assertEqual(hashlib.sha256(legacy).hexdigest(), digest)
+                for managed in (legacy, host.firewall(site).encode()):
+                    rules.write_bytes(managed)
+                    rules.chmod(0o640)
+                    self.assertEqual(updater.managed_firewall(site, rules)[0], managed)
+                rules.chmod(0o666)
+                with self.assertRaisesRegex(ValueError, "firewall.nft"):
+                    updater.install_runtime(site)
+                rules.chmod(0o640)
+                custom = legacy + b"# site policy\n"
+                rules.write_bytes(custom)
+                with self.assertRaisesRegex(ValueError, "firewall.nft"):
+                    updater.install_runtime(site)
+                self.assertEqual(rules.read_bytes(), custom)
+            rules.unlink()
+            with self.assertRaisesRegex(ValueError, "firewall.nft"):
+                updater.install_runtime(site)
+            rules.symlink_to("customer.nft")
+            rules.write_bytes(legacy)
+            with self.assertRaisesRegex(ValueError, "firewall.nft"):
+                updater.install_runtime(site)
+            self.assertTrue(rules.is_symlink())
+            password.assert_not_called()
+            run.assert_not_called()
+
     def test_runtime_update_keeps_configuration_and_rolls_back_a_failed_restart(self):
         updater = load("update_runtime", SERVER / "maintenance/update_runtime.py")
         with tempfile.TemporaryDirectory() as work:
@@ -437,6 +524,10 @@ class MaintenanceTest(unittest.TestCase):
             mdns.parent.mkdir(parents=True)
             mdns.write_text("mdns fixture")
             site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "172.27.73.1/24")
+            firewall = config / "firewall.nft"
+            legacy = host.firewall(site, legacy=True)
+            firewall.write_text(legacy)
+            firewall.chmod(0o640)
             restart = subprocess.CalledProcessError(1, ["systemctl", "restart"])
 
             def reject_new_settings_service(*command, **_options):
@@ -461,6 +552,15 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.PLAYER_SETTINGS_UNIT).exists())
                 self.assertEqual(list(folder.glob(".fluxo-upgrade-*")), [])
+
+                install_relay.side_effect = None
+                with patch.object(host, "validate_caddy", side_effect=lambda *a, **kw: firewall.write_text(host.firewall(site))):
+                    with self.assertRaisesRegex(ValueError, "changed during the update"):
+                        updater.install_runtime(site)
+                self.assertEqual(firewall.read_text(), host.firewall(site))
+                self.assertEqual((install / "old-runtime").read_text(), "old")
+                firewall.write_text(legacy)
+
                 def replace_relay(candidate):
                     self.assertTrue(candidate.samefile(relay))
                     host.atomic_write(candidate, "new relay fixture", 0o755)
@@ -473,20 +573,25 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(relay.stat().st_ino, relay_inode)
                 self.assertEqual(relay.read_text(), "relay fixture")
                 self.assertEqual(live_caddy.read_text(), "old caddy")
+                self.assertEqual(firewall.read_text(), legacy)
+                self.assertEqual(firewall.stat().st_mode & 0o777, 0o640)
+                run.assert_any_call("systemctl", "stop", host.INTERNET_UNITS[0], check=False)
                 self.assertEqual(page.read_text(), "old page")
                 self.assertEqual(json.loads(relay_config.read_text()), previous_relay)
                 self.assertFalse(content_key.exists())
                 self.assertTrue(old_network_pin.exists())
                 self.assertFalse((systemd / host.TLS_CLOCK_TIMER).exists())
                 run.assert_any_call("systemctl", "disable", "--now", host.TLS_CLOCK_TIMER)
-                for unit in host.CMS_PAIR_UNITS:
+                for unit in host.CMS_PAIR_UNITS + host.INTERNET_UNITS:
                     self.assertFalse((systemd / unit).exists())
                 install_relay.side_effect = None
                 run.side_effect = None
                 run.reset_mock()
                 updater.install_runtime(site)
                 self.assertTrue((install / "fluxo" / "cli.py").is_file())
-                for unit in host.CMS_PAIR_UNITS:
+                self.assertEqual(firewall.read_text(), host.firewall(site))
+                self.assertEqual(firewall.stat().st_mode & 0o777, 0o640)
+                for unit in host.CMS_PAIR_UNITS + host.INTERNET_UNITS:
                     self.assertTrue((systemd / unit).is_file())
                 self.assertIn("Fixture", page.read_text())
                 self.assertIn("fluxo-1001", live_caddy.read_text())
@@ -515,6 +620,7 @@ class MaintenanceTest(unittest.TestCase):
 
                 vpn = replace(site, vpn_https=True, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1",
                               vpn_public_key="A" * 43 + "=")
+                firewall.write_text(host.firewall(vpn))
                 https_socket = systemd / host.VPN_HTTPS_SOCKET.name
                 https_socket.write_text("existing pilot socket")
                 updater.install_runtime(vpn)

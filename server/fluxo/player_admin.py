@@ -7,9 +7,10 @@ import ipaddress
 import json
 import re
 import ssl
+from collections import Counter
 
 from . import host
-from .media import atomic_write, locked
+from .media import atomic_write, locked, read_regular
 
 REGISTRY = host.DATA / "player-admin"
 PORT = 8765
@@ -35,6 +36,9 @@ def register(site, address, fingerprint):
         if not path.exists() and len(list(REGISTRY.glob("[0-9]*"))) >= MAX_PLAYERS:
             raise ValueError("The managed Player list is full.")
         atomic_write(path, fingerprint + "\n")
+        # A registered Player must never inherit an unrestricted LAN grant.
+        from . import lan_access
+        lan_access.withdraw_for_player(site, address)
 
 
 def remove(site, address):
@@ -72,8 +76,16 @@ def probe(address, fingerprint):
                 value = state.get(key)
                 if isinstance(value, str) and 0 < len(value) <= 80 and value.isprintable():
                     player[key] = value
+            if state.get("playbackControls") is True:
+                player["playback_controls"] = True
             if isinstance(state.get("pageScrolling"), bool):
                 player["page_scrolling"] = state["pageScrolling"]
+            if state.get("integrity") in ("unchanged", "changed", "unverified"):
+                player["integrity"] = state["integrity"]
+            overview = state.get("overview")
+            if isinstance(overview, dict):
+                player["overview"] = {k: overview[k] for k in ("uptime", "memory", "usb")
+                                      if isinstance(overview.get(k), str) and len(overview[k]) <= 256}
             temperature = state.get("temperatureC")
             if type(temperature) is int and -40 <= temperature <= 150:
                 player["temperatureC"] = temperature
@@ -157,27 +169,41 @@ def players(site, *, with_fingerprints=False):
     return rows if with_fingerprints else [player for player, _ in rows]
 
 
-def lan_devices(site, now, neighbors, leases_path=None):
+def lan_devices(site, now, neighbors, leases_path=None, *, identities=None, fresh=None):
     """Report observed LAN addresses without probing or publishing MAC addresses."""
     if site.mode != "isoliert":
         return []
     devices = {}
+    seen = {}
+
+    def observe(address, mac):
+        if identities is not None:
+            seen.setdefault(address, set()).add(mac.lower() if isinstance(mac, str) else "")
     try:
-        with (leases_path or host.DHCP_LEASES).open("rb") as leases:
-            lines = leases.read(64 * 1024).decode("utf-8", "replace").splitlines()
-    except OSError:
+        # The DHCP daemon owns this directory. Never follow links or read a
+        # pipe as the privileged status service.
+        data = read_regular(leases_path or host.DHCP_LEASES, 65536, allow_empty=True)
+        lines = data.decode("utf-8", "replace").splitlines()
+    except FileNotFoundError:
+        lines = []
+    except (OSError, ValueError):
+        if identities is not None:
+            raise
         lines = []
     for line in lines:
         fields = line.split()
         if len(fields) < 4:
             continue
-        expiry, _, address, name = fields[:4]
+        expiry, mac, address, name = fields[:4]
         try:
             address = lan_address(site, address)
             expiry = int(expiry)
         except ValueError:
             continue
         if expiry == 0 or expiry > now:
+            observe(address, mac)
+            if fresh is not None:
+                fresh.add(address)
             label = name if re.fullmatch(r"[a-zA-Z0-9._-]{1,63}", name) else ""
             devices[address] = {"address": address, "label": label, "dhcp": True}
     for neighbor in neighbors if isinstance(neighbors, list) else []:
@@ -189,5 +215,18 @@ def lan_devices(site, now, neighbors, leases_path=None):
             address = lan_address(site, neighbor.get("dst", ""))
         except ValueError:
             continue
+        observe(address, neighbor["lladdr"])
+        if fresh is not None and "REACHABLE" in neighbor["state"]:
+            fresh.add(address)
         devices.setdefault(address, {"address": address, "label": "", "dhcp": False})
-    return [devices[address] for address in sorted(devices, key=ipaddress.IPv4Address)[:256]]
+    addresses = sorted(devices, key=ipaddress.IPv4Address)[:256]
+    if identities is not None:
+        counts = Counter(mac for macs in seen.values() for mac in macs)
+        for address in addresses:
+            if len(seen[address]) != 1 or (REGISTRY / address).exists():
+                continue
+            mac = next(iter(seen[address]))
+            if (counts[mac] == 1 and mac != "00:00:00:00:00:00"
+                    and re.fullmatch(r"[a-f0-9][02468ace](?::[a-f0-9]{2}){5}", mac)):
+                identities[address] = mac
+    return [devices[address] for address in addresses]

@@ -23,6 +23,9 @@ internal class PlayerOfficeProfile(
     val accessCode: String,
     val tls: SSLContext,
     val server: StartAddress?,
+    val siteName: String,
+    val caHash: String,
+    val r1Button: Boolean,
 ) {
     fun playbackAddress(settings: PlayerSettings): StartAddress? {
         val localServer = server ?: return null
@@ -75,7 +78,11 @@ internal class PlayerOfficeProfile(
                 val tls = SSLContext.getInstance("TLS")
                 tls.init(keys.keyManagers, null, null)
                 val server = StartAddress.parse(profile.optString("server"))
-                return PlayerOfficeProfile(address, code, tls, server)
+                val name = profile.optString("siteName")
+                val hash = profile.optString("caHash")
+                if (hash.isNotEmpty()) require(name.matches(Regex("fluxo-[0-9]{4}")) &&
+                    hash.matches(Regex("[0-9a-f]{64}")) && server != null)
+                return PlayerOfficeProfile(address, code, tls, server, name, hash, profile.optBoolean("r1Button"))
             } finally {
                 password.fill('\u0000')
             }

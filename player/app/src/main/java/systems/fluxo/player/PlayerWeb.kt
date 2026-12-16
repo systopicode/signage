@@ -1,5 +1,6 @@
 package systems.fluxo.player
 
+import kotlin.math.roundToInt
 import android.os.SystemClock
 import android.text.TextUtils
 import fi.iki.elonen.NanoHTTPD
@@ -29,6 +30,7 @@ internal class PlayerWeb(
     private val logoSvg: String,
     private val assets: Map<String, ByteArray>,
     private val metrics: DeviceMetrics,
+    private val certificate: SiteCertificate,
     private val status: () -> Pair<String, String>,
     private val viewport: () -> Pair<Int, Int>?,
     maintenanceServer: StartAddress?,
@@ -114,10 +116,12 @@ internal class PlayerWeb(
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
                 .put("config", "/config/").put("screenshot", true).put("siteMaintenance", siteMaintenance.available)
             metrics.read().reportTo(state)
+            state.put("integrity", Integrity.state)
             val output = display()
             state.put("display", output.activeMode?.officeLabel() ?: "No active display")
             state.put("rotation", output.rotation?.label(output.activeMode))
             state.put("pageScrolling", settings.pageScrolling)
+            state.put("playbackControls", siteMaintenance.available)
             viewport()?.let { (width, height) ->
                 if (width > 0 && height > 0) {
                     state.put("playbackArea", JSONObject().put("width", width).put("height", height))
@@ -125,7 +129,7 @@ internal class PlayerWeb(
             }
             val modes = output.modes.take(64).map {
                 JSONObject().put("key", it.officeKey()).put("width", it.physicalWidth)
-                    .put("height", it.physicalHeight).put("millihertz", (it.refreshRate * 1000).toInt())
+                    .put("height", it.physicalHeight).put("millihertz", (it.refreshRate * 1000).roundToInt())
             }
             if (modes.isNotEmpty()) state.put("displayModes", org.json.JSONArray(modes))
             output.selectedMode?.let { state.put("preferredDisplayMode", it) }
@@ -155,7 +159,8 @@ internal class PlayerWeb(
                 return response(Response.Status.OK, "application/json",
                     with(metrics.read()) {
                         JSONObject().put("label", label).put("style", style)
-                            .put("temperature", temperatureText).put("storage", storageText).toString()
+                            .put("uptime", uptime).put("memory", memory).put("usb", usb)
+                            .put("integrity", Integrity.label).put("temperature", temperatureText).put("storage", storageText).toString()
                     })
             }
             if (isHome) {
@@ -296,8 +301,16 @@ internal class PlayerWeb(
                 mapOf("mode" to parameters.getString("mode")).let { mode ->
                     if (parameters.has("rotation")) mode + ("rotation" to parameters.getString("rotation")) else mode
                 }
+            } else if (name == "label") {
+                mapOf("label" to parameters.getString("name"))
+            } else if (name == "scrollOn" || name == "scrollOff") {
+                mapOf("scroll" to if (name == "scrollOn") "1" else "0")
             } else emptyMap()
             val path = when (name) {
+                "label" -> "/site-label"
+                "scrollOn", "scrollOff" -> "/playback-scroll"
+                "reload" -> "/reload"
+                "play" -> "/play"
                 "startDemo" -> "/site-demo-start"
                 "endDemo" -> "/site-demo-end"
                 "display" -> "/display-output"
@@ -317,7 +330,8 @@ internal class PlayerWeb(
     private fun form(request: IHTTPSession): Map<String, String>? {
         if (request.headers["transfer-encoding"] != null ||
             request.headers["content-type"]?.substringBefore(';') != "application/x-www-form-urlencoded") return null
-        val count = request.headers["content-length"]?.toIntOrNull()?.takeIf { it in 1..4096 } ?: return null
+        val maximum = if (request.uri == "/config/certificate") 8192 else 4096
+        val count = request.headers["content-length"]?.toIntOrNull()?.takeIf { it in 1..maximum } ?: return null
         return runCatching {
             val bytes = ByteArray(count)
             var remaining = count
@@ -425,11 +439,16 @@ internal class PlayerWeb(
               <form method="post" action="./logout">$token<button>Sign out</button></form>
             </div>
             $feedback
+            ${certificateForm(token)}
             ${if (current == null) deviceForm else """
             <section><h2>Playback</h2>
             <p><span id="playback-state" class="status-badge status-$playbackStyle" role="status">${escape(playbackLabel)}</span></p>
             <dl class="device-metrics">
-              <div><dt>CPU temperature</dt><dd id="temperature">${escape(metrics.read().temperatureText)}</dd></div>
+              <div><dt>Uptime</dt><dd id="uptime">${escape(metrics.read().uptime)}</dd></div>
+<div><dt>RAM available / total</dt><dd id="memory">${escape(metrics.read().memory)}</dd></div>
+<div><dt>USB devices</dt><dd id="usb">${escape(metrics.read().usb)}</dd></div>
+<div><dt>CPU temperature</dt><dd id="temperature">${escape(metrics.read().temperatureText)}</dd></div>
+              <div><dt>Software integrity</dt><dd id="integrity">${escape(Integrity.label)}</dd></div>
               <div><dt>Storage</dt><dd id="storage">${escape(metrics.read().storageText)}</dd></div>
             </dl>
             <form class="actions" method="post" action="./play">
@@ -478,6 +497,24 @@ internal class PlayerWeb(
         android.util.Base64.encodeToString(ByteArray(size).also(random::nextBytes),
             android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
 
+    private fun certificateForm(token: String): String {
+        if (!certificate.available) return "<p class='note'>Server certificate import requires the matching site import APK and office profile.</p>"
+        val button = if (certificate.buttonReady) "Insert the exported USB drive and briefly press CERT (Recovery) while running. Or upload the certificate here."
+            else "USB button unavailable. Upload the exported certificate here."
+        return """
+            <details id="certificate"><summary>Server certificate</summary><div class="detail-body">
+              <p>$button</p>
+              <p>Expected SHA-256</p><code class="certificate-hash">${profile.caHash}</code>
+              <form id="certificate-upload" method="post" action="./certificate">
+                $token<input type="hidden" name="certificate">
+                <label>${certificate.filename}<input type="file" accept=".crt,.pem,.cer" required></label>
+                <p role="status">${escape(certificate.result)}</p>
+                <button>Verify and import</button>
+              </form>
+            </div></details>
+        """
+    }
+
     private fun displaySettings(state: OfficeDisplayState, token: String): String {
         val hdr = if (state.hdrSupported) " · HDR available" else ""
         val active = state.activeMode?.let { it.officeLabel() + hdr } ?: "No active display"
@@ -491,7 +528,7 @@ internal class PlayerWeb(
             val rates = modes.joinToString("") {
                 val key = it.officeKey()
                 val selected = if (key == state.selectedMode) " selected" else ""
-                "<option value=\"$key\"$selected>${it.officeRate()}</option>"
+                "<option value=\"$key\"$selected data-mhz=\"${(it.refreshRate * 1000).roundToInt()}\" >${it.officeRate()}</option>"
             }
             "<optgroup label=\"$resolution\">$rates</optgroup>"
         }
@@ -509,6 +546,15 @@ internal class PlayerWeb(
                 <label>Resolution<select id="display-resolution"></select></label>
                 <label>Refresh rate<select id="display-rate"></select></label>
               </div>
+              <fieldset hidden disabled id="manual-signal">
+                <legend>Match an Android output mode</legend>
+                <div class="monitor-size">
+                  <label>Width (px)<input type="number" min="1" max="16384" required></label>
+                  <label>Height (px)<input type="number" min="1" max="16384" required></label>
+                  <label>Refresh rate (Hz)<input type="number" min="1" max="1000" step="0.001" required></label>
+                </div>
+                <p>Only signals reported by Android are available. For other formats configure the HDMI controller first.</p>
+              </fieldset>
               $rotation
               <button class="primary">Apply</button>
             </form>
@@ -537,7 +583,7 @@ internal class PlayerWeb(
             "/player-ui.css" to "text/css; charset=utf-8",
             "/player-ui.js" to "application/javascript; charset=utf-8",
         )
-        private val ACTIONS = setOf("/save", "/demo", "/play", "/reload", "/display-rotation",
+        private val ACTIONS = setOf("/certificate", "/save", "/demo", "/play", "/reload", "/display-rotation",
             "/display-output", "/playback-scroll")
     }
 }

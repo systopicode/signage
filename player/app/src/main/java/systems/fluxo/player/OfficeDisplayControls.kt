@@ -36,7 +36,7 @@ internal fun Display.Mode.officeKey(): String = "${physicalWidth}x${physicalHeig
 internal fun Display.Mode.officeResolution(): String = "$physicalWidth × $physicalHeight"
 
 internal fun Display.Mode.officeRate(): String {
-    val rate = String.format(Locale.ROOT, "%.2f", refreshRate).trimEnd('0').trimEnd('.')
+    val rate = String.format(Locale.ROOT, "%.3f", refreshRate).trimEnd('0').trimEnd('.')
     return "$rate Hz"
 }
 

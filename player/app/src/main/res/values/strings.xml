@@ -5,6 +5,14 @@
     <string name="display_active">Display signal · %1$s</string>
     <string name="display_output">Output mode</string>
     <string name="display_rotation">System rotation</string>
+    <string name="display_custom">Custom…</string>
+    <string name="display_width">Width (px)</string>
+    <string name="display_height">Height (px)</string>
+    <string name="display_hz">Refresh rate (Hz)</string>
+    <string name="display_match">Enter an output mode supported by Android.</string>
+    <string name="ram_available">RAM available / total · %1$s</string>
+    <string name="device_uptime">Uptime · %1$s</string>
+    <string name="usb_devices">USB devices · %1$s</string>
     <string name="display_auto">Automatic</string>
     <string name="display_apply">Apply</string>
     <string name="display_applied">Display settings applied.</string>
@@ -39,7 +47,7 @@
     <string name="cms_player_key_invalid">Use 4 to 64 letters, digits, hyphens or underscores.</string>
     <string name="use_start_url">Use this start URL</string>
     <string name="cert_title">Server certificate</string>
-    <string name="cert_help">For a private server, use the Player release prepared for your site or ask your device administrator to install the site CA in Android system trust. Get the public root certificate from Server Config or USB export and verify its SHA-256 fingerprint against the setup handover. Then run Check HTTPS for the server URL.</string>
+    <string name="cert_help">Use Server certificate in Player Config to upload the exported NanoPi CA. On a prepared R1, insert the USB drive and briefly press CERT while the Player is running. Check the SHA-256 from office setup. The Player must be managed and configured for this site.</string>
     <string name="cert_enter_url">Enter the HTTPS start URL first.</string>
     <string name="cert_check">Check HTTPS</string>
     <string name="cert_checking">Checking HTTPS …</string>

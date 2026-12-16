@@ -210,3 +210,10 @@ p[role=status] {
 #screenshot-image { display: block; width: 100%; margin-top: .75rem; border-radius: .4rem; }
 :where(button, input, select, summary):focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
 footer a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+.certificate-hash { display: block; overflow-wrap: anywhere; margin-bottom: 1rem; }
+#certificate-upload input[type="file"] { width: 100%; min-width: 0; }
+
+#manual-signal { min-inline-size:0; border:0; padding:0; margin:.75rem 0; }
+#manual-signal legend { padding:0; font-weight:650; }
+#manual-signal p { font-size:.875rem; }

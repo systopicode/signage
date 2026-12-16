@@ -31,7 +31,23 @@ done
 install -m 644 "$source_dir/agent/signage-agent.py" "$install_dir/agent/signage-agent.py"
 (
     cd "$source_dir"
-    /usr/bin/python3 -BEs -c 'import sys; from pathlib import Path; from fluxo.media import atomic_write; from fluxo.theme import config_template; atomic_write(sys.argv[1], config_template(Path("status.html")), 0o644)' "$install_dir/status.html"
+    /usr/bin/python3 -BEs - "$install_dir" <<'PY'
+import sys
+from pathlib import Path
+from fluxo.media import atomic_write
+from fluxo.theme import config_template, player_config_assets
+
+target = Path(sys.argv[1])
+assets = player_config_assets()
+if not all(assets.get(name) for name in ("player-ui.js", "player-ui.css")):
+    raise SystemExit("Missing trusted Player Config assets.")
+atomic_write(target / "fluxo/config_assets.py", "PLAYER_ASSETS = " + repr(assets) + "\n", 0o644)
+atomic_write(target / "status.html", config_template(Path("status.html")), 0o644)
+PY
+)
+(
+    cd "$install_dir"
+    /usr/bin/python3 -BEs -c 'from pathlib import Path; from fluxo.release import record_install; record_install(Path.cwd())'
 )
 if ! getent hosts "$(hostname)" >/dev/null; then
     (

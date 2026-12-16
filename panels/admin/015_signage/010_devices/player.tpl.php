@@ -6,6 +6,7 @@ use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Hub\Maintenance;
+use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Hub\ScreenshotRoutes;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -20,7 +21,8 @@ $node = $player->relationId('node');
 $options = Field::pageOptions($pages->pages, null, $server !== null ? 'Choose a page' : '— none —');
 $editUrl = $node !== null ? \http::$root . 'admin/pages/?id=' . (int) $node : null;
 $active = $server?->activeVersion;
-$serverVersion = $server !== null ? (new ServerState($server))->plays() : '—';
+$state = $server !== null ? new ServerState($server) : null;
+$serverVersion = $state?->plays() ?? '—';
 $seen = $player->reported;
 $published = $active !== null ? ($this->publishedPlayers($server, $active)[(string) $player->key] ?? null) : null;
 $publishedNode = $published['node'] ?? null;
@@ -33,6 +35,7 @@ $actor = Signage::mayOperateDevices() ? Signage::userId() : null;
 $grant = $actor === null ? null : Maintenance::target($player);
 $maintenance = $actor === null || $grant === null ? null : Maintenance::view($player, $actor);
 $displayModes = $seen['display_modes'] ?? [];
+$controls = $grant !== null && ($seen['playback_controls'] ?? false);
 $busy = ($maintenance['state'] ?? '') === 'pending';
 $commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
     '<button type="button" data-cms-action class="button" data-kind="player" data-object_id="%d" %s data-command="%s"><i class="cmsIcon cmsIcon-%s" aria-hidden="true"></i><span>%s</span></button>',
@@ -49,19 +52,28 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 );
 ?>
 <header class="signageHead">
-    <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><?= $e($player->name) ?></h1>
+    <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><span title="<?= $e($player->name) ?>"><?= $e($player->name) ?></span></h1>
     <span class="signageState"><?= Signage::playerDot($player) ?><?= $e($status) ?></span>
     <?php if ($playerConfig !== null) { ?>
         <a class="button" href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Player Config</span></a>
     <?php } ?>
 </header>
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
-    <header><h2>Page assignment</h2></header>
+    <header><h2>Publish</h2></header>
     <main>
         <?php if ($server !== null && $node === null) { ?>
-            <p class="tagsHint">Choose the page for this screen, then publish it. You can check what the player actually loads under Screen.</p>
+            <p class="tagsHint">Choose the page for this screen.</p>
         <?php } ?>
-        <form class="fieldGrid is-stack" action="publishAssignment" method="put">
+        <?php if ($server !== null) {
+            echo Field::publication([
+                ['file', 'Assigned page', $pages->label($node) ?: 'Choose a page', $node ? 'Last edited · ' . ActivityView::reported($pages->pages[$node]['modified'] ?? null) : ''],
+                ['server', 'Server · ' . $server->name, $serverVersion, $state->transfer() ?: ($state->wanted() !== '—' ? $state->wanted() : 'Last reported version')],
+                ['desktop', $playbackLabel, ($reportedPage ?? 'No confirmed page') . (!empty($seen['version']) ? ' · v' . (int) $seen['version'] : ''),
+                    isset($seen['playingSince']) && Intake::confirms($player, (int) ($server->reported['active'] ?? 0)) ? 'Observed since ' . ActivityView::reported($seen['playingSince']) : 'Last reported playback'],
+            ], $state->transfer() !== '');
+        } ?>
+        <form class="fieldGrid is-stack" action="publishAssignment" method="put" data-confirm="<?= $e('Publish all assigned pages for all players on ' . $server?->name . '?') ?>"
+            onsubmit="if (!confirm(this.dataset.confirm)) { event.stopImmediatePropagation(); return false; }">
             <?php if ($server === null) { ?>
                 <?= Field::select('Page to display', 'node', $node ?? '', $options) ?>
             <?php } else { ?>
@@ -76,8 +88,9 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                 </label>
                 <input type="hidden" name="value" value="<?= (int) $node ?>">
                 <div class="cmsChoices" id="assignment-pages-<?= (int) $player->id ?>" aria-live="polite"></div>
+                <p class="tagsHint">Only this assignment changes. All assigned pages on <?= $e($server->name) ?> publish together.</p>
                 <div class="cmsBoxActions is-start">
-                    <button class="button submit" type="submit"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish to players</span></button>
+                    <button class="button submit" type="submit"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
                     <?php if ($editUrl !== null) { ?><a class="button ajax" href="<?= $e($editUrl) ?>"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i><span>Edit page</span></a><?php } ?>
                 </div>
             <?php } ?>
@@ -114,6 +127,11 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="screenshot" data-focus-id="maintenance-screenshot"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Take screenshot</span></button>
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="startDemo" data-focus-id="maintenance-start-demo"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start demo</span></button>
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="endDemo" data-focus-id="maintenance-end-demo"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-stop" aria-hidden="true"></i><span>End demo</span></button>
+                <?php if ($controls) { ?>
+                    <?php foreach (['play' => ['play', 'Resume playback'], 'reload' => ['arrows-rotate', 'Reload']] as $operation => [$icon, $label]) { ?>
+                        <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
+                    <?php } ?>
+                <?php } ?>
             </div>
             <?php if ($maintenance !== null) { ?>
                 <p class="tagsHint" role="status"><?= $e(match ($maintenance['state']) {
@@ -153,6 +171,12 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <summary><h2>Player settings</h2></summary>
             <div class="cmsBoxBody fieldGrid is-stack">
                 <?= Field::text('Player name', 'name', $player->name) ?>
+                <?php if ($controls) { ?>
+                    <div class="field"><span>Reported device name</span><div><?= $e($seen['label'] ?? '—') ?></div></div>
+                    <div class="cmsBoxActions is-start">
+                        <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Send saved name to player</span></button>
+                    </div>
+                <?php } ?>
                 <?= Field::select('Server', 'server', $player->relationId('server'), $servers) ?>
                 <?= Field::textarea('Notes', 'notes', $player->notes, '') ?>
             </div>
@@ -179,7 +203,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                         </div>
                     <?php } ?>
                     <?php if ($grant !== null && $displayModes !== []) { ?>
-                        <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay">
+                        <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
                             <div class="cmsBoxSplit">
                                 <label class="field"><span>Output mode</span>
                                     <select name="mode" required>
@@ -187,6 +211,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                                         <?php foreach ($displayModes as $mode) { ?>
                                             <option value="<?= $e($mode['key']) ?>"<?= ($seen['preferred_display_mode'] ?? null) === $mode['key'] ? ' selected' : '' ?>><?= (int) $mode['width'] ?> × <?= (int) $mode['height'] ?> · <?= $e(rtrim(rtrim(number_format($mode['millihertz'] / 1000, 3, '.', ''), '0'), '.')) ?> Hz</option>
                                         <?php } ?>
+                                        <option value="custom">Custom…</option>
                                     </select>
                                 </label>
                                 <?php if (isset($seen['display_rotation'])) { ?>
@@ -200,6 +225,14 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                                     </label>
                                 <?php } ?>
                             </div>
+                            <div class="signal-fields">
+                                <div class="cmsBoxSplit">
+                                    <label class="field"><span>Width (px)</span><input name="width" type="number" min="1" max="16384"></label>
+                                    <label class="field"><span>Height (px)</span><input name="height" type="number" min="1" max="16384"></label>
+                                    <label class="field"><span>Refresh rate (Hz)</span><input name="hz" type="number" step="0.001" min="1" max="1000"></label>
+                                </div>
+                                <p class="tagsHint">Enter a signal reported by this Player. Android cannot create additional HDMI modes.</p>
+                            </div>
                             <div class="cmsBoxActions is-start">
                                 <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>>Apply to Player</button>
                             </div>
@@ -207,7 +240,11 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                     <?php } elseif ($playerConfig !== null) { ?>
                         <p class="tagsHint">Open CMS maintenance to change this Player’s supported output modes here.</p>
                     <?php } ?>
-                    <?php if ($playerConfig !== null) { ?>
+                    <?php if ($controls && isset($seen['page_scrolling'])) { ?>
+                        <div class="cmsBoxActions is-start">
+                            <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $seen['page_scrolling'] ? 'scrollOff' : 'scrollOn' ?>"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span><?= $seen['page_scrolling'] ? 'Disable' : 'Enable' ?> page scrolling</span></button>
+                        </div>
+                    <?php } elseif ($playerConfig !== null) { ?>
                         <div class="cmsBoxActions is-start">
                             <a class="button" href="<?= $e($playerConfig . '#device-settings') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Change page scrolling</span></a>
                         </div>

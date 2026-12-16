@@ -1,23 +1,28 @@
 """Serve registered Player settings on the appliance's dedicated HTTPS origin."""
+import base64
+import hashlib
 import http.client
+import ipaddress
 import json
 import logging
 import os
 import re
 import threading
 import time
+from functools import cache
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from string import Template
 from urllib.parse import urlsplit
 
 from . import host, network_policy, player_admin
 from .egress import EgressServer
 from .server_config import ServerConfig
-from .theme import player_config_assets
+from .theme import config_template, player_config_assets
 
 ASSETS = {"/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
-ACTIONS = {"/login", "/logout", "/save", "/demo", "/play", "/reload",
+ACTIONS = {"/certificate", "/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
 SCREENSHOT = "/screenshot"
 PLAYBACK_STATUS = "/playback-status"
@@ -30,6 +35,28 @@ PLAYER_COOKIE = "__Host-fluxo"
 MAX_BODY = 256 * 1024
 MAX_SCREENSHOT = 768 * 1024
 MAX_FORM = 4096
+
+
+@cache
+def server_resources():
+    # Only authorize the two fixed blocks from the installed template. Device
+    # values are outside them. Template expansion unescapes literal dollars.
+    template = config_template(Path(__file__).resolve().parents[1] / "status.html")
+    page = Template(template).safe_substitute()
+
+    def digest(tag):
+        body = page.partition(f"<{tag}>")[2].partition(f"</{tag}>")[0]
+        return "'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'"
+
+    return (f"style-src {digest('style')}; script-src {digest('script')}; "
+            "connect-src 'self'; form-action 'self'")
+
+
+def clean_address(peer):
+    try:
+        return str(ipaddress.ip_address(peer)) if isinstance(peer, str) and "%" not in peer else "unknown"
+    except ValueError:
+        return "unknown"
 
 
 class SettingsServer(ThreadingHTTPServer):
@@ -59,11 +86,39 @@ class SettingsServer(ThreadingHTTPServer):
             self.slots.release()
 
 
+class DenialLog:
+    """One budget per service, independent of the number of source addresses."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.start = None
+        self.count = 0
+
+    def record(self, peer, status):
+        with self.lock:
+            now = time.monotonic()
+            if self.start is None or now - self.start >= 60:
+                self.start, self.count = now, 0
+            if self.count >= 12:
+                return
+            self.count += 1
+        logging.warning("fluxo-config-denied peer=%s status=%s", clean_address(peer), status)
+
+
+denials = DenialLog()
+
+
 class SettingsHandler(BaseHTTPRequestHandler):
     timeout = 8
 
     def log_message(self, *_):
         pass
+
+    def peer_address(self):
+        source = self.client_address[0]
+        if source == "127.0.0.1":
+            # Caddy overwrites this field with the direct peer on /config/.
+            source = self.headers.get("X-Fluxo-LAN-Peer")
+        return clean_address(source)
 
     def do_GET(self):
         self.serve()
@@ -105,7 +160,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             length = self.headers.get("Content-Length", "")
             media_type = self.headers.get_content_type()
             if (self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[1-9][0-9]{0,3}", length)
-                    or int(length) > MAX_FORM or media_type != "application/x-www-form-urlencoded"):
+                    or int(length) > (8192 if path == "/certificate" else MAX_FORM) or media_type != "application/x-www-form-urlencoded"):
                 return self.reply(400, b"Invalid form data.")
             if (path not in ACTIONS and path != SCREENSHOT) or url.query:
                 return self.reply(404, b"Unknown Player action.")
@@ -118,8 +173,9 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return self.reply(404, b"Unknown Player settings page.")
         if self.command == "GET" and path in ASSETS:
             asset = self.server.assets.get(path.lstrip("/"))
-            if asset is not None:
-                return self.reply(200, asset, kind=ASSETS[path])
+            if asset is None:
+                return self.reply(503, b"Local Player settings assets are unavailable.")
+            return self.reply(200, asset, kind=ASSETS[path])
         try:
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
         except CookieError:
@@ -146,7 +202,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             if screenshot and (response.headers.get_content_type() != "image/jpeg" or
                                not content.startswith(b"\xff\xd8") or not content.endswith(b"\xff\xd9")):
                 return self.reply(502, b"The Player returned an invalid screenshot.")
-            return self.from_player(response, content, prefix, upstream_prefix)
+            return self.from_player(response, content, prefix, upstream_prefix, path)
         except (OSError, http.client.HTTPException):
             return self.reply(502, b"The Player settings could not be reached.")
         finally:
@@ -166,8 +222,15 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 return self.reply(200, data, kind="application/json")
         return self.reply(404, b"Page not found.")
 
-    def from_player(self, response, content, prefix, upstream_prefix):
+    def from_player(self, response, content, prefix, upstream_prefix, path):
         headers = {}
+        # The Player shares the Server Config origin. Only the local asset
+        # routes can return executable content, even for a pinned Player.
+        kind = "text/plain"
+        if response.status == 200:
+            kind = {"/": "text/html", PLAYBACK_STATUS: "application/json", SCREENSHOT: "image/jpeg"}.get(path, kind)
+        if response.headers.get_content_type() != kind:
+            return self.reply(502, b"Unexpected Player response type.")
         if response.status == 303:
             location = response.getheader("Location", "").removeprefix(upstream_prefix)
             if location != "/" and not (location.startswith("/?") and NOTICE.fullmatch(location[2:])):
@@ -178,15 +241,19 @@ class SettingsHandler(BaseHTTPRequestHandler):
         if session is not None:
             headers["Set-Cookie"] = (f"{COOKIE}={session[1]}; Path={prefix}/; Secure; HttpOnly; "
                                      f"SameSite=Strict; Max-Age={session[2]}")
-        kind = response.headers.get_content_type()
         if kind == "text/html" and not upstream_prefix:
             def relative(match):
-                path = match[2].decode()
-                return match[1] + b'=".' + match[2] + b'"' if path in ASSETS or path in ACTIONS else match[0]
+                target = match[2].decode()
+                return match[1] + b'=".' + match[2] + b'"' if target in ASSETS or target in ACTIONS else match[0]
             content = ATTR.sub(relative, content)
-        return self.reply(response.status, content, headers, kind)
+        return self.reply(response.status, content, headers, kind, player_prefix=prefix)
 
-    def reply(self, status, content, headers=None, kind="text/plain", *, server_page=False):
+    def reply(self, status, content, headers=None, kind="text/plain", *, server_page=False, player_prefix=None):
+        # Android reports an unsuccessful login with a redirect but no new session.
+        failed_login = (status == 303 and self.command == "POST" and self.path.endswith("/login")
+                        and not (headers or {}).get("Set-Cookie", "").endswith("Max-Age=900"))
+        if status in (401, 403, 429) or failed_login:
+            denials.record(self.peer_address(), 401 if failed_login else status)
         self.send_response(status)
         self.send_header("Content-Type", kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
         self.send_header("Content-Length", str(len(content)))
@@ -194,10 +261,16 @@ class SettingsHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         # Safari needs an explicit same-origin policy to send Origin on form POSTs.
         self.send_header("Referrer-Policy", "same-origin")
-        resources = ("style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';"
-                     if server_page else "style-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self';")
-        self.send_header("Content-Security-Policy", "default-src 'none'; " + resources
-                         + " frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+        resources = "form-action 'none'"
+        if server_page:
+            resources = server_resources()
+        elif player_prefix and kind == "text/html":
+            # Both host and prefix were checked against the route registry.
+            scope = f"https://{self.headers['Host']}{player_prefix}/"
+            resources = (f"style-src {scope}player-ui.css; script-src {scope}player-ui.js; "
+                         f"img-src blob:; connect-src {scope}; form-action {scope}")
+        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
+                         + resources)
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()

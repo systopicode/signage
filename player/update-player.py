@@ -49,7 +49,9 @@ def site_trust(binary, apk):
     certificate = re.search(
         r"^\s*resource (0x[0-9a-f]+) raw/fluxo_site_ca\s*\n\s*\(\) \(file\) (res/\S+)", resources, re.M
     )
-    if not certificate:
+    with zipfile.ZipFile(apk) as archive:
+        imported = "assets/site-import.txt" in archive.namelist()
+    if not certificate and not imported:
         if "raw/fluxo_site_ca" in resources:
             raise ValueError("Could not read the APK's bundled site CA.")
         return None
@@ -59,9 +61,15 @@ def site_trust(binary, apk):
     tree = output(binary, "dump", "xmltree", "--file", config[1], str(apk))
     hosts = re.findall(r"^\s*T: '([a-z0-9.-]+)'$", tree, re.M)
     if (len(hosts) != 1 or "includeSubdomains=false" not in tree
-            or not re.search(rf"^\s*A: src=@{certificate[1]}\s*$", tree, re.M)):
+            or (certificate and not re.search(rf"^\s*A: src=@{certificate[1]}\s*$", tree, re.M))):
         raise ValueError("The APK's site CA must belong to one exact HTTPS host.")
     with zipfile.ZipFile(apk) as archive:
+        if imported:
+            host, _, fingerprint = archive.read("assets/site-import.txt").decode("ascii").partition(" ")
+            if (certificate or host != hosts[0] or not re.fullmatch("[0-9a-f]{64}", fingerprint)
+                    or "E: pin-set " not in tree or 'A: src="user"' not in tree):
+                raise ValueError("Invalid site import profile.")
+            return hosts[0], fingerprint, "import"
         fingerprint = hashlib.sha256(archive.read(certificate[2])).hexdigest()
     return hosts[0], fingerprint
 
@@ -71,6 +79,8 @@ def verify_site_trust(binary, installed, update, remote):
     new = site_trust(binary, update)
     if old and (not new or new[0] != old[0]):
         raise ValueError(f"The update must keep the private HTTPS trust for {old[0]}.")
+    if new and len(new) == 3 and old != new:
+        raise ValueError("Prepare the new CA during on-site setup before switching to an import-only release.")
     if new and remote:
         options, host, _folder = remote
         site_certificate = ssl.PEM_cert_to_DER_cert(output("ssh", *options, host, "cat", SITE_CA).strip())

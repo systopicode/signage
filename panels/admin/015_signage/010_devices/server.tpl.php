@@ -8,6 +8,7 @@ use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Hub\Endpoint as HubEndpoint;
 use Systopic\Signage\Hub\ManagedPlayers;
+use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Hub\Pairing;
 use Systopic\Signage\Hub\ScreenshotRoutes;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
@@ -19,7 +20,8 @@ $server = $this->server;
 $mayOperate = Signage::mayOperateDevices();
 $siteOrigin = ScreenshotRoutes::applianceOrigin($server);
 $players = $this->devices->playersOf($server);
-$hasAssignments = array_any($players, fn($player): bool => isset($this->pages->pages[(int) $player->relationId('node')]));
+$assignedPlayers = $this->devices->assignedPlayers($server, $this->pages);
+$hasAssignments = $assignedPlayers !== [];
 [$statusClass, $status] = Signage::serverStatus($server);
 $canPair = Pairing::available($server);
 $published = $server->activeVersion !== null ? $this->publishedPlayers($server, $server->activeVersion) : [];
@@ -58,7 +60,7 @@ $commandButton = static fn(string $command, string $label, string $confirm, stri
 $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoint) === '' ? HubEndpoint::url() : (string) $server->hub->endpoint;
 ?>
 <header class="signageHead">
-    <h1><i class="cmsIcon cmsIcon-server"></i><?= $e($server->name) ?></h1>
+    <h1><i class="cmsIcon cmsIcon-server"></i><span title="<?= $e($server->name) ?>"><?= $e($server->name) ?></span></h1>
     <span class="signageState"><?= Signage::serverDot($server) ?><?= $e($canPair ? 'Waiting for connection' : $status) ?></span>
     <?php if ($siteOrigin !== null) { ?>
         <a class="button" href="<?= $e($siteOrigin . '/config/') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Server Config</span></a>
@@ -185,10 +187,18 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <header>
         <h2>Publish</h2>
         <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="publish"
-            data-confirm="Publish the assigned pages for all players on this server?"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish to players</span></button>
+            data-confirm="Publish all assigned pages for all players on <?= $e($server->name) ?>?"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
     </header>
     <main class="fieldGrid is-stack">
-        <div class="field"><span>Active on server</span><div><?= $activeVersion !== '—' ? $e($activeVersion) : 'Nothing published yet' ?></div></div>
+        <p class="tagsHint"><?= \Systopic\Signage\Gui\Publication::NOTICE ?></p>
+        <?= Field::publication([
+            ['file', 'CMS', count($assignedPlayers) . ' of ' . count($players) . ' players assigned', 'All assigned pages in one version'],
+            ['server', $statusClass === 'is-online' ? 'Active on server' : 'Last reported on server',
+                $activeVersion === '—' ? 'No active version reported' : $activeVersion,
+                isset($server->reported['activeSince']) ? 'Observed since ' . ActivityView::reported($server->reported['activeSince']) : ''],
+            ['desktop', 'Playback confirmed', count(array_filter($assignedPlayers, static fn($p) => Intake::confirms($p, $activeNumber)))
+                . ' of ' . count($assignedPlayers), 'Assigned players on the active version'],
+        ], $state->transfer() !== '') ?>
         <?php if ($nextVersion !== null && $nextVersion !== $activeVersion) { ?>
             <div class="field"><span>Waiting to activate</span><div><?= $e($nextVersion) ?></div></div>
         <?php } ?>
@@ -235,11 +245,11 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="build"
                         data-confirm="Build a new version of this server? It exports the pages of its players. The first build copies all media and can take minutes." title="Prepare a version to preview before publishing"<?= $players === [] ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-hammer" aria-hidden="true"></i><span>Build version</span></button>
                     <?php if (($n = $state->activatable()) !== null) { ?>
-                        <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this server now? Its players reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
+                        <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this server now? All players on this server reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
                     <?php } ?>
                     <?php if (($n = $state->rollBackTo()) !== null) { ?>
                         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-number="<?= $n ?>"
-                            data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?>? The server downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
+                            data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?> for all players on this server? The server downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
                     <?php } ?>
                     <?php if ($consolidatable) { ?>
                         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="consolidate"
@@ -303,11 +313,11 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                                     <?php } ?>
                                     <td class="icons" data-table-inline><ul>
                                         <?php $confirm = $server->autoActivate
-                                            ? "Deliver v$n to this server? It plays it as soon as it is checked."
-                                            : "Deliver v$n to this server? It fetches it; Activate plays it."; ?>
+                                            ? "Deliver v$n for all players on this server? It plays it as soon as it is checked."
+                                            : "Deliver v$n for all players on this server? It fetches it; Activate plays it."; ?>
                                         <?php if ($server->contentOnly && $n < $activeNumber && !$requested) { ?>
                                             <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>" aria-label="Restore v<?= $n ?>" data-focus-id="restore-v<?= $n ?>"
-                                                data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?>? The server verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
+                                                data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?> for all players on this server? The server verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
                                         <?php } elseif (!$isActive && !$onServer && !$requested) { ?>
                                             <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>"
                                                 data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>"><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i><span>Deliver</span></button></li>
@@ -391,6 +401,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     <?= ActivityView::commands(Activity::commandsOf($this->scope, (int) $server->id), $link) ?>
                 </div>
                 <?php $this->withView('events'); ?>
+                <?php if ($server->contentOnly && \Systopic\System\Auth\Session::isSuperuser()) $this->withView('denials'); ?>
             </div>
         </details>
     </main>

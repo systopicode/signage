@@ -15,7 +15,7 @@ use Systopic\Db\Scope;
  */
 final class PageChoice
 {
-    /** @var array<int, array{node: int, parent: int, label: string, depth: int}> in tree order */
+    /** @var array<int, array{node: int, parent: int, label: string, depth: int, modified: ?string}> in tree order */
     public array $pages = [];
 
     public static function of(Scope $scope): self
@@ -42,7 +42,7 @@ final class PageChoice
             foreach ($children as $row) {
                 $node = (int) $row['node'];
                 $label = trim((string) $row['label']);
-                $choice->pages[$node] = ['node' => $node, 'parent' => $parent, 'label' => $label !== '' ? $label : '#' . $node, 'depth' => $depth];
+                $choice->pages[$node] = ['node' => $node, 'parent' => $parent, 'label' => $label !== '' ? $label : '#' . $node, 'depth' => $depth, 'modified' => $row['modified']];
                 $walk($node, $depth + 1);
             }
         };

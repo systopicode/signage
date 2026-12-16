@@ -60,6 +60,8 @@ class PlayerActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val officeDisplay by lazy { OfficeDisplayControls(this, handler, settings) { kiosk.ownsDevice } }
     private var officeRevision = -1L
+    private var siteCertificate: SiteCertificate? = null
+    private var certWatcher: Thread? = null
     private var officeProfile: PlayerOfficeProfile? = null
     private var playerWeb: PlayerWeb? = null
     @Volatile private var cmsPlayback: CmsPlaybackReport? = null
@@ -130,6 +132,7 @@ class PlayerActivity : Activity() {
                     } else getString(summary.label) to summary.style
                 },
                 metrics = metrics,
+                certificate = siteCertificate ?: return,
                 viewport = { playbackArea },
                 cmsPlayback = { cmsPlayback },
                 capture = { reply -> handler.post { executeCommand(PlayerCommand.Screenshot, reply) } },
@@ -164,7 +167,7 @@ class PlayerActivity : Activity() {
     private val maintenanceWorker = Executors.newSingleThreadExecutor()
     private var playback: PlaybackView? = null
     private var screen = Screen.Setup
-    private var dialog: AlertDialog? = null
+    private var dialog: android.app.Dialog? = null
     private var lastServiceTapAt = 0L
     private var serviceTaps = 0
     private val firstServiceTap = PointF()
@@ -235,6 +238,7 @@ class PlayerActivity : Activity() {
     @Suppress("DEPRECATION") // API 30–34 needs an explicit edge-to-edge window for the player.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Integrity.start(applicationContext)
         panels = PlayerPanels(this, ::showWebsite)
         settings = PlayerSettings(this)
         kiosk = KioskMode(this)
@@ -292,7 +296,12 @@ class PlayerActivity : Activity() {
         handler.removeCallbacks(openPlayerWeb)
         playerWeb?.stop()
         playerWeb = null
+        certWatcher?.interrupt()
         officeProfile = runCatching { PlayerOfficeProfile.read(this) }.getOrNull()
+        siteCertificate = officeProfile?.let { SiteCertificate(applicationContext, it) }
+        certWatcher = siteCertificate?.watch { message ->
+            handler.post { if (foreground) Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        }
         if (officeProfile != null) {
             handler.post(openPlayerWeb)
             if (kiosk.ownsDevice) {
@@ -305,7 +314,14 @@ class PlayerActivity : Activity() {
     private fun updateOfficeWallpaper() {
         if (officeProfile == null || !kiosk.ownsDevice) return
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        val size = PlayerBranding.wallpaperSize(DeviceProfile.displayMode(this), portrait)
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            windowManager.maximumWindowMetrics.bounds else null
+        val mode = DeviceProfile.displayMode(this)
+        val size = PlayerBranding.wallpaperSize(
+            bounds?.width() ?: mode?.physicalWidth ?: 1920,
+            bounds?.height() ?: mode?.physicalHeight ?: 1080,
+            portrait,
+        )
         maintenanceWorker.execute { PlayerBranding.installWallpaper(applicationContext, size) }
     }
 
@@ -315,6 +331,19 @@ class PlayerActivity : Activity() {
             return
         }
         when (action) {
+            "/certificate" -> {
+                val cert = siteCertificate ?: return reply("Office setup required.")
+                maintenanceWorker.execute { reply(cert.upload(fields["certificate"].orEmpty())) }
+            }
+            "/site-label" -> {
+                val label = fields["label"].orEmpty().trim()
+                if (label.length !in 1..80 || label.any { it.isISOControl() }) {
+                    reply("Invalid device name.")
+                    return
+                }
+                settings.setLabel(label)
+                reply(null)
+            }
             "/playback-scroll" -> {
                 setPageScrolling(fields["scroll"] == "1")
                 reply(null)
@@ -560,8 +589,12 @@ class PlayerActivity : Activity() {
                     profile.displayWidth, profile.displayHeight, "%.1f".format(profile.displayRefreshHz),
                 ))
                 val reading = metrics.read()
+                panels.body(this, getString(R.string.device_uptime, reading.uptime))
+                panels.body(this, getString(R.string.ram_available, reading.memory))
+                panels.body(this, getString(R.string.usb_devices, reading.usb))
                 panels.body(this, getString(R.string.cpu_temperature, reading.temperatureText))
                 panels.body(this, getString(R.string.storage_used, reading.storageText))
+                panels.body(this, "Software integrity · " + Integrity.label)
                 panels.body(this, getString(R.string.patch_level, profile.securityPatch.ifEmpty { getString(R.string.unknown) }))
                 if (profile.television) panels.body(this, getString(R.string.tv_mode))
                 if (kiosk.locked) panels.body(this, getString(
@@ -682,23 +715,52 @@ class PlayerActivity : Activity() {
         panels.body(fields, getString(R.string.display_active, active)).setTextColor(getColor(
             if (state.activeMode == null) R.color.fluxo_status_warning else R.color.fluxo_status_good,
         ))
-        val output = panels.select(fields, R.string.display_output, options,
+        val output = panels.select(fields, R.string.display_output, options + getString(R.string.display_custom),
             keys.indexOf(state.selectedMode).coerceAtLeast(0))
+        val manual = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        fields.addView(manual)
+        val number = InputType.TYPE_CLASS_NUMBER
+        val width = panels.field(manual, R.string.display_width, R.string.display_width, number, 5)
+        val height = panels.field(manual, R.string.display_height, R.string.display_height, number, 5)
+        val hz = panels.field(manual, R.string.display_hz, R.string.display_hz,
+            number or InputType.TYPE_NUMBER_FLAG_DECIMAL, 8)
+        state.activeMode?.let {
+            width.setText(it.physicalWidth.toString())
+            height.setText(it.physicalHeight.toString())
+            hz.setText(it.officeRate().removeSuffix(" Hz"))
+        }
+        output.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>, item: View?, position: Int, id: Long) {
+                manual.visibility = if (position == keys.size) View.VISIBLE else View.GONE
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>) = Unit
+        }
         val rotation = state.rotation?.let { current ->
             panels.select(fields, R.string.display_rotation, OfficeRotation.entries.map { it.label(state.activeMode) },
                 current.ordinal)
         }
         val scroll = android.widget.ScrollView(this).apply { addView(fields) }
-        openDialog(AlertDialog.Builder(this).setTitle(R.string.display_title).setView(scroll)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.display_title).setView(scroll)
             .setNegativeButton(R.string.close_dialog, null)
-            .setPositiveButton(R.string.display_apply) { _, _ ->
-                val value = rotation?.let { OfficeRotation.entries[it.selectedItemPosition].rotation.toString() }
-                officeDisplay.apply(keys[output.selectedItemPosition], value) { error ->
-                    if (!isDestroyed) {
-                        Toast.makeText(this, error ?: getString(R.string.display_applied), Toast.LENGTH_LONG).show()
-                    }
-                }
-            }.create())
+            .setPositiveButton(R.string.display_apply, null).create()
+        openDialog(dialog)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val rate = hz.text.toString().replace(',', '.').toDoubleOrNull()
+            val mode = keys.getOrNull(output.selectedItemPosition) ?: state.modes.firstOrNull {
+                it.physicalWidth == width.text.toString().toIntOrNull() &&
+                    it.physicalHeight == height.text.toString().toIntOrNull() &&
+                    rate != null && kotlin.math.abs(it.refreshRate - rate) < 0.00051
+            }?.officeKey()
+            if (mode == null) {
+                hz.error = getString(R.string.display_match)
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            val value = rotation?.let { OfficeRotation.entries[it.selectedItemPosition].rotation.toString() }
+            officeDisplay.apply(mode, value) { error ->
+                if (!isDestroyed) Toast.makeText(this, error ?: getString(R.string.display_applied), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun showCertificateCheck(input: String) {
@@ -851,15 +913,21 @@ class PlayerActivity : Activity() {
             showSetup()
             return
         }
-        val input = panels.pinEntry().apply { imeOptions = EditorInfo.IME_ACTION_DONE }
-        val prompt = AlertDialog.Builder(this).setTitle(R.string.pin_prompt)
-            .setView(insetField(input)).setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.unlock, null).create()
+        lateinit var input: EditText
+        lateinit var unlock: Button
+        val prompt = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
+        prompt.setContentView(panels.page(R.string.settings, footerVersion = DeviceProfile.appVersion(this), linkWebsite = false) {
+            input = panels.field(this, R.string.pin_prompt, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+            input.imeOptions = EditorInfo.IME_ACTION_DONE
+            unlock = panels.button(this, R.string.unlock, true) {}
+            panels.button(this, R.string.cancel) { prompt.cancel() }
+        })
         prompt.setCanceledOnTouchOutside(false)
-        prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         input.requestFocus()
         openDialog(prompt)
-        val unlock = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
+        prompt.window?.setLayout(-1, -1)
         unlock.setOnClickListener { button ->
             if (!button.isEnabled) return@setOnClickListener
             button.isEnabled = false
@@ -1007,14 +1075,15 @@ class PlayerActivity : Activity() {
         if (!reconnecting) retrySeconds = 2
         playbackStatus = R.string.state_loading
         playbackMessage = null
-        show(Screen.Checking, panels.page(R.string.app_name,
-            getString(if (draft == null) R.string.state_loading else R.string.state_checking)) {
-            if (address == demoAddress) {
-                panels.button(this, R.string.exit_demo, action = ::endDemo)
-            } else if (draft != null || settings.deviceId == null) {
+        val loading = when {
+            address == demoAddress -> panels.splash(::endDemo)
+            draft == null && settings.deviceId != null -> panels.splash()
+            else -> panels.page(R.string.app_name,
+                getString(if (draft == null) R.string.state_loading else R.string.state_checking)) {
                 panels.button(this, R.string.cancel) { cancelLoading(address) }
             }
-        })
+        }
+        show(Screen.Checking, loading)
         val view = createPlaybackView(address, playbackCallbacks, externalHosts = external?.hosts,
                                       restrictToOrigin = officeProfile != null && external == null) ?: run {
             pending = null
@@ -1401,7 +1470,7 @@ class PlayerActivity : Activity() {
         }
     }
 
-    private fun openDialog(prompt: AlertDialog, onDismiss: () -> Unit = {}) {
+    private fun openDialog(prompt: android.app.Dialog, onDismiss: () -> Unit = {}) {
         captureGeneration++
         dialog = prompt
         prompt.setOnKeyListener { _, key, _ -> consumesKioskVolumeKey(key) }
@@ -1413,11 +1482,6 @@ class PlayerActivity : Activity() {
         }
         prompt.show()
         updateWindow()
-    }
-
-    private fun insetField(field: EditText) = FrameLayout(this).apply {
-        setPadding(panels.dp(24), panels.dp(8), panels.dp(24), 0)
-        addView(field, FrameLayout.LayoutParams(-1, -2))
     }
 
     private fun validatedId(field: EditText): String? {
@@ -1523,6 +1587,7 @@ class PlayerActivity : Activity() {
         detachPlayback()
         handler.removeCallbacksAndMessages(null)
         pinWorker.shutdownNow()
+        certWatcher?.interrupt()
         maintenanceWorker.shutdownNow()
         gatewayDiscovery.close()
         playerContact.close()

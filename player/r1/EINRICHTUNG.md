@@ -1,8 +1,50 @@
 # R1 V3 · Vom Mac direkt auf die eMMC
 
-**Keine microSD erforderlich.** Dieser Testassistent ist für den vorhandenen R1 V3 mit 32 GB eMMC und Armbian vorgesehen. Das Ziel ist die Grafikvorschau von Insel 02. Für die vollständige Player Config, CMS-Kopplung und Offline-Wiedergabe ist weitere Entwicklung nötig.
+**Keine microSD erforderlich.** Die USB-Neuinstallation verwendet [Armbian Ubuntu 26.04 Minimal für R1 V3](https://armbian.com/boards/youyeetoo-r1-v3), Vendor-Kernel 6.1.172. Die Debian-Referenz bleibt per LAN nutzbar. Die native Chromium-DEB kommt aus Armbians Desktop-Paketquelle. Bei fehlendem Paket stoppt der Assistent. Dieser Assistent ist für den vorhandenen R1 V3 mit 32 GB eMMC und Armbian vorgesehen. Die Player-Software startet mit der gewählten HTTPS-Seite. Für die CMS-Kopplung nach der Installation die Schritte unter **CMS verbinden** ausführen.
 
-## Morgen starten
+## Anschluss am Mac
+
+Der USB-Stick ist kein Startmedium für die Installation. Das Abbild kommt vom Mac und der R1 startet im Betrieb von der internen eMMC. Für die USB-C-Buchse des Mac braucht man einen Adapter mit USB-A-Buchse und ein eigenes **USB-A-auf-A-Flashkabel** für den blauen OTG-Anschluss. Nur im Gerätemodus anschließen. Für einen [Mac wurde diese Anschlussart am R1 V3 beschrieben](https://forum.youyeetoo.com/t/official-release-of-armbian-on-youyeetoo-r1-v3/778). Das [ALLNET 158949](https://shop.allnet.de/Rock-Pi-Kabel-USB-zbh.-USB-3.0-Male-Type-A-to-A-1-5m/158949) ist ein Kandidat für den Einkauf. Die Kombination muss am R1 noch getestet werden.
+
+Der Assistent prüft das vorhandene R1-Armbian-Layout. Bei fabrikneuem Android, leerem oder unbekanntem Speicher ist die automatische Geräteerkennung noch nicht freigegeben. Bei Ablehnung nichts löschen.
+
+## Startbild und Desktop
+
+Die Einrichtung auf eMMC sichert die ursprüngliche Startkonfiguration unter `/boot/armbianEnv.txt.before-fluxo`. Sie reduziert Kernel- und Dienstmeldungen und blendet den Textcursor aus. Meldungen des Bootloaders und wichtige Fehler können weiterhin sichtbar sein. Die Protokolle bleiben zugänglich. Die X11-Sitzung von `signage` setzt das Fluxo-Motiv zentriert als Hintergrund. Beim Start der Player-Software wird es an die aktuelle Ausrichtung angepasst. Die 3840 × 3840 große Vorlage trägt das Logo in der Mitte und deckt beide UHD-Ausrichtungen ab.
+
+## R1 mit frischem Ubuntu einrichten
+
+Den Player per LAN direkt an den Mac anschließen. Für die Ersteinrichtung nur den Direktanschluss mit Internetfreigabe oder ein isoliertes Testnetz verwenden. Monitor und Netzteil anschließen. Am Mac sucht der Assistent ein persönliches Ed25519-Schlüsselpaar zuerst unter `~/.ssh/id_ed25519`, dann unter `~/.ssh/fluxo_admin`. Die zugehörige `.pub`-Datei muss vorhanden sein. Den angezeigten Schlüssel vor dem Start prüfen und dasselbe Schlüsselpaar für die Wartung behalten.
+
+1. **R1 einrichten.command** öffnen und **Enter** drücken. Die vier Ziffern des Player-Etiketts eingeben. Die Nummer muss im Geräteverzeichnis für diesen Player reserviert sein. Aus den Ziffern entstehen der Gerätename und das Administratorkonto, beispielsweise `fluxo-1002`. Den Anzeigenamen kannst du mit Enter überspringen. Danach die **Start-URL** eingeben. Verwende eine erreichbare HTTPS-Adresse ohne Passwörter oder geheime Links. Bei einer neuen eMMC-Einrichtung ohne URL erscheint die lokale Einrichtung. Siebenmal auf dieselbe Stelle tippen und mit der PIN anmelden. Bei nicht erreichbarer Startadresse versucht es der Player nach 15 Sekunden erneut. Bei **W** und **U** behält Enter die bisherige Adresse.
+2. Der Mac sucht bis zu 90 Sekunden nach genau einem R1 mit erreichbarem SSH-Zugang. Die Adresse prüfen und mit Enter bestätigen. Ohne Vorschlag startet Enter eine neue Suche. Alternativ die lokale IP eingeben. Schlüssel und Player bestätigen. Den SSH-Fingerabdruck des R1 bei der ersten Verbindung mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` an der Gerätekonsole vergleichen. Bei unerwarteten Änderungen abbrechen. Bei einem frischen Image das [Armbian-Startpasswort](https://docs.armbian.com/getting-started/first-boot-and-login/) `1234` eingeben.
+3. **Enter** schlägt ein **Wartungspasswort** für das Konto mit der Geräte-ID und eine achtstellige **Player-PIN** für die Weboberfläche vor. Mit **E** kannst du beides verdeckt eingeben. Die PIN darf 6 bis 10 Ziffern haben. Beide Angaben unter der Geräte-ID getrennt in Passbolt sichern und erst dann **j** drücken. Keine Bildschirmfotos der Vorschläge teilen. Der Assistent hat keinen Zugriff auf Passbolt.
+4. Der Assistent richtet die deutsche Tastatur, die Zeitzone Europe/Berlin und den öffentlichen Schlüssel des Mac ein. Das Wartungspasswort gilt für die lokale Konsole und für Administratoraufgaben mit sudo. Armbian erhält intern ein zufälliges Root-Passwort, das niemand aufbewahren muss. Nach erfolgreicher Anmeldung mit Schlüssel und sudo schaltet der Assistent SSH auf Schlüsselzugang für das Wartungskonto um. Nach einem zweiten erfolgreichen Zugangstest sperrt er das Root-Passwort und prüft die Sperre. Strom und LAN angeschlossen lassen, bis die Player-Software und der Autostart installiert und geprüft sind und der R1 neu startet.
+5. Nach dem Neustart bis zu zwei Minuten auf die neue Startkennung warten. Der Mac prüft über den bestätigten Geräteschlüssel die installierten Dateien, den Zugang, die Root-Sperre, die PIN-Datei, den Start von eMMC und den Grafikdienst. Die technische **Geräteübergabe** ins Geräteverzeichnis kopieren. Das Wartungspasswort, die PIN und den lokalen Anmeldelink nur vertraulich verwenden. Die Startseite am Monitor und die Touch-Bedienung separat testen.
+
+**Fortsetzen** · Nach einem Verbindungsabbruch beim Neustart zuerst **4** wählen. Adresse und Wartungskonto wie `fluxo-1002` eingeben, bei der sudo-Abfrage das Wartungspasswort verwenden. Bei einer unvollständigen Installation mit bestehendem Konto und bestätigtem Schlüssel **W** wählen. Dieser Schritt wiederholt die Einrichtung der Player-Software und startet das Gerät neu. Wartungspasswort und bestehende PIN bleiben erhalten. **6** öffnet die Player Config. Bei einer älteren Installation ohne PIN zuerst mit **W** aktualisieren. Beim ersten Öffnen der Player Config die PIN im Terminal festlegen. Die Anzeigeeinstellungen sind bereits vor der Kopplung verfügbar.
+
+**Manuelle Anmeldung** · Der geführte Ablauf ist auf das mitgelieferte Armbian-Image beschränkt. Keine parallele Anmeldung im alten Ubuntu-Fenster starten. **M** öffnet die manuelle Anmeldung für andere unterstützte Armbian-Versionen. Dort fragt Armbian selbst nach Root und Administrator. Den Namen `signage` für den Kiosk freilassen. Mit `exit` zurückkehren. Die manuelle Variante richtet den SSH-Schlüssel, die Root-Sperre und die Zugriffsbeschränkung des geführten Ablaufs nicht ein.
+
+## Player Config öffnen
+
+1. Am Mac **R1 einrichten.command → 6** wählen. Für Ubuntu die Frage nach dem alten Debian-Gerät mit **Enter** verneinen. IP-Adresse und Wartungskonto aus der Geräteübergabe eingeben. Im Terminal das Wartungspasswort verwenden.
+2. Der Mac öffnet den Standardbrowser. Dort die **Player-PIN** eingeben. Falls der Browser geschlossen bleibt, den vollständigen Link im Terminal mit **⌘ + Klick** öffnen. Der Zugang gilt zehn Minuten. Den Link vertraulich behandeln. Nach einem Neuladen die Verbindung mit **Strg+C** beenden und **6** erneut wählen.
+
+**Am Touchscreen** auf einem geführten R1 siebenmal zügig auf dieselbe freie Stelle tippen. Zwischen zwei Tipps dürfen höchstens 649 ms liegen. Wischen, längeres Drücken oder ein zweiter Finger unterbrechen die Folge. Die Geräte-PIN über das Zahlenfeld eingeben. **Cancel** kehrt zum Inhalt zurück. Die Anmeldung endet nach einer Minute, die lokale Konfiguration nach drei Minuten. Über **Sign out** die Ansicht jederzeit verlassen.
+
+- **Playback** zeigt Wiedergabestatus, Temperatur, Speicher und das Ergebnis der Paketprüfung beim Start. **Start playback** öffnet die gespeicherte Startseite, **Reload page** lädt die Seite neu.
+- **Device settings** ändert Anzeigename, HTTPS-Startseite, Scrollen und Geräte-PIN. Mit **Save** speichern und die neue Startseite mit **Start playback** aufrufen. Eine neue PIN in Passbolt nachtragen. Die Geräte-ID ist an das Wartungskonto gebunden und bleibt schreibgeschützt.
+- **Display** schaltet den Mauszeiger sofort um. Auflösung, Bildfrequenz und Drehung mit **Apply** testen und innerhalb von 15 Sekunden bestätigen. Sonst stellt der Player die vorherige Ausgabe wieder her. Beim ersten Test alle vier Touch-Ecken prüfen.
+- **Display → Resolution → Custom…** für Sonderformate am HDMI-Ausgang. Breite und Höhe des Eingangssignals in Pixeln sowie die Bildrate in Hz laut LED-Controller eintragen. **Apply** drücken. Nur bei korrektem Bild **Keep changes** wählen. Bei schwarzem Bild abwarten. **Automatic** wählt wieder den bevorzugten Monitormodus.
+- **Screenshot** zeigt am Mac die aktuelle Wiedergabe. Auf dem Touchscreen zeigt **Show last playback image** das Bild unmittelbar vor dem Öffnen der Einstellungen. Die PIN-Eingabe wird so von der Aufnahme ausgenommen.
+- **Maintenance** öffnet das Testbild mit Video und enthält den Zertifikatsimport. Mit **End test pattern** oder **Start playback** zurückkehren. Am Gerät dafür wieder siebenmal tippen und anmelden.
+
+**Ubuntu-Player aktualisieren** · Bei laufendem Player mit eingerichteter PIN im neuen Installationspaket **U** wählen. IP, Wartungskonto und die gewünschte Start-URL eingeben. **U** installiert dabei die mitgelieferte Player-Software. Die Wiedergabe startet kurz neu. Danach öffnet sich der Zugang wie in Schritt 2. Die Installation auf der eMMC, die PIN und die Standortdaten bleiben erhalten. Bei einem Fehler mit **4** die Installation prüfen.
+
+## Ubuntu über USB neu installieren
+
+**Nur für einen Systemwechsel.** Läuft bereits das frische Ubuntu, direkt mit der Einrichtung oben beginnen.
 
 1. **R1 einrichten.command** doppelklicken. **2** eingeben und die Eingabetaste drücken. Der Starter prüft das Armbian-Image, die DEB und die USB-Dateien lokal.
 2. Andere Rockchip-Geräte abziehen. R1 herunterfahren und stromlos machen. Den OTG-Schalter unten auf **1** stellen. Den blauen USB-Anschluss mit dem [dedizierten R1-Datenkabel laut Hersteller](https://wiki.youyeetoo.com/en/r1/burnemmc) an den Mac anschließen. Der Hersteller nennt für den Mac ein USB-A-auf-A-Datenkabel mit USB-C-Adapter. Bei unklarer Belegung zuerst das Kabel prüfen.
@@ -10,20 +52,72 @@
 4. Die angezeigte Größe prüfen und die Sicherung mit **j** starten. Rund 36 GiB auf dem Mac freihalten. Der Assistent liest den eMMC-Nutzerspeicher zweimal. Dieser Vorgang kann länger dauern.
 5. **Erst nach erfolgreicher Sicherung** fordert der Starter zur Eingabe von **R1** auf. Das bestätigt die Neuinstallation und den Verlust des bisherigen Systems. Jede andere Eingabe bricht vor dem Schreiben ab. Strom und USB angeschlossen lassen, bis das neue Image vollständig zurückgelesen und geprüft ist.
 6. Erst nach der Erfolgsmeldung das USB-Datenkabel trennen, R1 ausschalten, OTG wieder auf HOST stellen und mit Monitor und LAN starten. Für die Ersteinrichtung ein isoliertes Testnetz mit Internet oder einen direkt am Mac angeschlossenen Ethernet-Adapter mit Internetfreigabe verwenden.
-7. Die neue IP-Adresse im Starter eingeben. Ohne Tastatur am Board die [Armbian-Erstanmeldung](https://docs.armbian.com/getting-started/first-boot-and-login/) auf dem Mac mit **j** öffnen. Die Geräteidentität am direkten Anschluss prüfen. Das Armbian-Initialpasswort beim ersten Login sofort ändern. Einen Administrator anlegen, den Namen **signage** für den Kiosk freilassen. Mit **exit** zum Assistenten zurückkehren. Bei einer Unterbrechung mit **3** fortsetzen.
-8. Den neuen Administrator angeben und die Installation bestätigen. Das Passwort kann für sudo erneut erforderlich sein. Der Assistent prüft, dass Debian auf der internen eMMC läuft, und richtet die Grafik, Chromium und den Autostart ein. Nach **4/4** kontrolliert neu starten. Insel 02, Wischen, Kapitel, Film und erneuten Start zweimal prüfen.
-
-**Option 1** startet nur die Vorschau auf dem ursprünglichen R1 mit laufender X11-Sitzung und bekanntem SSH-Schlüssel. **Option 3** führt nur den LAN-Teil für das frisch installierte System aus. Beide Wege kommen ohne USB-Schreibzugriff aus.
+7. Der Assistent öffnet die geführte Einrichtung oben. Bei einer Unterbrechung vor dem Anlegen der Konten mit **3**, danach mit **W** fortfahren. Nach dem Neustart die gewählte Seite, Wischen, Kapitel, Film und erneuten Start zweimal prüfen.
 
 ## Wenn etwas schiefgeht
 
 - Bei einer unerwarteten Gerätekennung oder fehlender eMMC-Erkennung anhalten. Die USB-Kennung identifiziert nur die Chipfamilie. Der Starter verlangt zusätzlich R1-Merkmale im Bootbereich und das bekannte GPT-/ext4-Layout. Leere oder anders eingerichtete Boards werden abgewiesen.
 - Bei Schreib- oder Lesefehlern USB und Strom angeschlossen lassen. Meldung und Sicherung aufheben. Keine weiteren Löschversuche starten. Die Sicherung unter `~/Library/Application Support/Fluxo/R1-Backups/` enthält private Gerätedaten und Schlüssel. Sie liegt als unverschlüsseltes Rohabbild in einem privaten lokalen Ordner. Ausschließlich auf einem geschützten Mac aufbewahren. Vollständig geprüfte Sicherungen enthalten `R1-emmc.img` und `SHA256SUMS`. Eine Datei mit Endung `.partial` ist keine abgeschlossene Sicherung.
-- Die Sicherung umfasst den adressierbaren eMMC-Nutzerspeicher einschließlich der dortigen Bootdaten. Separate Hardware-Bootpartitionen und SPI sind ausgenommen. Eine echte Rücksicherung und der erste Start stehen noch aus. Das Schreiben des neuen Images ist keine sichere Löschung aller alten Speicherblöcke.
-- Nach dem Start zeigt `journalctl -b -u fluxo-r1-preview -u lightdm -n 60` die letzten Meldungen. Kühlung vor längeren Tests montieren. Die Vorschau erfordert die erreichbare Staging-Seite.
+- Die Sicherung umfasst den adressierbaren eMMC-Nutzerspeicher einschließlich der dortigen Bootdaten. Separate Hardware-Bootpartitionen und SPI sind ausgenommen. Die Rücksicherung und das Aufspielen über das USB-Flashkabel stehen noch aus. Der Start von der eMMC wurde nach Installation über ein temporäres RAM-System geprüft. Das Schreiben des neuen Images ist keine sichere Löschung aller alten Speicherblöcke.
+- Nach dem Start zeigt `journalctl -b -u fluxo-r1 -u lightdm -n 60` die letzten Meldungen. Kühlung vor längeren Tests montieren. Bei einer nicht erreichbaren Startseite zeigt der Player die lokale Offline-Seite und versucht die Verbindung erneut.
 
 ## Lokale Prüfung und Herkunft
 
-`./R1\ einrichten.command --check` prüft die lokalen Dateien ohne Verbindung zum Gerät. Die Tests `python3 -B test-flash.py` und `python3 -B test-setup.py` benutzen temporäre Dateien und simulierte Geräte.
+`./R1\ einrichten.command --check` prüft die lokalen Dateien ohne Verbindung zum Gerät. Die Tests `python3 -B test-flash.py`, `python3 -B test-first-boot.py` und `python3 -B test-setup.py` benutzen temporäre Dateien und simulierte Geräte.
 
 Das Mac-Paket enthält den mit dem NanoPi-Buildverfahren aus [Rockchip 304f073](https://github.com/rockchip-linux/rkdeveloptool/tree/304f073752fd25c854e1bcf05d8e7f925b1f4e14) erstellten ARM64-Client, den optionalen [RK3588-Loader](https://dl.radxa.com/rock5/sw/images/loader/), den öffentlichen SSH-Schlüssel der Referenz und die über SHA-256 geprüfte, separat unsignierte DEB. Das zuvor signaturgeprüfte Armbian-Image für R1 V3 liegt entweder neben dem Starter oder im Mac-Archiv unter `Downloads/Fluxo-Archiv/R1-2026-12-15`. Keine NanoPi-Firmware auf den R1 schreiben.
+
+## Gemeinsamer Mac-Start
+
+Im Testordner **Fluxo einrichten.command** öffnen. **1** startet den R1-Assistenten.
+Dort startet **2** die USB-Neuinstallation mit Sicherung. **3** richtet frisches Ubuntu über LAN ein. **4** vergleicht die Player-Software und die Dienstdatei mit der geprüften DEB. Beim geführten Konto `fluxo-XXXX` prüft der Assistent zusätzlich den Systemzustand und zeigt die Übergabe erneut. Bei einem abweichenden manuellen Konto bleibt es beim Dateivergleich. Die Prüfung verändert keine Dienste.
+
+Im ersten Menü startet **2** die APK-Einrichtung auf einem Android-Gerät mit
+autorisiertem USB-Debugging. Android muss bereits installiert sein. **3** führt
+zum NanoPi. Dort installiert **2** Debian über USB und **3** nutzt ein frisches Debian mit aktivem Werkzugang. Firmware und Anmeldedaten bleiben gerätespezifisch.
+
+Vor der Systemwahl beide Varianten mit identischer Seite, demselben Monitor
+und derselben Auflösung prüfen. Jeweils zweimal Kaltstart, Touch-Scrollen,
+Animation, HDMI-Neuverbindung und Verbindungsabbruch durchspielen. Temperatur
+und Bildaussetzer zusammen protokollieren. Für den Langzeittest Kühlung montieren.
+Für die CMS-Abnahme zusätzlich die Verbindung und die Wartungsbefehle am Standort prüfen.
+
+### Prüfung beim Start
+
+Die Einrichtung erstellt die SHA-256-Prüfliste aus der geprüften DEB.
+Vor jedem Start der Player-Software prüft systemd die ausgelieferten Dateien.
+Ergebnisse stehen in `journalctl -b -u fluxo-r1`. Eine Warnung
+blockiert die Player-Software nicht. Bei einer Abweichung die separate Prüfung
+im Einrichtungsmenü ausführen. Die Zertifikatsseite läuft getrennt von der Player-Software.
+
+## CMS verbinden
+
+1. Im R1-Assistenten **5** wählen und das Standortzertifikat wie unten beschrieben importieren. Stabile LAN-Adressen für R1 und NanoPi reservieren. Den R1 ins Player-Netz des NanoPi umstecken. Vom Wartungsrechner müssen beide per SSH erreichbar sein. Bei einer geänderten IP die SSH-Gerätekennung erneut mit dem Gerät abgleichen.
+2. **C** wählen, die vierstellige Player-ID, die IP des R1, die NanoPi-ID und dessen LAN-IP eingeben. Die CMS-Zuordnung hat Vorrang vor der gespeicherten Startseite. Der Dienst akzeptiert auf TCP 8765 nur Anfragen von dieser Serveradresse. Der Assistent registriert den Fingerabdruck des Player-Zertifikats beim NanoPi. Die lokale Player Config bleibt über Menü **6** und sieben Berührungen erreichbar.
+3. Im CMS unter **Discovered players** den Player übernehmen, eine Seite zuweisen und alle Seiten des Servers veröffentlichen. Wiedergabe, Seitenpfad, Version und Messwerte kontrollieren. Für die Fernwartung die zeitlich begrenzte Freigabe am NanoPi aktivieren. Screenshot, Demo, Neuladen und die vom Player gemeldeten HDMI-Modi prüfen.
+4. Zum Trennen **C** und statt der NanoPi-ID **AUS** eingeben. Der Player verwendet wieder seine manuelle Startseite. Die Registrierung auf dem NanoPi getrennt entfernen. Beim Standortwechsel zuerst trennen.
+
+## Zertifikat des NanoPi
+
+1. Am NanoPi unter **Server Config → Network and certificate → HTTPS root certificate** die öffentliche CA herunterladen oder mit **USER/CRT** auf einen leeren USB-Stick exportieren. **Der NanoPi löscht beim Export den gesamten Stick.** Den Fingerabdruck mit der bestätigten Übergabe abgleichen.
+2. Am bereits eingerichteten R1 mit Debian 13 oder Ubuntu 26.04 im R1-Assistenten **5** wählen. R1-Adresse und NanoPi-ID eingeben, den Host für die Wiedergabe prüfen und SHA-256 bestätigen. Die SSH-Schlüssel beider Geräte müssen bereits bestätigt sein. Der Assistent installiert bei Bedarf `libnss3-tools` und richtet den Importdienst separat von der Player-Software-DEB ein.
+3. Einen der beiden Wege wählen.
+   - **Stick** am vollständig gestarteten R1 anschließen. **CERT (Recovery)** etwa eine halbe Sekunde drücken und loslassen. Der Dienst liest die Datei `fluxo-1234-ca.crt` mit der tatsächlichen NanoPi-ID aus dem Hauptverzeichnis einer freien FAT-Partition mit Namen `fluxo`. Der Stick wird nur lesend eingehängt. Bereits eingehängte oder mehrdeutige Datenträger werden übersprungen.
+   - **Webupload** über Menüpunkt **6** öffnen. Im Browser mit der **Player-PIN** entsperren, **Maintenance** aufklappen, die öffentliche Datei auswählen und **Verify and import** drücken. Die Verbindung läuft für bis zu zehn Minuten über SSH. Den Link vertraulich behandeln. Nach fünf falschen Eingaben ist die Anmeldung für eine Minute gesperrt. Der R1 speichert für die PIN nur einen gesalzenen Prüfwert unter `/etc/fluxo-r1-pin` mit Dateimodus 0600. Nach einem Neuladen oder bei Zeitablauf die Verbindung mit Strg+C schließen und **6** erneut starten.
+4. Unter **6 → Maintenance → Server certificate** den Eintrag **Imported** prüfen. Bei Problemen Uhrzeit, Gerätenamen, Netzwerk und `journalctl -b -u fluxo-r1-cert` prüfen. Chromium nach dem ersten Import neu starten. Die Start-URL bleibt unverändert. Den Abruf der eigentlichen NanoPi-Seite separat prüfen.
+
+Beide Wege prüfen genau eine öffentliche CA (PEM oder DER bis 4 KiB), den freigegebenen Fingerabdruck und die HTTPS-Antwort des NanoPi. Die CA gilt im [Chromium-Zertifikatsspeicher](https://chromium.googlesource.com/chromium/src/+/main/docs/linux/cert_management.md) des Kioskbenutzers `signage` für TLS. Bei Standortwechsel alte Vertrauenseinträge prüfen und die Freigabe über **5** erneuern.
+
+Beim normalen Einschalten **Recovery freilassen**. Im laufenden System verarbeitet der Dienst nur einen kurzen Druck nach vorherigem Ruhezustand. Ohne geeigneten Stick bleibt die Taste im Player ohne Funktion. Für Android gilt die [Anleitung zur Standort-APK](../README.md#zertifikatsimport-am-verwalteten-r1).
+
+## Installation und Wartung
+
+Ein vollständiges, vertrauenswürdig bezogenes Kit enthält die DEB, die gleichnamige Datei mit Endung `.sig`, den öffentlichen Schlüssel `fluxo-r1-release.pub` und die Einrichtungsdateien. Den privaten Schlüssel niemals auf Geräte oder ins Kit kopieren. Für die Ersteinrichtung den Fingerabdruck des öffentlichen Schlüssels mit der Teamablage vergleichen. Die Paketunterschrift deckt die DEB ab. Der Assistent und das Ubuntu-Abbild werden separat bereitgestellt.
+
+- **macOS** – `R1 einrichten.command` mit Python 3 und OpenSSL 3 starten. Die USB-Version im Kit ist für Apple Silicon.
+- **Ubuntu** – `bash setup-r1.sh` mit Python 3.11 oder neuer, OpenSSH und OpenSSL 3 ausführen. Für USB ist zusätzlich ein systemweit installiertes, vertrauenswürdiges `/usr/bin/rkdeveloptool` mit Zugriff auf das Board erforderlich.
+- **Windows** – `setup-r1.cmd` startet Ubuntu über WSL 2. Die gleichen Voraussetzungen wie bei Ubuntu gelten dort. Das Kit lokal speichern. Den persönlichen SSH-Schlüssel in Ubuntu verwalten. Für den USB-Schritt muss das Board auch nach der USB-Neuanmeldung in WSL erreichbar sein. Windows und Ubuntu sind noch nicht für die Auslieferung getestet.
+
+Auf Ubuntu und Windows die IP im isolierten Einrichtungsnetz angeben. Auf allen Systemen Menü 3 für die Ersteinrichtung mit vorbereitetem Ubuntu, U für Updates, 4 für die Übergabe, 5 für das Standortzertifikat und 6 für die Wartung wählen. Den vollständigen temporären Link aus dem Terminal im Browser öffnen. Vor einem Rechnerwechsel den neuen persönlichen Wartungsschlüssel autorisieren und die bestätigte Gerätekennung übernehmen.
+
+Der Assistent prüft die DEB lokal und der R1 erneut vor der Installation. Der erste signierte Lauf hinterlegt den öffentlichen Schlüssel auf dem R1. Ein Schlüsselwechsel und ältere Versionen werden abgewiesen. Bei Fehlern während eines Updates versucht der R1 das letzte passende signierte Paket wieder zu starten. Beim ersten Wechsel von der unsignierten Player-Software ist das noch nicht möglich. Der Rückfall betrifft das Softwarepaket und die Prüfliste. Ein Stromausfall oder ein defektes Betriebssystem erfordert eine separate Wiederherstellung.

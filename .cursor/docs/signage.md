@@ -79,6 +79,8 @@ Stand 2026-12-13. Konzept, Phasen und offene Entscheidungen:
 Projektbezogener Stand (Inhalte, Geräte) steht im jeweiligen Projekt, nicht
 hier.
 
+Der [Büroablauf für NanoPi, R1 und Android](../../EINRICHTUNG.md) umfasst Erstinstallation, Fortsetzen und Geräteübergabe.
+
 ## Projekt einrichten
 
 - Eine Installation = ein Projekt (Sites sind seit 2026-12-08 verworfen,

@@ -38,6 +38,8 @@ DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
 PLAYER_SETTINGS_ROUTES = DEVICE_STATUS.with_name("player-settings.json")
 DHCP_LEASES = DATA / "dhcp" / "leases"
+INTERNET_HOSTS = DEVICE_STATUS.with_name("internet.hosts")
+INTERNET_UNITS = ("fluxo-internet.socket", "fluxo-internet@.service")
 PLAYER_CONTACT_LOG = Path("/run/fluxo-web/player-contact.jsonl")
 PLAYER_CONTACT_PATH = "/.well-known/fluxo-player-contact/"
 PLAYER_SETTINGS_PORT = 8766
@@ -174,8 +176,9 @@ WantedBy=multi-user.target
 
 
 def prepare_cms_pairing():
-    if run("getent", "group", "fluxo-pairing", check=False, capture=True).returncode:
-        run("groupadd", "--system", "fluxo-pairing")
+    for group in ("fluxo-pairing", "fluxo-internet"):
+        if run("getent", "group", group, check=False, capture=True).returncode:
+            run("groupadd", "--system", group)
     if run("id", "-u", "fluxo-cms", check=False, capture=True).returncode:
         run("useradd", "--system", "--user-group", "--no-create-home",
             "--shell", "/usr/sbin/nologin", "fluxo-cms")
@@ -358,6 +361,9 @@ def dns_config(site):
         f"dhcp-range={site.pool_first},{site.pool_last},{site.subnet.netmask},12h",
         # Android's network-bound mDNS queries need a route to the multicast group.
         "dhcp-vendorclass=set:fluxo-android,android-dhcp-",
+        f"dhcp-hostsfile={INTERNET_HOSTS}",
+        f"dhcp-option=tag:fluxo-internet,option:router,{site.lan_ip}",
+        "dhcp-option=tag:fluxo-internet,option:dns-server,1.1.1.1,9.9.9.9",
         f"dhcp-option=tag:fluxo-android,option:router,{site.lan_ip}",
         "dhcp-option=option:router", f"dhcp-option=option:dns-server,{site.lan_ip}",
         f"dhcp-leasefile={DHCP_LEASES}", "",
@@ -576,7 +582,9 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	respond /favicon.ico 204
 	respond /.well-known/fluxo-player-settings-health "ok" 200
 	handle {CONFIG_URL_PATH}* {{
-		reverse_proxy 127.0.0.1:{settings_port}
+		reverse_proxy 127.0.0.1:{settings_port} {{
+			header_up X-Fluxo-LAN-Peer {{http.request.remote.host}}
+		}}
 	}}
 	respond 404
 }}
@@ -610,13 +618,31 @@ def relay_config(site, keys):
     }, indent=2) + "\n"
 
 
-def firewall(site):
+def firewall(site, *, legacy=False):
+    # The previous managed template is used solely for safe upgrade comparisons.
     dns = ""
+    internet = forward = reset = ""
     mdns_output = ""
     vpn_https = (
         f'        iifname "fluxo" ip saddr {site.vpn_gateway} ip daddr {site.vpn_address} tcp dport 443 accept\n'
         if site.vpn_https else ""
     )
+    if site.mode == "isoliert" and not legacy:
+        internet = f'''    set internet_clients {{ type ipv4_addr . ether_addr; flags timeout; timeout 90s; }}
+    set internet_replies {{ type ipv4_addr; flags timeout; timeout 90s; }}
+    set protected_routes {{ type ipv4_addr; flags interval; auto-merge; }}
+    chain internet_nat {{
+        type nat hook postrouting priority srcnat; policy accept;
+        iifname "{site.lan}" oifname "{site.wan}" ip saddr @internet_replies masquerade
+    }}
+'''
+        forward = f'''        ct state invalid drop
+        iifname "{site.lan}" oifname "{site.wan}" ip daddr @protected_routes drop
+        iifname "{site.wan}" oifname "{site.lan}" ip saddr @protected_routes drop
+        iifname "{site.lan}" oifname "{site.wan}" ip saddr {site.subnet} ip saddr . ether saddr @internet_clients ct direction original accept
+        iifname "{site.wan}" oifname "{site.lan}" ip daddr @internet_replies ct direction reply ct state established,related accept
+'''
+        reset = "flush set inet fluxo_server internet_clients\nflush set inet fluxo_server internet_replies\n"
     if site.mode == "isoliert":
         dns = f'''        iifname "{site.lan}" ip protocol udp udp sport 68 udp dport 67 accept
         iifname "{site.lan}" ip saddr {site.subnet} udp dport 53 accept
@@ -628,6 +654,10 @@ def firewall(site):
         oifname != "{site.lan}" udp sport 5353 drop
     }}
 '''
+    wan_log = "" if legacy else (
+        f'        iifname "{site.wan}" ct state new meta l4proto {{ tcp, udp }} fib daddr type local '
+        'limit rate 6/minute burst 10 packets log prefix "fluxo-wan-denied " drop\n'
+    )
     return f"""add table inet fluxo_server
 flush table inet fluxo_server
 table inet fluxo_server {{
@@ -647,13 +677,13 @@ table inet fluxo_server {{
         iifname "{site.lan}" ip saddr {site.subnet} icmp type echo-request accept
         iifname "fluxo" tcp dport 22 accept
 {vpn_https}        iifname "fluxo" icmp type echo-request accept
-    }}
-    chain forward {{
+{wan_log}    }}
+{internet}    chain forward {{
         type filter hook forward priority filter; policy drop;
-    }}
+{forward}    }}
 {mdns_output}}}
 flush set inet fluxo_server wan_setup_ipv4
-"""
+{reset}"""
 
 
 def open_wan_setup(address):
@@ -962,7 +992,51 @@ def settings_access_files(site):
         f"{action}=/usr/sbin/nft add rule inet fluxo_server input {rule}\n"
         for action in ("ExecStartPost", "ExecReload") for rule in rules
     )
-    files = {SYSTEMD / SETTINGS_FIREWALL: firewall}
+    # Generate the socket pair locally, just like CMS pairing. Older signed
+    # release verifiers only accept regular service and timer filenames.
+    files = {
+        SYSTEMD / SETTINGS_FIREWALL: firewall,
+        SYSTEMD / INTERNET_UNITS[0]: """[Unit]
+Description=Local Fluxo device internet permissions
+PartOf=fluxo-player-settings.service
+
+[Socket]
+ListenStream=/run/fluxo-internet.sock
+SocketMode=0660
+SocketGroup=fluxo-internet
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+""",
+        SYSTEMD / INTERNET_UNITS[1]: """[Unit]
+Description=Apply one local device internet permission
+Requires=fluxo-firewall.service
+After=fluxo-firewall.service
+
+[Service]
+WorkingDirectory=/usr/local/lib/fluxo-server
+ExecStart=/usr/bin/python3 -BEs -m fluxo.lan_access
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+StateDirectory=fluxo-internet
+StateDirectoryMode=0700
+SupplementaryGroups=fluxo-dns fluxo-internet
+ReadWritePaths=/run/fluxo-status
+RuntimeMaxSec=12
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET
+UMask=0077
+""",
+    }
     if vpn_access:
         files.update(vpn_https_units(site, SYSTEMD / VPN_SETTINGS_SOCKET.name, port))
     return files

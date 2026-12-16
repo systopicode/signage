@@ -20,6 +20,11 @@
     #player-contacts > li { padding: .85rem 1rem; border: 1px solid #c6d0d4; border-radius: .5rem; background: white; }
     .player-header { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: .55rem; }
     .player-header p { margin: .2rem 0 0; }
+    #lan-devices li + li { border-top: 1px solid #c6d0d4; }
+    #lan-devices .check { margin: 0; cursor: pointer; }
+    #internet-confirm { width: min(28rem, 92vw); border: 1px solid #c6d0d4; border-radius: .6rem; color: inherit; }
+    #internet-confirm::backdrop { background: rgb(10 31 40 / 48%); }
+    #internet-confirm h2 { overflow-wrap: anywhere; }
     .action { display: inline-flex; align-items: center; text-decoration: none; min-height: 48px; padding: .55rem .9rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; color: var(--petrol); font-weight: 650; cursor: pointer; }
     .action.primary { background: var(--mango); border-color: var(--mango); color: var(--ink); }
     .action:hover { border-color: var(--petrol); }
@@ -98,12 +103,26 @@
         <div class="detail-body">
           <p class="note" id="lan-summary">Loading network information …</p>
           <ul class="contacts" id="lan-devices"></ul>
+          <dialog id="internet-confirm" aria-labelledby="internet-title">
+            <form method="dialog">
+              <h2 id="internet-title"></h2>
+              <p>Allow all outgoing connections to the public IPv4 internet. The permission stays active after a restart.</p>
+              <p class="note">DHCP uses public DNS servers 1.1.1.1 and 9.9.9.9. Check your site's network policy first.</p>
+              <label>Server password<input type="password" maxlength="128" required autocomplete="current-password"></label>
+              <div class="actions">
+                <button class="primary" type="submit">Allow internet</button>
+                <button type="button">Cancel</button>
+              </div>
+            </form>
+          </dialog>
+          <p id="internet-result" role="status" hidden></p>
         </div>
       </details>
       <details>
         <summary>HTTPS root certificate</summary>
         <div class="detail-body">
           <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. The server's USER/CRT button can export it to an empty USB stick. The export erases the stick.</p>
+          <p class="note">On a prepared R1, insert the exported drive and briefly press CERT while the Player is running. Alternatively, upload $ca_filename in Player Config → Server certificate. Never hold Recovery during power-up for this procedure.</p>
           <a class="action" href="/$ca_filename" download>Download root certificate</a>
         </div>
       </details>
@@ -134,7 +153,11 @@
         <div><dt>Software version</dt><dd>$software_version</dd></div>
         <div><dt>Active content version</dt><dd id="content-version">–</dd></div>
         <div><dt>CMS delivery</dt><dd id="cms-delivery">–</dd></div>
-        <div><dt>CPU temperature</dt><dd id="temperature">–</dd></div>
+        <div><dt>Software integrity</dt><dd id="integrity">–</dd></div>
+        <div><dt>Uptime</dt><dd id="uptime">–</dd></div>
+<div><dt>RAM available / total</dt><dd id="memory">–</dd></div>
+<div><dt>USB devices</dt><dd id="usb">–</dd></div>
+<div><dt>CPU temperature</dt><dd id="temperature">–</dd></div>
         <div><dt>Storage</dt><dd id="storage">–</dd></div>
       </dl>
       <h2>Service checks</h2>
@@ -432,6 +455,7 @@
     function showRules(rules) {
       networkRules = rules;
       showPlayers(lastReport);
+      showLanDevices(lastReport);
       const list = document.getElementById('feeds');
       list.replaceChildren();
       for (const [name, feed] of Object.entries(rules.feeds || {})) {
@@ -463,6 +487,7 @@
     }
 
     async function readRules() {
+      const revision = internetRevision;
       const warning = document.getElementById('network-error');
       try {
         const response = await fetch('./network', {cache: 'no-store', signal: AbortSignal.timeout(5000)});
@@ -471,7 +496,8 @@
           return;
         }
         if (!response.ok) throw new Error('Network rules unavailable');
-        showRules(await response.json());
+        const rules = await response.json();
+        if (!savingInternet && revision === internetRevision) showRules(rules);
         warning.hidden = true;
       } catch {
         warning.hidden = false;
@@ -527,22 +553,116 @@
       });
     }
     bindNetworkForm(feedForm);
+    let savingInternet = false;
+    let internetRevision = 0;
+    const confirmInternet = document.getElementById('internet-confirm');
+    const confirmation = confirmInternet.querySelector('input');
+    confirmInternet.querySelector('button[type=button]').onclick = () => confirmInternet.close();
+    confirmInternet.onclose = () => {
+      confirmation.value = '';
+      confirmInternet.querySelector('form').onsubmit = null;
+    };
+    function selectInternet(key, device, box) {
+      if (!box.checked) return changeInternet(key, device, false);
+      box.checked = false;
+      document.getElementById('internet-title').textContent = 'Allow internet for ' +
+        (device.label ? device.label + ' (' + device.address + ')' : device.address) + '?';
+      confirmInternet.querySelector('form').onsubmit = event => {
+        event.preventDefault();
+        const password = confirmation.value;
+        confirmation.value = '';
+        confirmInternet.close();
+        changeInternet(key, device, true, password);
+      };
+      confirmInternet.showModal();
+      confirmation.focus();
+    }
+    async function changeInternet(key, device, enabled, password) {
+      const {address, dhcp} = device;
+      const message = document.getElementById('internet-result');
+      savingInternet = true;
+      ++internetRevision;
+      message.hidden = false;
+      message.className = 'note';
+      message.textContent = 'Saving …';
+      const list = document.getElementById('lan-devices');
+      for (const box of list.querySelectorAll('input')) box.disabled = true;
+      try {
+        const response = await fetch('./network', {method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({operation: 'device', name: key, enabled, password}), signal: AbortSignal.timeout(10000)});
+        if (response.status === 401) return window.location.replace('./');
+        const result = await response.json();
+        if (!response.ok || !result.internet || (enabled && result.internet.stale)
+            || Boolean(result.internet.grants[key]) !== enabled) {
+          throw new Error(result.error || 'Change not confirmed. Refresh the list.');
+        }
+        networkRules.internet = result.internet;
+        message.className = 'status-good';
+        message.textContent = address + (enabled ? ' · Internet allowed.' : ' · Internet blocked.');
+        if (dhcp) message.textContent += enabled ? ' Reconnect to renew DHCP.' : ' Reconnect to restore local DNS.';
+      } catch (error) {
+        message.className = 'status-error';
+        message.textContent = address + ' · ' + error.message;
+      } finally {
+        savingInternet = false;
+        showLanDevices(lastReport);
+        list.querySelector('[data-device="' + key + '"]')?.focus({preventScroll:true});
+      }
+    }
     function showLanDevices(status) {
+      if (savingInternet) return;
       const list = document.getElementById('lan-devices');
       const summary = document.getElementById('lan-summary');
-      const devices = Array.isArray(status?.lan_devices) ? status.lan_devices : [];
       const verified = new Set((status?.player_admin ?? []).map(player => player.address));
+      const access = networkRules.internet;
+      const devices = access?.devices || [];
+      const grants = access?.grants || {};
+      const available = access?.available || {};
+      const keys = new Map(Object.entries(available).map(([key, address]) => [address, key]));
+      const focused = document.activeElement?.dataset.device;
       list.replaceChildren();
-      for (const device of devices) {
-        if (!validIPv4(device.address) || verified.has(device.address)) continue;
+      function addDevice(device, key, offline) {
         const row = document.createElement('li');
-        row.textContent = [device.label, device.address, device.dhcp ? 'DHCP lease' : 'Seen on the LAN']
+        row.className = 'player-header';
+        const identity = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = device.label || device.address;
+        const note = document.createElement('p');
+        note.className = 'note';
+        note.textContent = [device.label && device.address, offline ? 'Inactive permission · uncheck to remove'
+          : !key ? 'Access unavailable' : device.dhcp ? 'DHCP lease' : 'Manual IP · set gateway and public DNS']
           .filter(Boolean).join(' · ');
+        identity.append(name, note);
+        row.append(identity);
+        if (key) {
+          const label = document.createElement('label');
+          label.className = 'check';
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.dataset.device = key;
+          box.checked = Boolean(grants[key]);
+          box.setAttribute('aria-label', 'Allow internet for ' + device.address);
+          box.onchange = () => selectInternet(key, device, box);
+          label.append(box, 'Allow internet');
+          row.append(label);
+        }
         list.append(row);
+        if (key && key === focused) row.querySelector('input').focus({preventScroll:true});
       }
-      summary.textContent = !status ? 'Network information is unavailable.'
-        : status.lan_mode === 'kundennetz' ? 'Discovery is only available on the isolated Player LAN.'
-        : list.childElementCount ? 'From DHCP leases and recent network activity. Register a Player to enable its Config link.'
+      if (networkRules.isolated) {
+        for (const device of devices) {
+          if (!validIPv4(device.address) || verified.has(device.address)) continue;
+          addDevice(device, keys.get(device.address), false);
+        }
+        for (const [key, address] of Object.entries(grants)) {
+          if (!available[key] || verified.has(address)) addDevice({address}, key, true);
+        }
+      }
+      summary.textContent = networkRules.isolated === false ? 'Discovery is only available on the isolated Player LAN.'
+        : !access ? 'Network information is unavailable.'
+        : access.disabled ? 'Internet access is disabled by site policy. Saved permissions can be removed.'
+        : access?.stale ? 'Device information is stale. You can still revoke permissions.'
+        : list.childElementCount ? 'Confirm new permissions with your Server password. Uncheck to block access immediately.'
         : 'No other devices observed on the Player LAN.';
     }
     function showChecks(status) {
@@ -590,6 +710,11 @@
         : badge(vpn === 'inactive' ? 'Not configured' : 'Unavailable', 'warning'));
       const storage = status?.storage;
       const gib = bytes => (bytes / (1024 ** 3)).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' GiB';
+      document.getElementById('integrity').textContent = status?.integrity === 'changed' ? 'Change detected'
+        : status?.integrity === 'unchanged' ? 'Matches installation' : 'Unverified';
+      for (const id of ['uptime','memory','usb']) {
+        document.getElementById(id).textContent = status?.overview?.[id] || 'Unavailable';
+      }
       const temp = status?.temperatureC;
       document.getElementById('temperature').textContent =
         Number.isInteger(temp) && temp >= -40 && temp <= 150 ? temp + ' °C' : 'Unavailable';

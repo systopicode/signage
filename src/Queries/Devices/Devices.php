@@ -6,6 +6,7 @@ namespace Systopic\Signage\Queries\Devices;
 
 use Systopic\Db\Schema\Registry;
 use Systopic\Db\Scope;
+use Systopic\Signage\Queries\PageChoice\PageChoice;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
@@ -68,6 +69,13 @@ final class Devices
     public function playersOf(Server $server): array
     {
         return $this->players[(int) $server->id] ?? [];
+    }
+
+    /** @return list<Player> All assignments included in a server build. */
+    public function assignedPlayers(Server $server, PageChoice $pages): array
+    {
+        return array_values(array_filter($this->playersOf($server),
+            static fn(Player $p): bool => isset($pages->pages[(int) $p->relationId('node')])));
     }
 
     /** @return list<Server> */

@@ -1,8 +1,9 @@
 """Verify release packages using a key installed separately on the appliance."""
+import filecmp
+import hashlib
 import os
 import re
 import signal
-import stat
 import subprocess
 import sys
 import tarfile
@@ -10,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from . import host
-from .media import atomic_write, locked
+from .media import atomic_write, locked, read_regular
 
 LOCK = Path("/run/lock/fluxo-release.lock")
 OPENSSL = "/usr/bin/openssl"
@@ -20,17 +21,6 @@ PACKAGE_FILE = re.compile(
     r"bootstrap\.sh|status\.html|maintenance/update_runtime\.py|agent/signage-agent\.py"
     r"|fluxo/[a-z_]+\.py|systemd/fluxo-[a-z-]+\.(?:service|timer)"
 )
-
-
-def read_regular(path, limit):
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "rb") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ValueError(f"{path.name} must be a regular file.")
-        data = stream.read(limit + 1)
-    if not data or len(data) > limit:
-        raise ValueError(f"{path.name} has an invalid size.")
-    return data
 
 
 def release_key():
@@ -97,6 +87,71 @@ def reject_downgrade(package, installed):
         raise ValueError("Cannot install an older Server release.")
 
 
+def inventory(root):
+    files = set()
+    for folder in ("fluxo", "agent", "systemd"):
+        directory = root / folder
+        if directory.is_symlink() or not directory.is_dir():
+            raise ValueError(f"Missing or unsafe runtime directory: {folder}")
+        for item in directory.iterdir():
+            if item.is_symlink():
+                raise ValueError(f"Unexpected link in {folder}")
+            if item.name == "__pycache__" and item.is_dir():
+                continue
+            if not item.is_file():
+                raise ValueError(f"Unexpected directory in {folder}")
+            files.add(item.relative_to(root))
+    return files | {Path("status.html")}
+
+
+def runtime_digest(root):
+    digest = hashlib.sha256()
+    for name in sorted(inventory(root)):
+        digest.update(name.as_posix().encode() + b'\0')
+        digest.update(hashlib.sha256(read_regular(root / name, MAX_ARCHIVE)).digest())
+    return digest.hexdigest()
+
+
+def record_install(root):
+    # Created by setup or the verified updater, never learned at boot.
+    atomic_write(root / "runtime.sha256", runtime_digest(root))
+
+
+def boot_integrity():
+    root = Path(__file__).resolve().parents[1]
+    reference = root / "runtime.sha256"
+    cache = host.DEVICE_STATUS.with_name("integrity")
+    try:
+        # /run is cleared on startup. A new install also invalidates the cache.
+        if not reference.exists():
+            return "unverified"
+        expected = read_regular(reference, 64).decode('ascii')
+        key = str(reference.stat().st_ino) + ":" + expected + ":"
+        if cache.exists():
+            previous = cache.read_text()
+            if previous in (key + 'changed', key + 'unchanged'):
+                return previous[len(key):]
+        state = "unchanged" if runtime_digest(root) == expected else "changed"
+        atomic_write(cache, key + state)
+        return state
+    except (ValueError, FileNotFoundError):
+        return "changed"
+    except OSError:
+        return "unverified"
+
+
+def check_runtime(package, installed):
+    """Compare only static release files. Never follow links or execute staged code."""
+    files = inventory(package)
+    if inventory(installed) != files:
+        raise ValueError("Unexpected or missing Server files.")
+    for name in sorted(files):
+        target = installed / name
+        if (target.is_symlink() or not target.is_file()
+                or not filecmp.cmp(package / name, target, shallow=False)):
+            raise ValueError(f"Server release mismatch: {name}")
+
+
 def apply_release(args):
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     with locked(LOCK), tempfile.TemporaryDirectory(prefix="fluxo-signed-update-") as work:
@@ -115,7 +170,12 @@ def apply_release(args):
         package = staging / "package"
         package.mkdir()
         unpack_release(archive, package)
-        reject_downgrade(package, Path(__file__).resolve().parents[1])
+        installed = Path(__file__).resolve().parents[1]
+        if args.command == "verify-release":
+            check_runtime(package, installed)
+            print("PASS installed Server application files match the signed release.")
+            return 0
+        reject_downgrade(package, installed)
         subprocess.run(
             [sys.executable, "-BEs", str(package / "maintenance" / "update_runtime.py"), "--signed-release"],
             check=True,

@@ -132,6 +132,7 @@ final class Endpoint
             if (!is_array($report) || !str_starts_with(ltrim($raw), '{')) {
                 Send::json(['error' => 'report is no JSON object'], 400);
             }
+            $denials = ($report['contentOnly'] ?? null) === true ? ($report['denials'] ?? null) : null;
             $report = self::reportFields($report);
             $now = new DateTimeImmutable();
             Activity::prepare($scope);
@@ -157,7 +158,17 @@ final class Endpoint
             } catch (\RuntimeException) {
                 $maintenance = null;
             }
+            $ack = null;
+            if ($server->contentOnly && $denials !== null) {
+                try {
+                    $ack = SecurityLog::receive((int) $server->id, $denials);
+                } catch (\Throwable) {
+                    // A storage failure must not block delivery. Retry the pending batch.
+                    error_log('Signage access log unavailable for server ' . (int) $server->id);
+                }
+            }
             Send::json(self::instructions($server, $versions) + [
+                'denialsAck' => $ack,
                 'commands' => array_map(CommandOperator::forAgent(...), $open), 'maintenance' => $maintenance,
             ]);
         }

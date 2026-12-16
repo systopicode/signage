@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Config · fluxo PLAYER</title><link rel="stylesheet" href="/player-ui.css"><link rel="stylesheet" href="/config.css">
+<script defer src="/config.js"></script></head><body>
+<header aria-label="fluxo PLAYER"><img src="/fluxo-logo.svg" width="180" height="54" alt="fluxo"></header>
+<main>
+<form id="login">
+<div class="config-heading"><h1>Player Config</h1></div>
+<section><h2>Sign in</h2>
+<label>Device PIN<input id="code" type="password" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="off" required autofocus></label>
+<div id="keys" hidden></div>
+<div class="actions"><button class="primary">Sign in</button><button type="button" id="cancel" hidden>Cancel</button></div>
+<p role="status" hidden></p></section>
+</form>
+<div id="config" hidden>
+<div class="config-heading"><div><h1>Player Config</h1>
+<p class="device-identity"><strong id="name"></strong><span id="identity"></span></p></div>
+<button id="logout">Sign out</button></div>
+<section><h2>Playback</h2>
+<p><span id="playback-state" class="status-badge" role="status"></span></p>
+<dl class="device-metrics">
+<div><dt>Uptime</dt><dd id="uptime">–</dd></div>
+<div><dt>RAM available / total</dt><dd id="memory">–</dd></div>
+<div><dt>USB devices</dt><dd id="usb">–</dd></div>
+<div><dt>CPU temperature</dt><dd id="temperature"></dd></div>
+<div><dt>Software integrity</dt><dd id="integrity"></dd></div>
+<div><dt>Storage</dt><dd id="storage"></dd></div>
+</dl>
+<div class="actions"><button class="primary" data-action="play">Start playback</button>
+<button data-action="reload">Reload page</button></div><p role="status" hidden></p>
+</section>
+<details id="device-settings"><summary>Device settings</summary><div class="detail-body">
+<form id="save"><label>Device ID<input id="player" readonly></label>
+<label>Device name (optional)<input id="label" maxlength="80"></label>
+<label>Start URL<input type="url" id="url" required maxlength="2048" placeholder="https://"></label>
+<label class="check"><input type="checkbox" id="scroll">Allow page scrolling</label>
+<label>New device PIN (optional)<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password"></label>
+<button class="primary">Save</button><p role="status" hidden></p></form></div></details>
+<details id="display"><summary>Display</summary><div class="detail-body">
+<label class="check"><input id="cursor" type="checkbox" disabled>Show mouse pointer</label>
+<p id="feedback" aria-live="polite"></p>
+<p class="display-signal"><strong>Display signal</strong><span id="signal" class="status-badge"></span></p>
+<form id="output" hidden><div class="monitor-size">
+<label>Resolution<select id="resolution"></select></label><label>Refresh rate<select id="rate"></select></label></div>
+<fieldset id="custom" hidden disabled>
+<legend>Custom HDMI signal</legend>
+<div class="monitor-size">
+<label>Width (px)<input id="width" type="number" inputmode="numeric" min="1" max="8192" required></label>
+<label>Height (px)<input id="height" type="number" inputmode="numeric" min="1" max="8192" required></label>
+<label>Refresh rate (Hz)<input id="hz" type="number" inputmode="decimal" min="10" max="240" step="0.001" required></label>
+</div>
+<p>Use the LED controller’s input settings. Only keep changes if the picture looks right. Without confirmation the previous signal returns after 15 seconds.</p>
+</fieldset>
+<label>System rotation<select id="rotation"><option value="normal">0°</option><option value="right">90°</option><option value="inverted">180°</option><option value="left">270°</option></select></label>
+<button class="primary">Apply</button><p role="status" hidden></p></form>
+<div id="trial" hidden><p>Keep this display setting? Previous settings return in 15 seconds.</p>
+<div class="actions"><button class="primary" data-action="keep">Keep changes</button><button data-action="restore">Revert</button></div><p role="status" hidden></p></div>
+</div></details>
+<section id="screenshot"><h2>Screenshot</h2><button id="take">Take screenshot</button>
+<p role="status" hidden></p><img id="screenshot-image" alt="Current Player output" hidden></section>
+<details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
+<button data-action="demo">Show test pattern</button><p role="status" hidden></p>
+<section><h2>Server certificate</h2>
+<p id="missing">Confirm the NanoPi in step 5 of the R1 setup assistant to enable certificate import.</p>
+<form id="upload" hidden><p><strong id="host"></strong> · <span id="state"></span></p>
+<code class="certificate-hash" id="digest"></code>
+<label><span id="filename"></span><input type="file" accept=".crt,.pem,.cer" required></label>
+<button>Verify and import</button><p role="status" hidden></p></form></section>
+</div></details></div>
+<p id="notice" role="status" hidden></p>
+</main><footer>© 2026 systopic GmbH · fluxo.systems · __VERSION__</footer></body></html>

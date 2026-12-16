@@ -11,14 +11,22 @@ Inhaltsversion ab.
    Einmallink in **Server Config → Connect to CMS** einfügen. Der Link gilt
    zehn Minuten und kann einmal verwendet werden. Danach speichert der NanoPi
    die Zugangsdaten des Hubs für Inhaltsabruf und Statusmeldungen.
-2. Die signierte APK mit dem [Büroassistenten](README.md#orbsmart-im-büro-einrichten)
+2. Die signierte APK mit dem [Büroassistenten](README.md#android-im-büro-einrichten)
    auf dem Android-Player installieren. Der Assistent hinterlegt beim NanoPi
    die Adresse und den SHA-256-Fingerabdruck des Player-Zertifikats.
 3. In **Server Config** den vorbereiteten Player öffnen, die vierstellige
    Geräte-ID und die Player-PIN setzen. Für CMS-gesteuerte Wiedergabe die manuelle
    Start-URL leer lassen.
 4. Im CMS unter **Discovered players → Add player** den gemeldeten Player
-   hinzufügen. Eine Seite wählen und mit **Publish to players** ausspielen.
+   hinzufügen. Eine Seite wählen und mit **Publish all on this server** ausspielen.
+   Der Player-Dialog ändert die Zuweisung eines Players. Der Build umfasst alle
+   zugewiesenen Seiten dieses Servers, deren Unterseiten und gemäß Navigation
+   verlinkte Inhalte. Die Übertragung verwendet vorhandene Dateien wieder.
+   **Last edited** zeigt das Bearbeitungsdatum des zugewiesenen Seiteneintrags
+   in der Standardsprache. Medien und Unterseiten haben eigene Änderungszeiten.
+   **Observed since** beginnt mit der ersten zusammenhängenden CMS-Meldung.
+   Nach einer längeren Meldelücke beginnt eine neue Beobachtung. Beim Player
+   gilt das auch für Seitenwechsel, Versionswechsel, Fehler und ausgeschaltete Bildschirme.
    Unter **Screen** Seite, Version und letzten Kontakt prüfen.
 
 Für einen älteren Player oder Kiosk-Browser zeigt **Advanced → Manual kiosk setup**
@@ -62,19 +70,29 @@ bestehende Websitzung.
 App-Ausgabe oder des Testbilds. Das Bild bleibt bis zum Verlassen oder
 Neuladen der Seite in der Vorschau. Die Aufnahme bestätigt die
 gerenderte App-Ausgabe. Das tatsächliche HDMI-Signal wird am Display geprüft.
-**Screen → Screenshot** und **Screen → Test pattern** im CMS öffnen die
-entsprechenden Bereiche der geschützten Player-Config in einem eigenen Tab.
-Für den Browser ist Zugang zum Player-LAN oder ein zugelassener Wartungstunnel
-erforderlich.
+Im CMS unter **Screen** erscheinen **Take screenshot**, **Start demo** und
+**End demo** im [freigegebenen Wartungsfenster](../server/REMOTE-MAINTENANCE-SECURITY.md).
+Das Ergebnis sieht der anfordernde Administrator direkt im CMS. Mit der neuen
+APK und dem neuen Agenten kommen **Resume playback** und **Reload** hinzu.
+**Advanced → Player settings → Send saved name to player** überträgt den
+gespeicherten CMS-Namen und zeigt den zuletzt vom Player gemeldeten Namen.
+Änderungen an Startadresse, Geräte-ID und PIN erfordern weiter die lokale
+Player Config im Standortnetz oder über den zugelassenen Wartungstunnel.
 
 Die Player-Kontaktmeldung überträgt die vierstellige Geräte-ID lokal per
 HTTPS. Der Android-Player fragt zusätzlich die Funktionen des Servers ab
 und meldet bei unterstützten Servern auch Auflösung und Bildrate. Verifizierte
 Player können ihre Displaywerte, Rotation und Seitenscrollen im CMS anzeigen.
 Unter **Advanced → Display and interaction** stehen die gemeldeten Werte des
-jeweiligen Players. **Change display output** und **Change page scrolling**
-führen zur passenden Einstellung in Player Config. Änderungen gelten direkt
-auf dem Player. **Page navigation** bestimmt, welche verlinkten Seiten das CMS
+jeweiligen Players. Im Wartungsfenster stehen dort die vom Gerät
+angebotenen Ausgabemodi, gegebenenfalls Systemrotation und bei gemeldeter
+Unterstützung das Ein- und Ausschalten des Scrollens bereit. Der Server
+prüft die Fähigkeiten nochmals am Gerät. Änderungen benötigen keinen Publish.
+Mit **Output mode → Custom…** Breite, Höhe und Bildrate eingeben. Das CMS übernimmt nur einen vom Player gemeldeten Modus. Die Android-App prüft den Modus beim Anwenden erneut. Eine zusätzliche HDMI-Auflösung lässt sich im R1 unter Ubuntu lokal über **Display → Resolution → Custom…** testen. Der [R1-Assistent](r1/EINRICHTUNG.md#cms-verbinden) koppelt Ubuntu über Menü C mit dem NanoPi. Die CMS-Fernwartung verwendet dieselben zeitlich begrenzten Aufträge wie Android. Die Player Config des R1 öffnet sich direkt am Gerät oder im SSH-Tunnel über Menü 6.
+
+Ab Server 0.1.52 und Android 0.1.63 zeigen die Statusansichten zusätzlich die Betriebszeit, den verfügbaren und gesamten Arbeitsspeicher sowie erkannte USB-Geräteklassen. Die Angaben zum Player erfordern eine verifizierte Verbindung. USB-Klassen beschreiben die vom System erkannten Geräte. Auch intern angeschlossene Komponenten können erscheinen. Ein Ladekabel, ein Gerät ohne Datenverbindung und eine freie Buchse sind nicht zuverlässig unterscheidbar. Die Übersicht enthält weder Seriennummern noch Dateinamen.
+
+Bei älteren Geräten bleibt der lokale Zugang zur Player Config erhalten. **Page navigation** bestimmt, welche verlinkten Seiten das CMS
 in die Inhaltsversion übernimmt. Diese Auswahl greift beim nächsten Publizieren.
 
 ## Abnahme vor dem Einsatz

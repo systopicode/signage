@@ -43,6 +43,13 @@ final class Intake
     {
         $before = $server->reported;
         $lastSeen = $server->lastSeen;
+        // Timestamp the first continuous CMS observation. Never accept device clocks for this.
+        $active = (int) ($report['active'] ?? 0);
+        unset($report['activeSince']);
+        if ($active > 0) {
+            $report['activeSince'] = self::since($now, $lastSeen, $active === ($before['active'] ?? null)
+                ? ($before['activeSince'] ?? null) : null);
+        }
         ServerOperator::report($server, $report, $versionOf, $now);
         $save = [];
         $seen = [];
@@ -53,6 +60,9 @@ final class Intake
             $told[spl_object_id($player ?? $server)] = true;
         };
 
+        if (($report['integrity'] ?? null) === 'changed' && ($before['integrity'] ?? null) !== 'changed') {
+            $event('error', 'Server software change detected');
+        }
         if ($lastSeen === null) {
             $event('online', 'First report (agent ' . ($report['agent'] ?? '?') . ')');
         } elseif ($now->getTimestamp() - $lastSeen->getTimestamp() > self::ONLINE_SECONDS) {
@@ -64,7 +74,6 @@ final class Intake
                 $event('held', "v$n fetched and checked");
             }
         }
-        $active = (int) ($report['active'] ?? 0);
         if ($active > 0 && $active !== (int) ($before['active'] ?? 0)) {
             $event('active', "Plays v$active");
         }
@@ -143,10 +152,21 @@ final class Intake
             $was = $player->lastSeen;
             // the time of its last word alone is nothing new: it says the same every minute
             $old = $player->reported;
+            if (($info['integrity'] ?? null) === 'changed' && ($old['integrity'] ?? null) !== 'changed') {
+                $event('error', 'Player software change detected', $player);
+            }
+            $since = $old['playingSince'] ?? null;
+            if ($info['online'] && $info['version'] && $info['url'] && !$info['error'] && $info['screen'] !== 'off') {
+                $samePage = ($old['version'] ?? null) === $info['version'] && ($old['url'] ?? null) === $info['url'];
+                $info['playingSince'] = self::since($now, $was, $samePage ? $since : null);
+            }
             $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null,
                 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null, 'display' => $old['display'] ?? null,
                 'rotation' => $old['rotation'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null]
                 + self::displayReport($old) + DeviceMetrics::validated($old);
+            if ($since !== null) {
+                $old['playingSince'] = $since;
+            }
             $same = self::shown($old) === self::shown($info);
             if (!empty($info['online'])) {
                 if ($was === null) {
@@ -170,6 +190,12 @@ final class Intake
         return ['save' => $save, 'seen' => $seen];
     }
 
+    private static function since(DateTimeImmutable $now, ?DateTimeImmutable $last, ?string $previous): string
+    {
+        $gap = $last === null ? -1 : $now->getTimestamp() - $last->getTimestamp();
+        return $previous !== null && $gap >= 0 && $gap <= self::ONLINE_SECONDS ? $previous : $now->format(DATE_ATOM);
+    }
+
     private static function displayReport(array $info): array
     {
         $size = static fn(mixed $value, int $max = 16384): bool => is_int($value) && $value >= 1 && $value <= $max;
@@ -187,6 +213,8 @@ final class Intake
         $selected = $info['preferred_display_mode'] ?? null;
         $rotation = $info['display_rotation'] ?? null;
         return [
+            'label' => self::text($info['label'] ?? null, 80),
+            'playback_controls' => ($info['playback_controls'] ?? null) === true,
             'playback_area' => $size($area['width'] ?? null) && $size($area['height'] ?? null)
                 ? ['width' => $area['width'], 'height' => $area['height']] : null,
             'display_modes' => array_values($modes),
@@ -214,6 +242,15 @@ final class Intake
                 ['now' => $now->format('Y-m-d H:i:s'), 'id' => (int) $device->id],
             );
         }
+    }
+
+    /** A pending version or a draft reassignment does not interrupt current playback. */
+    public static function confirms(Player $player, int $active, ?int $now = null): bool
+    {
+        $report = $player->reported;
+        return $active > 0 && ($report['version'] ?? null) === $active
+            && !empty($report['url']) && empty($report['error']) && ($report['screen'] ?? '') !== 'off'
+            && self::playerOnline($player, $now);
     }
 
     /**

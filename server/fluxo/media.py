@@ -16,6 +16,17 @@ RELEASE_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}")
 ENTRY_POINTS = ("index.html", "wall/index.html", "touch/index.html")
 
 
+def read_regular(path, limit, *, allow_empty=False):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError(f"{path.name} must be a regular file.")
+        data = stream.read(limit + 1)
+    if (not data and not allow_empty) or len(data) > limit:
+        raise ValueError(f"{path.name} has an invalid size.")
+    return data
+
+
 def sync_dir(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -24,12 +35,14 @@ def sync_dir(path):
         os.close(fd)
 
 
-def atomic_write(path, data, mode=0o600):
+def atomic_write(path, data, mode=0o600, *, gid=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(prefix=".fluxo-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
+            if gid is not None:
+                os.fchown(stream.fileno(), -1, gid)
             os.fchmod(stream.fileno(), mode)
             stream.write(data.encode() if isinstance(data, str) else data)
             stream.flush()

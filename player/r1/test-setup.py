@@ -1,7 +1,12 @@
 """Offline R1 setup tests. No network, root, package manager or disks."""
 import base64
+import socket
+import threading
+import os
 import hashlib
 import importlib.util
+import io
+import json
 from pathlib import Path
 import shlex
 import subprocess
@@ -18,7 +23,37 @@ DIGEST = hashlib.sha256(DEB).hexdigest()
 
 
 class Setup(unittest.TestCase):
+    def test_credentials_require_terminal(self):
+        for reader, writer in ((False, True), (True, False)):
+            with patch.object(app.sys.stdin, "isatty", return_value=reader), \
+                    patch.object(app.sys.stdout, "isatty", return_value=writer), \
+                    patch("builtins.input", side_effect=AssertionError), self.assertRaises(ValueError):
+                app.guided(DEB)
+
+    def test_proposal_and_cancel_restore_screen(self):
+        for answer in ("j", KeyboardInterrupt):
+            with patch.object(app.sys, "stdout", io.StringIO()) as output, \
+                    patch("builtins.input", side_effect=["", answer]), \
+                    patch.object(app.secrets, "choice", return_value="a"), \
+                    patch.object(app.secrets, "randbelow", return_value=12345), \
+                    patch.object(app.subprocess, "run", side_effect=AssertionError):
+                if answer == "j":
+                    password, record = app.choose_credentials("fluxo-0098")
+                    self.assertEqual(password, "aaaaa-aaaaa-aaaaa-aaaaa")
+                    self.assertEqual(record, app.certificate.pin_record(b"00012345", bytes.fromhex(record[:32])))
+                else:
+                    with self.assertRaises(KeyboardInterrupt):
+                        app.choose_credentials("fluxo-0098")
+                screen = output.getvalue().split("1049h")[-1]
+                self.assertIn("Wartungspasswort", screen)
+                self.assertIn("00012345", screen)
+                self.assertNotIn("Root", screen)
+                self.assertTrue(screen.endswith("\033[?1049l"))
+
     def setUp(self):
+        tty = patch.object(app.sys.stdout, "isatty", return_value=False)
+        tty.start()
+        self.addCleanup(tty.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -30,7 +65,7 @@ class Setup(unittest.TestCase):
             "etc/os-release": "VERSION_CODENAME=trixie\n",
             "proc/device-tree/compatible": "youyeetoo,r1\0rockchip,rk3588\0",
             "home/signage/.Xauthority": "fixture",
-            "boot/armbianEnv.txt": "rootdev=UUID=fixture\n",
+            "boot/armbianEnv.txt": "rootdev=UUID=fixture\nextraargs=cma=256M\n",
             "boot/dtb/rockchip/overlay/rockchip-rk3588-panthor-gpu.dtbo": "fixture",
             "sys/block/mmcblk1/device/type": "SD",
             "r1.known_hosts": "fixture",
@@ -43,32 +78,223 @@ class Setup(unittest.TestCase):
         script = script.replace("export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C", STUBS)
         (self.root / "install-r1.sh").write_text(script)
         self.log = self.root / "log"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", "test.key",
+                        "-outpubkey", "fluxo-r1-release.pub"], check=True, cwd=self.root)
+        (self.root/app.DEB).write_bytes(DEB)
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", "test.key",
+                        "-in", app.DEB, "-out", app.DEB+".sig"], check=True, cwd=self.root)
+        (self.root/"etc/fluxo-r1-release.pub").write_bytes((self.root/"fluxo-r1-release.pub").read_bytes())
 
-    def simulate(self, mode="reference", **env):
+    def simulate(self, mode="reference", url="", **env):
         with patch.object(app, "HERE", self.root), patch.object(app, "PACKAGE_HASH", DIGEST), \
                 patch.object(app.subprocess, "check_output",
                              return_value="256 SHA256:QRRuOp35ow9ky+oQ49okEZSyMELCx3m8IBilqm2EcBY"), \
                 patch.object(app.subprocess, "run") as call:
             call.return_value.returncode = 0
-            app.install(mode, app.REFERENCE, "root", DEB)
+            app.install(mode, app.REFERENCE, "root", DEB, url)
             ssh = call.call_args.args[0]
-            self.assertIn("StrictHostKeyChecking=" + ("yes" if mode == "reference" else "ask"), ssh)
+            self.assertIn("StrictHostKeyChecking=" + ("ask" if mode == "emmc" else "yes"), ssh)
             args = shlex.split(ssh[-1])
         self.assertEqual(args[:2], ["/bin/bash", "-c"])
         self.assertIn("function dpkg", args[2])
-        self.assertEqual(base64.b64decode(args[-1]), DEB)
+        self.assertEqual(base64.b64decode(args[6]), DEB)
         self.log.write_text("")
         return subprocess.run(args, cwd=self.root, timeout=5, capture_output=True, text=True,
-                              env=dict(PATH="/usr/bin:/bin", LOG=str(self.log), **env))
+                              env=dict(PATH=os.environ["PATH"], LOG=str(self.log), **env))
+
+    def test_cert_config_has_no_flash_or_unpinned_connection(self):
+        for option in ("5", "6"):
+            answers = [option, "n", app.REFERENCE, "setup"]
+            if option == "5":
+                answers.extend(("fluxo-1001", "", "j"))
+            with patch("builtins.input", side_effect=answers), patch("sys.argv", ["setup-r1.py"]), \
+                    patch.object(app, "checked_package", side_effect=AssertionError), \
+                    patch.object(app.subprocess, "check_output",
+                                 return_value="fluxo-1001\n-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----"), \
+                    patch.object(app.subprocess, "run") as call:
+                call.return_value.returncode = 0
+                app.main()
+            call.assert_called_once()
+            ssh = call.call_args.args[0]
+            self.assertIn("StrictHostKeyChecking=yes", ssh)
+            if option == "5":
+                self.assertIn("ClearAllForwardings=yes", ssh)
+                profile = json.loads(base64.b64decode(shlex.split(ssh[-1])[-1]))
+                self.assertEqual(profile["host"], "fluxo-1001.local")
+                self.assertEqual(profile["sha256"], hashlib.sha256(b"a").hexdigest())
+            else:
+                self.assertIn("ExitOnForwardFailure=yes", ssh)
+                self.assertIn("127.0.0.1:18765:127.0.0.1:18765", ssh)
+                self.assertIn("-u signage ", ssh[-1])
+
+    def test_ssh_access_rolls_back_and_checks_without_reload(self):
+        drop = self.root / "player.conf"
+        script = (HERE / "secure-access.sh").read_text()
+        script = (script.replace("/etc/ssh/sshd_config.d/00-fluxo-player.conf", str(drop))
+                  .replace("/usr/sbin/sshd", "test_sshd").replace("cat /proc/sys/kernel/random/boot_id","echo boot"))
+        stubs = """
+
+function id { if [ "$1" = -u ]; then echo 0; else echo sudo; fi; }
+function hostname { echo fluxo-0098; }
+function passwd { if [ "$2" = root ]; then echo root L; else echo user P; fi; }
+function systemctl { echo "$*" >> "$LOG"; }
+function test_sshd {
+    [ "$1" = -T ] || return 0
+    awk '{print tolower($0)}' "$config"
+    echo 'disableforwarding no'
+    if [ -n "$EXTRA" ]; then echo "$EXTRA"; fi
+}
+"""
+        def run(mode="", extra=""):
+            return subprocess.run(["/bin/bash", "-c", stubs + script, "fixture", "fluxo-0098", mode],
+                env=dict(PATH=os.environ["PATH"],LOG=str(self.log),SUDO_USER="fluxo-0098",EXTRA=extra),
+                timeout=5,capture_output=True,text=True,cwd=self.root)
+        for extra in ("allowusers other","permitopen any","allowagentforwarding yes"):
+            self.assertNotEqual(run(extra=extra).returncode,0)
+            self.assertFalse(drop.exists())
+        result = run()
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("boot",result.stdout)
+        before = self.log.read_text()
+        self.assertEqual(run("check").returncode,0)
+        self.assertNotEqual(run("check", "permitopen any").returncode,0)
+        self.assertEqual(self.log.read_text(),before)
+        self.assertTrue(drop.exists())
+
+    def test_handover(self):
+        self.log.touch()
+        user = "fluxo-0098"
+        helper = self.root / "certificate.py"
+        helper.write_text("fixture")
+        (self.root / "etc/fluxo-r1-pin").write_text("private-fixture")
+        (self.root / "sys/block/mmcblk0/device").mkdir(parents=True)
+        (self.root / "sys/block/mmcblk0/device/type").write_text("MMC")
+        (self.root / "secure-access.sh").write_text('test "$1" = fluxo-0098 && test "$2" = check')
+        script = self.root / "install-r1.sh"
+        script.write_text(script.read_text().replace("/usr/bin/python3 -BI", "true")
+                          .replace("/usr/local/lib/fluxo-r1-certificate.py", str(helper)))
+        with patch.object(app, "HERE", self.root), patch.object(app, "PACKAGE_HASH", DIGEST):
+            args = shlex.split(app.handover_command(DEB,user,app.REFERENCE))
+        for failure in ("", "NO_START", "CHANGED", "RESTARTS", "NO_EMMC"):
+            result = subprocess.run(args,cwd=self.root,timeout=5,capture_output=True,text=True,
+                env=dict(PATH=os.environ["PATH"],LOG=str(self.log),VERIFY="1",**({failure:"1"} if failure else {})))
+            self.assertEqual(result.returncode == 0, not failure, result.stderr)
+            self.assertEqual("Geräteübergabe" in result.stdout, not failure)
+            self.assertNotIn("private-fixture",result.stdout)
+            self.assertEqual(self.log.read_text(),"")
+            if not failure:
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.0"):
+                    self.assertIn(value,result.stdout)
+
+    def test_url_saved_and_preserved(self):
+        url = "https://example.org/03/?v=2&lang=de"
+        for arg in (url, ""):
+            result = self.simulate(url=arg)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((self.root/"etc/fluxo-r1-start-url").read_text().strip(), url)
 
     def test_existing(self):
         for _ in range(2):
             run = self.simulate()
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(self.log.read_text().splitlines(), ["install", "stop", "restart"])
+            self.assertEqual((self.root / 'etc/fluxo-r1.sha256').read_text().strip(),
+                             DIGEST + '  /usr/lib/fluxo-r1/player.sh')
+            check = self.root / 'etc/systemd/system/fluxo-r1.service.d/10-integrity.conf'
+            self.assertIn('ExecStartPre=-/usr/bin/sha256sum --strict -c', check.read_text())
+
+    def test_start_address(self):
+        answers = ["file:///tmp/no", "http://example.org", "https://a:b@example.org",
+                   "https://example.org:65536", "https://bad host/", "https://example.org/insel_03/?lang=de&mode=1"]
+        with patch("builtins.input", side_effect=answers):
+            self.assertEqual(app.start_page(), answers[-1])
+        with patch("builtins.input", return_value=""):
+            self.assertEqual(app.start_page(keep=True), "")
+
+    def test_browser_opens_only_local_link_once(self):
+        link = b"http://127.0.0.1:18765/#" + b"x"*43
+        with tempfile.TemporaryFile() as f, patch.object(app.sys, "stdout"), patch.object(app.subprocess,"run") as call:
+            f.write(link.replace(b"127.0.0.1", b"elsewhere") + b"\n" + b" "*4000 + link + b"\r\n" + link + b"\n")
+            f.seek(0)
+            app.relay_config(f)
+            call.assert_called_once_with(["/usr/bin/osascript", "-"], input=b'open location "' + link + b'"\n')
+
+    def test_update_menu(self):
+        with patch("builtins.input", side_effect=["U", app.REFERENCE, "fluxo-1002", "https://example.org/insel_03/"]), \
+                patch("sys.argv", ["setup-r1.py"]), patch.object(app, "checked_package") as pkg, \
+                patch.object(app, "identity_path", return_value=self.root/"fixture"), \
+                patch.object(app, "PACKAGE_HASH", DIGEST), patch.object(app.subprocess, "run") as call:
+            for name in ("certificate.py", "install-cert.sh"):
+                (self.root/name).write_bytes((HERE/name).read_bytes())
+            self.enterContext(patch.object(app, "HERE", self.root))
+            pkg.return_value.read_bytes.return_value = DEB
+            call.return_value.returncode = 0
+            app.main()
+            call.assert_called_once()
+            ssh = call.call_args.args[0]
+            self.assertIn("StrictHostKeyChecking=yes", ssh)
+            self.assertIn("127.0.0.1:18765:127.0.0.1:18765", ssh)
+            self.assertEqual(shlex.split(ssh[-1])[-1], "https://example.org/insel_03/")
+            script = shlex.split(ssh[-1])[3]
+            self.assertIn("fluxo-r1 update", script)
+            self.assertIn("fluxo-r1 verify", script)
+            self.assertNotIn("reboot", script)
+            self.assertIn("runuser -u signage", script)
+
+    def test_update_without_tunnel(self):
+        with patch.object(app,"HERE",self.root), patch.object(app,"PACKAGE_HASH",DIGEST), patch.object(app.subprocess,"run") as call:
+            app.open_config(["ssh"],"fluxo-1002@192.168.2.4","fluxo-1002",DEB,update_only=True)
+            call.assert_called_once()
+            args=call.call_args.args[0]
+            self.assertNotIn("-L",args)
+            self.assertIn("fluxo-r1 verify",args[-1])
+            self.assertNotIn("runuser -u signage -- /usr/bin/python3 -BI",args[-1])
+
+    def test_update_existing_only(self):
+        self.assertNotEqual(self.simulate("update").returncode, 0)
+        self.assertEqual(self.log.read_text(), "")
+        (self.root/"etc/fluxo-r1-pin").touch()
+        dropin = self.root/"etc/systemd/system/fluxo-r1.service.d"
+        dropin.mkdir()
+        (dropin/"emmc.conf").touch()
+        runtime = self.root/"run/fluxo-r1"
+        runtime.mkdir()
+        with socket.socket(socket.AF_UNIX) as sock, socket.socket(socket.AF_UNIX) as config:
+            config.bind(str(runtime/"config.sock"))
+            sock.bind(str(runtime/"cursor.sock"))
+            def serve(server, cursor):
+                with server.accept()[0] as connection:
+                    if cursor:
+                        connection.recv(1)
+                        connection.sendall(b"0")
+                    else:
+                        connection.sendall(b"http://127.0.0.1:18765/#" + b"x"*43 + b"\n")
+            for server in (sock, config):
+                server.listen()
+                threading.Thread(target=serve, args=(server,server is sock), daemon=True).start()
+            result = self.simulate("update", PREVIOUS="1", OFFLINE="1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), ["install", "stop", "restart"])
+        self.assertFalse((self.root/"boot/armbianEnv.txt.before-fluxo").exists())
+        result = self.simulate("update", VERIFY="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.log.read_text().splitlines().count("install"), 2, result.stderr)
+
+    def test_legacy_start_failure(self):
+        (self.root/"etc/fluxo-r1-pin").write_text("fixture")
+        dropin=self.root/"etc/systemd/system/fluxo-r1-preview.service.d"
+        dropin.mkdir()
+        (dropin/"emmc.conf").touch()
+        (dropin.parent/"fluxo-r1-preview.timer").write_text("[Timer]\nOnBootSec=15s\n")
+        result=self.simulate("update",PREVIOUS="1")
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Player Config",result.stderr)
+        self.assertIn("enable --now fluxo-r1-preview.timer",self.log.read_text(),result.stderr)
+        self.assertFalse((dropin.parent/"fluxo-r1.service.d/emmc.conf").exists())
+        self.assertEqual((self.root/"etc/fluxo-r1-pin").read_text(),"fixture")
 
     def test_refusals(self):
-        for env in ({"OFFLINE": "1"}, {"BROKEN": "1"}, {"NO_SCREEN": "1"}, {"NEWER": "1"}):
+        for env in ({"BROKEN": "1"}, {"NO_SCREEN": "1"}, {"NEWER": "1"}):
             self.assertNotEqual(self.simulate(**env).returncode, 0)
             self.assertEqual(self.log.read_text(), "")
         (self.root / "etc/armbian-release").write_text("BOARD=nanopi\n")
@@ -82,6 +308,23 @@ class Setup(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.log.read_text(), "")
 
+    def test_verify_only(self):
+        for changed in ("", "1"):
+            result = self.simulate("verify", VERIFY="1", CHANGED=changed)
+            self.assertEqual(result.returncode == 0, not changed, result.stderr)
+            self.assertEqual(self.log.read_text(), "")
+
+    def test_ubuntu(self):
+        os_release = self.root / "etc/os-release"
+        os_release.write_text("ID=ubuntu\nVERSION_CODENAME=resolute\n")
+        self.test_emmc()
+        unavailable = self.simulate("emmc", NO_NATIVE="1")
+        self.assertNotEqual(unavailable.returncode, 0)
+        self.assertNotIn("install", self.log.read_text())
+        os_release.write_text("ID=ubuntu\nVERSION_CODENAME=noble\n")
+        self.assertNotEqual(self.simulate("emmc").returncode, 0)
+        self.assertEqual(self.log.read_text(), "")
+
     def test_emmc(self):
         (self.root / "sys/block/mmcblk1/device/type").write_text("MMC")
         (self.root / "home/signage/.Xauthority").unlink()
@@ -89,8 +332,24 @@ class Setup(unittest.TestCase):
         for _ in range(2):
             run = self.simulate("emmc")
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("enable fluxo-r1-preview.timer", self.log.read_text())
-            self.assertEqual((self.root / "boot/armbianEnv.txt").read_text().count("panthor-gpu"), 1)
+            self.assertIn("enable fluxo-r1.timer", self.log.read_text())
+            params = (self.root / "boot/armbianEnv.txt").read_text()
+            self.assertEqual(params.count("panthor-gpu"), 1)
+            self.assertEqual(params.count("quiet"), 1)
+            self.assertIn("extraargs=cma=256M quiet systemd.show_status=error vt.global_cursor_default=0", params)
+            self.assertNotIn("quiet", (self.root / "boot/armbianEnv.txt.before-fluxo").read_text())
+            self.assertIn("xwallpaper --zoom", (self.root / "etc/X11/Xsession.d/45fluxo-background").read_text())
+
+    def test_reject_signature_and_changed_pin(self):
+        signature = self.root/(app.DEB+".sig")
+        original = signature.read_bytes()
+        signature.write_bytes(bytes(64))
+        self.assertNotEqual(self.simulate().returncode, 0)
+        self.assertNotIn("install", self.log.read_text())
+        signature.write_bytes(original)
+        (self.root/"etc/fluxo-r1-release.pub").write_bytes(b"other")
+        self.assertNotEqual(self.simulate().returncode, 0)
+        self.assertNotIn("install", self.log.read_text())
 
     def test_invalid_address_and_package(self):
         for address in ("127.0.0.1", "8.8.8.8", "192.168.10.217 -o"):
@@ -101,6 +360,7 @@ class Setup(unittest.TestCase):
 
 
 STUBS = r"""
+
 function id {
     case "$*" in
         -u) echo 0;;
@@ -112,40 +372,62 @@ function id {
 function dpkg {
     case "$1" in
         --print-architecture) echo arm64;;
+        --compare-versions) [ "$2" != 9 ];;
         --dry-run) true;;
         -i) echo install >> "$LOG";;
         *) exit 99;;
     esac
 }
 function dpkg-deb {
+    if [ "$1" = -x ]; then
+        mkdir -p "$3/usr/lib/fluxo-r1"
+        printf fixture > "$3/usr/lib/fluxo-r1/player.sh"
+        return
+    fi
     case "$3" in
-        Package) echo fluxo-r1-preview;;
-        Version) echo '0.1.0~preview1';;
+        Package) echo fluxo-r1;;
+        Version) echo '0.1.0';;
         Architecture) echo arm64;;
     esac
 }
-function dpkg-query { [ -z "${NEWER:-}" ] || echo 9; }
-function sha256sum { [ -z "${BROKEN:-}" ] && shasum -a 256 -c -; }
+function dpkg-query {
+    if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.0'; else [ -z "${NEWER:-}" ] || echo 9; fi
+}
+function diff { [ -z "${CHANGED:-}" ]; }
+function sha256sum {
+    if [ "$1" = --status ]; then [ -z "${BROKEN:-}" ] && shasum -a 256 -c -
+    else shasum -a 256 "$@"; fi
+}
 function flock { true; }
 function runuser { [ -z "${NO_SCREEN:-}" ] && echo 'HDMI-1 connected primary 1920x1080+0+0'; }
 function curl { [ -z "${OFFLINE:-}" ]; }
 function systemctl {
     case "$1" in
-        is-active) [ "$3" != fluxo-player ];;
-        show) case "$3" in User) echo signage;; Transient) echo yes;; NRestarts) echo 0;; esac;;
+        is-enabled) true;;
+        is-active) [ "$3" != fluxo-player ] && [ -z "${NO_START:-}" ];;
+        show) case "$3" in User) echo signage;; Transient) echo yes;; NRestarts) echo "${RESTARTS:-0}";; esac;;
         stop|restart) echo "$1" >> "$LOG";;
-        enable|set-default) echo "$*" >> "$LOG";;
+        disable|enable|set-default) echo "$*" >> "$LOG";;
         daemon-reload) true;;
         *) exit 99;;
     esac
 }
 function sleep { true; }
 function lsblk { echo mmcblk1; }
-function findmnt { echo 179:1; }
+function findmnt {
+    if [ "$1" = -rno ] && [ -z "${NO_EMMC:-}" ]; then echo /dev/mmcblk0p1; else echo 179:1; fi
+}
+function hostnamectl { echo 'Insel 02'; }
+function ssh-keygen { echo '256 SHA256:fixture'; }
+function apt-cache { [ -z "${NO_NATIVE:-}" ] && echo "Package: $3"; }
+function xinput { true; }
 function apt-get { echo apt >> "$LOG"; }
 function useradd { mkdir home/signage; }
 function passwd { echo 'signage L'; }
-function install { mkdir -p "${!#}"; }
+function install {
+    if [ "$1" = -m ]; then cp "$3" "$4"; else mkdir -p "${!#}"; fi
+}
 """
 
 if __name__ == "__main__":

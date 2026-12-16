@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import __version__, access, config, device_metrics, diagnostics, host, player_admin, release, usb
+from . import __version__, access, config, device_metrics, diagnostics, host, lan_access, player_admin, release, security_log, usb
 from .media import atomic_write, locked, publish
 
 STATIC = Path(__file__).resolve().parents[1]
@@ -536,12 +536,11 @@ def write_device_status(_args):
     report = diagnostics.collect(site)
     now = int(time.time())
     host.publish_ca()
-    neighbors = []
-    if site.mode == "isoliert":
-        try:
-            neighbors = json.loads(diagnostics.command("ip", "-j", "-4", "neigh", "show", "dev", site.lan))
-        except ValueError:
-            pass
+    try:
+        devices = lan_access.refresh(site)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        logging.exception("Could not refresh device internet access")
+        devices = player_admin.lan_devices(site, now, [])
     verified = player_admin.players(site, with_fingerprints=True)
     ids = [player["id"] for player, _ in verified]
     routes = {}
@@ -553,12 +552,14 @@ def write_device_status(_args):
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
     report.update(device_id=site.device_id, wireguard=diagnostics.wireguard_state(site, now),
-                  temperatureC=device_metrics.temperature_c(), storage=device_metrics.storage(host.DATA),
-                  lan_devices=player_admin.lan_devices(site, now, neighbors),
+                  integrity=release.boot_integrity(),
+                  overview=device_metrics.overview(), temperatureC=device_metrics.temperature_c(), storage=device_metrics.storage(host.DATA),
+                  lan_devices=devices,
                   player_contacts=diagnostics.player_contacts(now),
                   player_admin=[player for player, _ in verified], updated_at=now,
                   player_settings_port=host.PLAYER_SETTINGS_HTTPS_PORT)
     atomic_write(host.DEVICE_STATUS, json.dumps(report) + "\n", 0o644)
+    security_log.collect()
 
 
 def vpn_ping(site):
@@ -590,6 +591,11 @@ def check(args):
     results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
     results.append(("CMS pairing socket", host.service_active(host.CMS_PAIR_UNITS[0])))
     results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
+    if site.mode == "isoliert":
+        permissions = lan_access.snapshot()
+        results.append(("Device internet permissions refreshed",
+                        host.service_active(host.INTERNET_UNITS[0]) and permissions is not None
+                        and not permissions.get("stale")))
     results.append(("HTTPS certificate recovery timer", host.service_active(host.TLS_CLOCK_TIMER)))
     port = host.PLAYER_SETTINGS_HTTPS_PORT
     results.append(("Player settings HTTPS on the Player LAN", host.CA.is_file() and probe(
@@ -615,11 +621,14 @@ def check(args):
         results.append(("Ping over WireGuard", reachable))
     elif not lan_only:
         print("PENDING Configure the WireGuard peer and test the tunnel from the hub.")
+    if getattr(args, "expect_no_device_internet", False):
+        results.append(("Site lock enabled, no LAN device grants or forwarding",
+                        diagnostics.device_internet_locked(site)))
     if args.expect_closed_wan:
         wan = host.wan_setup_open(site)
         results.append(("WAN SSH exception closed and firewall loaded",
                         wan is False and diagnostics.firewall_loaded()))
-        results.append(("IPv4 and IPv6 forwarding disabled", diagnostics.ip_forwarding_disabled()))
+        results.append(("Global IPv4 and IPv6 forwarding disabled", diagnostics.ip_forwarding_disabled()))
         results.append(("ADB host service confined to loopback", diagnostics.adb_listener_local(diagnostics.listeners())))
         if wan is None:
             print("Could not check the WAN SSH exception. Inspect the active Fluxo firewall rules.")
@@ -742,6 +751,8 @@ def main():
     check_parser.add_argument("--expect-vpn", action="store_true", help="fail if the VPN is not paired")
     check_parser.add_argument("--expect-closed-wan", action="store_true",
                               help="verify the firewall and closed WAN SSH exception")
+    check_parser.add_argument("--expect-no-device-internet", action="store_true",
+                              help="require the site lock, no grants and disabled Player LAN forwarding")
     check_parser.add_argument("--from-vpn", action="store_true",
                               help="verify this SSH session reaches the device through WireGuard")
     check_parser.add_argument("--lan-only", action="store_true",
@@ -766,9 +777,11 @@ def main():
     serve.add_argument("--cms-export", action="store_true", help="verify the file sizes and SHA-256 values in the CMS manifest")
     trust_release = commands.add_parser("trust-release-key", help="install the approved Server release public key")
     trust_release.add_argument("public_key", type=Path)
-    apply_release = commands.add_parser("apply-release", help="verify and install a signed Server release")
-    apply_release.add_argument("archive", type=Path)
-    apply_release.add_argument("signature", type=Path)
+    for command, help_text in (("apply-release", "verify and install a signed Server release"),
+                               ("verify-release", "compare installed files with a signed Server release")):
+        operation = commands.add_parser(command, help=help_text)
+        operation.add_argument("archive", type=Path)
+        operation.add_argument("signature", type=Path)
     commands.add_parser("cms-connect", help="connect this server to the CMS for content delivery")
     commands.add_parser("close-wan", help="remove temporary WAN SSH access")
     register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
@@ -795,6 +808,7 @@ def main():
                 "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,
                 "trust-release-key": lambda args: release.trust_key(args.public_key), "apply-release": release.apply_release,
+                "verify-release": release.apply_release,
                 "register-player": lambda args: player_admin.register(host.load_site(), args.address, args.fingerprint),
                 "remove-player": lambda args: player_admin.remove(host.load_site(), args.address)}
     return safe(handlers[args.command], args)

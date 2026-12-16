@@ -383,8 +383,9 @@ checks pass.
   hub SSH and hosting control panel need their own operational review.
 - Confirm the temporary WAN SSH allowance is closed after setup and the
   checks still pass after a reboot. Use `sudo fluxo-server check --expect-closed-wan`
-  to verify the WAN SSH allowance, IPv4 and IPv6
-  forwarding, and the local ADB host listener. Test DHCP, DNS and Player
+  to verify the WAN SSH allowance, global IPv4 and IPv6 forwarding settings
+  and the local ADB host listener. Review individual Internet permissions
+  under **Other devices on the Player LAN**. Test DHCP, DNS and Player
   HTTPS on the isolated LAN. Keep these results with the site handover.
 - Record the Player model, Android security patch level, build type,
   bootloader state and the site's ADB policy before handing over the

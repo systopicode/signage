@@ -16,6 +16,17 @@ final class Field
         return htmlspecialchars((string) $value, ENT_QUOTES);
     }
 
+    /** @param list<array{string,string,string,string}> $steps */
+    public static function publication(array $steps, bool $transferring): string
+    {
+        $html = '<ol aria-label="Publication status" class="signageFlow' . ($transferring ? ' is-transferring' : '') . '">';
+        foreach ($steps as [$icon, $label, $value, $detail]) {
+            $html .= '<li><span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
+                . self::e($label) . '</span><strong>' . self::e($value) . '</strong><small>' . self::e($detail) . '</small></li>';
+        }
+        return $html . '</ol>';
+    }
+
     private static function wrap(string $label, string $control, string $class = '', string $hint = ''): string
     {
         $class = trim('field ' . $class);
@@ -52,6 +63,12 @@ final class Field
     public static function deviceMetrics(array $report, bool $online): string
     {
         $data = \Systopic\Signage\Hub\DeviceMetrics::validated($report);
+        $integrity = match ($data['integrity'] ?? null) {
+            'changed' => '<strong>Change detected</strong>',
+            'unchanged' => 'Matches installation',
+            default => 'Unverified',
+        };
+        $integrityLabel = $online ? 'Software integrity' : 'Last reported software integrity';
         $temp = isset($data['temperatureC']) ? $data['temperatureC'] . ' °C' : 'Unavailable';
         $disk = $data['disk'] ?? null;
         $gib = static fn(int $bytes): string => number_format($bytes / 1073741824, 1) . '&nbsp;GiB';
@@ -59,9 +76,17 @@ final class Field
             round(100 * $disk['used'] / $disk['total']), $gib($disk['free'])) : 'Unavailable';
         $tempLabel = !$online && isset($data['temperatureC']) ? 'Last reported CPU temperature' : 'CPU temperature';
         $diskLabel = !$online && $disk ? 'Last reported storage' : 'Storage';
-        return '<div class="fieldGrid">'
+        $extra = '';
+        foreach (['uptime' => 'Uptime', 'memory' => 'RAM available / total', 'usb' => 'USB devices'] as $key => $label) {
+            if (isset($data['overview'][$key])) {
+                $extra .= '<div class="field is-wide"><span>' . ($online ? '' : 'Last reported ') . $label
+                    . '</span><div>' . self::e($data['overview'][$key]) . '</div></div>';
+            }
+        }
+        return '<div class="fieldGrid">' . $extra
             . '<div class="field is-wide"><span>' . $tempLabel . '</span><div>' . $temp . '</div></div>'
-            . '<div class="field is-wide"><span>' . $diskLabel . '</span><div>' . $storage . '</div></div></div>';
+            . '<div class="field is-wide"><span>' . $diskLabel . '</span><div>' . $storage . '</div></div>'
+            . '<div class="field is-wide"><span>' . $integrityLabel . '</span><div>' . $integrity . '</div></div></div>';
     }
 
     public static function readonly(string $label, mixed $value, string $class = '', string $hint = ''): string

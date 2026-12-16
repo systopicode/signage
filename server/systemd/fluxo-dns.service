@@ -5,6 +5,9 @@ After=fluxo-lan.service
 ConditionPathExists=/etc/fluxo-server/dnsmasq.conf
 
 [Service]
+RuntimeDirectory=fluxo-status
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/usr/bin/touch /run/fluxo-status/internet.hosts
 ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/etc/fluxo-server/dnsmasq.conf
 Restart=on-failure
 RestartSec=2

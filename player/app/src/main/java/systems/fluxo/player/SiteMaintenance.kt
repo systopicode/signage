@@ -44,6 +44,6 @@ internal class SiteMaintenance(private val server: StartAddress?, private val se
     }
 
     companion object {
-        private val ACTIONS = setOf("screenshot", "startDemo", "endDemo", "display")
+        private val ACTIONS = setOf("screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "reload", "play", "label")
     }
 }

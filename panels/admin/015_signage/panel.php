@@ -137,7 +137,7 @@ class Panel extends CmsPanel
 
     public static function mayOperateDevices(): bool
     {
-        return Session::id() !== null && Session::active() && Session::hasRole('cmsAdmin');
+        return \Systopic\Signage\Gui\Publication::allowed();
     }
 
     public static function dot(?DateTimeImmutable $lastSeen): string

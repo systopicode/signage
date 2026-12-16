@@ -1,4 +1,5 @@
 """Exercise the two HTTPS settings origins against a pinned Player fixture."""
+import base64
 import hashlib
 import json
 import os
@@ -23,7 +24,12 @@ class Player(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path == "/player-ui.css":
+        if self.path == "/playback-status":
+            self.send_response(200)
+            self.send_header("Content-Type", self.server.status_type)
+            self.end_headers()
+            self.wfile.write(b'{"label":"Current"}')
+        elif self.path == "/player-ui.css":
             self.send_response(200)
             self.send_header("Content-Type", "text/css")
             self.end_headers()
@@ -35,7 +41,7 @@ class Player(BaseHTTPRequestHandler):
             self.wfile.write(b'window.history.replaceState(null, "", window.location.pathname);')
         else:
             self.send_response(200)
-            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Type", self.server.page_type)
             self.end_headers()
             if self.headers.get("Cookie") == "__Host-fluxo=" + "a" * 43:
                 self.wfile.write(b"<h1>Player settings authenticated</h1>")
@@ -80,6 +86,7 @@ def main():
         player.socket = peer.wrap_socket(player.socket, server_side=True)
         player.received = []
         player.screenshot = b"\xff\xd8fixture\xff\xd9"
+        player.page_type, player.status_type = "text/html", "application/json"
         pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
         registered = {"address": "127.0.0.1", "fingerprint": pin}
         content_port, settings_port = free_port(), free_port()
@@ -92,7 +99,13 @@ def main():
         playback.write_text("Independent playback URL")
         (content / "current/index.html").write_text("Playback homepage")
         status_page = folder / "status.html"
-        status_page.write_text("<h1>Server status fixture</h1>")
+        status_page.write_text(host.device_page_html(site, Path(__file__).resolve().parents[1] / "status.html"))
+        resources = player_settings.server_resources()
+        for tag in ("script", "style"):
+            block = status_page.read_bytes().split(f"<{tag}>".encode())[1].split(f"</{tag}>".encode())[0]
+            digest = base64.b64encode(hashlib.sha256(block).digest()).decode()
+            assert f"{tag}-src 'sha256-{digest}'" in resources
+        assert "unsafe-inline" not in resources
         config.write_text(host.caddy_config(
             site, content, status_page, folder / "status.json",
             folder / "contacts.jsonl", folder / "cms", relay.server_port,
@@ -145,10 +158,16 @@ def main():
                     page = request(name, prefix)
                     assert "access-control-allow-origin" not in page.lower()
                     assert "referrer-policy: same-origin" in page.lower(), page
+                    scope = f"https://{name}:{settings_port}{prefix}"
+                    assert f"script-src {scope}player-ui.js;" in page and f"form-action {scope}" in page
+                    assert "x-content-type-options: nosniff" in page.lower()
                     assert 'action="./login"' in page and 'href="./player-ui.css"' in page, page
+                    player.page_type = "application/javascript"
+                    assert "Unexpected Player response type" in request(name, prefix)
+                    player.page_type = "text/html"
                     posts = len(player.received)
                     commands = ("save", "demo", "play", "reload", "display-output", "display-rotation",
-                                "playback-scroll", "logout")
+                                "playback-scroll", "certificate", "logout")
                     for action in ("login", *commands):
                         from_history = request(name, prefix + action)
                         assert re.match(r"HTTP/[\d.]+ 303\b", from_history), from_history
@@ -157,18 +176,30 @@ def main():
                     invalid_page = request(name, prefix + "missing")
                     assert re.match(r"HTTP/[\d.]+ 404\b", invalid_page), invalid_page
                     assert len(player.received) == posts
-                    assert "color: navy" in request(name, prefix + "player-ui.css")
-                    assert "window.location.pathname" in request(name, prefix + "player-ui.js")
+                    relay.assets = {}
+                    for asset in ("player-ui.css", "player-ui.js"):
+                        assert re.match(r"HTTP/[\d.]+ 503\b", request(name, prefix + asset))
+                    relay.assets = player_settings.player_config_assets()
+                    for asset in ("player-ui.css", "player-ui.js"):
+                        resource = request(name, prefix + asset)
+                        assert resource.endswith(relay.assets[asset].decode())
                     denied = request(name, prefix + "login", "-d", "code=fixture",
                                      "-H", f"Origin: https://{name}:{content_port}")
                     assert re.match(r"HTTP/[\d.]+ 403\b", denied), denied
-                    opaque = request(name, prefix + "login", "-d", "code=fixture", "-H", "Origin: null")
+                    with patch.object(player_settings.denials, "record") as denied_event:
+                        opaque = request(name, prefix + "login", "-d", "code=fixture", "-H", "Origin: null",
+                                         "-H", "X-Fluxo-LAN-Peer: 192.0.2.6")
+                        denied_event.assert_called_once_with("127.0.0.1", 403)
                     assert re.match(r"HTTP/[\d.]+ 403\b", opaque), opaque
                     login = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{settings_port}")
                     assert f"location: {prefix}" in login.lower(), login
                     assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login
                     session = "__Secure-fluxo-player=" + "a" * 43
                     assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
+                    assert '"label":"Current"' in request(name, prefix + "playback-status", "--cookie", session)
+                    player.status_type = "text/html"
+                    assert "Unexpected Player response type" in request(name, prefix + "playback-status", "--cookie", session)
+                    player.status_type = "application/json"
                     screenshot = prefix + "screenshot"
                     same_origin = ("-H", f"Origin: https://{name}:{settings_port}")
                     assert re.match(r"HTTP/[\d.]+ 404\b", request(name, screenshot))
@@ -187,9 +218,13 @@ def main():
                     assert len(player.received) == posts
                     saved = request(name, prefix + "save", *same_origin, "-d", "_submission=fixture", "--cookie", session)
                     assert re.match(r"HTTP/[\d.]+ 303\b", saved) and len(player.received) == posts + 1
+                    for length, expected in ((5500, 303), (8193, 400)):
+                        upload = request(name, prefix + "certificate", *same_origin, "-d", "certificate=" + "a"*length,
+                                         "--cookie", session)
+                        assert upload.startswith(("HTTP/2 " + str(expected), "HTTP/1.1 " + str(expected))), upload
                     not_registered = request(name, "/config/9999/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
-                assert len(player.received) == 6
+                assert len(player.received) == 8
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
                 routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
                                               "routes": {"1002": registered | {"fingerprint": "0" * 64}}}))

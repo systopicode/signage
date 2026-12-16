@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+import java.util.Base64
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 
@@ -14,8 +16,8 @@ android {
         applicationId = "systems.fluxo.player"
         minSdk = 28
         targetSdk = 36
-        versionCode = 61
-        versionName = "0.1.60"
+        versionCode = 64
+        versionName = "0.1.63"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 
@@ -42,6 +44,8 @@ kotlin.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.J
 // A managed site's private CA is trusted only for its configured HTTPS host.
 val siteHost = providers.gradleProperty("fluxoSiteHost")
 val siteCa = providers.gradleProperty("fluxoSiteCa")
+val importOnly = providers.gradleProperty("fluxoSiteImport").orElse("false").get().toBooleanStrict()
+if (importOnly && !siteCa.isPresent) throw GradleException("Import requires a verified site CA and host.")
 if (siteHost.isPresent != siteCa.isPresent) {
     throw GradleException("Set both fluxoSiteHost and fluxoSiteCa for a site-specific release.")
 }
@@ -53,10 +57,13 @@ if (siteCa.isPresent) {
     }
     val certificateFile = file(siteCa.get())
     val generated = layout.buildDirectory.dir("generated/fluxo-site-ca/release-res")
+    val assetsDir = layout.buildDirectory.dir("generated/fluxo-site-ca/release-assets")
     val prepareSiteTrust = tasks.register("prepareSiteTrust") {
         inputs.property("hostname", hostname)
+        inputs.property("importOnly", importOnly)
         inputs.file(certificateFile)
         outputs.dir(generated)
+        outputs.dir(assetsDir)
         doLast {
             val certificate = certificateFile.inputStream().use {
                 CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
@@ -69,7 +76,21 @@ if (siteCa.isPresent) {
             val resources = generated.get().asFile
             resources.resolve("raw").mkdirs()
             resources.resolve("xml").mkdirs()
-            resources.resolve("raw/fluxo_site_ca.der").writeBytes(certificate.encoded)
+            val raw = resources.resolve("raw/fluxo_site_ca.der")
+            val hash = assetsDir.get().asFile.resolve("site-import.txt")
+            hash.parentFile.mkdirs()
+            val digest = MessageDigest.getInstance("SHA-256")
+            val anchor = if (importOnly) {
+                raw.delete()
+                hash.writeText("$hostname " + digest.digest(certificate.encoded).joinToString("") { "%02x".format(it) })
+                "user"
+            } else {
+                hash.delete()
+                raw.writeBytes(certificate.encoded)
+                "@raw/fluxo_site_ca"
+            }
+            val pin = Base64.getEncoder().encodeToString(digest.digest(certificate.publicKey.encoded))
+            val pins = if (importOnly) """<pin-set><pin digest="SHA-256">$pin</pin></pin-set>""" else ""
             resources.resolve("xml/network_security.xml").writeText("""
                 <?xml version="1.0" encoding="utf-8"?>
                 <network-security-config>
@@ -77,14 +98,18 @@ if (siteCa.isPresent) {
                     <domain-config>
                         <domain includeSubdomains="false">$hostname</domain>
                         <trust-anchors>
-                            <certificates src="system" />
-                            <certificates src="@raw/fluxo_site_ca" />
+                            ${if (importOnly) "" else """<certificates src="system" />"""}
+                            <certificates src="$anchor" />
                         </trust-anchors>
+                        $pins
                     </domain-config>
                 </network-security-config>
             """.trimIndent() + "\n")
         }
     }
-    android.sourceSets.named("release") { res.srcDir(generated) }
+    android.sourceSets.named("release") {
+        res.srcDir(generated)
+        assets.srcDir(assetsDir)
+    }
     tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(prepareSiteTrust) }
 }

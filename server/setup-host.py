@@ -424,6 +424,10 @@ def probe(_args):
 
 
 def install(args):
+    if not args.address:
+        system = platform.system()
+        show_network_steps(system)
+        args.address = ask_address(system)
     address = str(ipaddress.IPv4Address(args.address))
     for tool in ("ssh", "scp"):
         if shutil.which(tool) is None:
@@ -560,7 +564,7 @@ def main():
     firmware.add_argument("--open", action="store_true", help="open RKDevTool on Windows")
     commands.add_parser("probe", help="find the Rockchip device over USB with rkdeveloptool")
     server = commands.add_parser("install", help="install Fluxo on a NanoPi running Debian")
-    server.add_argument("address", metavar="NANOPI_IP")
+    server.add_argument("address", metavar="NANOPI_IP", nargs="?", help="omit for guided network setup")
     upgrade = commands.add_parser("update", help="update an installed server through its maintenance SSH alias")
     upgrade.add_argument("target", metavar="SSH_ALIAS")
     upgrade.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")

@@ -1,0 +1,163 @@
+"""Hardware-independent playback and RandR checks on disposable settings."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[2]/"server/fluxo"))
+import controller
+import display
+import certificate
+
+
+class TrialTests(unittest.TestCase):
+    def test_hdmi_timing(self):
+        self.assertEqual(display.timing("fluxo-1920x1080@60"),
+            "133.320 1920 1928 1960 2000 1080 1097 1105 1111 +hsync -vsync".split())
+        for invalid in ("0x900@60","1920x1080@nan","100x100@50","8192x8192@60",
+                        "1920x1080@60;id","1920x1080@241","1920x1080@59.9999"):
+            with self.assertRaises(ValueError):
+                display.timing("fluxo-"+invalid)
+
+    def test_custom_signal_and_cleanup(self):
+        name = "fluxo-1537x768@59.94"
+        active = "1920x1080"
+        registered = False
+        def fake(*args):
+            nonlocal active, registered
+            if args[1] == "--current":
+                return ("HDMI-1 connected primary 1920x1080+0+0 (normal left)\n"
+                        + "   1920x1080 60.00" + ("*" if active != name else "") + "\n"
+                        + (f"   {name} 59.94" + ("*" if active == name else "") if registered else ""))
+            if args[1] == "--addmode":
+                registered = True
+            if args[1] == "--output":
+                active = args[4]
+            if args[1] == "--delmode":
+                registered = False
+            return ""
+        with patch.object(display,"run",side_effect=fake) as run:
+            trial=display.Trial()
+            self.assertEqual(trial.change(name,"normal")["mode"],name)
+            run.assert_any_call("xrandr","--newmode",name,*display.timing(name))
+            trial.restore()
+            self.assertFalse(registered)
+            self.assertEqual(active,"1920x1080")
+            run.assert_any_call("xrandr","--rmmode",name)
+            def reject(*args):
+                if args[1] == "--output" and name in args:
+                    raise display.subprocess.CalledProcessError(1,args)
+                return fake(*args)
+            run.side_effect=reject
+            with self.assertRaisesRegex(ValueError,"rejected"):
+                trial.change(name,"normal")
+            self.assertFalse(registered)
+            self.assertEqual(active,"1920x1080")
+
+    def test_connector_modes(self):
+        info = """Screen 0: minimum 8 x 8, current 2560 x 1440, maximum 8192 x 8192
+HDMI-1 connected primary 2560x1440+0+0 (normal left inverted right x axis y axis)
+   2560x1440     59.95*+  50.00
+   1920x1080     60.00
+HDMI-2 disconnected
+"""
+        with patch.object(display, "run", return_value=info) as call:
+            mode = display.read()
+            self.assertEqual(mode["mode"],"2560x1440@59.95")
+            self.assertEqual(mode["modes"]["2560x1440"], ["59.95","50.00"])
+            with self.assertRaises(ValueError):
+                display.apply("2560x1440@144","normal")
+            self.assertEqual(call.call_count,2)
+
+    def test_unrotated_without_rotation_list(self):
+        with patch.object(display, "run", return_value="screen connected 1024x768+0+0 0mm x 0mm\n   1024x768   0.00*"):
+            self.assertEqual(display.read()["rotation"],"normal")
+
+    def test_restore_unconfirmed_and_failed(self):
+        active = dict(mode="1920x1080@60",rotation="normal")
+        proposed = dict(mode="1920x1080@60",rotation="right")
+        with patch.object(display,"read",return_value=active), patch.object(display,"apply",return_value=proposed) as change:
+            trial=display.Trial()
+            trial.change(proposed["mode"],"right")
+            trial.restore()
+            change.assert_called_with(active["mode"],"normal")
+            with self.assertRaises(ValueError):
+                trial.change(proposed["mode"],"left")
+            change.assert_called_with(active["mode"],"normal")
+
+    def test_hdmi_confirmation_expiry_and_restart(self):
+        old = dict(mode="1920x1080@60.00", rotation="normal")
+        new = dict(mode="fluxo-1536x768@59.94", rate="59.94", rotation="normal")
+        body = b'{"mode":"fluxo-1536x768@59.94","rotation":"normal"}'
+        with tempfile.TemporaryDirectory() as work, patch.object(Path,"home",return_value=Path(work)), \
+                patch.object(controller,"integrity",return_value="fixture"), \
+                patch.object(certificate,"START_URL",Path(__file__).parent/"start-url"), \
+                patch.object(display,"read",return_value=old) as read, \
+                patch.object(display,"apply",return_value=new) as apply:
+            browser = Mock(menu=False)
+            player = controller.Player(browser,"seed")
+            player.action(self,"/output",body)
+            with self.assertRaises(ValueError):
+                player.action(object(),"/keep",b"")
+            with patch.object(display.time,"monotonic",return_value=player.trial.until), \
+                    patch.object(controller.select,"select",side_effect=EOFError):
+                with self.assertRaises(ValueError):
+                    player.action(self,"/keep",b"")
+                with self.assertRaises(EOFError):
+                    player.serve(Path(work)/"control")
+            apply.assert_called_with(old["mode"],"normal")
+            self.assertFalse(player.path.exists())
+            player.action(self,"/output",body)
+            read.return_value = new
+            player.action(self,"/keep",b"")
+            apply.reset_mock()
+            read.return_value = old
+            controller.Player(browser,"seed")
+            apply.assert_called_once_with(new["mode"],"normal")
+
+    def test_wait_for_setup_and_retry_only_failed_navigation(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
+                patch.object(controller, "integrity", return_value="fixture"), \
+                patch.object(certificate, "START_URL", Path(work)/"start-url"):
+            certificate.START_URL.write_text("")
+            browser = Mock(unreachable=False)
+            player = controller.Player(browser, "seed")
+            player.default = certificate.START_URL
+            player.play()
+            self.assertTrue(browser.show.call_args.args[0].endswith("/welcome.html"))
+            browser.reset_mock()
+            player.connection(1)
+            browser.show.assert_not_called()
+            player.settings["url"] = "https://example.org/"
+            browser.unreachable = True
+            player.connection(2)
+            self.assertTrue(browser.show.call_args.args[0].endswith("/offline.html"))
+            player.connection(16)
+            self.assertEqual(browser.show.call_count, 1)
+            player.local = object()
+            player.connection(18)
+            self.assertEqual(browser.show.call_count, 1)
+            player.local = None
+            player.connection(20)
+            browser.show.assert_called_with("https://example.org/", True)
+
+    def test_saved_settings(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(Path,"home",return_value=Path(work)), \
+                patch.object(controller,"integrity",return_value="fixture"), \
+                patch.object(certificate,"START_URL",Path(__file__).parent/"start-url"):
+            browser=Mock()
+            player=controller.Player(browser,"seed")
+            with self.assertRaises(ValueError):
+                player.action(self,"/save",b'{"url":"file:///tmp/x","label":"","scroll":true,"pin":""}')
+            player.action(self,"/save",b'{"url":"https://example.org/3","label":"Test","scroll":false,"pin":"00012345"}')
+            self.assertNotIn("00012345",player.path.read_text())
+            self.assertEqual(player.path.stat().st_mode & 0o777,0o600)
+            restarted=controller.Player(browser,"seed")
+            self.assertEqual(restarted.record, player.record)
+            self.assertNotEqual(restarted.record,"seed")
+            browser.show.assert_called_with("https://example.org/3",False)
+
+
+if __name__ == "__main__":
+    unittest.main()

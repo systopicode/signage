@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Systopic\Signage\Gui;
+
+use Systopic\Db\Scope;
+use Systopic\Signage\Export\Builder;
+use Systopic\Signage\Queries\Activity\Activity;
+use Systopic\Signage\Queries\Devices\Devices;
+use Systopic\Signage\Tables\Events\Operator as EventOperator;
+use Systopic\Signage\Tables\Servers\Model as Server;
+use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
+use Systopic\Signage\Tables\Versions\Model as Version;
+use Systopic\System\Auth\Session;
+
+/** Pages and Devices publish through the same export and activation checks. */
+final class Publication
+{
+    public const NOTICE = 'Publishing includes all assigned pages for all players on this server.';
+
+    public static function allowed(): bool
+    {
+        return Session::id() !== null && Session::active() && Session::hasRole('cmsAdmin');
+    }
+
+    public static function players(Server $server, Version $version): array
+    {
+        $manifest = Builder::manifestOf($server, (int) $version->number);
+        $file = $manifest === null ? null : Builder::fileOf($server, $manifest, 'structure.json');
+        $structure = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        return (array) ($structure['players'] ?? []);
+    }
+
+    public static function run(Scope $scope, Server $server, bool $publish): void
+    {
+        if (!self::allowed()) return;
+        $actor = Session::current()?->id;
+        $devices = Devices::of($scope);
+        // A first build copies all media and makes missing image formats.
+        set_time_limit(0);
+        ignore_user_abort(true);
+        \http::sessionWriteClose();
+        $queue = $publish ? static function (Version $version) use ($server, $devices, $scope, $actor): void {
+            $exported = self::players($server, $version);
+            foreach ($devices->playersOf($server) as $player) {
+                $node = $player->relationId('node');
+                if ($node !== null && (int) ($exported[(string) $player->key]['node'] ?? 0) !== $node) {
+                    throw new \RuntimeException('The assigned page for ' . $player->name
+                        . ' could not be exported. Check its publishing status in Pages.');
+                }
+            }
+            $number = (int) $version->number;
+            $active = (int) ($server->reported['active'] ?? 0);
+            $requested = (int) ($server->activateVersion?->number ?? 0);
+            if ($active === $number && ($requested === 0 || $requested === $number)) {
+                \message::info("The current content is already active on the server (v$number).");
+                return;
+            }
+            if ($requested === $number) {
+                \message::info("v$number is already queued. The server checks and activates it when ready.");
+                return;
+            }
+            $problem = ServerOperator::activate($server, $version);
+            if ($problem !== null) {
+                throw new \RuntimeException($problem);
+            }
+            Activity::prepare($scope);
+            $event = EventOperator::create('activate', "Published v$number", $server, null, $actor);
+            $scope->save($server, $event);
+            \message::info("v$number is queued. The server checks and activates it when ready.");
+        } : null;
+        $builder = Builder::forProject($scope, (string) \http::$siteUrl);
+        $notesOf = static fn(Builder $b): string => implode('<br>', array_map(static fn(string $n): string => htmlspecialchars($n, ENT_QUOTES), $b->notes));
+        try {
+            $version = $builder->build($server, $actor, $queue);
+        } catch (\Throwable $e) {
+            $notes = $notesOf($builder);
+            \message::error(($publish ? 'Publish failed: ' : 'Build failed: ') . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ($notes !== '' ? "<br>$notes" : ''));
+            return;
+        }
+        $notes = $notesOf($builder);
+        if ($publish) {
+            if ($notes !== '' && $version !== null) {
+                \message::warning($notes);
+            }
+        } elseif ($version === null) {
+            \message::info($notes !== '' ? $notes : 'Nothing changed.');
+        } else {
+            $summary = 'v' . (int) $version->number . ' built: ' . (int) $version->files . ' files, ' . \str::formatbytes((int) ($version->size?->value ?? 0)) . '.';
+            $notes === '' ? \message::info($summary) : \message::warning($summary . '<br>' . $notes);
+        }
+    }
+}

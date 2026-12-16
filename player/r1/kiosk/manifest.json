@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Fluxo Insel 02 – kiosk preview",
+  "name": "Fluxo Player",
   "version": "1.0",
   "content_scripts": [{
     "matches": ["https://staging.systopic.net/projects.signage/dekarium.screens/public/insel_02/*"],

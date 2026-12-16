@@ -1,6 +1,7 @@
 """Password-protected Server Config on the maintenance HTTPS origin."""
 import hmac
 import json
+import logging
 import re
 import secrets
 import socket
@@ -9,7 +10,7 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
-from . import host
+from . import host, lan_access
 from .media import atomic_write
 
 COOKIE = "__Secure-fluxo-server-config"
@@ -44,6 +45,18 @@ class ServerConfig:
         self.network = network
         self.display_name = display_name
         self.name_file = name_file
+
+    def authenticate(self, supplied):
+        # Sign-in and confirmation share the same attempt limit. Never rate
+        # limit a signed-in administrator's request to *remove* access.
+        with self.lock:
+            now = time.monotonic()
+            if now < self.next_attempt:
+                return 429
+            if not hmac.compare_digest(supplied, self.password):
+                self.next_attempt = now + 3
+                return 401
+            return 200
 
     def serve(self, request, url):
         action = url.path.removeprefix(host.CONFIG_URL_PATH)
@@ -108,20 +121,14 @@ class ServerConfig:
                 supplied = (fields.get("password") or fields["pin"])[0].encode()
             except (ValueError, KeyError):
                 return self.page(request, False, 400, "Enter your Server password.")
-            with self.lock:
-                now = time.monotonic()
-                if now < self.next_attempt:
-                    result = 429
-                elif not hmac.compare_digest(supplied, self.password):
-                    self.next_attempt = now + 3
-                    result = 401
-                else:
+            result = self.authenticate(supplied)
+            if result == 200:
+                with self.lock:
+                    self.sessions.pop(session, None)
                     if len(self.sessions) >= 24:
                         del self.sessions[next(iter(self.sessions))]
                     key = secrets.token_urlsafe(32)
-                    self.sessions[key] = now + LIFETIME
-                    result = 303
-            if result == 303:
+                    self.sessions[key] = time.monotonic() + LIFETIME
                 return self.redirect(request, key, LIFETIME)
             return self.page(request, False, result,
                              "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
@@ -208,11 +215,43 @@ class ServerConfig:
             return json_reply(request, 400, {"error": "Invalid settings request."})
         if not isinstance(supplied, dict) or type(supplied.get("enabled")) is not bool:
             return json_reply(request, 400, {"error": "Invalid settings request."})
+        if supplied.get("operation") == "device":
+            return self.device_access(request, supplied)
         try:
             self.network.update(supplied.get("operation"), supplied)
+        except OSError:
+            return json_reply(request, 503, {"error": "Could not confirm the change. Check the device list again."})
         except (ValueError, TypeError, AttributeError) as error:
             return json_reply(request, 400, {"error": str(error)})
         return json_reply(request, 200, self.network.snapshot())
+
+    def device_access(self, request, supplied):
+        key, enabled = supplied.get("name"), supplied["enabled"]
+        if not isinstance(key, str) or not lan_access.KEY.fullmatch(key):
+            return json_reply(request, 400, {"error": "Invalid device selection."})
+        action = "allow" if enabled else "revoke"
+
+        def finish(status, data):
+            logging.info("fluxo-internet peer=%s device=%s action=%s status=%d",
+                         request.peer_address(), key[:12], action, status)
+            return json_reply(request, status, data)
+
+        if enabled:
+            password = supplied.pop("password", None)
+            if not isinstance(password, str) or not password.isprintable() or not 1 <= len(password) <= 128:
+                return finish(403, {"error": "Confirm with your Server password."})
+            result = self.authenticate(password.encode())
+            if result == 429:
+                return finish(429, {"error": "Wait a moment and try again."})
+            if result != 200:
+                return finish(403, {"error": "Incorrect Server password."})
+        try:
+            self.network.update("device", {"name": key, "enabled": enabled})
+        except ValueError as error:
+            return finish(400, {"error": str(error)})
+        except OSError:
+            return finish(503, {"error": "Change not confirmed. Check the device list again."})
+        return finish(200, self.network.snapshot())
 
     @staticmethod
     def redirect(request, session, max_age):

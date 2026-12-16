@@ -2,7 +2,7 @@ const pending = document.querySelector("#pending");
 const playback = document.querySelector("#playback-state");
 if (playback) {
   function showMetrics(values) {
-    for (const id of ["temperature", "storage"]) {
+    for (const id of ["uptime","memory","usb","temperature", "storage", "integrity"]) {
       const field = document.getElementById(id);
       if (field) field.textContent = values?.[id] || "Unavailable";
     }
@@ -45,6 +45,34 @@ window.addEventListener("hashchange", showConfigSection);
 showConfigSection();
 if (/^\?notice=[a-zA-Z0-9_-]{22}$/.test(window.location.search)) {
   window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+}
+const certForm = document.querySelector("#certificate-upload");
+if (certForm) {
+  const file = certForm.querySelector('input[type="file"]');
+  const data = certForm.elements.namedItem("certificate");
+  const status = certForm.querySelector('[role="status"]');
+  file.addEventListener("change", () => {
+    data.value = "";
+    const selection = file.files[0];
+    if (!selection || !selection.size || selection.size > 4096) {
+      status.textContent = "Choose one public certificate up to 4 KiB.";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (selection !== file.files[0]) return;
+      data.value = btoa(String.fromCharCode(...new Uint8Array(reader.result)));
+      status.textContent = "Ready to verify.";
+    };
+    reader.onerror = () => { status.textContent = "Cannot read this file."; };
+    reader.readAsArrayBuffer(selection);
+  });
+  certForm.addEventListener("submit", event => {
+    if (!data.value) {
+      event.preventDefault();
+      status.textContent = "Choose one readable public certificate up to 4 KiB.";
+    }
+  });
 }
 const buttons = [...document.querySelectorAll("form button:not(:disabled)")];
 let submitting = false;
@@ -150,7 +178,30 @@ if (displayMode) {
   resolution.add(new Option("Automatic", "auto"));
   groups.forEach((_, label) => resolution.add(new Option(label, label)));
 
+  resolution.add(new Option("Custom…", "custom"));
+  const manual = document.querySelector("#manual-signal");
+  const [width, height, hz] = manual.querySelectorAll("input");
+  function matchMode() {
+    const key = width.valueAsNumber + "x" + height.valueAsNumber + ":";
+    const option = [...displayMode.options].find(item => item.value.startsWith(key)
+      && Number(item.dataset.mhz) === Math.round(hz.valueAsNumber * 1000));
+    displayMode.value = option?.value ?? "";
+    hz.setCustomValidity(option ? "" : "Android does not report this resolution and refresh rate.");
+  }
+  manual.addEventListener("input", matchMode);
   function updateRates(preferredRate) {
+    const custom = resolution.value === "custom";
+    manual.hidden = manual.disabled = !custom;
+    rate.closest("label").hidden = custom;
+    if (custom) {
+      const current = displayMode.selectedOptions[0];
+      if (!width.value && current?.dataset.mhz) {
+        [width.value, height.value] = current.value.split(":")[0].split("x");
+        hz.value = Number(current.dataset.mhz) / 1000;
+      }
+      matchMode();
+      return;
+    }
     const group = groups.get(resolution.value);
     rate.replaceChildren();
     rate.disabled = !group;

@@ -1,22 +1,314 @@
-"""Install the Insel 02 preview on the reference R1 or a fresh Armbian eMMC."""
+"""Install the Fluxo Player on the reference R1 or a fresh Armbian eMMC."""
 import argparse
 import base64
+import getpass
 import hashlib
 import ipaddress
 import json
 import lzma
+import os
 import re
+import secrets
 import shlex
+import socket
+import shutil
+import ssl
 import subprocess
 import sys
+import tempfile
+from urllib.parse import urlsplit
+import time
 from pathlib import Path
 
+import certificate
 import flash_r1
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1-preview_0.1.0~preview1_arm64.deb"
-PACKAGE_HASH = "408777a012d035e209b3ea5bcbb5ef6b94a2047c2ac510f4202afa93f9a3d453"
+DEB = "fluxo-r1_0.1.0_arm64.deb"
+PACKAGE_HASH = "d31be370a2a11f78a6a9ab0e8f0331c2589ae505e309ad4871a329d1b8580e7f"
 REFERENCE = "192.168.10.217"
+
+
+def new_password():
+    alphabet = "23456789abcdefghjkmnpqrstuvwxyz"
+    return "-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(4))
+
+
+def identity():
+    while True:
+        number = input("Vier Ziffern auf dem Player-Etikett     fluxo-").strip().lower()
+        match = re.fullmatch(r"(?:fluxo-)?([0-9]{4})", number)
+        if match:
+            return "fluxo-" + match[1]
+        print("Bitte genau vier Ziffern eingeben. Die Nummer muss für diesen Player reserviert sein.")
+
+
+def suggest_address(user):
+    try:
+        leases = Path("/var/db/dhcpd_leases").read_text(errors="replace")
+    except OSError:
+        return ""
+    found = set()
+    for record in re.findall(r"\{([^{}]*)\}", leases):
+        fields = dict(re.findall(r"^\s*([a-z_]+)=(\S+)", record, re.MULTILINE))
+        if fields.get("name") not in ("youyeetoo-r1-v3", user):
+            continue
+        try:
+            if int(fields["lease"], 0) > time.time():
+                found.add(target(fields["ip_address"]))
+        except (KeyError, ValueError):
+            continue
+    return next(iter(found)) if len(found) == 1 else ""
+
+
+def wait_for_address(user, timeout=90):
+    if sys.platform.startswith("linux"):
+        return ""
+    print("Suche den R1. LAN anschließen und Internetfreigabe am Mac einschalten.", flush=True)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        address = suggest_address(user)
+        if address:
+            try:
+                with socket.create_connection((address, 22), timeout=1):
+                    return address
+            except OSError:
+                pass
+        time.sleep(2)
+    return ""
+
+
+def player_address(user):
+    default = wait_for_address(user)
+    while True:
+        prompt = (f"R1 erreichbar. Enter zum Bestätigen oder IP eingeben [{default}]  " if default else
+                  "Kein eindeutiger R1 erreichbar. Enter für neue Suche oder IP eingeben  ")
+        entry = input(prompt).strip() or default
+        if not entry:
+            default = wait_for_address(user)
+            continue
+        try:
+            return target(entry)
+        except ValueError:
+            print("Bitte die lokale IPv4-Adresse des R1 eingeben.")
+
+
+def choose_credentials(user):
+    print("\n2 · Zugang für " + user)
+    print("Wartungspasswort für das Gerät und separate PIN für Player Config.")
+    print("Beides privat in Passbolt sichern. Für Root brauchst du kein Passwort.")
+    choice = input("Enter für Vorschläge oder E für eigene Eingaben  ").strip().lower()
+    if choice == "e":
+        while True:
+            admin = getpass.getpass("Wartungspasswort  ")
+            if not re.fullmatch(r"[!-~]{16,96}", admin) or admin.startswith("-"):
+                print("16 bis 96 druckbare ASCII-Zeichen, ohne Leerzeichen und ohne Minus am Anfang.")
+            elif admin == getpass.getpass("Passwort wiederholen  "):
+                break
+            else:
+                print("Die Eingaben stimmen nicht überein.")
+        pin = certificate.ask_pin()
+    elif not choice:
+        admin = new_password()
+        pin = f"{secrets.randbelow(10**8):08d}"
+    else:
+        raise ValueError("Keine Zugangsdaten gesetzt.")
+    print("\033[?1049h\033[2J\033[H", end="", flush=True)
+    try:
+        print(f"Fluxo R1 · {user} · In Passbolt sichern\n")
+        if not choice:
+            print(f"Wartungspasswort   {admin}")
+            print(f"Player-PIN         {pin}\n")
+        if input("Wartungspasswort und Player-PIN gespeichert? [j/N]  ").strip().lower() not in ("j", "ja"):
+            raise ValueError("Keine Zugangsdaten gesetzt.")
+        return admin, certificate.pin_record(pin.encode())
+    finally:
+        print("\033[2J\033[H\033[?1049l", end="", flush=True)
+
+
+def identity_path():
+    # Prefer the original R1 key. The NanoPi guide also uses fluxo_admin.
+    folder = Path.home() / ".ssh"
+    for name in ("id_ed25519", "fluxo_admin"):
+        if (folder/name).is_file() and (folder/(name+".pub")).is_file():
+            return folder/name
+    raise ValueError("Persönliches Schlüsselpaar fehlt. In ~/.ssh id_ed25519 oder fluxo_admin mit .pub prüfen.")
+
+
+def public_key():
+    private = identity_path()
+    path = private.with_suffix(".pub")
+    fields = path.read_text().split()
+    if len(fields) < 2 or fields[0] != "ssh-ed25519":
+        raise ValueError("Kein gültiger öffentlicher Ed25519-Schlüssel.")
+    key = " ".join(fields[:2])
+    info = subprocess.check_output(["ssh-keygen", "-lf", "-"], input=key+"\n", text=True)
+    fingerprint = info.split()[1]
+    if subprocess.check_output(["ssh-keygen", "-lf", str(private)], text=True).split()[1] != fingerprint:
+        raise ValueError("Die Dateien des Wartungsschlüssels passen nicht zusammen.")
+    print(f"Wartungsschlüssel dieses Rechners  {private.name} · {fingerprint}")
+    return key
+
+
+def start_page(keep=False):
+    default = "bisherige Adresse behalten" if keep else "lokale Einrichtung"
+    while True:
+        url = input(f"Start-URL (HTTPS ohne Zugangsdaten, Enter für {default})  ").strip()
+        if not url:
+            return ""
+        try:
+            parts = urlsplit(url)
+            if (len(url) <= 2048 and url.startswith("https://") and url.isascii()
+                    and url.isprintable() and " " not in url and "\\" not in url
+                    and parts.hostname and parts.username is None and parts.port != 0
+                    and "%" not in parts.netloc and not parts.netloc.endswith(":")):
+                return url
+        except ValueError:
+            pass
+        print("Bitte eine gültige https://-Adresse ohne Leerzeichen oder Zugangsdaten eingeben.")
+
+
+def guided(package, resume=False):
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise ValueError("Bitte den R1-Assistenten direkt im Terminal starten.")
+    print("\n1 · Player auswählen\nNur den R1 per LAN am Rechner anschließen. Monitor und Strom anlassen.")
+    user = identity()
+    label = ""
+    if not resume:
+        while True:
+            label = input("Anzeigename, z. B. Insel 03 (Enter zum Überspringen)  ").strip()
+            if len(label) <= 64 and label.isprintable():
+                break
+            print("Bitte einen Namen mit maximal 64 druckbaren Zeichen wählen.")
+    url = start_page(keep=resume)
+    address = player_address(user)
+    key = public_key()
+    print(f"\n{user}  ·  {label or 'R1'}  ·  {address}")
+    print("Für SSH brauchst du anschließend diesen Schlüssel. Wartungspasswort für Konsole und sudo.")
+    print("Geräteschlüssel bei erster Verbindung am R1 vergleichen. An der Konsole hilft")
+    print("ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub")
+    print("Fluxo installiert die Player-Software, prüft sie und startet den R1 neu.")
+    if input("Diesen Player jetzt einrichten? [j/N]  ").strip().lower() not in ("j", "ja"):
+        return
+    if not resume:
+        admin = first_login(address, user, label, key)
+    else:
+        print("\n2 · Bestehendes Konto verwenden. Wartungspasswort und bestehende PIN bleiben erhalten.")
+        admin = getpass.getpass(f"Wartungspasswort für {user}  ")
+    finish_setup(address, user, package, admin, url)
+
+
+def first_login(address, user, label, key):
+    script = (HERE / "first_boot.py").read_text()
+    def command(action):
+        return shlex.join(["python3", "-BI", "-c", script, user, action])
+
+    print("Beim frischen R1 einmal das Startpasswort 1234 eingeben. Gerätekennung am Direktanschluss prüfen.")
+    with tempfile.TemporaryDirectory(prefix="r1-", dir="/tmp") as directory:
+        socket = str(Path(directory) / "login")
+        host = "root@" + address
+        ssh = [*ssh_options("emmc", enrolled=True), "-S", socket, "-o", "BatchMode=yes"]
+        try:
+            probe = [*ssh_options("emmc"), "-M", "-S", socket, "-o", "ControlPersist=10m", "-T"]
+            if subprocess.run([*probe, host, command("check")]).returncode:
+                raise ValueError("Der R1 ist noch nicht bereit. Es wurde kein Konto angelegt.")
+            admin, record = choose_credentials(user)
+            print("Der R1 richtet den Wartungszugang ein. Das kann einige Minuten dauern.", flush=True)
+            data = json.dumps([admin, key, label, record]).encode()
+            if subprocess.run([*ssh, "-T", host, command("apply")], input=data).returncode:
+                raise ValueError("Erstanmeldung nicht abgeschlossen. Konten prüfen, bevor du fortfährst.")
+            return admin
+        finally:
+            if Path(socket).is_socket():
+                subprocess.run([*ssh, "-O", "exit", host], stderr=subprocess.DEVNULL)
+
+
+def maintenance_ssh(*, forward=False):
+    return [*ssh_options("emmc", enrolled=True, forward=forward), "-o", "PreferredAuthentications=publickey",
+            "-o", "IdentitiesOnly=yes", "-i", str(identity_path())]
+
+
+def handover_command(package, user, address):
+    helper = hashlib.sha256((HERE/"certificate.py").read_bytes()).hexdigest()
+    script, digest, encoded = install_args(package)
+    return shlex.join(["/bin/bash", "-c", script, "fluxo-r1", "handover", digest, encoded,
+                       (HERE/"secure-access.sh").read_text(), user, helper, address])
+
+
+def after_reboot(ssh, host, boot, command, password, timeout=120):
+    print("\n5 · Warte auf den Neustart. Danach prüfe ich Gerät, Zugang und Grafikdienst.", flush=True)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(4)
+        # Only send the sudo input once the same pinned host reports a new boot.
+        probe = subprocess.run([*ssh, "-T", host, "cat /proc/sys/kernel/random/boot_id"],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        if probe.returncode == 255:
+            if any(word in probe.stderr.lower() for word in (b"host key", b"identification has changed", b"permission denied")):
+                raise ValueError("Geräteschlüssel oder Wartungszugang prüfen. Danach Menü 4 wählen.")
+            continue
+        current = probe.stdout.strip()
+        if probe.returncode or not valid_boot(current):
+            raise ValueError("Startkennung fehlt. Nach dem Neustart mit Menü 4 prüfen.")
+        if current == boot:
+            continue
+        if subprocess.run([*ssh, "-T", host, command], input=password).returncode:
+            raise ValueError("Übergabe noch offen. Meldung prüfen und Menü 4 wiederholen.")
+        return
+    raise ValueError("Neustart noch nicht bestätigt. LAN und IP prüfen, dann Menü 4 wählen. Kein erneutes Flashen nötig.")
+
+
+def valid_boot(value):
+    return re.fullmatch(rb"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", value)
+
+
+INSTALL_CONFIG = """helper=$(mktemp /usr/local/lib/.fluxo-config.XXXXXX)
+trap 'unlink "$helper"' EXIT
+cp /usr/lib/fluxo-r1/certificate.py "$helper"
+/usr/bin/python3 -BI "$helper" check
+chmod 644 "$helper"
+mv -f "$helper" /usr/local/lib/fluxo-r1-certificate.py
+trap - EXIT
+"""
+
+
+def finish_setup(address, user, package, admin, url=""):
+    print("\n3 · Wartungszugang testen")
+    ssh = maintenance_ssh()
+    host = user + "@" + address
+    guard = ('test "$(hostname)" = ' + user + ' && test "$(id -un)" = ' + user +
+             ' && grep -qx BOARD=youyeetoo-r1-v3 /etc/armbian-release && '
+             'test "$(findmnt -rno SOURCE -T /)" = /dev/mmcblk0p1')
+    secure = shlex.join(["/bin/bash", "-c", (HERE/"secure-access.sh").read_text(), "fluxo", user])
+    password = (admin + "\n").encode()
+    prefix = guard + " && sudo -k -S -p '' "
+    access = subprocess.run([*ssh, "-T", host, prefix + secure], input=password, stdout=subprocess.PIPE)
+    if access.returncode or not valid_boot(access.stdout.strip()):
+        raise ValueError("Wartungszugang nicht bestätigt. Bitte Benutzer, Schlüssel und Passwort prüfen.")
+    stage_package(ssh, host, package)
+    print("\n4 · Grafik und Autostart installieren. Bitte Strom und LAN angeschlossen lassen.")
+    script = """set -eu
+exec </dev/null
+test "$SUDO_USER" = "$(hostname)"
+passwd -l root
+test "$(passwd -S root | cut -d' ' -f2)" = L
+echo 'Wartungszugang bestätigt. Root ist gesperrt.'
+""" + INSTALL_CONFIG + """/bin/bash -c "$1" fluxo-r1 emmc "$2" "$3" "$5"
+/bin/bash -c "$1" fluxo-r1 verify "$2" "$3"
+systemctl is-enabled lightdm
+systemctl is-enabled fluxo-r1.timer
+sha256sum --strict -c /etc/fluxo-r1.sha256
+sync
+echo 'Fluxo geprüft. Der R1 startet neu.'
+systemctl reboot --no-block
+"""
+    command = shlex.join(["/bin/bash", "-c", script, "fluxo", *install_args(package),
+                          "signed", url])
+    result = subprocess.run([*ssh, "-T", host, prefix + command], input=password)
+    if result.returncode not in (0, 255):
+        raise ValueError("Installation nicht bestätigt. Nach Prüfung des R1 mit W fortsetzen.")
+    # The reboot can close the SSH channel before the status reaches the Mac.
+    after_reboot(ssh, host, access.stdout.strip(), prefix + handover_command(package, user, address), password)
 
 
 def target(address):
@@ -26,7 +318,7 @@ def target(address):
     return str(ip)
 
 
-def ssh_options(mode):
+def ssh_options(mode, *, enrolled=False, forward=False):
     known = HERE / "r1.known_hosts" if mode == "reference" else HERE / "emmc.known_hosts"
     if mode == "reference" and not known.is_file():
         raise ValueError("Der bestätigte SSH-Geräteschlüssel fehlt. Bitte zuerst die Geräteidentität prüfen.")
@@ -34,11 +326,11 @@ def ssh_options(mode):
         info = subprocess.check_output(["ssh-keygen", "-lf", str(known)], text=True).splitlines()
         if len(info) != 1 or info[0].split()[1] != "SHA256:QRRuOp35ow9ky+oQ49okEZSyMELCx3m8IBilqm2EcBY":
             raise ValueError("Die Gerätekennung des Referenzgeräts stimmt nicht.")
-    strict = "yes" if mode == "reference" else "ask"
+    strict = "ask" if mode == "emmc" and not enrolled else "yes"
     options = ["ssh", "-F", "/dev/null", "-o", "StrictHostKeyChecking=" + strict,
                "-o", "UserKnownHostsFile=" + json.dumps(str(known), ensure_ascii=False), "-o", "GlobalKnownHostsFile=/dev/null",
                "-o", "UpdateHostKeys=no", "-o", "HostKeyAlgorithms=ssh-ed25519",
-               "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes",
+               "-o", "ForwardAgent=no", "-o", "ExitOnForwardFailure=yes" if forward else "ClearAllForwardings=yes",
                "-o", "ConnectTimeout=8", "-o", "NumberOfPasswordPrompts=2"]
     if mode == "reference":
         # A new DHCP address must still authenticate as the same board.
@@ -46,18 +338,51 @@ def ssh_options(mode):
     return options
 
 
-def install(mode, address, user, package):
-    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", user):
-        raise ValueError("Ungültiger Benutzername.")
-    options = ssh_options(mode)
+def stage_package(options, destination, package):
+    # The APK demo video exceeds the remote shell argument limit. Transfer
+    # bytes on stdin as the maintenance user, then verify again as root.
+    if len(package) <= 60000:
+        return
+    install_args(package)
+    script = """set -eu
+umask 077
+file=$(mktemp "$HOME/.fluxo.XXXXXXXX")
+trap 'rm -f -- "$file"' EXIT
+cat > "$file"
+printf '%s  %s\n' "$1" "$file" | sha256sum --status -c -
+mv -fT "$file" "$HOME/.fluxo-$1.deb"
+"""
+    subprocess.run([*options, "-T", destination, shlex.join(["sh","-c",script,"stage",PACKAGE_HASH])],
+                   input=package, check=True, timeout=90)
+
+
+def install_args(package):
     if hashlib.sha256(package).hexdigest() != PACKAGE_HASH:
         raise ValueError("Das Paket wurde nach der Prüfung verändert.")
-    encoded = base64.b64encode(package).decode("ascii")
-    script = (HERE / "install-r1.sh").read_text(encoding="utf-8")
-    command = shlex.join(["/bin/bash", "-c", script, "fluxo-r1", mode, PACKAGE_HASH, encoded])
+    public = (HERE / "fluxo-r1-release.pub").read_bytes()
+    signature = (HERE / (DEB + ".sig")).read_bytes()
+    if len(signature) != 64 or len(public) > 256:
+        raise ValueError("Signatur oder Schlüssel ungültig.")
+    script = (HERE / "install-r1.sh").read_text()
+    script = script.replace("@R1_PUBLIC@", base64.b64encode(public).decode())
+    script = script.replace("@R1_SIGNATURE@", base64.b64encode(signature).decode())
+    return [script, PACKAGE_HASH, "staged" if len(package)>60000 else base64.b64encode(package).decode("ascii")]
+
+
+def install(mode, address, user, package, url=""):
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", user):
+        raise ValueError("Ungültiger Benutzername.")
+    if mode == "verify" and re.fullmatch("fluxo-[0-9]{4}", user):
+        options = maintenance_ssh()
+        command = handover_command(package, user, target(address))
+    else:
+        options = ssh_options(mode)
+        script, digest, encoded = install_args(package)
+        command = shlex.join(["/bin/bash", "-c", script, "fluxo-r1", mode, digest, encoded, *([url] if url else [])])
     if user != "root":
         command = "sudo " + command
-    print("2/4  Verbinde mit dem R1. Beim Tippen bleibt das Passwort unsichtbar.", flush=True)
+    stage_package(options, user+"@"+target(address), package)
+    print("Verbinde mit dem R1. Beim Tippen bleibt das Passwort unsichtbar.", flush=True)
     result = subprocess.run([*options, "-t", user + "@" + target(address), command])
     if result.returncode == 255:
         raise ValueError("Verbindung unterbrochen oder abgelehnt. LAN, IP und Geräteschlüssel prüfen. "
@@ -66,55 +391,235 @@ def install(mode, address, user, package):
         raise ValueError("Einrichtung nicht bestätigt. Bitte die Meldung darüber prüfen.")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="nur lokale Dateien prüfen")
-    args = parser.parse_args()
-    print("\n  Fluxo R1   ·   Insel 02   ·   Grafiktest\n")
+def pair_cms():
+    user=identity()
+    address=target(input("IP des R1 im Standortnetz  ").strip())
+    options=maintenance_ssh()
+    destination=user+"@"+address
+    command=["sudo","/bin/bash","/usr/lib/fluxo-r1/pair-cms.sh"]
+    server=input("NanoPi-ID (fluxo-1234) oder AUS zum Trennen  ").strip()
+    if server.lower()=="aus":
+        return subprocess.run([*options,"-t",destination,shlex.join(command+["off"])],check=True)
+    if not re.fullmatch("fluxo-[0-9]{4}",server):
+        raise ValueError("Ungültige Server-ID.")
+    peer=target(input("LAN-IP des NanoPi im Player-Netz  ").strip())
+    if input(f"{user} mit {server} verbinden und CMS-Wiedergabe starten? [j/N]  ").lower() not in ("j","ja"):
+        return
+    subprocess.run([*options,"-t",destination,shlex.join(command+[server,address,peer])],check=True)
+    fingerprint=subprocess.check_output([*options,"-T",destination,
+        "openssl x509 -in /etc/fluxo-r1-cms/player.crt -outform DER | sha256sum"],text=True).split()[0]
+    if not re.fullmatch("[a-f0-9]{64}",fingerprint) or fingerprint==hashlib.sha256(b"").hexdigest():
+        raise ValueError("Player-Zertifikat fehlt.")
+    ssh=["ssh","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=8"]
+    config=Path.home()/".ssh/fluxo-maintenance"/(server+".conf")
+    if config.is_file():
+        ssh+=["-F",str(config)]
+    register=shlex.join(["sudo","fluxo-server","register-player",address,fingerprint])
+    subprocess.run([*ssh,"-t",server,"test $(hostname) = "+server+" && "+register],check=True)
+    print("Zertifikat registriert. Im CMS unter Discovered players die Geräte-ID prüfen.")
+
+
+def certificates(configure):
+    reference = input("Bisheriges Debian-Referenzgerät? [j/N]  ").strip().lower() in ("ja", "j")
+    mode = "reference" if reference else "emmc"
+    address = target(input("IP des R1  ").strip())
+    user = "root" if reference else input("Wartungskonto, z. B. fluxo-1002  ").strip()
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", user):
+        raise ValueError("Ungültiger Benutzername.")
+    options = (maintenance_ssh(forward=not configure) if re.fullmatch("fluxo-[0-9]{4}", user) else
+               ssh_options(mode, enrolled=True, forward=not configure))
+    destination = user + "@" + address
+    if configure:
+        server = input("NanoPi aus der bestätigten SSH-Einrichtung (fluxo-1234)  ").strip()
+        if not re.fullmatch("fluxo-[0-9]{4}", server):
+            raise ValueError("Ungültige Server-ID.")
+        config = Path.home() / ".ssh/fluxo-maintenance" / (server + ".conf")
+        ssh = ["ssh", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
+        if config.is_file():
+            ssh += ["-F", str(config)]
+        result = subprocess.check_output([*ssh, server, "hostname && cat /run/fluxo-status/public-root.crt"], text=True)
+        name, certificate = result.split("\n", 1)
+        if name != server:
+            raise ValueError("Der NanoPi hat eine andere Geräte-ID.")
+        digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate.strip())).hexdigest()
+        host = input(f"Wiedergabe-Host [{name}.local]  ").strip() or name + ".local"
+        if host not in (name, name + ".local"):
+            raise ValueError("Bitte den bestätigten NanoPi-Namen verwenden.")
+        print(f"NanoPi {host} · SHA-256 {digest}")
+        if input("Standort für diesen R1 bestätigen und CERT einrichten? [j/N]  ").strip().lower() not in ("ja", "j"):
+            return
+        profile = json.dumps(dict(name=name, host=host, sha256=digest)).encode()
+        command = shlex.join(["/bin/bash", "-c", (HERE/"install-cert.sh").read_text(), "fluxo-cert",
+                              "signed",
+                              base64.b64encode(profile).decode()])
+        subprocess.run([*options, "-t", destination, ("sudo " if user != "root" else "") + command], check=True)
+    else:
+        open_config(options, destination, user)
+
+
+def open_config(options, destination, user, package=None, url="", *, update_only=False):
+    script = ""
+    args = []
+    if package is not None:
+        if not re.fullmatch("fluxo-[0-9]{4}", user):
+            raise ValueError("Für Updates das Wartungskonto des eingerichteten Players verwenden.")
+        script = """
+test "$SUDO_USER" = "$(hostname)"
+/bin/bash -c "$1" fluxo-r1 update "$2" "$3" "$5"
+/bin/bash -c "$1" fluxo-r1 verify "$2" "$3"
+""" + INSTALL_CONFIG
+        stage_package(options, destination, package)
+        args = [*install_args(package), "signed", url]
+        print("Update der Player-Software. Nur die Wiedergabe startet kurz neu.")
+    if update_only:
+        if not package or destination.split("@")[0]!=user:
+            raise ValueError("Update benötigt das Paket und das passende Wartungskonto.")
+        launch=shlex.join(["sudo","/bin/bash","-ec",script,"fluxo",*args])
+        subprocess.run([*options,"-t",destination,launch],check=True)
+        print("Update und Dateivergleich erfolgreich.")
+        return
+    # Only the unprivileged kiosk account runs HTTP.
+    script += """
+helper=/usr/local/lib/fluxo-r1-certificate.py
+/usr/bin/python3 -BI "$helper" enroll
+exec runuser -u signage -- /usr/bin/python3 -BI "$helper" web < /etc/fluxo-r1-pin
+"""
+    launch = shlex.join(["/bin/bash", "-ec", script, "fluxo", *args])
+    if user != "root":
+        launch = "sudo " + launch
+        print("Wartungspasswort im Terminal eingeben. Beim Tippen bleibt es unsichtbar.")
+    print("Im Browser die Player-PIN eingeben. Strg+C schließt die Verbindung.", flush=True)
+    command = [*options, "-t", "-L", "127.0.0.1:18765:127.0.0.1:18765", destination, launch]
+    if sys.platform == "darwin" and sys.stdout.isatty():
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+            relay_config(process.stdout)
+            code = process.wait()
+    else:
+        code = subprocess.run(command).returncode
+    if code:
+        raise ValueError("Player Config beendet. Bei einem Fehler die Meldung darüber prüfen.")
+
+
+def relay_config(stream):
+    # Forward prompts immediately, including sudo's prompt without a newline.
+    tail = b""
+    opened = False
+    while chunk := os.read(stream.fileno(), 4096):
+        sys.stdout.buffer.write(chunk)
+        sys.stdout.buffer.flush()
+        if opened:
+            continue
+        tail += chunk
+        link = re.search(rb"http://127\.0\.0\.1:18765/#[a-zA-Z0-9_-]{43}(?=[\r\n])", tail)
+        tail = tail[-128:]
+        if link:
+            opened = True
+            # Keep the one-time token out of command-line arguments.
+            result = subprocess.run(["/usr/bin/osascript", "-"],
+                                    input=b'open location "' + link[0] + b'"\n')
+            if result.returncode:
+                print("Den vollständigen lokalen Link mit ⌘ + Klick öffnen.", flush=True)
+
+
+def player_config(address, user, update=False, url=""):
+    if not re.fullmatch("fluxo-[0-9]{4}", user):
+        raise ValueError("Wartungskonto wie fluxo-1002 eingeben.")
+    package = checked_package().read_bytes() if update else None
+    open_config(maintenance_ssh(forward=True), user + "@" + target(address), user, package, url)
+
+
+def checked_package():
     package = HERE / DEB
     flash_r1.check(package, PACKAGE_HASH)
     subprocess.run(["/bin/bash", "-n", str(HERE / "install-r1.sh")], check=True)
-    print("1/4  Installationspaket geprüft.")
+    openssl = next((binary for binary in ("/opt/homebrew/opt/openssl@3/bin/openssl",
+        "/usr/local/opt/openssl@3/bin/openssl", shutil.which("openssl")) if binary and Path(binary).is_file()), None)
+    if not openssl:
+        raise ValueError("Für die Signaturprüfung wird OpenSSL 3 benötigt.")
+    subprocess.run([openssl, "pkeyutl", "-verify", "-rawin", "-pubin", "-inkey",
+                    str(HERE / "fluxo-r1-release.pub"), "-in", str(package),
+                    "-sigfile", str(package)+".sig"], check=True)
+    print("Installationspaket und Signatur geprüft.")
+    return package
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--check", action="store_true", help="nur lokale Dateien prüfen")
+    actions.add_argument("--guided", action="store_true", help="frisches Ubuntu einrichten")
+    args = parser.parse_args()
+    print("\n  Fluxo R1   ·   Player\n")
+    if args.guided:
+        return guided(checked_package().read_bytes())
     if args.check:
+        compile((HERE/"first_boot.py").read_text(), "first_boot.py", "exec")
+        subprocess.run(["/bin/bash", "-n", str(HERE/"secure-access.sh")], check=True)
+        checked_package()
+        subprocess.run(["/bin/bash", "-n", str(HERE / "install-cert.sh")], check=True)
+        compile((HERE / "certificate.py").read_text(), "certificate.py", "exec")
         flash_r1.prepare(HERE)
-        print("DEB, USB-Werkzeug, Loader und Armbian geprüft. Kein Gerät verbunden.")
+        print("DEB, USB-Werkzeug, Loader und Ubuntu 26.04 geprüft. Kein Gerät verbunden.")
         return
-    print("\n  1   Vorschau auf dem laufenden R1 starten (LAN)")
-    print("  2   R1 über USB neu aufsetzen (inklusive Sicherung)")
-    print("  3   Nach dem Neustart Grafik und Autostart einrichten (LAN)")
+    print("\n  3   Neuer Player mit Ubuntu · ID, Wartungspasswort, Player-PIN und Fluxo einrichten")
+    print("  W   Einrichtung mit bestehender Fluxo-ID fortsetzen")
+    print("  2   Ubuntu über USB neu installieren · ersetzt das bisherige System")
+    print("  4   Installation prüfen und Geräteübergabe anzeigen")
+    print("  5   NanoPi bestätigen und CERT-Taste einrichten")
+    print("  C   CMS über den bestätigten NanoPi verbinden oder trennen")
+    print("  6   Player Config · Start-URL ansehen, Mauszeiger und Zertifikat")
+    print("  U   Start-URL ändern oder Player-Software aktualisieren und Player Config öffnen")
+    print("  M   Manuelle Anmeldung für andere Armbian-Versionen")
+    print("  1   Debian-Referenz · Player starten")
     print("  0   Beenden\n")
-    choice = input("Auswahl [1]  ").strip() or "1"
+    choice = input("Enter für neuen Player oder Auswahl  ").strip().lower() or "3"
     if choice == "0":
+        return
+    if choice == "c":
+        return pair_cms()
+    if choice == "u":
+        return player_config(input("IP des R1  ").strip(), input("Wartungskonto, z. B. fluxo-1002  ").strip(), True, start_page(keep=True))
+    if choice in ("5", "6"):
+        return certificates(choice == "5")
+    if choice not in ("1", "2", "3", "4", "w", "m"):
+        raise ValueError("Bitte eine der angezeigten Nummern wählen.")
+    package = checked_package()
+    if choice == "4":
+        if not (HERE / "emmc.known_hosts").is_file():
+            raise ValueError("Der bestätigte Geräteschlüssel der Einrichtung fehlt.")
+        install("verify", target(input("IP des R1  ").strip()), input("Wartungskonto, z. B. fluxo-1002  ").strip(), package.read_bytes())
         return
     if choice == "2":
         if not flash_r1.setup(HERE):
             return
+        input("Sobald Monitor, LAN und Strom angeschlossen sind, Enter drücken. ")
         choice = "3"
-    if choice not in ("1", "3"):
-        raise ValueError("Bitte 1, 2 oder 3 wählen.")
+    if choice in ("3", "w"):
+        return guided(package.read_bytes(), resume=choice == "w")
     print("Monitor, Strom und LAN anschließen. Für Insel 02 wird Internet benötigt.")
     if choice == "1":
         address = target(input(f"R1-Adresse [Eingabetaste für {REFERENCE}]  ").strip() or REFERENCE)
         user = "root"
-        print("Die Vorschau wird installiert und gestartet. Ein laufender Insel-02-Test wird abgelöst.")
+        print("Die Player-Software wird installiert und gestartet. Ein laufender Insel-02-Test wird abgelöst.")
     else:
         address = target(input("IP des neuen R1  ").strip())
-        print("Für den Erststart nur eine direkte LAN-Verbindung zum Mac oder ein isoliertes Testnetz verwenden.")
-        if input("Armbian-Erstanmeldung auf diesem Mac öffnen? [j/N]  ").strip().lower() in ("ja", "j"):
+        print("Für den Erststart nur eine direkte LAN-Verbindung zum Rechner oder ein isoliertes Testnetz verwenden.")
+        if input("Armbian-Erstanmeldung auf diesem Rechner öffnen? [j/N]  ").strip().lower() in ("ja", "j"):
             print("Nur die Identität des direkt angeschlossenen R1 bestätigen.")
-            print("Armbian fragt nach dem Erstpasswort und neuen Zugangsdaten.")
+            print("Bei einem frischen Armbian ist das Startpasswort 1234. Danach das neue Root-Passwort zweimal eingeben.")
             print("Einen Administrator anlegen. Den Namen signage freilassen. Zum Abschluss exit eingeben.")
             session = subprocess.run([*ssh_options("emmc"), "-t", "root@" + address])
             if session.returncode:
-                raise ValueError("Erstanmeldung beendet. Nach der Einrichtung mit Option 3 fortsetzen.")
+                raise ValueError("Erstanmeldung beendet. Nach der Einrichtung mit M fortsetzen.")
         user = input("Neuer Armbian-Administrator  ").strip()
-        print("Auf dem frisch installierten R1 werden Grafik, Vorschau und automatischer Start eingerichtet.")
+        print("Auf dem frisch installierten R1 werden Grafik, Player-Software und automatischer Start eingerichtet.")
         print("Bei einem unerwarteten SSH-Fingerabdruck abbrechen.")
+    url = start_page()
     print("Die LAN-Einrichtung formatiert keinen Speicher.")
     if input(f"Auf {address} einrichten? [j/N]  ").strip().lower() not in ("j", "ja"):
         print("Abgebrochen. Keine Verbindung hergestellt.")
         return
-    install("reference" if choice == "1" else "emmc", address, user, package.read_bytes())
+    install("reference" if choice == "1" else "emmc", address, user, package.read_bytes(), url)
 
 
 if __name__ == "__main__":

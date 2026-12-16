@@ -1,0 +1,19 @@
+[Unit]
+Description=Fluxo Player R1
+After=graphical.target
+ConditionPathExists=/home/signage/.Xauthority
+ConditionPathExists=!/run/fluxo-insel02-test
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+User=signage
+WorkingDirectory=/home/signage
+Environment=DISPLAY=:0 XAUTHORITY=/home/signage/.Xauthority
+Environment=FLUXO_POLICY_FILE=/etc/chromium/policies/managed/fluxo-r1.json
+RuntimeDirectory=fluxo-r1
+RuntimeDirectoryMode=0700
+BindReadOnlyPaths=/usr/lib/fluxo-r1/policies/managed/fluxo.json:/etc/chromium/policies/managed/fluxo-r1.json
+ExecStart=/bin/sh /usr/lib/fluxo-r1/player.sh
+Restart=on-failure
+RestartSec=5s

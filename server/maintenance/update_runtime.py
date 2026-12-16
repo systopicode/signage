@@ -46,7 +46,23 @@ def verify_active_playback(site):
     raise ValueError("The previously active CMS playback version is unavailable over local HTTPS.")
 
 
+def managed_firewall(site, path):
+    """Only migrate the exact rules generated for this site, including 0.1.51."""
+    try:
+        body = release.read_regular(path, 64 * 1024)
+        metadata = path.lstat()
+    except (OSError, ValueError) as error:
+        raise ValueError("Check the installed firewall.nft before updating.") from error
+    if (metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022
+            or body not in (host.firewall(site).encode(), host.firewall(site, legacy=True).encode())):
+        raise ValueError("The installed firewall.nft differs from the managed policy. "
+                         "Have site IT review it before updating.")
+    return body, metadata
+
+
 def install_runtime(site):
+    firewall = host.CONFIG / "firewall.nft"
+    previous_policy = managed_firewall(site, firewall)
     units = UNITS
     pairing = cms.registered_config()
     initial_pairing = pairing.read_bytes() if pairing else None
@@ -75,6 +91,7 @@ def install_runtime(site):
     rendered = {
         **host.settings_access_files(site),
         **host.cms_pairing_units(),
+        firewall: host.firewall(site),
         caddy: host.caddy_config(site, relay_secret=relay_token),
         content_events_key: relay_api_key,
         page: host.device_page_html(site, PACKAGE / "status.html"),
@@ -93,10 +110,13 @@ def install_runtime(site):
         rendered[dropin] = "[Unit]\n" + host.VPN_SOCKET_BOOT
         sockets.append(https_socket.name)
     if site.mdns_names:
+        rendered[host.SYSTEMD / "fluxo-dns.service"] = (PACKAGE / "systemd/fluxo-dns.service").read_bytes()
         rendered[host.CONFIG / "mdns.env"] = host.mdns_config(site)
         rendered[host.CONFIG / "dnsmasq.conf"] = host.dns_config(site)
         units += ("fluxo-mdns.service", "fluxo-dns.service")
-    originals = {path: (path.read_bytes(), path.stat()) if path.exists() else None for path in rendered}
+    originals = {path: (path.read_bytes(), path.stat()) if path.exists() else None
+                 for path in rendered if path != firewall}
+    originals[firewall] = previous_policy
 
     def replace_file(path, content, metadata):
         if metadata is None:
@@ -115,6 +135,8 @@ def install_runtime(site):
         shutil.copytree(PACKAGE / "systemd", candidate / "systemd")
         shutil.copytree(PACKAGE / "agent", candidate / "agent")
         shutil.copyfile(PACKAGE / "status.html", candidate / "status.html")
+        release.record_install(candidate)
+
         def link_or_copy(source, destination):
             try:
                 os.link(source, destination)
@@ -145,7 +167,14 @@ def install_runtime(site):
             if old is not None:
                 atomic_write(staging / f"previous-{path.name}", old[0])
         host.validate_caddy(site, staging, relay_secret=relay_token)
+        host.run("nft", "-c", "-f", "-", input_text=rendered[firewall])
+        if site.mdns_names:
+            host.run("dnsmasq", "--test", "--conf-file=-", input_text=host.dns_config(site))
 
+        # Dependencies can take time to stage. Respect policy changes made meanwhile.
+        current, metadata = managed_firewall(site, firewall)
+        if current != previous_policy[0] or metadata.st_ctime_ns != previous_policy[1].st_ctime_ns:
+            raise ValueError("The installed firewall.nft changed during the update.")
         INSTALL.rename(previous)
         try:
             candidate.rename(INSTALL)
@@ -186,6 +215,8 @@ def install_runtime(site):
             if INSTALL.exists():
                 INSTALL.rename(staging / "failed")
             previous.rename(INSTALL)
+            if originals[host.SYSTEMD / host.INTERNET_UNITS[0]] is None:
+                host.run("systemctl", "stop", host.INTERNET_UNITS[0], check=False)
             for unit in pairing_units:
                 if originals[host.SYSTEMD / unit] is None:
                     host.run("systemctl", "disable", "--now", unit, check=False)

@@ -16,7 +16,22 @@ final class Maintenance
     public const MAX_IMAGE = 768 * 1024;
     private const ORDER_SECONDS = 40;
     private const RESULT_SECONDS = 300;
-    public const ACTIONS = ['screenshot', 'startDemo', 'endDemo', 'display'];
+    public const ACTIONS = ['screenshot', 'startDemo', 'endDemo', 'display', 'scrollOn', 'scrollOff', 'reload', 'play', 'label'];
+
+    public static function matchMode(array $modes, string $width, string $height, string $hz): string
+    {
+        if (!preg_match('~^[1-9][0-9]{0,4}$~D', $width) || !preg_match('~^[1-9][0-9]{0,4}$~D', $height)
+            || !preg_match('~^[1-9][0-9]{0,3}(?:[.,][0-9]{1,3})?$~D', $hz)) {
+            return '';
+        }
+        $rate = (int) round((float) str_replace(',', '.', $hz) * 1000);
+        foreach ($modes as $mode) {
+            if ($mode['width'] === (int) $width && $mode['height'] === (int) $height && $mode['millihertz'] === $rate) {
+                return $mode['key'];
+            }
+        }
+        return '';
+    }
 
     public static function grant(mixed $value): ?array
     {
@@ -57,6 +72,17 @@ final class Maintenance
     {
         $server = $player->server;
         $grant = self::target($player);
+        if (in_array($action, ['scrollOn', 'scrollOff', 'reload', 'play', 'label'], true)
+            && ($player->reported['playback_controls'] ?? false) !== true) {
+            throw new RuntimeException('This Player has not reported playback controls.');
+        }
+        if ($action === 'label') {
+            $name = trim((string) $player->name);
+            if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\p{C}\p{Zl}\p{Zp}]/u', $name)) {
+                throw new RuntimeException('Use a saved player name with up to 80 printable characters.');
+            }
+            $parameters = ['name' => $name];
+        }
         if ($server === null || $grant === null || !in_array($action, self::ACTIONS, true)) {
             throw new RuntimeException('Open maintenance for this Player in Server Config first.');
         }

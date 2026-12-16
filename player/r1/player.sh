@@ -8,6 +8,10 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 test -r "$here/kiosk/manifest.json"
 test -r "$here/kiosk/motion.css"
 test -r "$here/kiosk/preload.js"
+url_file=/etc/fluxo-r1-start-url
+[ -f "$url_file" ] || url_file="$here/start-url"
+start_url=$(cat "$url_file")
+case "$start_url" in "") start_url="file://$here/welcome.html" ;; https://?*) ;; *) echo "Invalid HTTPS start URL" >&2; exit 1 ;; esac
 test -r "$here/hide-cursor.py"
 cmp -s "$here/policies/managed/fluxo.json" "${FLUXO_POLICY_FILE:-/etc/chromium/policies/managed/fluxo.json}" || {
   echo "Missing kiosk translation policy. Check the systemd bind mount." >&2
@@ -37,6 +41,10 @@ cat > "$profile/Default/Preferences" <<'JSON'
 JSON
 size=$(xrandr --current | awk '/^Screen / {print $8 "," $10; exit}' | sed 's/,$//')
 test -n "$size"
+# Refresh the desktop at the current orientation on every player start.
+if command -v xwallpaper >/dev/null; then
+  xwallpaper --zoom "$here/fluxo.png" || echo "Fluxo background unavailable" >&2
+fi
 xset s off
 xset -dpms
 python3 -B "$here/hide-cursor.py" &
@@ -49,10 +57,16 @@ if [ "${FLUXO_FRAME_PROBE:-0}" = 1 ]; then
   exec 2>"$profile/frame-log"
   set -- --enable-logging=stderr --log-level=0
 fi
-exec chromium "$@" --hide-scrollbars --disable-pinch --disable-pull-to-refresh-effect \
+if [ -r "${CREDENTIALS_DIRECTORY:-/nonexistent}/player-pin" ]; then
+  set -- python3 -B -E -s "$here/controller.py" chromium "$@"
+  start_url=about:blank
+else
+  set -- chromium "$@"
+fi
+exec "$@" --hide-scrollbars --blink-settings=hideScrollbars=true --disable-pinch --disable-pull-to-refresh-effect \
   --load-extension="$extensions" --disable-extensions-except="$extensions" \
   --user-data-dir="$profile" --no-first-run --no-default-browser-check \
-  --kiosk --start-fullscreen 'https://staging.systopic.net/projects.signage/dekarium.screens/public/insel_02/' --window-position=0,0 --window-size="$size" \
+  --kiosk --start-fullscreen "$start_url" --window-position=0,0 --window-size="$size" \
   --use-gl=angle --use-angle=gles --disable-features=Translate,OverscrollHistoryNavigation \
   --hide-crash-restore-bubble --noerrdialogs --disable-infobars \
   --disable-search-engine-choice-screen --disable-notifications --disable-sync \

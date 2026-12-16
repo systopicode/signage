@@ -21,3 +21,8 @@ Packages::addFrontend(new \Systopic\Signage\Frontend());
 
 // signage_hubs, signage_servers, signage_players, signage_packages, signage_versions
 Registry::addTables(__DIR__ . '/src/Tables', 'Systopic\Signage\Tables');
+
+\Systopic\System\Maintenance\Runner::register(
+    'signage-access', 'Signage · denied access', 'Keep 90 days of denied connections.',
+    \Systopic\Signage\Hub\SecurityLog::cleanup(...)
+);

@@ -20,6 +20,8 @@ internen Speicher schreiben. Danach stellt `bootstrap.sh` einmalig das
 Kommando `sudo fluxo-server install` bereit. Der Assistent richtet die
 Dienste ein und erzeugt die Schlüssel für diese Box.
 
+Im [gemeinsamen Büroablauf](../EINRICHTUNG.md) am Mac **3 → 2** für die USB-Neuinstallation wählen. Läuft bereits frisches Debian mit aktivem Werkzugang `pi`, mit **3 → 3** oder `sh server/setup.sh install` direkt zur Netzwerkeinrichtung gehen. Der Mac sucht die IP-Adresse. Eine bekannte IP kannst du mit `sh server/setup.sh install 192.168.2.4` direkt übergeben. Die Beispieladresse durch die Adresse des NanoPi ersetzen. Bei bereits gesperrtem Werkzugang über das Wartungskonto mit `sudo fluxo-server check` prüfen und bei Bedarf mit `sudo fluxo-server install` fortsetzen.
+
 ## 1. Debian auf dem Gerät vorbereiten
 
 ### Einrichtung vom Mac, Windows oder Ubuntu
@@ -318,9 +320,11 @@ An isolated Player LAN advertises `https://fluxo-5873.local/` and any
 site alias such as `https://lobby-display.local/` through mDNS. The
 short names are also available through dnsmasq. Android DHCP clients
 receive the NanoPi as a router so their mDNS resolver can reach the
-multicast address. Other DHCP clients receive no default route. The
-NanoPi blocks forwarding between LAN, WAN and WireGuard, and local
-playback works with WAN disconnected. In customer-network mode, site IT
+multicast address. By default, other DHCP clients receive no default route
+and forwarding is blocked. In Server Config, **Other devices on the Player LAN**
+allows individual non-Player devices to reach the public IPv4 Internet.
+[Enable and revoke access](BETRIEB.md#internet-für-einzelne-geräte-freigeben).
+Local playback works with WAN disconnected. In customer-network mode, site IT
 supplies DNS and the box disables its DHCP and mDNS services.
 
 ## 3. Pair WireGuard with the hub
@@ -385,7 +389,11 @@ for Player detection, adding another Player and certificate verification.
   Meldung entfernt die nächste Serverprüfung die ID aus der Liste.
 - Am isolierten LAN einen Rechner als DHCP-Client anschließen. Er sollte
   eine Adresse aus dem gewählten Pool erhalten und den NanoPi anpingen
-  können. Internetzugriff über die Box ist im isolierten Modus nicht vorgesehen.
+  können. Ohne Freigabe muss der Internetzugriff über die Box gesperrt sein.
+  Nur im freigegebenen Testnetz **Allow internet** für den Testrechner
+  mit dem Serverpasswort bestätigen, DHCP erneuern und den Internetzugriff
+  testen. Haken entfernen und sofortige Sperre prüfen. Für restriktive
+  Standorte die [Standortsperre](SICHERHEITSPRUEFUNG.md#standortsperre) prüfen.
 - Einen entbehrlichen USB-Stick in USB-A stecken und den **Zert-Knopf**
   drücken. **Jeder Tastendruck löscht alle Partitionen und Daten des Sticks.**
   Die Box legt eine FAT32-Partition mit dem Namen `fluxo` an und schreibt das öffentliche

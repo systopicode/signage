@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Systopic\Signage\Gui;
 
+use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 
@@ -47,8 +48,10 @@ final class ServerState
     /** `v3: 12 / 40 files, 1.2 GB / 2.8 GB`, or '' when none is under way. */
     public function transfer(): string
     {
-        $t = $this->server->reported['transfer'] ?? null;
-        if (!is_array($t)) {
+        $report = $this->server->reported;
+        $t = $report['transfer'] ?? null;
+        if (!is_array($t) || !empty($report['error']) || !empty($report['stopped'])
+            || ($this->server->lastSeen?->getTimestamp() ?? 0) < time() - Intake::ONLINE_SECONDS) {
             return '';
         }
         return sprintf(

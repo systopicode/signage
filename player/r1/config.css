@@ -1,0 +1,14 @@
+@font-face{font-family:Roboto;src:url('/roboto.woff2') format('woff2');font-weight:100 900;font-display:swap}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-bottom:4rem}
+footer{position:sticky;bottom:0;z-index:1;overflow-wrap:anywhere}
+@media(max-height:540px){footer{position:static}}
+#keys {display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:1rem}
+#keys button{text-align:center;font:inherit;font-weight:600;font-variant-numeric:tabular-nums}
+input[readonly]{color:var(--muted)}
+main,dd,.config-heading>div{min-width:0;overflow-wrap:anywhere}
+input[type=file]{max-width:100%}
+#feedback:empty{display:none}
+#custom{min-width:0;margin:1rem 0;padding:0;border:0}
+#custom legend{font-weight:600;padding:0;margin-bottom:.75rem}
+#custom p{font-size:.875rem;color:var(--muted)}
+#custom input{min-width:0;width:100%}

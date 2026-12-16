@@ -179,7 +179,7 @@ final class Builder
     private function buildVersion(Server $server, ?int $userId, ?callable $publish): ?Version
     {
         $pages = PageChoice::of($this->scope);
-        $players = array_values(array_filter(Devices::of($this->scope)->playersOf($server), static fn(Player $p): bool => isset($pages->pages[(int) $p->relationId('node')])));
+        $players = Devices::of($this->scope)->assignedPlayers($server, $pages);
         if ($players === []) {
             throw new RuntimeException('No player of this server has a page.');
         }

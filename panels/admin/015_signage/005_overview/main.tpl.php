@@ -84,7 +84,7 @@ foreach ($servers as $server) {
             <h2>Latest events</h2>
             <?= ActivityView::eventFilters($eventType, $device, $eventDevices) ?>
             <?php if (Session::isSuperuser()) { ?>
-                <button type="button" class="button" data-cms-action data-on_click="userConfirm" data-action="clearLog" data-confirm="Clear the entire Signage event log?" title="Clear log">
+                <button type="button" class="button" data-cms-action data-on_click="userConfirm" data-action="clearLog" data-confirm="Clear Signage activity? Denied access records are kept separately." title="Clear log">
                     <i class="cmsIcon cmsIcon-broom" aria-hidden="true"></i><span>Clear log</span>
                 </button>
             <?php } ?>

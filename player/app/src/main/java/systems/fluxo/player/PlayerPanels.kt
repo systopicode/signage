@@ -37,9 +37,33 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
     private val muted = context.getColor(R.color.fluxo_muted)
     private val light = context.getColor(R.color.fluxo_background)
 
+    fun splash(exitDemo: (() -> Unit)? = null): View = FrameLayout(context).apply {
+        addView(SplashLogo(context), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (exitDemo != null) {
+            addView(actionButton(R.string.exit_demo, true, exitDemo),
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                    .apply { topMargin = dp(24) })
+        }
+    }
+
+    private class SplashLogo(context: Context) : ImageView(context) {
+        init {
+            setBackgroundColor(context.getColor(R.color.fluxo_petrol))
+            setImageResource(R.drawable.fluxo_logo)
+            contentDescription = context.getString(R.string.state_loading)
+            scaleType = ScaleType.FIT_CENTER
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val inset = (w - PlayerBranding.logoWidth(w, h)).coerceAtLeast(0) / 2
+            setPadding(inset, 0, inset, 0)
+        }
+    }
+
     fun page(
         title: Int, message: String? = null, footerVersion: String? = null, messageColor: Int = R.color.fluxo_muted,
-        content: LinearLayout.() -> Unit,
+        linkWebsite: Boolean = true, content: LinearLayout.() -> Unit,
     ): View {
         val scroll = ScrollView(context).apply {
             isFillViewport = true
@@ -89,7 +113,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
                 minimumHeight = dp(44)
                 setTextColor(light)
                 setLinkTextColor(Color.WHITE)
-                text = SpannableString(attribution).apply {
+                if (linkWebsite) text = SpannableString(attribution).apply {
                     setSpan(object : ClickableSpan() {
                         override fun onClick(widget: View) = openWebsite()
 
@@ -99,8 +123,8 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
                         }
                     }, linkStart, linkStart + website.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                movementMethod = LinkMovementMethod.getInstance()
-                setOnKeyListener { _, key, event ->
+                if (linkWebsite) movementMethod = LinkMovementMethod.getInstance()
+                if (linkWebsite) setOnKeyListener { _, key, event ->
                     if (key != KeyEvent.KEYCODE_DPAD_CENTER && key != KeyEvent.KEYCODE_ENTER) return@setOnKeyListener false
                     if (event.action == KeyEvent.ACTION_UP) openWebsite()
                     true
@@ -174,16 +198,6 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
         container.addView(text(context.getString(label), 14f, emphasized = true).apply { labelFor = spinner.id }, spaced(12))
         container.addView(spinner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return spinner
-    }
-
-    fun pinEntry(): EditText = EditText(context).apply {
-        setHint(R.string.pin_hint)
-        setSingleLine()
-        inputType = PIN_INPUT
-        transformationMethod = PasswordTransformationMethod.getInstance()
-        filters = arrayOf(InputFilter.LengthFilter(10))
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        isSaveEnabled = false
     }
 
     fun button(container: LinearLayout, label: Int, primary: Boolean = false, action: () -> Unit): Button {

@@ -78,6 +78,7 @@ class Flash(unittest.TestCase):
                 app.identify(bad)
 
     def test_loader_storage_and_port(self):
+        self.enterContext(patch.object(app, "usb_tool", return_value=self.folder/"fixture"))
         found = "DevNo=1 Vid=0x2207,Pid=0x350b,LocationID=1 Loader"
         for info in ("", "Flash Size: 4096 Sectors", "Flash Size: 122142720 Sectors"):
             with patch.object(app.Rockchip, "run", side_effect=[found, found, "Change Storage OK", info]):
@@ -117,6 +118,13 @@ class Flash(unittest.TestCase):
             self.simulate()
         self.assertEqual(self.board.writes, [0])
         self.assertEqual(self.original, app.digest(self.folder / "R1-emmc.img"))
+
+    def test_blank_emmc_has_no_board_identity(self):
+        with self.board.disk.open("wb") as stream:
+            stream.truncate(self.board.sectors * 512)
+        with self.assertRaisesRegex(ValueError, "Leerer Bootbereich"):
+            self.simulate()
+        self.assertEqual(self.board.writes, [])
 
     def test_other_board(self):
         with self.board.disk.open("r+b") as stream:

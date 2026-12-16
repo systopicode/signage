@@ -29,7 +29,12 @@ content delivery and device reports.
 4. Under **Advanced → Display and interaction**, compare the reported signal
    and playback size. If the Player offers native display modes, select one
    and choose **Apply to Player**. System rotation is offered where Android
-   grants the required permission. This action works independently of content publishing.
+   grants the required permission. The appliance rechecks the current modes and
+   rotation support before forwarding a command. Players advertising playback
+   controls also support reload, resume, scrolling on/off and copying the saved
+   CMS name (up to 80 printable characters). These actions work independently
+   of content publishing. Site credentials, pairing, network policy and arbitrary
+   start addresses remain under local administration.
 
 ## Security controls
 

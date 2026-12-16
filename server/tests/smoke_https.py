@@ -158,6 +158,20 @@ def main(lan_client=False):
                 status = request(name, network_url, *sign_out, *origin, *update, "-X", "GET", target_port=admin_port)
                 assert status.returncode == 0 and json.loads(status.stdout)["feeds"] == {}
                 assert network.policy()["feeds"] == {}
+                device = {"operation": "device", "enabled": True, "name": "a" * 64}
+                grant = ("-H", "Content-Type: application/json", "--data", json.dumps(device))
+                with patch("fluxo.lan_access.request_change") as apply_device:
+                    for credentials, expected in ((origin, "401"), (sign_out + other_origin, "403"),
+                                                  (sign_out + origin, "403")):
+                        assert request(name, network_url, *credentials, *grant, *code,
+                                       target_port=admin_port).stdout == expected
+                    apply_device.assert_not_called()
+                    grant = (*grant[:-1], json.dumps(device | {"password": password}))
+                    assert request(name, network_url, *origin, *sign_out, *grant, target_port=admin_port).returncode == 0
+                    apply_device.assert_called_once_with(device["name"], True)
+                    revoke = (*grant[:-1], json.dumps(device | {"enabled": False}))
+                    assert request(name, network_url, *origin, *sign_out, *revoke, target_port=admin_port).returncode == 0
+                    apply_device.assert_called_with(device["name"], False)
                 saved = request(name, network_url, *sign_out, *origin, *update, target_port=admin_port)
                 assert saved.returncode == 0 and json.loads(saved.stdout)["feeds"]["weather"]["url"] == change["url"]
                 disable = ("-H", "Content-Type: application/json", "--data", json.dumps(change | {"enabled": False}))

@@ -22,6 +22,13 @@ window.addEventListener('click', event => {
 
 // Prepare the chapter images under the cover, without delaying interaction.
 document.addEventListener('DOMContentLoaded', () => {
+    // The staging host has no default favicon. Avoid a 404 on each kiosk start.
+    if (!document.querySelector('link[rel~="icon"]')) {
+        const icon = document.createElement('link');
+        icon.rel = 'icon';
+        icon.href = 'data:,';
+        document.head.append(icon);
+    }
     for (const image of document.querySelectorAll('[data-island=insel02] img[loading=lazy]')) {
         image.loading = 'eager';
         image.decode().catch(() => { /* Keep normal browser loading on source changes. */ });

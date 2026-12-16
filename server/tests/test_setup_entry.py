@@ -1,0 +1,54 @@
+"""Exercise the common Mac menu and NanoPi resume without touching a device."""
+import importlib
+import io
+from argparse import Namespace
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+setup = importlib.import_module("setup-host")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Entry(unittest.TestCase):
+    def test_device_menu(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            menu = folder / "Fluxo einrichten.command"
+            menu.write_bytes((ROOT / menu.name).read_bytes())
+            for stub in ("server/setup.sh", "player/setup-player.sh", "player/r1/R1 einrichten.command"):
+                target = folder / stub
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('echo "START $0 $*"\n')
+            for answer, expected in (("3\n2", "server/setup.sh "), ("3\n3", "server/setup.sh install"),
+                                     ("1", "player/r1/R1 einrichten.command "), ("2\nn", "player/setup-player.sh "),
+                                     ("2\nj", "player/setup-player.sh --r1-cert-button"), ("3\n", ""), ("", "")):
+                result = subprocess.run(["/bin/bash", str(menu)], input=answer+"\n", text=True,
+                                        capture_output=True, check=True, timeout=4)
+                started = [line for line in result.stdout.splitlines() if line.startswith("START ")]
+                self.assertEqual(len(started), int(bool(expected)))
+                if expected:
+                    self.assertTrue(started[0].endswith(expected), started)
+
+    def test_debian_resume_never_flashes(self):
+        for address in ("192.168.2.8", None):
+            with patch.object(setup, "show_network_steps") as help_text, \
+                    patch.object(setup, "ask_address", return_value="192.168.2.8") as ask, \
+                    patch.object(setup, "flash_native", side_effect=AssertionError), \
+                    patch.object(setup, "download_firmware", side_effect=AssertionError), \
+                    patch.object(setup, "make_server_archive"), patch.object(setup.shutil,"which",return_value="fixture"), \
+                    patch.object(setup.socket, "create_connection") as connect, patch("sys.stdout", io.StringIO()), \
+                    patch.object(setup.subprocess, "run") as call:
+                call.return_value.returncode = 0
+                setup.install(Namespace(address=address))
+                self.assertEqual(ask.called,address is None)
+                self.assertEqual(help_text.called,address is None)
+                connect.assert_called_once_with(("192.168.2.8",22),timeout=5)
+                self.assertIn("pi@192.168.2.8",call.call_args.args[0])
+                self.assertIn("fluxo-server install",call.call_args.args[0][-1])
+
+
+if __name__ == "__main__":
+    unittest.main()

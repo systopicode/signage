@@ -1,5 +1,7 @@
 # Signage auf DEV — Ablauf, Ordner, Prozesse
 
+Für echte Geräte gilt der [Büroablauf für NanoPi, R1 und Android](../../EINRICHTUNG.md).
+
 Wie eine Version vom CMS bis in den Browser-Player kommt, wenn der Rechner
 des CMS auch den Server spielt (Phase 6). Bedienung und Fallen:
 [signage.md](signage.md) → „DEV-Server auf diesem Rechner“.

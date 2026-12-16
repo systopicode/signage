@@ -1,0 +1,86 @@
+"""Loopback NanoPi protocol and player checks with disposable keys."""
+import hashlib
+import http.client
+from pathlib import Path
+import select
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+server=Path(__file__).resolve().parents[2]/"server"
+sys.path.extend([str(server),str(server/"fluxo")])
+import site_link
+from fluxo import player_admin,maintenance
+
+
+class Pairing(unittest.TestCase):
+    def setUp(self):
+        self.player=Mock(local=None,demo=False,link=None,settings={},label="Insel",integrity="Package verified at startup")
+        self.player.trial.previous=None
+        self.player.write.side_effect=lambda **changes:self.player.settings.update(changes)
+        self.player.browser.capture.return_value=b"\xff\xd8image\xff\xd9"
+        self.order=dict(id="a"*32,device="1002",expires=int(time.time())+30,action="screenshot",parameters={})
+
+    def test_orders(self):
+        for changes in ({"expires":0},{"device":"1003"},{"action":"unknown"},{"expires":time.time()+300}):
+            self.player.settings.clear()
+            with self.assertRaises(ValueError):
+                site_link.apply_order(self.player,self.order|changes,"1002")
+        self.player.settings.clear()
+        for i,action in enumerate(("label","startDemo","endDemo","scrollOff","scrollOn","reload","play","screenshot")):
+            order=self.order|dict(action=action,id=f"{i:032x}",parameters={"name":"Test"} if i==0 else {})
+            site_link.apply_order(self.player,order,"1002")
+            with self.assertRaises(ValueError):
+                site_link.apply_order(self.player,order,"1002")
+        self.assertEqual(self.player.settings["label"],"Test")
+        self.assertTrue(self.player.settings["scroll"])
+        self.player.browser.capture.assert_called_once()
+
+    def test_tls(self):
+        folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        subprocess.run(["openssl","req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
+                        "-nodes","-subj","/CN=fixture","-keyout","key","-out","cert"],cwd=folder,
+                       stderr=subprocess.PIPE,check=True)
+        digest=hashlib.sha256(ssl.PEM_cert_to_DER_cert((folder/"cert").read_text())).hexdigest()
+        tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(folder/"cert",folder/"key")
+        key="fx-"+"a"*28
+        link=site_link.Link(("127.0.0.1",0),"127.0.0.1","fixture","1002",key,tls,None)
+        for obj in (link.reader,link.writer,link):
+            self.addCleanup(obj.close if obj is not link else obj.server_close)
+        self.enterContext(patch.object(player_admin,"PORT",link.server_port))
+        screen=dict(mode="1920x1080@59.94",rotation="normal",modes={"1920x1080":["59.94"]})
+        self.enterContext(patch.object(site_link.display,"read",return_value=screen))
+        threading.Thread(target=link.serve_forever,daemon=True).start()
+        self.addCleanup(link.shutdown)
+        def run():
+            for _ in range(2):
+                if select.select([link.reader],[],[],5)[0]:
+                    link.dispatch(self.player)
+        worker=threading.Thread(target=run,daemon=True)
+        worker.start()
+        self.assertIsNone(player_admin.probe("127.0.0.1","0"*64))
+        player=player_admin.probe("127.0.0.1",digest)
+        self.assertEqual(player["managed_key"],key)
+        self.assertEqual(player["screenshot_key_hash"],hashlib.sha256(key.encode()).hexdigest())
+        self.assertEqual(player["display_modes"][0]["millihertz"],59940)
+        self.assertTrue(maintenance.supported(site_link.health(self.player,"1002",key),"display",{"mode":"1920x1080:59940"}))
+        link.claim=Mock(return_value=self.order)
+        connection=player_admin.pinned_connection("127.0.0.1",3)
+        self.addCleanup(connection.close)
+        self.assertTrue(player_admin.connect_verified(connection,digest))
+        connection.request("POST","/config/site-maintenance","ticket="+"b"*64,{"X-Fluxo-Maintenance":"1"})
+        response=connection.getresponse()
+        self.assertEqual(response.status,200)
+        self.assertEqual(response.read(),self.player.browser.capture.return_value)
+        worker.join(3)
+        self.assertFalse(worker.is_alive())
+
+
+if __name__=="__main__":
+    unittest.main()

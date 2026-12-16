@@ -225,10 +225,7 @@ class Panel extends CmsPanel
     /** @return array<string, array<string, mixed>> */
     public function publishedPlayers(Server $server, Version $version): array
     {
-        $manifest = $this->manifests($server, [$version])[(int) $version->id];
-        $file = $manifest === null ? null : Builder::fileOf($server, $manifest, 'structure.json');
-        $structure = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-        return (array) ($structure['players'] ?? []);
+        return \Systopic\Signage\Gui\Publication::players($server, $version);
     }
 
     /** A reported address can differ from the assignment, including after a new publication. */

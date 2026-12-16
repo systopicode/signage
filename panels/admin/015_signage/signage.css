@@ -29,6 +29,13 @@
     flex: 0 1 auto;
     min-width: 0;
 }
+.cms .signageHead h1 > span{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cms .signageHead > .button{ flex-shrink: 0; }
+.cms .signage .tagsHint{ overflow-wrap: anywhere; }
 .cms .signageHead .signageState{
     display: inline-flex;
     align-items: center;
@@ -66,10 +73,47 @@
 .cms .signageEvent.is-error td, .cms .signageEvent.is-failed td, .cms .signageCommand.is-failed td:last-child{ color: var(--cmsError); }
 .cms .signageCommand.is-waiting td:last-child, .cms .signageCommand.is-sent td:last-child{ font-style: italic; }
 .cms .signageError{ color: var(--cmsError); }
-.cms .signageProblems{ margin: .25rem 0; padding-left: 0; list-style: none; }
-.cms .signageProblems li{ margin: .2rem 0; }
 
 @media (max-width: 600px) {
     .cms .signageHead { flex-wrap: wrap; }
     .cms .signageHead .signageState { flex-basis: 100%; }
 }
+
+.cms .signageTree nav ul.controlmapNav li > ul:not(:empty){
+    margin-inline-start: 1.25rem;
+    border: 0;
+}
+.cms .signageFlow{
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+    grid-column: 1 / -1;
+}
+.cms .signageFlow li{
+    display: grid;
+    align-content: start;
+    gap: .25rem;
+    position: relative;
+    overflow-wrap: anywhere;
+}
+.cms .signageFlow :is(span, small){ color: var(--cmsSubText); font-size: .82rem; }
+.cms .signageFlow li + li::before{
+    content: '→';
+    position: absolute;
+    inset-inline-start: -1.5rem;
+    color: var(--cmsSubText);
+}
+@media (width > 720px) and (prefers-reduced-motion: no-preference){
+    .cms .signageFlow.is-transferring li:nth-child(2)::before{ animation: signageTransfer 1.2s ease-in-out infinite; }
+    @keyframes signageTransfer{ 50%{ transform: translateX(.3rem); color: var(--cmsSuccess); } }
+}
+@media (max-width: 720px){
+    .cms .signageFlow{ grid-template-columns: 1fr; gap: .85rem; }
+    .cms .signageFlow li + li::before{ content: none; }
+    .cms .signage .widget > header{ flex-wrap: wrap; height: auto; padding-block: .5rem; }
+}
+
+[data-signal]:not(:has(option[value="custom"]:checked)) .signal-fields { display: none; }

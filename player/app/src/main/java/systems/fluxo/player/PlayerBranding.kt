@@ -9,12 +9,10 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.provider.Settings
 import android.util.Log
 import android.util.Size
-import android.view.Display
 import java.io.IOException
 import kotlin.math.roundToInt
 
@@ -61,38 +59,41 @@ internal object PlayerBranding {
         }
     }
 
-    fun wallpaperSize(mode: Display.Mode?, portrait: Boolean): Size {
-        val width = mode?.physicalWidth ?: 1920
-        val height = mode?.physicalHeight ?: 1080
-        val longSide = maxOf(width, height)
-        val shortSide = (minOf(width, height) * (1920f / longSide)).roundToInt().coerceAtLeast(1)
-        return if (portrait) Size(shortSide, 1920) else Size(1920, shortSide)
+    fun wallpaperSize(width: Int, height: Int, portrait: Boolean): Size {
+        val ratio = minOf(width, height).coerceAtLeast(1).toDouble() / maxOf(width, height, 1)
+        // Keep a full UHD canvas in either orientation, bounded to one 4K bitmap.
+        val longSide = minOf(3840, kotlin.math.sqrt(3840.0 * 2160 / ratio).toInt())
+        val shortSide = (longSide * ratio).roundToInt().coerceAtLeast(1)
+        return if (portrait) Size(shortSide, longSide) else Size(longSide, shortSide)
     }
+
+    fun logoWidth(width: Int, height: Int): Int =
+        minOf(maxOf(width, height) / 3, width * 2 / 3, height * 2).coerceAtLeast(1)
 
     fun installWallpaper(context: Context, size: Size) {
         val preferences = context.getSharedPreferences("office_branding", Context.MODE_PRIVATE)
         val wallpaper = context.getSystemService(WallpaperManager::class.java) ?: return
         if (!wallpaper.isWallpaperSupported || !wallpaper.isSetWallpaperAllowed) return
-        val wallpaperWidth = maxOf(size.width, wallpaper.desiredMinimumWidth.coerceAtMost(3840))
-        val wallpaperHeight = maxOf(size.height, wallpaper.desiredMinimumHeight.coerceAtMost(2160))
-        val geometry = "$size/$wallpaperWidth/$wallpaperHeight"
+        val geometry = "uhd-v1/$size"
         if (preferences.getString("wallpaper_geometry", null) == geometry &&
             preferences.getInt("wallpaper_id", 0) == wallpaper.getWallpaperId(WallpaperManager.FLAG_SYSTEM)) return
         val logo = context.getDrawable(R.drawable.fluxo_logo) ?: return
-        val bitmap = Bitmap.createBitmap(wallpaperWidth, wallpaperHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = try {
+            Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            Log.w(TAG, "Insufficient memory for the system wallpaper")
+            return
+        }
         try {
             val canvas = Canvas(bitmap)
             canvas.drawColor(context.getColor(R.color.fluxo_petrol))
-            val width = (size.width / 3).coerceAtLeast(1)
+            val width = logoWidth(size.width, size.height)
             val height = (width * logo.intrinsicHeight / logo.intrinsicWidth).coerceAtLeast(1)
             val left = (bitmap.width - width) / 2
             val top = (bitmap.height - height) / 2
             logo.setBounds(left, top, left + width, top + height)
             logo.draw(canvas)
-            val cropLeft = (wallpaperWidth - size.width) / 2
-            val cropTop = (wallpaperHeight - size.height) / 2
-            val crop = Rect(cropLeft, cropTop, cropLeft + size.width, cropTop + size.height)
-            val id = wallpaper.setBitmap(bitmap, crop, false, WallpaperManager.FLAG_SYSTEM)
+            val id = wallpaper.setBitmap(bitmap, null, false, WallpaperManager.FLAG_SYSTEM)
             if (id != 0) {
                 preferences.edit().putString("wallpaper_geometry", geometry).putInt("wallpaper_id", id).apply()
             }

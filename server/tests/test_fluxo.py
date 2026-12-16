@@ -105,6 +105,9 @@ class ConfigTest(unittest.TestCase):
         self.assertNotIn('dport 67 accept', customer_firewall)
         self.assertNotIn('5353', customer_firewall)
         lan_rule = host.firewall(SITE)
+        self.assertIn('iifname "eth0" ct state new meta l4proto { tcp, udp } fib daddr type local '
+                      'limit rate 6/minute burst 10 packets log prefix "fluxo-wan-denied " drop', lan_rule)
+        self.assertLess(lan_rule.index('@wan_setup_ipv4 tcp dport 22 accept'), lan_rule.index('fluxo-wan-denied'))
         self.assertIn("type filter hook forward priority filter; policy drop;", lan_rule)
         self.assertIn('iifname "eth1" ip saddr 172.27.73.0/24 tcp dport 443 accept', lan_rule)
         self.assertIn('iifname "eth1" ip saddr 172.27.73.0/24 ip daddr { 224.0.0.251, 172.27.73.1 } '
@@ -159,6 +162,7 @@ class ConfigTest(unittest.TestCase):
     def test_check_does_not_pass_for_a_missing_or_open_wan_filter(self):
         args = Namespace(expect_vpn=False, expect_closed_wan=True, from_vpn=False)
         with (mock.patch.object(host, "load_site", return_value=SITE),
+              mock.patch.object(cli.lan_access, "snapshot", return_value={"stale": False}),
               mock.patch.object(host, "service_active", return_value=True),
               mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
               mock.patch.object(diagnostics, "https_health", return_value=True),
@@ -187,6 +191,7 @@ class ConfigTest(unittest.TestCase):
         args = Namespace(lan_only=True, expect_vpn=False, expect_closed_wan=False, from_vpn=False)
         site = replace(SITE, vpn_public_key="hub-key", vpn_address="10.213.67.2", vpn_gateway="10.213.67.1")
         with (mock.patch.object(host, "load_site", return_value=site),
+              mock.patch.object(cli.lan_access, "snapshot", return_value={"stale": False}) as permissions,
               mock.patch.object(host, "service_active", return_value=True) as active,
               mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
               mock.patch.object(diagnostics, "https_health", return_value=True),
@@ -197,6 +202,12 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(cli.check(args), 0)
             vpn.assert_not_called()
             self.assertNotIn(mock.call("wg-quick@fluxo"), active.call_args_list)
+            for unavailable in (None, {"stale": True}):
+                permissions.return_value = unavailable
+                self.assertEqual(cli.check(args), 1)
+            permissions.return_value = {"stale": False}
+            active.side_effect = lambda unit: unit != host.INTERNET_UNITS[0]
+            self.assertEqual(cli.check(args), 1)
 
     def test_wan_setup_is_opened_before_a_later_service_can_fail(self):
         events = []
@@ -313,6 +324,9 @@ class WireGuardSetupTest(unittest.TestCase):
             with (self.subTest(route=route, link=link, handshake=handshake),
                   mock.patch.object(host, "load_site", return_value=site),
                   mock.patch.object(diagnostics, "collect", return_value={"checks": {"lan": "ok"}}),
+                  mock.patch.object(cli.release, "boot_integrity", return_value="unchanged"),
+                  mock.patch.object(cli.lan_access, "refresh", return_value=[]),
+                  mock.patch.object(device_metrics, "overview", return_value={"usb": "Input"}),
                   mock.patch.object(device_metrics, "temperature_c", return_value=47),
                   mock.patch.object(device_metrics, "storage", return_value={"total": 1024, "used": 480, "free": 512}),
                   mock.patch.object(diagnostics, "command", side_effect=execute),
@@ -320,7 +334,7 @@ class WireGuardSetupTest(unittest.TestCase):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                     {"device_id": SITE.device_id, "wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
-                                  "temperatureC": 47, "storage": {"total": 1024, "used": 480, "free": 512},
+                                  "integrity": "unchanged", "temperatureC": 47, "overview": {"usb": "Input"}, "storage": {"total": 1024, "used": 480, "free": 512},
                                   "player_contacts": [], "player_admin": [], "lan_devices": [],
                                   "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})
 
@@ -359,6 +373,21 @@ class WireGuardSetupTest(unittest.TestCase):
 
 
 class DiagnosticsTest(unittest.TestCase):
+    def test_overview_excludes_usb_identifiers_and_root_hubs(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            self.assertEqual(device_metrics.overview(root, root/"missing"), {})
+            (root/"uptime").write_text("93780.10 0.02")
+            (root/"meminfo").write_text("MemAvailable: 524288 kB\nMemTotal: 1048576 kB\n")
+            usb = root/"devices"
+            for name, cls in (("usb1", "09"), ("1-1", "03"), ("1-2", "08")):
+                interface = usb/name/(name+":1.0")
+                interface.mkdir(parents=True)
+                (interface/"bInterfaceClass").write_text(cls)
+                (interface.parent/"serial").write_text("private")
+            self.assertEqual(device_metrics.overview(root, usb), {
+                "uptime": "1 d 2 h 3 min", "memory": "512 / 1024 MiB", "usb": "Input, Storage"})
+
     def test_temperature_uses_hottest_valid_cpu_or_soc_zone(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

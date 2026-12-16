@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import host
+from . import host, lan_access
 from .media import atomic_write
 
 MAX_DATA = 64 * 1024
@@ -136,6 +136,10 @@ class NetworkPolicy:
     def update(self, operation, supplied):
         name = supplied.get("name", "")
         with self.lock:
+            if operation == "device":
+                if not self.isolated:
+                    raise ValueError("Internet access requires the isolated Player LAN.")
+                return lan_access.request_change(name, supplied.get("enabled"))
             policy = self.policy()
             if operation == "feed":
                 if not FEED_NAME.fullmatch(name):
@@ -214,6 +218,7 @@ class NetworkPolicy:
             blocked = self.blocked.copy()
         return {
             "isolated": self.isolated, "proxy_port": host.PLAYER_EGRESS_PORT,
+            "internet": lan_access.snapshot() if self.isolated else None,
             "players": {player_id: {
                 "url": rule["url"], "hosts": rule["hosts"],
                 "needs_approval": not rule.get("fingerprint") or (

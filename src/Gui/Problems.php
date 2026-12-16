@@ -24,6 +24,9 @@ final class Problems
     public int $serversOnline = 0;
     public int $players = 0;
     public int $playersOnline = 0;
+    public int $assigned = 0;
+    public int $confirmed = 0;
+    public ?\DateTimeImmutable $lastReport = null;
 
     public static function of(Devices $devices, Versions $versions, ?int $now = null): self
     {
@@ -33,6 +36,9 @@ final class Problems
         $known = array_map(static fn(Player $p): string => (string) $p->key, $devices->players());
         foreach ($devices->servers() as $server) {
             $out->servers++;
+            if ($server->lastSeen !== null && ($out->lastReport === null || $server->lastSeen > $out->lastReport)) {
+                $out->lastReport = $server->lastSeen;
+            }
             $players = $devices->playersOf($server);
             $out->players += count($players);
             // a DEV server: whether its daemon runs now (relay), not two minutes later
@@ -44,6 +50,9 @@ final class Problems
                 $out->serversOnline++;
             }
             $reported = $server->reported;
+            if (($reported['integrity'] ?? '') === 'changed') {
+                $out->add('error', $server, null, 'Server software change detected');
+            }
             $error = trim((string) ($reported['error'] ?? ''));
             if ($error !== '') {
                 $out->add('error', $server, null, $error);
@@ -56,14 +65,28 @@ final class Problems
                 $out->add('warning', $server, null, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest is v' . (int) $latest->number);
             }
             foreach ($players as $player) {
-                if (Intake::playerOnline($player, $now)) {
+                $onlinePlayer = $up && Intake::playerOnline($player, $now);
+                if ($onlinePlayer) {
                     $out->playersOnline++;
                 } elseif ($up) {
                     // a server offline says nothing about its players
                     $out->add('warning', $server, $player, $player->lastSeen === null ? 'Has never been online' : 'Offline since ' . Activity::when($player->lastSeen));
                 }
-                if (!empty($player->reported['error'])) {
-                    $out->add('warning', $server, $player, 'Script error: ' . $player->reported['error']);
+                $playback = $player->reported;
+                if (($playback['integrity'] ?? '') === 'changed') {
+                    $out->add('error', $server, $player, 'Player software change detected');
+                }
+                if (!empty($playback['error'])) {
+                    $out->add('warning', $server, $player, 'Script error: ' . $playback['error']);
+                }
+                if ($player->relationId('node') !== null) {
+                    $out->assigned++;
+                    if ($onlinePlayer && Intake::confirms($player, $active, $now)) {
+                        $out->confirmed++;
+                    } elseif ($onlinePlayer && $active > 0 && empty($playback['error'])) {
+                        $out->add('warning', $server, $player, ($playback['screen'] ?? '') === 'off'
+                            ? 'Screen off' : "Playback of v$active not confirmed");
+                    }
                 }
             }
             $unknown = array_diff(array_filter((array) ($reported['unknown'] ?? []), 'is_string'), $known);
