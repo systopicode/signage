@@ -74,7 +74,7 @@ Fehlt der Code, zuerst Standortzertifikat, Geräte-ID und Netzwerk prüfen. Alte
 
 ### Android aktualisieren
 
-Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-0.1.70.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
+Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-0.1.71.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
 
 ### SERVER vom CMS trennen und erneut koppeln
 

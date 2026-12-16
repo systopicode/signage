@@ -306,10 +306,10 @@ def choose(label, current=None):
     return value or current or ""
 
 
-UNIVERSAL = "fluxo-player-0.1.70.apk"
+UNIVERSAL = "fluxo-player-0.1.71.apk"
 RELEASE_HASHES = {
-    UNIVERSAL: "6597d6bbc1326c412f3223a67350b70b3cfcfa753a0091b08bb63d6f5aa098a7",
-    "fluxo-player-0.1.70-fluxo-1001.apk": "f6f2abe92e03865f676f3292925332f01b577b7b0967d0d927605c005c61779b",
+    UNIVERSAL: "40e5de051b7437c2b01bc957f1c05b46a91e52e2a8c633928f27f6c78e058972",
+    "fluxo-player-0.1.71-fluxo-1001.apk": "eb823499072913df87e251b2aa9f720aa66e774fccfc539fe9068eefcb06ddc4",
 }
 
 
