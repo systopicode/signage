@@ -103,6 +103,12 @@ try {
         await heading('Lobby');
         const playerSocket = await nextConnection;
         assert.equal(new URL(page.url()).searchParams.get('url'), '/lobby/');
+        playerSocket.send(JSON.stringify({push:{pub:{data:{type:'identify'}}}}));
+        const identify = page.locator('#signage-identify');
+        await identify.waitFor();
+        assert.equal(await identify.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(31, 58, 69)');
+        assert.ok(await identify.evaluate(e => getComputedStyle(e, '::before').backgroundImage.includes('image/svg+xml')));
+        if (process.env.FLUXO_SCREEN_DIR) await page.screenshot({path:join(process.env.FLUXO_SCREEN_DIR, 'identify'+width+'.png')});
         const preview = await context.newPage();
         await preview.goto(origin + '/player/');
         await preview.getByRole('heading', { name: 'Details' }).waitFor();

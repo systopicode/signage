@@ -894,7 +894,7 @@
     let identifyTimer = 0;
     function identify() {
         const box = overlay('signage-identify', 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;'
-            + 'background:rgba(0,0,0,.92);text-align:center;');
+            + 'background:#1f3a45;text-align:center;');
         box.textContent = '';
         // each line styled itself: the project's CSS may style every div
         const text = 'margin:0;padding:0;background:none;color:#fff;font-family:system-ui,sans-serif;line-height:1.2;';

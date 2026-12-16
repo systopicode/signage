@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cross-build the R1 test package with dpkg-deb. No device or root required.
+# Cross-build the PLAYER package with dpkg-deb. No device or root required.
 set -eu
 umask 022
 src=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -21,14 +21,18 @@ cp "$src/../../server/fluxo/device_metrics.py" "$root/$base/"
 assets="$src/../app/src/main/assets"
 cp "$assets/inter.woff2" "$assets/Inter-OFL.txt" "$assets/player-ui.css" "$assets/fluxo-logo.svg" "$assets/demo.mp4" "$root/$base/"
 # Local file pages cannot reliably fetch adjacent web fonts in Chromium.
-python3 - "$root/$base" "$src/../../public/player/index.html" <<'PYFONT'
-import base64, sys
+python3 - "$root/$base" "$src/../../public/player/index.html" "$assets/screen.js" <<'PYFONT'
+import base64, json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 font = 'data:font/woff2;base64,' + base64.b64encode((root/'inter.woff2').read_bytes()).decode()
 notice = Path(sys.argv[2]).read_text().split('<style>',1)[1].split('</style>',1)[0]
 css = (root/'player-ui.css').read_text().split(':root',1)[0].replace('./inter.woff2', font) + notice
 (root/'local-ui.css').write_text(css)
+# Carry the same offline artwork into older published Fluxo loaders.
+service = root/'service.js'
+theme = Path(sys.argv[3]).read_text().replace('__SCREEN_CSS__', json.dumps(css.replace('Fluxo Inter', 'Fluxo Screen')))
+service.write_text(theme + service.read_text())
 for name in ('offline.html', 'welcome.html'):
     path = root/name
     path.write_text(path.read_text().replace('player-ui.css', 'local-ui.css'))

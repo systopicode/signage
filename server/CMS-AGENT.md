@@ -11,7 +11,8 @@
    available before CMS pairing. Use the site CA and verify its fingerprint
    from the setup handover. For remote access, use the site's configured
    [WireGuard maintenance route](FERNWARTUNG.md#open-server-config-over-wireguard).
-2. In your HTTPS CMS, open **Signage → Devices**. Choose **Add server** in
+2. In your HTTPS CMS, open **Signage → Devices**. To reconnect, reload and
+   select the existing SERVER. For a new installation, choose **Add server** in
    the overview to use this CMS as the hub, or open a hub and add the server
    there. Name the server, choose **Get connection link**, then **Copy connection link**.
 3. Sign in to **Server Config** on that appliance. Paste the link under
@@ -25,7 +26,9 @@
    agent also reports up to 32 unverified DHCP names matching `fluxo-####`.
    A lease may remain after unplugging a device. A name alone grants no
    access. Verify the player certificate and complete registration first.
-   With SERVER 0.1.61 and PLAYER 0.1.8 or Android 0.1.69, select
+   Factory-assigned sites verify the prepared PLAYER automatically. Keep the
+   assignment when reconnecting the SERVER to its existing CMS entry.
+   Only at legacy sites without factory assignment, select
    **Connect** next to the correct unverified ID in Server Config or CMS → Devices.
    Alternatively select **Show code on PLAYER** in PIN-protected Player Config. This only requests a code on the physical display.
    Screenshots are disabled while the code is visible. The PLAYER requires the
@@ -35,7 +38,7 @@
    after two minutes, five wrong entries or one successful use.
    The SERVER consumes the code before registration. The form closes on success and the device list refreshes automatically. The PLAYER connects automatically and closes the code screen upon confirmation. Allow 40 seconds for the SERVER to collect a CMS request. Server Config waits up to 60 seconds for the PLAYER connection report.
    For terminal access, use e.g. `sudo fluxo-server confirm-player 1002`
-   and enter the code at the prompt. PLAYER setup option **C** remains available.
+   and enter the code at the prompt.
    On the server's CMS page, choose **Add player** under **Discovered players**.
    Choose **Choose a page** next to the newly added player, select the page
    from **Page to display**, and choose **Publish all on this server**. The build includes

@@ -3,6 +3,14 @@
 [Werksfreigabe und Gerätetausch](../../EINRICHTUNG.md) · Neue isolierte Standorte nutzen die signierte Zuordnung. Ein Ersatzgerät erhält eine eigene ID und eine separate CMS-Zuweisung. Der Einmalcode gilt nur für Bestandsstandorte ohne Werksfreigabe.
 
 
+## Bildschirmanzeigen ab 0.1.10
+
+Der PLAYER bringt Logo, Schrift und Farben für Fluxo-Statusmeldungen lokal mit.
+Auch ältere Fluxo-Veröffentlichungen zeigen beim Warten auf eine Seite und bei
+der Geräteerkennung das neue Design. Für die optische Änderung genügt das
+signierte PLAYER-Update. Die bestehende CMS-Verbindung bleibt unverändert.
+Eine externe Webseite behält ihr eigenes Design. **Screen off** bleibt schwarz.
+
 ## Vorprüfung auf dem Einrichtungsrechner
 
 `bash setup-r1.sh --preflight` prüft Python, SSH und OpenSSL 3, ohne ein Gerät zu verbinden.

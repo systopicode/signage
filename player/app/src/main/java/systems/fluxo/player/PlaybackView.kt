@@ -18,6 +18,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 
 @SuppressLint("ViewConstructor") // Constructed exclusively by PlayerActivity with a validated address.
 internal class PlaybackView(
@@ -49,6 +52,17 @@ internal class PlaybackView(
             setOnLongClickListener { true }
         }
         configureSettings()
+        val atStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        val screenScript = if (address.url == DEMO_URL) null else {
+            fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
+            val font = context.assets.open("inter.woff2").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+            val css = (asset("player-ui.css").substringBefore(":root").replace("./inter.woff2", "data:font/woff2;base64,$font")
+                + asset("screen.css")).replace("Fluxo Inter", "Fluxo Screen")
+            asset("screen.js").replace("__SCREEN_CSS__", JSONObject.quote(css))
+        }
+        if (atStart && screenScript != null) {
+            WebViewCompat.addDocumentStartJavaScript(this, screenScript, setOf(address.originUrl().removeSuffix("/")))
+        }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
@@ -86,6 +100,7 @@ internal class PlaybackView(
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (failed || !navigationAddress.allows(url) || url != lastMainUrl) return
+                if (!atStart && screenScript != null && address.allows(url)) evaluateJavascript(screenScript, null)
                 if (lockViewport) {
                     updateScrollPolicy { reportLoaded(url) }
                 } else reportLoaded(url)

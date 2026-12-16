@@ -7,6 +7,13 @@ Der SERVER verbindet sich ausgehend über geprüftes HTTPS mit dem CMS-Hub. Der
 Player arbeitet im Standortnetz mit dem SERVER und spielt dessen aktive
 Inhaltsversion ab.
 
+## Statusanzeigen
+
+Ab DEB 0.1.10 und APK 0.1.71 bringen beide PLAYER das Fluxo-Design für
+Wartezustände und Geräteerkennung auch für ältere Fluxo-Seiten mit.
+Beim nächsten regulären Veröffentlichen liefert das CMS die aktualisierte
+Vorlage auch für Browser ohne PLAYER-App. **Screen off** bleibt schwarz.
+
 ## Betriebsarten und Schutz
 
 **SERVER mit PLAYER** ist die Standardinstallation. Das isolierte Standortnetz,
@@ -28,17 +35,21 @@ in den Einzelbetrieb wechseln.
 
 ## Verbindung und Identität
 
-1. Im CMS unter **Signage → Devices** einen Server im lokalen Hub anlegen.
+1. Im CMS unter **Signage → Devices** bei der Ersteinrichtung einen SERVER im lokalen Hub anlegen.
+   Bei erneuter Kopplung den bisherigen Eintrag beibehalten, damit die
+   Versionshistorie erhalten bleibt. Nach **Disconnect from CMS** die Ansicht
+   neu laden und denselben SERVER öffnen.
    **Get connection link → Copy connection link** wählen und den kompletten
    Einmallink in **Server Config → Connect to CMS** einfügen. Der Link gilt
    zehn Minuten und kann einmal verwendet werden. Danach speichert der SERVER
    die Zugangsdaten des Hubs für Inhaltsabruf und Statusmeldungen.
 2. Die signierte APK mit dem [Büroassistenten](README.md#android-im-büro-einrichten)
-   auf dem Android-Player installieren. Der Assistent hinterlegt beim SERVER
-   die Adresse und den SHA-256-Fingerabdruck des Player-Zertifikats.
-3. In **Server Config** den vorbereiteten Player öffnen, die vierstellige
-   Geräte-ID und die Player-PIN setzen. Für CMS-gesteuerte Wiedergabe die manuelle
-   Start-URL leer lassen.
+   mit dem Standortprofil installieren. Für Linux das signierte DEB verwenden.
+   Geräte-ID und PIN im PLAYER-Setup festlegen. Die manuelle Start-URL leer lassen.
+3. Bei neuen isolierten Standorten in der Werkstatt die Zuordnung von SERVER,
+   Standort-CA, PLAYER-ID und Zertifikatsfingerabdruck signieren. Der SERVER
+   erkennt den angeschlossenen PLAYER automatisch. Die erneute CMS-Kopplung
+   erfordert keine neue Werksfreigabe.
 4. Im CMS unter **Discovered players → Add player** den gemeldeten Player
    hinzufügen. Eine Seite wählen und mit **Publish all on this server** ausspielen.
    Der Player-Dialog ändert die Zuweisung eines Players. Der Build umfasst alle

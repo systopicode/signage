@@ -16,8 +16,8 @@ android {
         applicationId = "systems.fluxo.player"
         minSdk = 28
         targetSdk = 36
-        versionCode = 71
-        versionName = "0.1.70"
+        versionCode = 72
+        versionName = "0.1.71"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 
@@ -113,3 +113,20 @@ if (siteCa.isPresent) {
     }
     tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(prepareSiteTrust) }
 }
+
+// The CMS loader is the single source of artwork for both PLAYER packages.
+val screenDir = layout.buildDirectory.dir("generated/fluxo-screen")
+val screenStyle = tasks.register("generateFluxoScreen") {
+    val loader = rootProject.file("../public/player/index.html")
+    inputs.file(loader)
+    outputs.dir(screenDir)
+    doLast {
+        val style = loader.readText().substringAfter("<style>", "").substringBefore("</style>")
+        check("signage-notice" in style && "signage-identify" in style)
+        val output = screenDir.get().file("screen.css").asFile
+        output.parentFile.mkdirs()
+        output.writeText(style)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(screenDir)
+tasks.named("preBuild").configure { dependsOn(screenStyle) }
