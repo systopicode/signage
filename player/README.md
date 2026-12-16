@@ -79,11 +79,12 @@ Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und
 ### Build a release for a site with a private CA
 
 Use the site's verified **public CA certificate** and the exact HTTPS
-hostname from the Player URL. Run from `player/`.
+hostname from the Player URL. Compare the public key from the CMS activation with the independently verified project record. Save its 64 lowercase hex characters as `public.key`. Run from `player/` in the Signage source checkout, including the shared `public/player/index.html` template.
 
 ```sh
 ./gradlew :app:assembleRelease \
-  -PfluxoSiteHost=fluxo-1001.local -PfluxoSiteCa=/path/to/site-root.crt
+  -PfluxoSiteHost=fluxo-1001.local -PfluxoSiteCa=/path/to/site-root.crt \
+  -PfluxoApprovalKey="$(cat /path/to/public.key)"
 ```
 
 The APK accepts the site CA for this hostname only. Android still
