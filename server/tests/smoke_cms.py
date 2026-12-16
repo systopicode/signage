@@ -1,4 +1,6 @@
 """Verify HTTPS delivery to the appliance using a disposable CMS hub fixture."""
+import base64
+import hashlib
 import json
 import os
 import shutil
@@ -10,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from fluxo import cms, host
+from fluxo import approval, cms, host
 from fluxo.config import Site
 from smoke_https import free_port
 from test_phase7 import agent, assets, manifest
@@ -82,6 +84,25 @@ def main():
           ThreadingHTTPServer(("127.0.0.1", 0), Hub) as hub):
         threading.Thread(target=hub.serve_forever, daemon=True).start()
         path = Path(work)
+        signing_key = path / "fixture.key"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", signing_key], check=True)
+        public = subprocess.check_output(["openssl", "pkey", "-in", signing_key, "-pubout", "-outform", "DER"])
+        (path / "approval.pub").write_text(public[-32:].hex())
+        issued = 0
+
+        def approve(action, number):
+            nonlocal issued
+            issued = max(int(time.time()), issued + 1)
+            row = dict(purpose="signage.publication", action=action, actor=5, version=number,
+                       target=hashlib.sha256(key.encode()).hexdigest(), contentHash=versions[number]["contentHash"],
+                       issued=issued, expires=issued + 120, id=os.urandom(16).hex())
+            body = json.dumps(row).encode()
+            message = path / "message"
+            message.write_bytes(b"fluxo-approval-v1\n" + body)
+            signature = subprocess.check_output(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey",
+                                                 signing_key, "-in", message])
+            instructions["publicationApproval"] = {"payload": base64.b64encode(body).decode(), "approval": signature.hex()}
+
         hub_port, site_port = free_port(), free_port()
         site = Site("1001", "Fixture", "", "eth0", "eth1", "isoliert", "127.0.0.1/24")
         site_url = f"https://fluxo-1001.local:{site_port}"
@@ -128,7 +149,8 @@ def main():
             raise RuntimeError("The CMS HTTPS fixture did not start.\n" + log.read_text())
 
         try:
-            with patch.dict(os.environ, {"SSL_CERT_FILE": str(ca), "no_proxy": "localhost,127.0.0.1"}):
+            with (patch.dict(os.environ, {"SSL_CERT_FILE": str(ca), "no_proxy": "localhost,127.0.0.1"}),
+                  patch.object(approval, "PUBLIC", path / "approval.pub")):
                 config = cms.settings(json.dumps({"hub": hub_url, "key": key})) | {"data": str(cms_site.parent)}
                 wait_for_web()
                 assert cms.verify_hub(config)["id"] == 73
@@ -154,10 +176,14 @@ def main():
                     assert instance.security_log.acknowledged() == {'id': batch['id'], 'next': 123}
                     del instructions['denialsAck']
                 instance.round()
+                assert instance.require_approval and instance.active() is None and not instance.held()
+                approve("publish", 1)
+                instance.round()
                 assert json.loads(served("/current.json"))["version"] == 1
                 assert json.loads(served("/current.json"))["pollOnly"] is True
                 assert "First CMS page" in served("/v1/layers/8.json")
                 instructions.update(deliver={"version": 2, "contentHash": versions[2]["contentHash"]})
+                approve("deliver", 2)
                 original = versions[2]["files"]["index.html"]["size"]
                 versions[2]["files"]["index.html"]["size"] = original + 1
                 try:
@@ -172,6 +198,7 @@ def main():
                 assert json.loads(served("/current.json"))["version"] == 1
                 assert 2 in reports[-1]["versions"]
                 instructions.update(activate=2)
+                approve("publish", 2)
                 instance.round()
                 assert reports[-1]["active"] == 2
                 assert reports[-1]["versions"] == [2]
@@ -193,6 +220,9 @@ def main():
                 online = True
                 requested.clear()
                 instructions.update(deliver={"version": 1, "contentHash": versions[1]["contentHash"]}, activate=1)
+                instance.round()
+                assert json.loads(served("/current.json"))["version"] == 2
+                approve("publish", 1)
                 instance.round()
                 assert "manifest/1" in requested
                 assert "file/" + versions[1]["files"]["player/player.js"]["sha256"] not in requested
