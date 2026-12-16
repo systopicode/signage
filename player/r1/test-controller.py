@@ -12,6 +12,54 @@ import certificate
 
 
 class TrialTests(unittest.TestCase):
+    def test_portrait_rotation(self):
+        import portrait
+        self.assertEqual(portrait.transform("right",False),"rotate-270")
+        self.assertEqual(portrait.transform("left",False),"rotate-90")
+        self.assertIsNone(portrait.transform("right",True))
+        self.assertIsNone(portrait.transform("normal",False))
+        panel = "HDMI-1 connected 2560x1440+0+0 (normal right)\n   2560x1440 59.95*"
+        with patch.object(display,"offset",1), patch.object(display,"run",return_value=panel) as run:
+            self.assertEqual(display.apply("2560x1440@59.95","right")["rotation"],"right")
+            run.assert_any_call("xrandr","--output","HDMI-1","--mode","2560x1440","--rate","59.95","--rotate","normal")
+
+
+    def test_weston_launch_and_recovery(self):
+        import portrait
+        import os
+        args = ["chromium", "--kiosk", "--window-size=2560,1440"]
+        mode = "2560x1440@59.95"
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ,
+                HOME=work, RUNTIME_DIRECTORY=work, XDG_RUNTIME_DIR=work,
+                FLUXO_PORTRAIT="weston"), patch.object(display,"offset",0):
+            settings = Path(work)/".config/fluxo-r1/settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text('{"display":["2560x1440@59.95","right"]}')
+            with patch.object(display,"read",return_value=dict(hdmi=True,rotation="right",mode=mode)), \
+                 patch.object(display,"apply",return_value=dict(mode=mode)) as apply, \
+                 patch.object(display,"run") as query, patch.object(portrait.subprocess,"Popen") as start, \
+                 patch.object(Path,"is_socket",return_value=True), patch.object(portrait.time,"sleep"):
+                query.return_value = "Touch mode: direct"
+                self.assertEqual(portrait.prepare(args),args)
+                apply.assert_not_called()
+                start.assert_not_called()
+                query.return_value = "Screen 0: minimum 8 x 8, current 2560 x 1440, maximum 8192 x 8192"
+                for error in (FileNotFoundError(), None):
+                    start.side_effect = error
+                    start.return_value.poll.return_value = 1
+                    self.assertEqual(portrait.prepare(args),args)
+                    apply.assert_called_with(mode,"right")
+                    self.assertEqual(display.offset,0)
+                start.return_value.poll.return_value = None
+                flags = portrait.prepare(args)
+                self.assertIn("--ozone-platform=wayland",flags)
+                self.assertIn("--window-size=1440,2560",flags)
+                self.assertNotIn("--window-size=2560,1440",flags)
+                self.assertIn("--kiosk",flags)
+                self.assertIn("transform=rotate-270",(Path(work)/"weston.ini").read_text())
+                self.assertEqual(display.offset,1)
+                apply.assert_called_with(mode,"normal")
+
     def test_hdmi_timing(self):
         self.assertEqual(display.timing("fluxo-1920x1080@60"),
             "133.320 1920 1928 1960 2000 1080 1097 1105 1111 +hsync -vsync".split())

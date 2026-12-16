@@ -204,3 +204,39 @@ Alle drei Läufe erreichten mehr als 3600 px. Im gesonderten ersten Versuch ab (
 ### Release R1
 
 Mit OpenSSL 3 auf dem autorisierten Build-Rechner `bash sign-r1.sh SCHLÜSSELORDNER PAKET.deb` ausführen. Nur zur einmaligen Einrichtung eines neuen Produktschlüssels dient die zusätzliche Option `--init`. Den öffentlichen Schlüssel im Quellstand belassen. Die Prüfsumme in setup-r1.py muss zur exakt signierten DEB passen. Aufbau und Grenzen sind in EINRICHTUNG.md beschrieben.
+
+### HDMI-Synchronisation ab 0.1.2
+
+In der Openbox-Sitzung startet der Player vor Chromium den X11-Compositor
+picom. Die Datei `picom.conf` aktiviert VSync mit XRender und lässt auch
+Vollbildfenster über den Compositor laufen. Die HDMI-Auflösung, Drehung,
+Bildfrequenz und Animationszeiten bleiben erhalten. Der Installer installiert
+picom über die Systempaketquelle vor dem ersten Neustart der Wiedergabe.
+Ist picom bereits vorhanden, braucht dieser Schritt keine Internetverbindung.
+
+In der laufenden Sitzung mit `systemctl status fluxo-r1` und `pgrep -a -u signage -x picom`
+prüfen, dass der Compositor weiterhin läuft. Wenn picom beim Start ausfällt,
+läuft die Wiedergabe weiter. Im Journal steht dann „could not start picom“.
+Für einen Vergleich kann ein temporäres systemd-Drop-in der Player-Unit
+`Environment=FLUXO_VSYNC=0` setzen. Nach dem Vergleich nur dieses Drop-in
+entfernen, die Unit neu laden und die Wiedergabe neu starten.
+
+Zur Abnahme den Schoner im Hochformat mindestens zwei Minuten beobachten.
+Auf die Außenkante, die Innenkante und die Jahreszahl achten, auch nach
+Richtungswechseln. Danach per Touch aufwecken, scrollen und das Video öffnen.
+Ein Browser-Screenshot allein erfasst keine Fehler bei der HDMI-Ausgabe.
+
+### Hochformat am R1 ab 0.1.3
+
+Bei Bildrissen im Hochformat auf einem HDMI-Display ohne Touch kann der
+Wartungsdienst Weston aus der Ubuntu-Paketquelle verwenden. Zuerst den
+gewünschten HDMI-Modus und die Drehung im Player bestätigen. Mit
+`systemctl edit fluxo-r1` unter `[Service]` die Zeile
+`Environment=FLUXO_PORTRAIT=weston` ergänzen und den Dienst neu starten.
+Im Journal muss bei Rechtsdrehung `Fluxo HDMI` mit `rotate-270` erscheinen.
+Das CMS zeigt weiterhin die logische Drehung an. Nach einem Wechsel der
+Ausrichtung die Wiedergabe über den Dienst neu starten.
+
+Ohne Weston, bei erkanntem direktem Touchscreen oder im Querformat bleibt
+die X11-Ausgabe aktiv. Zum Zurückstellen nur diese Umgebungsvariable
+entfernen und den Dienst neu starten. Der Website-Timer bleibt unverändert.

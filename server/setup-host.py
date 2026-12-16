@@ -516,6 +516,11 @@ def update(args):
         subprocess.run(["ssh", *ssh, target, f"umask 077; mkdir {remote}"], check=True)
         try:
             subprocess.run(["scp", *ssh, *uploads, f"{target}:{remote}/"], cwd=archive.parent, check=True)
+            helper = ROOT.parent / "macos" / "fluxo_touch.py"
+            if sys.platform == "darwin" and not args.from_checkout and helper.is_file() and sys.stdin.isatty():
+                import runpy
+                if runpy.run_path(str(helper))["maintenance"](["ssh", *ssh], target, f"cd {remote} && {action}"):
+                    return
             print("Enter the NanoPi device password when sudo asks for it.", flush=True)
             subprocess.run(["ssh", *ssh, "-t", target, f"cd {remote} && {action}"], check=True)
         finally:

@@ -183,7 +183,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.1"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.3"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -192,6 +192,12 @@ function test_sshd {
             result = self.simulate(url=arg)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((self.root/"etc/fluxo-r1-start-url").read_text().strip(), url)
+
+    def test_compositor_install_failure_keeps_player_running(self):
+        result = self.simulate(MISSING_PICOM="1", APT_FAILURE="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.log.read_text().splitlines(), ["apt"])
+        self.assertIn("picom", result.stderr)
 
     def test_existing(self):
         for _ in range(2):
@@ -386,13 +392,13 @@ function dpkg-deb {
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.1';;
+        Version) echo '0.1.3';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.1'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.3'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {
@@ -422,7 +428,9 @@ function hostnamectl { echo 'Insel 02'; }
 function ssh-keygen { echo '256 SHA256:fixture'; }
 function apt-cache { [ -z "${NO_NATIVE:-}" ] && echo "Package: $3"; }
 function xinput { true; }
-function apt-get { echo apt >> "$LOG"; }
+function picom { true; }
+if [ -n "${MISSING_PICOM:-}" ]; then unset -f picom; fi
+function apt-get { echo apt >> "$LOG"; [ -z "${APT_FAILURE:-}" ]; }
 function useradd { mkdir home/signage; }
 function passwd { echo 'signage L'; }
 function install {

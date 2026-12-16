@@ -29,6 +29,9 @@ def main(root):
             "id": "echo 1000",
             "xrandr": "echo 'Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 8192 x 8192'",
             "xset": "exit 0",
+            "picom": ('test "$1" = --config && test "$3" = -b && '
+                      'grep -Fxq "vsync = true;" "$2" && grep -Fxq "unredir-if-possible = false;" "$2" '
+                      '&& touch "$RUNTIME_DIRECTORY/compositor" && exit "${FAIL_SYNC:-0}"'),
             "xwallpaper": 'test "$1" = --zoom && test -s "$2" && touch "$RUNTIME_DIRECTORY/background"',
             "python3": 'case "$2" in */hide-cursor.py) exit 0;; esac\nexec "$PYTHON" "$@"',
             "chromium": '''printf '%s\\n' "$@" > "$RUNTIME_DIRECTORY/flags"''',
@@ -53,6 +56,16 @@ def main(root):
             assert args[args.index("--start-fullscreen")+1] == (url or (lib/"welcome.html").as_uri())
             assert not any("remote-debugging" in arg or arg == "--no-sandbox" for arg in args)
             assert any(arg.endswith("/probe") for arg in args) == (probe == "1")
+            assert (tmp / "compositor").exists()
+            assert b"VSync enabled" in result.stdout
+            (tmp / "compositor").unlink()
+            flags.unlink()
+        for overrides in ({"FLUXO_VSYNC":"0"}, {"FAIL_SYNC":"1"}):
+            result = subprocess.run(["/bin/sh", lib / "player.sh"], env=env | overrides,
+                                    capture_output=True, timeout=10, check=True)
+            assert flags.exists()
+            assert (tmp/"compositor").exists() == ("FAIL_SYNC" in overrides)
+            assert (b"could not start picom" in result.stderr) == ("FAIL_SYNC" in overrides)
             flags.unlink()
         env["FLUXO_POLICY_FILE"] = str(tmp / "missing")
         failure = subprocess.run(["/bin/sh", lib / "player.sh"], env=env, capture_output=True, timeout=10)

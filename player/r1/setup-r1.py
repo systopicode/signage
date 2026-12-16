@@ -22,10 +22,11 @@ from pathlib import Path
 
 import certificate
 import flash_r1
+import preflight
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1_0.1.1_arm64.deb"
-PACKAGE_HASH = "64f223ecb6e14af747aaa279d1b757b5d6ded11ac1474307e19457ade46996eb"
+DEB = "fluxo-r1_0.1.3_arm64.deb"
+PACKAGE_HASH = "bf645002bde1c5c47d91f5c02806dea1a7cc2c195f4db366f1b6b42a05b69617"
 REFERENCE = "192.168.10.217"
 
 
@@ -457,6 +458,16 @@ def certificates(configure):
         open_config(options, destination, user)
 
 
+def mac_maintenance(options, destination, launch, **kwargs):
+    if sys.platform != "darwin" or not sys.stdin.isatty():
+        return False
+    import runpy
+    for helper in (HERE/"fluxo_touch.py", HERE.parent.parent/"macos"/"fluxo_touch.py"):
+        if helper.is_file():
+            return runpy.run_path(str(helper))["maintenance"](options, destination, launch, **kwargs)
+    return False
+
+
 def open_config(options, destination, user, package=None, url="", *, update_only=False):
     script = ""
     args = []
@@ -475,7 +486,8 @@ test "$SUDO_USER" = "$(hostname)"
         if not package or destination.split("@")[0]!=user:
             raise ValueError("Update benötigt das Paket und das passende Wartungskonto.")
         launch=shlex.join(["sudo","/bin/bash","-ec",script,"fluxo",*args])
-        subprocess.run([*options,"-t",destination,launch],check=True)
+        if not mac_maintenance(options, destination, launch):
+            subprocess.run([*options,"-t",destination,launch],check=True)
         print("Update und Dateivergleich erfolgreich.")
         return
     # Only the unprivileged kiosk account runs HTTP.
@@ -487,6 +499,8 @@ exec runuser -u signage -- /usr/bin/python3 -BI "$helper" web < /etc/fluxo-r1-pi
     launch = shlex.join(["/bin/bash", "-ec", script, "fluxo", *args])
     if user != "root":
         launch = "sudo " + launch
+        if mac_maintenance(options, destination, launch, relay=relay_config):
+            return
         print("Wartungspasswort im Terminal eingeben. Beim Tippen bleibt es unsichtbar.")
     print("Im Browser die Player-PIN eingeben. Strg+C schließt die Verbindung.", flush=True)
     command = [*options, "-t", "-L", "127.0.0.1:18765:127.0.0.1:18765", destination, launch]
@@ -532,10 +546,7 @@ def checked_package():
     package = HERE / DEB
     flash_r1.check(package, PACKAGE_HASH)
     subprocess.run(["/bin/bash", "-n", str(HERE / "install-r1.sh")], check=True)
-    openssl = next((binary for binary in ("/opt/homebrew/opt/openssl@3/bin/openssl",
-        "/usr/local/opt/openssl@3/bin/openssl", shutil.which("openssl")) if binary and Path(binary).is_file()), None)
-    if not openssl:
-        raise ValueError("Für die Signaturprüfung wird OpenSSL 3 benötigt.")
+    openssl = preflight.openssl3()
     subprocess.run([openssl, "pkeyutl", "-verify", "-rawin", "-pubin", "-inkey",
                     str(HERE / "fluxo-r1-release.pub"), "-in", str(package),
                     "-sigfile", str(package)+".sig"], check=True)
@@ -547,8 +558,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--check", action="store_true", help="nur lokale Dateien prüfen")
+    actions.add_argument("--preflight", action="store_true", help="lokale LAN-Voraussetzungen prüfen, ohne Geräteverbindung")
     actions.add_argument("--guided", action="store_true", help="frisches Ubuntu einrichten")
     args = parser.parse_args()
+    if args.preflight:
+        report = preflight.inspect()
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        parser.exit(0 if report["ok"] else 1)
     print("\n  Fluxo R1   ·   Player\n")
     if args.guided:
         return guided(checked_package().read_bytes())

@@ -5,7 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 fail() { printf 'Stopp – %s\n' "$*" >&2; exit 1; }
 mode=$1
 unit=fluxo-r1
-version='0.1.1'
+version='0.1.3'
 old=fluxo-insel02-test
 [ "$(id -u)" = 0 ] || fail 'Administratorrechte fehlen.'
 grep -qx 'BOARD=youyeetoo-r1-v3' /etc/armbian-release &&
@@ -129,6 +129,11 @@ case "$mode" in
         if [ "$mode" = update ] && ! command -v xinput >/dev/null; then
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-remove xinput
         fi
+        # Resolve dependencies before stopping the active player.
+        if ! command -v picom >/dev/null; then
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-remove picom ||
+                fail 'Für die Bildsynchronisation wird picom benötigt. Paketquelle prüfen.'
+        fi
         dpkg --dry-run --install "$pkg" || fail 'Die vorhandene Installation braucht weitere Pakete.'
         ;;
     emmc)
@@ -158,7 +163,7 @@ case "$mode" in
                 fail 'Natives Chromium fehlt. Armbian-Paketquelle prüfen.'
         done
         apt-get install -y --no-install-recommends --no-remove xserver-xorg-core xserver-xorg-input-libinput \
-            libgl1-mesa-dri x11-xserver-utils xinput xwallpaper xauth dbus-x11 lightdm lightdm-gtk-greeter openbox \
+            libgl1-mesa-dri x11-xserver-utils xinput xwallpaper picom weston xauth dbus-x11 lightdm lightdm-gtk-greeter openbox \
             chromium chromium-sandbox ca-certificates fonts-dejavu-core python3 libx11-6 libxfixes3
         id signage >/dev/null 2>&1 || useradd --create-home --shell /bin/bash signage
         [ "$(id -u signage)" -gt 0 ] && [ "$(id -Gn signage)" = signage ] &&

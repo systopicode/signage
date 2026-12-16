@@ -117,6 +117,9 @@ def main(lan_client=False):
                         assert not public.exists()
                 with patch.object(host, "CA", ca):
                     host.publish_ca()
+                    validity = host.ca_validity()
+                    assert validity["state"] == "ok", validity
+                    assert 3500 < validity["days_remaining"] <= 3600, validity
                 assert public.read_bytes() == ca.read_bytes()
             (device_status.parent / "private-fixture.key").write_text("private fixture")
             for name in site.https_names:

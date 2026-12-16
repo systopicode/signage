@@ -165,6 +165,7 @@ class ConfigTest(unittest.TestCase):
               mock.patch.object(cli.lan_access, "snapshot", return_value={"stale": False}),
               mock.patch.object(host, "service_active", return_value=True),
               mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(host, "ca_validity", return_value={"state":"ok", "not_after":"2035-01-01"}),
               mock.patch.object(diagnostics, "https_health", return_value=True),
               mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
               mock.patch.object(cli, "check_config_access", return_value=True),
@@ -194,6 +195,7 @@ class ConfigTest(unittest.TestCase):
               mock.patch.object(cli.lan_access, "snapshot", return_value={"stale": False}) as permissions,
               mock.patch.object(host, "service_active", return_value=True) as active,
               mock.patch.object(host, "CA", mock.Mock(is_file=lambda: True)),
+              mock.patch.object(host, "ca_validity", return_value={"state":"ok", "not_after":"2035-01-01"}) as ca,
               mock.patch.object(diagnostics, "https_health", return_value=True),
               mock.patch.object(diagnostics, "CERT_BUTTON_READY", mock.Mock(is_file=lambda: True)),
               mock.patch.object(cli, "check_config_access", return_value=True),
@@ -202,6 +204,10 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(cli.check(args), 0)
             vpn.assert_not_called()
             self.assertNotIn(mock.call("wg-quick@fluxo"), active.call_args_list)
+            for state, result in (("renewal_due", 0), ("expired", 1), ("not_yet_valid", 1), ("unavailable", 1)):
+                ca.return_value = {"state": state, "not_after": "2035-01-01"}
+                self.assertEqual(cli.check(args), result)
+            ca.return_value = {"state": "ok", "not_after": "2035-01-01"}
             for unavailable in (None, {"stale": True}):
                 permissions.return_value = unavailable
                 self.assertEqual(cli.check(args), 1)

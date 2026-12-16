@@ -12,7 +12,7 @@ mkdir -p "$root/DEBIAN" "$root/usr/lib/systemd/system" "$root/$base"
 chmod 755 "$root"
 cp "$src/debian/control" "$root/DEBIAN/"
 cp "$src/debian/fluxo-r1.service" "$root/usr/lib/systemd/system/"
-for file in welcome.html offline.html config.html config.css roboto.woff2 Roboto-LICENSE.txt config.js controller.py site_link.py pair-cms.sh browser.py service.js display.py certificate.py fluxo.png start-url player.sh hide-cursor.py kiosk/manifest.json kiosk/motion.css kiosk/preload.js \
+for file in welcome.html offline.html config.html config.css roboto.woff2 Roboto-LICENSE.txt config.js controller.py site_link.py pair-cms.sh browser.py portrait.py service.js display.py certificate.py fluxo.png start-url picom.conf player.sh hide-cursor.py kiosk/manifest.json kiosk/motion.css kiosk/preload.js \
     policies/managed/fluxo.json probe/manifest.json probe/monitor.py probe/raf.js; do
     mkdir -p "$root/$base/$(dirname "$file")"
     cp "$src/$file" "$root/$base/$file"

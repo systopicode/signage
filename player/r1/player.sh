@@ -47,6 +47,15 @@ if command -v xwallpaper >/dev/null; then
 fi
 xset s off
 xset -dpms
+# Keep the compositor in the service cgroup so a restart never leaves a
+# second compositor behind. A failed compositor must not blank the kiosk.
+if [ "${FLUXO_VSYNC:-1}" = 1 ] && [ "${FLUXO_PORTRAIT:-}" != weston ]; then
+  if picom --config "$here/picom.conf" -b; then
+    echo "Fluxo display: XRender VSync enabled"
+  else
+    echo "Fluxo display: could not start picom, continuing with existing X11 presentation" >&2
+  fi
+fi
 python3 -B "$here/hide-cursor.py" &
 extensions="$here/kiosk"
 set --

@@ -1,5 +1,20 @@
 # R1 V3 · Vom Mac direkt auf die eMMC
 
+## Vorprüfung auf dem Einrichtungsrechner
+
+`bash setup-r1.sh --preflight` prüft Python, SSH und OpenSSL 3, ohne ein Gerät zu verbinden.
+Der JSON-Bericht nennt alle fehlenden Programme; Exitcode 0 bedeutet, dass die lokalen LAN-Voraussetzungen vorhanden sind.
+Paket, USB-Treiber, Firmware und die reale Erreichbarkeit sind dadurch noch nicht geprüft.
+`bash setup-r1.sh --check` prüft zusätzlich die lokalen Installationsdateien und ihre Signatur/Prüfsummen.
+Bei der Weitergabe des Einrichtungsordners auch `preflight.py` mitnehmen.
+
+Unter Windows `setup-r1.cmd --preflight` ausführen. Dafür muss Ubuntu unter WSL 2 installiert sein.
+Für die LAN-Einrichtung in Ubuntu werden `python3`, `bash`, `openssh-client` und `openssl` benötigt.
+Unter macOS wird für die Paketprüfung OpenSSL 3 benötigt (`brew install openssl@3`);
+das mit älteren macOS-Versionen ausgelieferte LibreSSL wird nicht als OpenSSL 3 akzeptiert.
+Windows/WSL und Ubuntu sind noch nicht als vollständiger Ablauf auf frisch installierten Rechnern abgenommen.
+Die USB-Neuinstallation unter WSL benötigt zusätzlich eine gezielte USB-Weitergabe; der CMD-Starter richtet diese nicht ein.
+
 **Keine microSD erforderlich.** Die USB-Neuinstallation verwendet [Armbian Ubuntu 26.04 Minimal für R1 V3](https://armbian.com/boards/youyeetoo-r1-v3), Vendor-Kernel 6.1.172. Die Debian-Referenz bleibt per LAN nutzbar. Die native Chromium-DEB kommt aus Armbians Desktop-Paketquelle. Bei fehlendem Paket stoppt der Assistent. Dieser Assistent ist für den vorhandenen R1 V3 mit 32 GB eMMC und Armbian vorgesehen. Die Player-Software startet mit der gewählten HTTPS-Seite. Für die CMS-Kopplung nach der Installation die Schritte unter **CMS verbinden** ausführen.
 
 ## Anschluss am Mac

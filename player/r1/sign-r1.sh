@@ -22,6 +22,14 @@ if [ "${3:-}" = --init ]; then
     cp -n "$tmp/pub" "$pin"
 fi
 cmp "$pin" "$pub"
+if [ "$(uname -s)" = Darwin ] && [ -z "${FLUXO_MANUAL:-}" ] && [ -t 0 ] &&
+   [ -x "$HOME/Library/Application Support/Fluxo/TouchID/touch" ]; then
+    for helper in "$(dirname "$0")/fluxo_touch.py" "$(dirname "$0")/../../macos/fluxo_touch.py"; do
+        if [ -f "$helper" ]; then
+            exec /usr/bin/python3 -B "$helper" r1 "$keys" "$deb" "$deb.sig" "$pin"
+        fi
+    done
+fi
 openssl pkeyutl -sign -rawin -inkey "$priv" -in "$deb" -out "$tmp/sig"
 openssl pkeyutl -verify -rawin -pubin -inkey "$pin" -in "$deb" -sigfile "$tmp/sig"
 cp "$tmp/sig" "$deb.sig"

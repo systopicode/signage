@@ -400,8 +400,16 @@ def prepare_access(user, connection):
         raise ValueError("Verify the new account before turning off factory access.")
 
 
+def cert_status(_args):
+    report = host.ca_validity()
+    report["sha256"] = host.ca_fingerprint()
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["state"] == "ok" else 1 if report["state"] == "renewal_due" else 2
+
+
 def handover(_args):
     site = host.load_site()
+    validity = host.ca_validity()
     wan = host.wan_setup_open(site)
     web_host = (site.mdns_names or site.names)[-1]
     values = [
@@ -428,6 +436,8 @@ def handover(_args):
         ("HTTPS root certificate file", site.ca_filename),
         ("HTTPS root certificate URL", f"https://{web_host}/{site.ca_filename}"),
         ("Root certificate SHA-256", host.ca_fingerprint() or "unavailable"),
+        ("Root certificate expires (UTC)", validity["not_after"]),
+        ("Root certificate lifetime check", validity["state"]),
         ("HTTPS from the VPN hub", "enabled" if site.vpn_https else "disabled"),
     ]
     print("\nDevice handover · copy this record")
@@ -597,6 +607,11 @@ def check(args):
                         host.service_active(host.INTERNET_UNITS[0]) and permissions is not None
                         and not permissions.get("stale")))
     results.append(("HTTPS certificate recovery timer", host.service_active(host.TLS_CLOCK_TIMER)))
+    validity = host.ca_validity()
+    results.append((f"HTTPS root CA lifetime: {validity['state']} (expires {validity['not_after'] or 'unknown'})",
+                    validity["state"] in ("ok", "renewal_due")))
+    if validity["state"] == "renewal_due":
+        print("WARN Plan the local HTTPS CA replacement: one year or less remains. Maintenance updates remain available.")
     port = host.PLAYER_SETTINGS_HTTPS_PORT
     results.append(("Player settings HTTPS on the Player LAN", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
@@ -768,6 +783,7 @@ def main():
     commands.add_parser("peer-info", help="show the public WireGuard key")
     commands.add_parser("ping", help="ping the WAN gateway and configured VPN hub")
     commands.add_parser("export-cert", help="write the public certificate to a USB drive")
+    commands.add_parser("cert-status", help="check public root CA expiry; JSON, exit 0 OK / 1 due / 2 invalid")
     commands.add_parser("password", aliases=["passwort"], help="generate a random password locally")
     format_usb = commands.add_parser("format-usb", help="format an unmounted USB drive as FAT32 after confirmation")
     format_usb.add_argument("device", help="whole-drive path from lsblk, for example /dev/sda")
@@ -807,7 +823,7 @@ def main():
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
                 "config-password": show_config_password, "config-pin": show_config_password, "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
-                "export-cert": run_export, "format-usb": lambda args: usb.format_fat32(args.device),
+                "export-cert": run_export, "cert-status": cert_status, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,
                 "trust-release-key": lambda args: release.trust_key(args.public_key), "apply-release": release.apply_release,
                 "verify-release": release.apply_release,

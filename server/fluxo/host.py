@@ -244,6 +244,24 @@ def ca_fingerprint():
     return hashlib.sha256(der).digest().hex(":").upper()
 
 
+def ca_validity(now=None):
+    """Public CA expiry for handover and monitoring; never reads a private key."""
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cadata=public_ca().decode("ascii"))
+        root, = context.get_ca_certs()
+        start = ssl.cert_time_to_seconds(root["notBefore"])
+        end = ssl.cert_time_to_seconds(root["notAfter"])
+        current = time.time() if now is None else now
+        state = ("not_yet_valid" if current < start else "expired" if current > end
+                 else "renewal_due" if end - current <= 365 * 86400 else "ok")
+        return {"state": state, "not_before": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(start)),
+                "not_after": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(end)),
+                "days_remaining": int((end - current) // 86400)}
+    except (OSError, ValueError, KeyError, ssl.SSLError):
+        return {"state": "unavailable", "not_before": None, "not_after": None, "days_remaining": None}
+
+
 def publish_ca():
     destination = DEVICE_STATUS.with_name("public-root.crt")
     try:

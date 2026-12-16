@@ -3,6 +3,7 @@ import re
 import subprocess
 import time
 
+offset = 0  # Quarter turns applied by the compositor, outside RandR.
 ROTATIONS = ("normal", "right", "inverted", "left")
 
 
@@ -70,7 +71,9 @@ def read():
                     current["mode"] = match[1]+"@"+value
     if len(outputs) != 1 or not outputs[0]["mode"]:
         raise ValueError("Connect one active display.")
-    return outputs[0]
+    screen = outputs[0]
+    screen["rotation"] = ROTATIONS[(ROTATIONS.index(screen["rotation"]) + offset) % 4]
+    return screen
 
 
 def apply(mode, rotation, fallback=None):
@@ -97,6 +100,7 @@ def apply(mode, rotation, fallback=None):
                 created = True
                 run("xrandr", "--addmode", output, mode)
             args = ["--mode", mode]
+        rotation = ROTATIONS[(ROTATIONS.index(rotation) - offset) % 4]
         run("xrandr", "--output", output, *args, "--rotate", rotation)
     except subprocess.SubprocessError as exc:
         if created:

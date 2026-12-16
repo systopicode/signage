@@ -302,7 +302,14 @@ if __name__ == "__main__":
     seed = (Path(os.environ["CREDENTIALS_DIRECTORY"])/"player-pin").read_text()
     if not re.fullmatch("[0-9a-f]{32}:[0-9a-f]{64}",seed):
         raise SystemExit("Invalid PIN verifier")
-    player = Player(Browser(sys.argv[1:]),seed)
+    import portrait
+    args = portrait.prepare(sys.argv[1:])
+    if os.environ.get("FLUXO_PORTRAIT") == "weston" and not display.offset and os.environ.get("FLUXO_VSYNC","1") == "1":
+        try:
+            subprocess.run(["picom","--config",str(HERE/"picom.conf"),"-b"], check=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            print("Fluxo display: could not start picom", flush=True)
+    player = Player(Browser(args),seed)
     try:
         player.serve(config.CONTROL)
     except EOFError:
