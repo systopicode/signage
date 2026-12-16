@@ -1,6 +1,7 @@
 """Pair a Fluxo appliance with its CMS for verified content delivery."""
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import getpass
 import grp
 import json
@@ -74,6 +75,23 @@ def registered_config():
     return next((path for path in (host.CMS_CONFIG, host.CMS_PAIRED_CONFIG) if path.is_file()), None)
 
 
+def connection_status():
+    path = registered_config()
+    if not path:
+        return {"connected": False}
+    meta = path.stat()
+    identity = f"{path.name}:{meta.st_ino}:{meta.st_ctime_ns}"
+    return {"connected": True, "connection": hashlib.sha256(identity.encode()).hexdigest()}
+
+
+def check_binding(hub, server_id):
+    path = host.CMS_PAIRED_CONFIG.with_name("binding.json")
+    if path.exists():
+        binding = json.loads(path.read_text())
+        if binding.get("hub") != hub or binding.get("id") != server_id:
+            raise PairingError("Use the original CMS and SERVER entry to preserve the installed versions.")
+
+
 @contextmanager
 def pairing_lock():
     # The directory exists after appliance setup and is owned by fluxo-cms.
@@ -94,7 +112,7 @@ def pairing_lock():
 def pair_browser(link):
     with pairing_lock():
         if registered_config() is not None:
-            return {"connected": True}
+            raise PairingError("Already connected. Disconnect before using another link.")
         if (not isinstance(link, str) or not 1 <= len(link) <= 2048
                 or any(character.isspace() for character in link.strip())):
             raise PairingError("Paste the connection link from the CMS.")
@@ -104,6 +122,7 @@ def pair_browser(link):
         # Validate the origin and fixed hub path before making a request.
         hub = address._replace(fragment="").geturl()
         verified = settings(json.dumps({"hub": hub, "key": "0" * 32}))
+        check_binding(verified["hub"], int(address.fragment.split("-", 1)[0]))
         if address.port is not None and not 1 <= address.port <= 65535:
             raise PairingError("Invalid CMS port.")
         request = urllib.request.Request(verified["hub"] + "pair", method="POST",
@@ -142,12 +161,14 @@ def serve_pairing(stream, output):
         if not isinstance(request, dict):
             raise PairingError("Invalid CMS pairing request.")
         if request == {"operation": "status"}:
-            reply = {"connected": registered_config() is not None}
+            reply = connection_status()
         elif request.get("operation") == "connect":
-            reply = pair_browser(request.get("link"))
+            pair_browser(request.get("link"))
+            reply = connection_status()
         elif request.get("operation") in {"maintenance-status", "maintenance-on", "maintenance-off"}:
             try:
-                reply = maintenance.configure(request, registered_config() is not None)
+                with pairing_lock():
+                    reply = maintenance.configure(request, registered_config() is not None)
             except ValueError as error:
                 raise PairingError(str(error)) from None
         else:
@@ -178,6 +199,7 @@ def connect_cli(static, config):
     if existing and json.loads(existing.read_text()) != config:
         raise ValueError("A different CMS connection is already configured. Keep its content until the site is migrated.")
     server = verify_hub(config)
+    check_binding(config["hub"], server["id"])
     if host.run("id", "-u", "fluxo-cms", check=False, capture=True).returncode:
         host.run("useradd", "--system", "--user-group", "--no-create-home",
                  "--shell", "/usr/sbin/nologin", "fluxo-cms")

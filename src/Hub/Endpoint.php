@@ -101,6 +101,19 @@ final class Endpoint
         if ($server === null) {
             Send::json(['error' => 'unknown server'], 403);
         }
+        if ($call === 'disconnect' && $method === 'POST') {
+            if (!str_starts_with(self::url(), 'https://') || !$server->contentOnly
+                || !preg_match('~^application/json(?:;|$)~i', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))
+                || json_decode((string) file_get_contents('php://input', false, null, 0, 257), true, 3) !== ['disconnect' => true]) {
+                Send::json(['error' => 'invalid disconnect request'], 400);
+            }
+            try {
+                Pairing::disconnect($server, static fn(Server $row) => $scope->save($row));
+            } catch (\RuntimeException) {
+                Send::json(['error' => 'disconnect unavailable'], 503);
+            }
+            Send::json(['disconnected' => true]);
+        }
         $versions = Versions::of($scope);
         $versionOf = static fn(int $n): ?Version => $versions->version($server, $n);
 

@@ -42,4 +42,13 @@ $check($order['device'] === '1002' && $order['proof'] === hash('sha256', "$token
 $check(Pairing::takeConfirmation($server, $report) === null);
 Pairing::confirm($server, '1002', '01234567');
 $check(Pairing::takeConfirmation($server, []) === null);
+$old = $server->key;
+Pairing::confirm($server, '1002', '01234567');
+Pairing::disconnect($server, static function (Server $row) use ($check, $old): void {
+    $check($row->key !== $old && $row->lastSeen === null && $row->report === null);
+});
+$check(Pairing::takeConfirmation($server, $report) === null);
+$check(Pairing::available($server));
+$new = Pairing::issue($server);
+$check(Pairing::redeem(explode('#', $new)[1], $find)['key'] === $server->key);
 echo "PASS shared server code and link consumption, scoped one-time player confirmation\n";

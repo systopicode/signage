@@ -58,7 +58,7 @@
     <p class="status-warning" id="maintenance" role="status" hidden></p>
     <p class="status-error" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
     <section>
-      <h2>Connect to CMS</h2>
+      <h2>CMS connection</h2>
       <form id="cms-pairing" hidden>
         <p class="note">In Signage, select this server. Paste its connection link or enter the CMS address and one-time code.</p>
         <label>Connection link or CMS address<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link or CMS hub address"></label>
@@ -66,6 +66,13 @@
         <button class="primary">Connect to CMS</button>
       </form>
       <p id="cms-pairing-status" role="status">Checking CMS connection…</p>
+      <button id="cms-disconnect" type="button" hidden>Disconnect from CMS</button>
+      <form id="cms-disconnect-confirm" hidden>
+        <p>Disconnect this SERVER and revoke its CMS access? Playback and PLAYER assignments stay in place. To reconnect, get a new link from the same SERVER entry in Signage.</p>
+        <label>SERVER password<input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="primary">Confirm disconnect</button>
+        <button type="button">Cancel</button>
+      </form>
       <button id="cms-pairing-retry" type="button" hidden>Try again</button>
     </section>
     <details id="cms-maintenance">
@@ -285,17 +292,43 @@
     const pairing = document.getElementById('cms-pairing');
     const pairingStatus = document.getElementById('cms-pairing-status');
     const pairingRetry = document.getElementById('cms-pairing-retry');
-    async function cmsConnection(method = 'GET') {
+    const disconnectButton = document.getElementById('cms-disconnect');
+    const disconnectForm = document.getElementById('cms-disconnect-confirm');
+    let connection;
+    disconnectButton.onclick = () => {
+      disconnectButton.hidden = true;
+      pairingStatus.hidden = true;
+      disconnectForm.hidden = false;
+      disconnectForm.elements.password.focus();
+    };
+    disconnectForm.querySelector('button[type=button]').onclick = () => {
+      disconnectForm.reset();
+      disconnectForm.hidden = true;
+      disconnectButton.hidden = false;
+      pairingStatus.hidden = false;
+      disconnectButton.focus();
+    };
+    disconnectForm.onsubmit = event => {
+      event.preventDefault();
+      cmsConnection('POST', true);
+    };
+    async function cmsConnection(method = 'GET', disconnecting = false) {
       const field = pairing.elements.link;
       const button = pairing.querySelector('button');
       field.disabled = button.disabled = true;
       pairingRetry.hidden = true;
+      disconnectButton.hidden = true;
+      disconnectForm.hidden = true;
       pairingStatus.className = 'note';
       pairingStatus.hidden = false;
-      pairingStatus.textContent = method === 'POST' ? 'Connecting to the CMS…' : 'Checking CMS connection…';
+      pairingStatus.textContent = disconnecting ? 'Disconnecting from CMS…' : method === 'POST' ? 'Connecting to the CMS…' : 'Checking CMS connection…';
       try {
-        const options = {method, cache: 'no-store', signal: AbortSignal.timeout(28000)};
-        if (method === 'POST') {
+        const options = {method, cache: 'no-store', signal: AbortSignal.timeout(disconnecting ? 48000 : 28000)};
+        if (disconnecting) {
+          options.headers = {'Content-Type': 'application/json'};
+          options.body = JSON.stringify({operation: 'disconnect', connection, password: disconnectForm.elements.password.value});
+          disconnectForm.reset();
+        } else if (method === 'POST') {
           options.headers = {'Content-Type': 'application/json'};
           const code = pairing.elements.accessCode.value.trim();
           if (code && (field.value.includes('#') || !/^[1-9][0-9]{0,9}-[0-9]{12}$$/.test(code))) throw Error('Enter the CMS address and code, or paste just the full link.');
@@ -309,17 +342,26 @@
         }
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
+        connection = result.connection;
+        disconnectButton.hidden = !result.connected || !connection;
         pairing.hidden = result.connected;
         pairingStatus.className = result.connected ? 'status-good' : 'note';
-        pairingStatus.hidden = !result.connected;
-        pairingStatus.textContent = result.connected ? 'Connected. Return to the CMS to add your players.' : '';
-        if (result.connected) field.value = '';
+        pairingStatus.hidden = !result.connected && !disconnecting;
+        pairingStatus.textContent = result.connected ? 'Connected. Return to the CMS to add your players.' :
+          disconnecting ? 'Disconnected. Reload Signage and get a new link for this SERVER.' : '';
+        document.getElementById('cms-maintenance').hidden = !result.connected;
+        if (disconnecting) {
+          document.getElementById('cms-maintenance').open = false;
+          maintenanceForm.reset();
+          cmsMaintenance();
+        }
+        if (result.connected) { field.value = ''; pairing.elements.accessCode.value = ''; }
       } catch (error) {
         pairingStatus.hidden = false;
         pairingStatus.className = 'status-error';
         pairingStatus.textContent = method === 'GET' ? 'Could not check the CMS connection.'
           : error instanceof TypeError || error.name === 'TimeoutError' ? 'The connection stopped responding. Try again.' : error.message;
-        pairingRetry.hidden = method !== 'GET';
+        pairingRetry.hidden = false;
       } finally {
         field.disabled = button.disabled = false;
       }

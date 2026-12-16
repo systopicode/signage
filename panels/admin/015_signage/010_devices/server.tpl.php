@@ -266,6 +266,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                 <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
                 <?php if ($server->contentOnly) { ?>
                     <?= Field::readonly('Mode', 'Content delivery') ?>
+                    <p class="tagsHint">To reconnect, choose Disconnect from CMS in Server Config. Keep this entry and reload it to get a new connection link. Remove server deletes the CMS entry.</p>
                     <?php if ($mayOperate) { ?>
                         <div class="cmsBoxActions is-start">
                             <button type="button" class="button" data-cms-action data-on_click="maintenanceKey"><i class="cmsIcon cmsIcon-key" aria-hidden="true"></i><span>Show CMS maintenance key</span></button>

@@ -490,7 +490,7 @@ def connect_cms(args):
     print("Open Connect a server using the terminal and copy the connection settings.", flush=True)
     print("Enter the SERVER device password when sudo asks for it. Paste the CMS connection at the next prompt.", flush=True)
     subprocess.run(["ssh", *ssh, "-t", args.target, "sudo /usr/local/bin/fluxo-server cms-connect"], check=True)
-    print("Verify SERVER status in CMS → Devices. For a new isolated site install the Fluxo assignment public key and use assign-screen.py in the workshop. The customer only connects the cables.")
+    print("Verify SERVER status in CMS → Devices. New isolated SERVER installations include the factory public key. Use assign-screen.py in the workshop. The customer only connects the cables.")
 
 
 def update(args):

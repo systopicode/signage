@@ -616,12 +616,12 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(systemctl, [
                     ("systemctl", "daemon-reload"),
                     ("systemctl", "reload", "fluxo-firewall.service"),
-                    ("systemctl", "start", host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2]),
+                    ("systemctl", "start", host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2], host.CMS_PAIR_UNITS[3]),
                     ("systemctl", "restart", host.PLAYER_SETTINGS_UNIT, "fluxo-web.service", "fluxo-zert.service",
                      "fluxo-mdns.service", "fluxo-dns.service", "fluxo-relay.service"),
                     ("systemctl", "start", "fluxo-status.service", host.TLS_CLOCK_TIMER),
                     ("systemctl", "enable", host.PLAYER_SETTINGS_UNIT, host.TLS_CLOCK_TIMER,
-                     host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2]),
+                     host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2], host.CMS_PAIR_UNITS[3]),
                 ])
 
                 vpn = replace(site, vpn_https=True, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1",

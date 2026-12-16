@@ -152,8 +152,7 @@ class ServerConfig:
                              "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
         return request.reply(404, b"Page not found.", HEADERS)
 
-    @staticmethod
-    def cms_connection(request):
+    def cms_connection(self, request):
         if request.command == "GET":
             values = {"operation": "status"}
         elif request.command == "POST":
@@ -161,6 +160,16 @@ class ServerConfig:
                 payload = json_input(request)
             except (ValueError, RecursionError):
                 return json_reply(request, 400, {"error": "Invalid request data."})
+            if isinstance(payload, dict) and payload.get("operation") == "disconnect":
+                password = payload.get("password")
+                token = payload.get("connection")
+                if not isinstance(password, str) or not isinstance(token, str) or not re.fullmatch("[a-f0-9]{64}", token):
+                    return json_reply(request, 400, {"error": "Check the connection and password."})
+                status = self.authenticate(password.encode())
+                if status != 200:
+                    return json_reply(request, 429 if status == 429 else 403,
+                                      {"error": "Wait and try again." if status == 429 else "Incorrect SERVER password."})
+                return self.cms_helper(request, {"operation": "disconnect", "connection": token})
             link = payload.get("link") if isinstance(payload, dict) else None
             if not isinstance(link, str) or not 1 <= len(link) <= 2048:
                 return json_reply(request, 400, {"error": "Paste the complete pairing link from the CMS."})
@@ -187,8 +196,9 @@ class ServerConfig:
     def cms_helper(request, values):
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as helper:
-                helper.settimeout(26)
-                helper.connect(str(host.CMS_PAIR_SOCKET))
+                disconnect = values["operation"] == "disconnect"
+                helper.settimeout(46 if disconnect else 26)
+                helper.connect(str(host.DISCONNECT_SOCKET if disconnect else host.CMS_PAIR_SOCKET))
                 helper.sendall(json.dumps(values, ensure_ascii=False).encode() + b"\n")
                 with helper.makefile("rb") as stream:
                     result = json.loads(stream.readline(2049))

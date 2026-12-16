@@ -21,6 +21,26 @@ final class Pairing
             && str_starts_with(Endpoint::url(), 'https://');
     }
 
+    public static function disconnect(Server $server, callable $save): void
+    {
+        if ($server->hub?->type !== Hub::LOCAL || !$server->contentOnly) {
+            throw new RuntimeException('Only a managed SERVER can disconnect.');
+        }
+        $directory = self::directory();
+        Files::exclusively($directory, static function () use ($directory, $server, $save): void {
+            $id = (int) $server->id;
+            foreach (["$directory/$id.json", "$directory/players/$id/start.json", "$directory/players/$id/confirm.json"] as $file) {
+                if (is_file($file) && !unlink($file)) {
+                    throw new RuntimeException('Could not clear previous pairing requests.');
+                }
+            }
+            $server->key = \Systopic\Signage\Tables\Servers\Operator::newKey();
+            $server->lastSeen = null;
+            $server->report = null;
+            $save($server);
+        });
+    }
+
     public static function issue(Server $server, ?string &$short = null): string
     {
         $id = (int) $server->id;

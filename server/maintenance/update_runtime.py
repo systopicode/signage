@@ -102,7 +102,7 @@ def install_runtime(site):
     for unit in (host.TLS_CLOCK_SERVICE, host.TLS_CLOCK_TIMER, host.CMS_UNIT):
         rendered[host.SYSTEMD / unit] = (PACKAGE / "systemd" / unit).read_bytes()
     clock_timer = host.SYSTEMD / host.TLS_CLOCK_TIMER
-    pairing_units = (host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2])
+    pairing_units = (host.CMS_PAIR_UNITS[0], host.CMS_PAIR_UNITS[2], host.CMS_PAIR_UNITS[3])
     sockets = [settings_socket.name] if settings_socket in rendered else []
     if host.vpn_settings_enabled(site) and https_socket.is_file():
         # A pilot can have a hand-written port 443 socket. Keep its bind address and proxy.

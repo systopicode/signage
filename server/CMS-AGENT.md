@@ -284,3 +284,16 @@ Older hubs ignore this optional field. See [retention and troubleshooting](BETRI
 The optional device field `integrity` reports `unchanged`, `changed` or
 `unverified`. This is a local check against the installation baseline.
 A privileged attacker could also alter the checker or its report.
+
+## Disconnect and reconnect the same SERVER
+
+With SERVER 0.1.64 and the matching CMS, keep the SERVER entry in Signage.
+In Server Config choose **CMS connection → Disconnect from CMS** and confirm
+with the SERVER Config password. This requires a reachable CMS. The CMS rotates
+the key, invalidates pairing links and keeps the version history. Local playback
+and factory authorizations remain. Temporary CMS maintenance ends.
+If the response is lost, check the connection again and retry the disconnect.
+Reload the same SERVER in Signage → Devices and get a new connection link.
+Paste it into Server Config and verify a fresh report in the CMS.
+Moving to another CMS or SERVER record requires a separate content migration.
+Removing the CMS entry is not a disconnect procedure.

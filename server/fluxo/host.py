@@ -33,7 +33,9 @@ CMS_CONFIG = CONFIG / "cms-agent.json"
 CMS_UNIT = "fluxo-cms-agent.service"
 CMS_PAIRED_CONFIG = CMS_SITE.parent / "connection" / "agent.json"
 CMS_PAIR_SOCKET = Path("/run/fluxo-cms-pair.sock")
-CMS_PAIR_UNITS = ("fluxo-cms-pair.socket", "fluxo-cms-pair@.service", "fluxo-cms-agent.path")
+CMS_PAIR_UNITS = ("fluxo-cms-pair.socket", "fluxo-cms-pair@.service", "fluxo-cms-agent.path",
+                  "fluxo-disconnect.socket", "fluxo-disconnect@.service")
+DISCONNECT_SOCKET = Path("/run/fluxo-disconnect.sock")
 DEVICE_PAGE = DATA / "device" / "status.html"
 DEVICE_STATUS = Path("/run/fluxo-status/status.json")
 PLAYER_SETTINGS_ROUTES = DEVICE_STATUS.with_name("player-settings.json")
@@ -128,6 +130,37 @@ def out(*command, input_text=None):
 
 def cms_pairing_units():
     return {
+        SYSTEMD / CMS_PAIR_UNITS[3]: """[Unit]
+Description=Fluxo CMS disconnection socket
+
+[Socket]
+ListenStream=/run/fluxo-disconnect.sock
+SocketMode=0660
+SocketGroup=fluxo-pairing
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
+""",
+        SYSTEMD / CMS_PAIR_UNITS[4]: """[Unit]
+Description=Disconnect the local SERVER from the CMS
+
+[Service]
+WorkingDirectory=/usr/local/lib/fluxo-server
+ExecStart=/usr/bin/python3 -BEs -m fluxo.disconnect
+StandardInput=socket
+StandardOutput=socket
+UMask=0077
+RuntimeMaxSec=45s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/etc/fluxo-server /var/lib/fluxo-cms/connection
+""",
         SYSTEMD / CMS_PAIR_UNITS[0]: """[Unit]
 Description=Fluxo CMS pairing socket
 
@@ -1191,7 +1224,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
     atomic_write(CONFIG / "site.json", site.json())
     set_hostname(site.name)
     run("systemctl", "daemon-reload")
-    run("systemctl", "enable", "--now", CMS_PAIR_UNITS[0], CMS_PAIR_UNITS[2])
+    run("systemctl", "enable", "--now", CMS_PAIR_UNITS[0], CMS_PAIR_UNITS[2], CMS_PAIR_UNITS[3])
     if CMS_CONFIG.is_file() or CMS_PAIRED_CONFIG.is_file():
         run("systemctl", "restart", CMS_UNIT)
     run("systemctl", "enable", PLAYER_SETTINGS_UNIT)

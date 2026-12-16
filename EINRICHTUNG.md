@@ -76,6 +76,20 @@ Fehlt der Code, zuerst Standortzertifikat, Geräte-ID und Netzwerk prüfen. Alte
 
 Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-0.1.70.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
 
+### SERVER vom CMS trennen und erneut koppeln
+
+Ab SERVER 0.1.64 mit aktualisiertem CMS den bisherigen Eintrag in Signage behalten.
+In Server Config **CMS connection → Disconnect from CMS** wählen und mit dem
+Passwort für Server Config bestätigen. Das CMS muss erreichbar sein. Es ersetzt
+den bisherigen Zugangsschlüssel. Die Wartungsfreigabe endet. Laufende Wiedergabe,
+Versionshistorie und Werksfreigaben bleiben erhalten. Bei unterbrochener Antwort
+den Status neu laden und die Trennung gegebenenfalls wiederholen.
+
+Im CMS **Signage → Devices** neu laden, beim selben SERVER **Get connection link**
+wählen, den Link in Server Config einfügen und **Connect to CMS** drücken.
+Über **Check connection** einen neuen Statusbericht prüfen. Der Wechsel zu einem
+anderen Projekt oder SERVER-Eintrag erfordert eine getrennte Inhaltsmigration.
+
 ## 5. Nach einer Unterbrechung
 
 - Vor dem Anlegen des Kontos mit dem Einstieg für das bereits installierte System weitermachen. Bei geänderter SSH-Gerätekennung zuerst den Fingerabdruck an der Gerätekonsole prüfen.
