@@ -36,6 +36,12 @@ Der Assistent prüft das vorhandene PLAYER-Armbian-Layout. Bei fabrikneuem Andro
 
 ## Startbild und Desktop
 
+### Fluxo-Logo beim Start
+
+Ab dem Setup für 0.1.13 wird das Startlogo auch beim Update eines bereits eingerichteten PLAYER auf interner eMMC vorbereitet. Monitor, LAN mit Zugriff auf die Paketquellen und Strom angeschlossen lassen. Auf unterstützten Armbian-Systemen installiert das Setup bei Bedarf Plymouth, setzt das Fluxo-Motiv aus der signierten DEB und prüft das Startabbild. Es nutzt unter Ubuntu die Systemauswahl für das Startmotiv und unter Debian den vorhandenen Plymouth-Assistenten.
+
+Nach der Erfolgsmeldung einmal neu starten. Ab dem ersten Grafikbild des Kernels auf das zentrierte Logo achten. Danach unter **Player Config** die Version und die Wiedergabe prüfen. Bei einem Fehler im Startabbild stellt das Setup die Startdateien aus dem angezeigten Sicherungsordner unter `/boot/fluxo-start.*` wieder her. Vor einem Neustart die Fehlermeldung prüfen. Bei einem getrennten Startmedium bleibt das Startmotiv beim Update unverändert.
+
 Die Einrichtung auf eMMC sichert die ursprüngliche Startkonfiguration unter `/boot/armbianEnv.txt.before-fluxo`. Sie reduziert Kernel- und Dienstmeldungen und blendet den Textcursor aus. Meldungen des Bootloaders und wichtige Fehler können weiterhin sichtbar sein. Die Protokolle bleiben zugänglich. Die X11-Sitzung von `signage` setzt das Fluxo-Motiv zentriert als Hintergrund. Beim Start der Player-Software wird es an die aktuelle Ausrichtung angepasst. Die 3840 × 3840 große Vorlage trägt das Logo in der Mitte und deckt beide UHD-Ausrichtungen ab.
 
 ## PLAYER mit frischem Ubuntu einrichten

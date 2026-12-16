@@ -259,13 +259,7 @@ function test_sshd {
             self.assertIn("fluxo-r1 verify",args[-1])
             self.assertNotIn("runuser -u signage -- /usr/bin/python3 -BI",args[-1])
 
-    def test_update_existing_only(self):
-        self.assertNotEqual(self.simulate("update").returncode, 0)
-        self.assertEqual(self.log.read_text(), "")
-        (self.root/"etc/fluxo-r1-pin").touch()
-        dropin = self.root/"etc/systemd/system/fluxo-r1.service.d"
-        dropin.mkdir()
-        (dropin/"emmc.conf").touch()
+    def running_update(self, **env):
         runtime = self.root/"run/fluxo-r1"
         runtime.mkdir()
         with socket.socket(socket.AF_UNIX) as sock, socket.socket(socket.AF_UNIX) as config:
@@ -281,8 +275,17 @@ function test_sshd {
             for server in (sock, config):
                 server.listen()
                 threading.Thread(target=serve, args=(server,server is sock), daemon=True).start()
-            result = self.simulate("update", PREVIOUS="1", OFFLINE="1")
-            self.assertEqual(result.returncode, 0, result.stderr)
+            return self.simulate("update", **env)
+
+    def test_update_existing_only(self):
+        self.assertNotEqual(self.simulate("update").returncode, 0)
+        self.assertEqual(self.log.read_text(), "")
+        (self.root/"etc/fluxo-r1-pin").touch()
+        dropin = self.root/"etc/systemd/system/fluxo-r1.service.d"
+        dropin.mkdir()
+        (dropin/"emmc.conf").touch()
+        result = self.running_update(PREVIOUS="1", OFFLINE="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.log.read_text().splitlines(), ["install", "stop", "restart"])
         self.assertFalse((self.root/"boot/armbianEnv.txt.before-fluxo").exists())
         result = self.simulate("update", VERIFY="1")
@@ -364,6 +367,49 @@ function test_sshd {
             self.assertEqual((self.root/"boot/armbianEnv.txt").read_text().count(" splash"),1)
             self.assertTrue((self.root/"plymouth/themes/fluxo/fluxo.script").is_file())
 
+    def native_boot(self):
+        boot = self.root / "boot"
+        (self.root / "sys/block/mmcblk1/device/type").write_text("MMC")
+        (self.root / "etc/os-release").write_text("ID=ubuntu\nVERSION_CODENAME=resolute\n")
+        (boot / "boot.cmd").write_text("splash plymouth.ignore-serial-consoles")
+        (boot / "armbianEnv.txt").write_text("bootlogo=false\nextraargs=cma=256M\n")
+        (boot / ("initrd.img-" + os.uname().release)).write_bytes(b"old")
+        (boot / ("uInitrd-" + os.uname().release)).write_bytes(b"header" + b"old")
+        (boot / "uInitrd").symlink_to("uInitrd-" + os.uname().release)
+        hook = self.root / "etc/initramfs/post-update.d/99-uboot"
+        hook.parent.mkdir(parents=True)
+        hook.touch(mode=0o755)
+        plugin = self.root / "lib/test/plymouth"
+        plugin.mkdir(parents=True)
+        (plugin / "script.so").touch()
+        return boot
+
+    def test_native_logo_update(self):
+        boot = self.native_boot()
+        (self.root/"etc/fluxo-r1-pin").touch()
+        dropin = self.root/"etc/systemd/system/fluxo-r1.service.d"
+        dropin.mkdir()
+        (dropin/"emmc.conf").touch()
+        result = self.running_update(VERIFY="1", UBUNTU="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--set default.plymouth", self.log.read_text())
+        params = (boot/"armbianEnv.txt").read_text()
+        self.assertEqual(params.count("bootlogo=true"),1)
+        self.assertNotIn(" splash",params)
+        self.assertIn("cma=256M quiet",params)
+        self.assertEqual(next(boot.glob("fluxo-start.*/armbianEnv.txt")).read_text(),"bootlogo=false\nextraargs=cma=256M\n")
+
+    def test_incomplete_boot_logo_restores_images(self):
+        boot = self.native_boot()
+        (self.root / "home/signage/.Xauthority").unlink()
+        (self.root / "home/signage").rmdir()
+        result = self.simulate("emmc", UBUNTU="1", NO_LOGO="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Startlogo fehlt",result.stderr)
+        self.assertEqual((boot / "uInitrd").read_bytes(),b"headerold")
+        self.assertEqual((boot / ("initrd.img-" + os.uname().release)).read_bytes(),b"old")
+        self.assertIn("bootlogo=false",(boot/"armbianEnv.txt").read_text())
+
     def test_reject_signature_and_changed_pin(self):
         signature = self.root/(app.DEB+".sig")
         original = signature.read_bytes()
@@ -394,6 +440,19 @@ function id {
     esac
 }
 function plymouth-set-default-theme { echo "$*" >> "$LOG"; }
+function plymouth { true; }
+function update-alternatives { echo "$*" >> "$LOG"; }
+function update-initramfs {
+    printf new > "$initrd"
+    printf "%064dnew" 0 > "$uboot"
+}
+function lsinitramfs {
+    echo usr/lib/fixture/plymouth/script.so
+    echo usr/share/plymouth/themes/fluxo/fluxo.plymouth
+    echo usr/share/plymouth/themes/fluxo/fluxo.script
+    if [ -z "${NO_LOGO:-}" ]; then echo usr/share/plymouth/themes/fluxo/fluxo.png; fi
+}
+if [ -n "${UBUNTU:-}" ]; then unset -f plymouth-set-default-theme; fi
 function dpkg {
     case "$1" in
         --print-architecture) echo arm64;;

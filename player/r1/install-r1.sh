@@ -196,6 +196,129 @@ dpkg-deb -x "$pkg" "$work/reference"
     done | sed 's|  usr/|  /usr/|'
 ) > "$work/player.sha256"
 [ -s "$work/player.sha256" ] || fail 'Prüfliste fehlt.'
+# Use the board's normal initramfs hook. Do not write a bootloader or change the root device.
+setup_logo() (
+    # Variables in this subshell must remain available to its EXIT trap.
+    native=no
+    splash=no
+    kernel=$(uname -r)
+    initrd="/boot/initrd.img-$kernel"
+    uboot="/boot/uInitrd-$kernel"
+    boot=/boot/armbianEnv.txt
+    if [ -f /boot/boot.cmd ] && grep -q 'plymouth.ignore-serial-consoles' /boot/boot.cmd; then
+        native=yes
+    fi
+    if [ "$mode" = update ]; then
+        # Older installations may boot from removable media. Leave those untouched.
+        [ "$native" = yes ] && [ -f "$boot" ] && [ ! -L "$boot" ] || return 0
+        root=$(findmnt -rn -o MAJ:MIN -T /)
+        [ "$root" = "$(findmnt -rn -o MAJ:MIN -T "$boot")" ] || return 0
+        disk=$(lsblk -ndo PKNAME "/dev/block/$root")
+        [[ "$disk" =~ ^mmcblk[0-9]+$ ]] && [ "$(cat "/sys/block/$disk/device/type")" = MMC ] || return 0
+        if grep -qx 'bootlogo=true' "$boot" &&
+           cmp -s "$work/reference/usr/lib/$unit/fluxo.png" /usr/share/plymouth/themes/fluxo/fluxo.png &&
+           [ "$(readlink -f /usr/share/plymouth/themes/default.plymouth)" = /usr/share/plymouth/themes/fluxo/fluxo.plymouth ]; then
+            return 0
+        fi
+    fi
+    if [ "$native" = yes ]; then
+        [ -s "$initrd" ] && [ -s "$uboot" ] && [ -L /boot/uInitrd ] && [ /boot/uInitrd -ef "$uboot" ] &&
+            [ -x /etc/initramfs/post-update.d/99-uboot ] || fail 'Startabbild gehört nicht zum laufenden Kernel. Startlogo nicht geändert.'
+        backup=$(mktemp -d /boot/fluxo-start.XXXXXXXX)
+        cp -p "$boot" "$initrd" "$uboot" "$backup/"
+        echo "Sicherung der Startdateien: $backup"
+        restore_start() {
+            if [ "$?" -ne 0 ]; then
+                echo "Startdateien aus $backup wiederherstellen." >&2
+                cp -p "$backup/${initrd##*/}" "$initrd"
+                cp -p "$backup/${uboot##*/}" "$uboot"
+                ln -sfn "${uboot##*/}" /boot/uInitrd
+                cp -p "$backup/armbianEnv.txt" "$boot"
+            fi
+        }
+        trap restore_start EXIT
+        if ! compgen -G '/usr/lib/*/plymouth/script.so' >/dev/null || ! command -v plymouth >/dev/null; then
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-remove --no-upgrade plymouth plymouth-themes
+        fi
+    fi
+    if [ -f "$initrd" ] && compgen -G '/usr/lib/*/plymouth/script.so' >/dev/null; then
+        theme=/usr/share/plymouth/themes/fluxo
+        install -d -m 755 "$theme"
+        install -m 644 "$work/reference/usr/lib/$unit/fluxo.png" "$theme/fluxo.png"
+        cat > "$theme/fluxo.plymouth" <<'PLYMOUTH'
+[Plymouth Theme]
+Name=Fluxo PLAYER
+Description=Fluxo PLAYER startup
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/fluxo
+ScriptFile=/usr/share/plymouth/themes/fluxo/fluxo.script
+PLYMOUTH
+        cat > "$theme/fluxo.script" <<'SCRIPT'
+Window.SetBackgroundTopColor(0.118, 0.224, 0.267);
+Window.SetBackgroundBottomColor(0.118, 0.224, 0.267);
+size = Window.GetWidth();
+if (Window.GetHeight() < size) size = Window.GetHeight();
+image = Image("fluxo.png");
+logo = Sprite(image.Scale(size, size));
+logo.SetX((Window.GetWidth() - size) / 2);
+logo.SetY((Window.GetHeight() - size) / 2);
+SCRIPT
+        if command -v plymouth-set-default-theme >/dev/null; then
+            plymouth-set-default-theme -R fluxo
+        else
+            # Ubuntu selects the theme through alternatives, including in the initramfs hook.
+            update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$theme/fluxo.plymouth" 100
+            update-alternatives --set default.plymouth "$theme/fluxo.plymouth"
+            update-initramfs -u -k "$kernel"
+        fi
+        if [ "$native" = yes ]; then
+            lsinitramfs "$initrd" > "$work/initrd-files"
+            for file in fluxo.plymouth fluxo.script fluxo.png; do
+                grep -Fxq "usr/share/plymouth/themes/fluxo/$file" "$work/initrd-files" || fail "Startlogo fehlt im Startabbild: $file"
+            done
+            grep -q '/plymouth/script.so$' "$work/initrd-files" &&
+                [ -L /boot/uInitrd ] && [ /boot/uInitrd -ef "$uboot" ] &&
+                tail -c +65 "$uboot" | cmp -s - "$initrd" || fail 'Armbian-Startabbild nicht bestätigt.'
+        fi
+        splash=yes
+    elif [ "$native" = yes ]; then
+        fail 'Plymouth-Grafikmodul fehlt.'
+    else
+        echo 'Ohne Plymouth erscheint das Fluxo-Logo beim Grafikstart.'
+    fi
+    # Keep console recovery and any existing board options. Replace atomically.
+    [ -e "$boot.before-fluxo" ] || cp -p "$boot" "$boot.before-fluxo"
+    next=$(mktemp "$boot.XXXXXXXX")
+    awk -v splash="$splash" -v native="$native" '
+        /^bootlogo=/ {
+            if (++logos > 1) exit 1
+            if (native=="yes" && splash=="yes") $0="bootlogo=true"
+        }
+        /^overlays=/ {
+            if (++overlays > 1) exit 1
+            if ($0 !~ /[= ]panthor-gpu( |$)/) $0 = $0 " panthor-gpu"
+        }
+        /^extraargs=/ {
+            if (++args > 1) exit 1
+            if ($0 !~ /[= ]quiet( |$)/) $0 = $0 " quiet"
+            if (splash=="yes" && native!="yes" && $0 !~ /[= ]splash( |$)/) $0 = $0 " splash"
+            if ($0 !~ /[= ]systemd[.]show_status=/) $0 = $0 " systemd.show_status=error"
+            if ($0 !~ /[= ]vt[.]global_cursor_default=/) $0 = $0 " vt.global_cursor_default=0"
+        }
+        { print }
+        END {
+            if (!logos && native=="yes" && splash=="yes") print "bootlogo=true"
+            if (!overlays) print "overlays=panthor-gpu"
+            if (!args) print "extraargs=quiet" (splash=="yes" && native!="yes" ? " splash" : "") " systemd.show_status=error vt.global_cursor_default=0"
+        }
+    ' "$boot" > "$next" || { unlink "$next"; fail 'Doppelte oder ungültige Startparameter.'; }
+    chmod 644 "$next"
+    mv "$next" "$boot"
+    if [ "$splash" = yes ]; then echo 'Fluxo-Startlogo eingerichtet. Ab dem nächsten Start sichtbar.'; fi
+)
+if [ "$mode" = emmc ] || [ "$mode" = update ]; then setup_logo; fi
 cache=/var/cache/fluxo-r1
 install -d -m 700 "$cache"
 if [ ! -e "$trust" ]; then install -m 644 "$work/pub" "$trust"; fi
@@ -264,63 +387,6 @@ CHECK
 mkdir -p /etc/chromium/policies/managed
 systemctl daemon-reload
 if [ "$mode" = emmc ]; then
-    # Use the distribution's existing Plymouth support only. No custom boot image.
-    splash=no
-    if command -v plymouth-set-default-theme >/dev/null &&
-       [ -f "/boot/initrd.img-$(uname -r)" ] &&
-       compgen -G '/usr/lib/*/plymouth/script.so' >/dev/null; then
-        theme=/usr/share/plymouth/themes/fluxo
-        install -d -m 755 "$theme"
-        install -m 644 "$work/reference/usr/lib/$unit/fluxo.png" "$theme/fluxo.png"
-        cat > "$theme/fluxo.plymouth" <<'PLYMOUTH'
-[Plymouth Theme]
-Name=Fluxo PLAYER
-Description=Fluxo PLAYER startup
-ModuleName=script
-
-[script]
-ImageDir=/usr/share/plymouth/themes/fluxo
-ScriptFile=/usr/share/plymouth/themes/fluxo/fluxo.script
-PLYMOUTH
-        cat > "$theme/fluxo.script" <<'SCRIPT'
-Window.SetBackgroundTopColor(0.118, 0.224, 0.267);
-Window.SetBackgroundBottomColor(0.118, 0.224, 0.267);
-size = Window.GetWidth();
-if (Window.GetHeight() < size) size = Window.GetHeight();
-image = Image("fluxo.png");
-logo = Sprite(image.Scale(size, size));
-logo.SetX((Window.GetWidth() - size) / 2);
-logo.SetY((Window.GetHeight() - size) / 2);
-SCRIPT
-        plymouth-set-default-theme -R fluxo || fail 'Startlogo konnte nicht eingerichtet werden. Vor dem Neustart das Startabbild prüfen.'
-        splash=yes
-    else
-        echo 'Ohne Plymouth erscheint das Fluxo-Logo beim Grafikstart.'
-    fi
-    # Keep console recovery and any existing board options. Replace atomically.
-    boot=/boot/armbianEnv.txt
-    [ -e "$boot.before-fluxo" ] || cp -p "$boot" "$boot.before-fluxo"
-    next=$(mktemp "$boot.XXXXXXXX")
-    awk -v splash="$splash" '
-        /^overlays=/ {
-            if (++overlays > 1) exit 1
-            if ($0 !~ /[= ]panthor-gpu( |$)/) $0 = $0 " panthor-gpu"
-        }
-        /^extraargs=/ {
-            if (++args > 1) exit 1
-            if ($0 !~ /[= ]quiet( |$)/) $0 = $0 " quiet"
-            if (splash=="yes" && $0 !~ /[= ]splash( |$)/) $0 = $0 " splash"
-            if ($0 !~ /[= ]systemd[.]show_status=/) $0 = $0 " systemd.show_status=error"
-            if ($0 !~ /[= ]vt[.]global_cursor_default=/) $0 = $0 " vt.global_cursor_default=0"
-        }
-        { print }
-        END {
-            if (!overlays) print "overlays=panthor-gpu"
-            if (!args) print "extraargs=quiet" (splash=="yes" ? " splash" : "") " systemd.show_status=error vt.global_cursor_default=0"
-        }
-    ' "$boot" > "$next" || { unlink "$next"; fail 'Doppelte oder ungültige Startparameter.'; }
-    chmod 644 "$next"
-    mv "$next" "$boot"
     # Xsession reads this as the unprivileged kiosk user before Openbox.
     install -d /etc/X11/Xsession.d
     cat > /etc/X11/Xsession.d/45fluxo-background <<'WALLPAPER'
