@@ -335,7 +335,7 @@ class Config(BaseHTTPRequestHandler):
     def do_POST(self):
         login = self.path in ("/login", "/cancel")
         expected = self.server.token if login else self.server.session
-        if (not self.valid() or not expected or self.path not in ("/login", "/certificate", "/cursor", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
+        if (not self.valid() or not expected or self.path not in ("/enroll", "/login", "/certificate", "/cursor", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
                 or time.monotonic() >= self.server.deadline
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
                 or not secrets.compare_digest(self.headers.get("Authorization", "").encode(),

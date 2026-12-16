@@ -784,6 +784,8 @@ def main():
         operation.add_argument("signature", type=Path)
     commands.add_parser("cms-connect", help="connect this server to the CMS for content delivery")
     commands.add_parser("close-wan", help="remove temporary WAN SSH access")
+    confirm = commands.add_parser("confirm-player", help="confirm a code displayed in Player Config")
+    confirm.add_argument("device", help="four digits of the player ID")
     register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
     register_player.add_argument("address")
     register_player.add_argument("fingerprint")
@@ -809,9 +811,18 @@ def main():
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,
                 "trust-release-key": lambda args: release.trust_key(args.public_key), "apply-release": release.apply_release,
                 "verify-release": release.apply_release,
+                "confirm-player": confirm_player,
                 "register-player": lambda args: player_admin.register(host.load_site(), args.address, args.fingerprint),
                 "remove-player": lambda args: player_admin.remove(host.load_site(), args.address)}
     return safe(handlers[args.command], args)
+
+
+def confirm_player(args):
+    from . import enrollment
+    code = getpass.getpass("One-time code from Player Config: ")
+    if not enrollment.confirm(args.device, code).get("ok"):
+        raise ValueError("Check the player ID, connection and one-time code.")
+    print("Player verified. Choose Add player in the CMS.")
 
 
 def safe(handler, args):

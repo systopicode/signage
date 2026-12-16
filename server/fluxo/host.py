@@ -176,7 +176,7 @@ WantedBy=multi-user.target
 
 
 def prepare_cms_pairing():
-    for group in ("fluxo-pairing", "fluxo-internet"):
+    for group in ("fluxo-pairing", "fluxo-internet", "fluxo-enroll"):
         if run("getent", "group", group, check=False, capture=True).returncode:
             run("groupadd", "--system", group)
     if run("id", "-u", "fluxo-cms", check=False, capture=True).returncode:
@@ -501,7 +501,13 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 		header X-Fluxo-Player-Display 1
 		respond "ok" 200
 	}}
-	handle /.well-known/fluxo-live/* {{
+	handle /.well-known/fluxo-enroll {{
+        header Cache-Control "no-store"
+        reverse_proxy 127.0.0.1:{settings_port} {{
+            header_up X-Fluxo-LAN-Peer {{http.request.remote.host}}
+        }}
+    }}
+    handle /.well-known/fluxo-live/* {{
 		reverse_proxy 127.0.0.1:{settings_port}
 	}}
 	handle /.well-known/fluxo-playback-policy/* {{
@@ -996,6 +1002,42 @@ def settings_access_files(site):
     # release verifiers only accept regular service and timer filenames.
     files = {
         SYSTEMD / SETTINGS_FIREWALL: firewall,
+        SYSTEMD / "fluxo-enroll.socket": """[Unit]
+Description=Local Fluxo player confirmation
+PartOf=fluxo-player-settings.service
+[Socket]
+ListenStream=/run/fluxo-enroll.sock
+SocketMode=0660
+SocketGroup=fluxo-enroll
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+""",
+        SYSTEMD / "fluxo-enroll@.service": """[Unit]
+Description=Verify a single player connection
+[Service]
+WorkingDirectory=/usr/local/lib/fluxo-server
+ExecStart=/usr/bin/python3 -BEs -m fluxo.enrollment
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+StateDirectory=fluxo-internet fluxo-server/player-admin
+StateDirectoryMode=0700
+SupplementaryGroups=fluxo-dns fluxo-internet
+ReadWritePaths=/run/fluxo-status
+RuntimeMaxSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET
+UMask=0077
+""",
         SYSTEMD / INTERNET_UNITS[0]: """[Unit]
 Description=Local Fluxo device internet permissions
 PartOf=fluxo-player-settings.service

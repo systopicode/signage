@@ -1,4 +1,5 @@
 """Opt-in NanoPi link. Only the pinned site can issue short-lived orders."""
+import secrets
 import hashlib
 import http.client
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -175,9 +176,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path!="/health":
             return self.send_error(404)
+        if getattr(self.server, "pairing", False):
+            data = json.dumps(dict(service="fluxo-player", id=self.server.device, label="",
+                                   config="/config/", registrationPending=True)).encode()
+            self.send_response(200)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         self.request_player(None)
 
     def do_POST(self):
+        if getattr(self.server, "pairing", False):
+            return self.send_error(403)
         try:
             if (self.path!="/config/site-maintenance" or self.headers.get("X-Fluxo-Maintenance")!="1"
                     or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length")!="71"):
@@ -214,12 +226,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
 
-def connect():
-    if not (ROOT/"enabled").exists():
+def connect(folder=None):
+    if folder is None:
+        folder = ROOT if (ROOT/"enabled").exists() else profile()
+    if not (folder/"enabled").exists():
         return None
     _,host,digest=certificate.site()
-    binding=json.loads((ROOT/"enabled").read_text())
-    der=(ROOT/"ca.der").read_bytes()
+    binding=json.loads((folder/"enabled").read_text())
+    der=(folder/"ca.der").read_bytes()
     device=socket.gethostname()
     if (hashlib.sha256(der).hexdigest()!=digest or not re.fullmatch("fluxo-[0-9]{4}",device)
             or not re.fullmatch("fx-[0-9a-f]{28}",binding["key"])
@@ -229,8 +243,107 @@ def connect():
     ca.load_verify_locations(cadata=der)
     tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version=ssl.TLSVersion.TLSv1_2
-    tls.load_cert_chain(ROOT/"player.crt",ROOT/"player.key")
-    local,peer=(str(ipaddress.IPv4Address(binding[k])) for k in ("local","peer"))
+    tls.load_cert_chain(folder/"player.crt",folder/"player.key")
+    if folder != ROOT:
+        local, peer = route(host)
+    else:
+        local,peer=(str(ipaddress.IPv4Address(binding[k])) for k in ("local","peer"))
     link=Link((local,8765),peer,host,device[-4:],binding["key"],tls,ca)
     threading.Thread(target=link.serve_forever,daemon=True).start()
     return link
+
+
+def profile():
+    return Path.home()/".config/fluxo-r1/cms"
+
+
+def route(host):
+    peer = str(ipaddress.IPv4Address(socket.gethostbyname(host)))
+    info = json.loads(subprocess.check_output(["ip","-j","route","get",peer],timeout=2))[0]
+    local = str(ipaddress.IPv4Address(info["prefsrc"]))
+    if "gateway" in info or local == peer or not ipaddress.IPv4Address(peer).is_private:
+        raise ValueError("Connect to the player LAN first.")
+    return local, peer
+
+
+def exchange(link, check):
+    body = json.dumps(dict(device=link.device, fingerprint=link.fingerprint, check=check)).encode()
+    client = http.client.HTTPSConnection(link.host, context=link.ca, timeout=3)
+    try:
+        client.connect()
+        if client.sock.getpeername()[0] != link.peer:
+            raise ValueError("Site address changed.")
+        client.request("POST","/.well-known/fluxo-enroll",body,
+                       {"Content-Type":"application/json","X-Fluxo-Enroll":"1"})
+        response = client.getresponse()
+        if response.status != 200:
+            raise ValueError("Check the server version and registration. Retry after 15 seconds.")
+        return json.loads(response.read(512))
+    except http.client.HTTPException:
+        raise ValueError("Check the NanoPi connection.") from None
+    finally:
+        client.close()
+
+
+def begin():
+    folder = profile()
+    if (ROOT/"enabled").exists() or (folder/"enabled").exists():
+        raise ValueError("Already connected.")
+    _, host, digest = certificate.site()
+    der = certificate.nss(certificate.kiosk_db(),"-L","-n","Fluxo "+digest,"-r").stdout
+    if hashlib.sha256(der).hexdigest()!=digest or not certificate.installed(certificate.kiosk_db(),digest):
+        raise ValueError("Import the approved site certificate first.")
+    device = socket.gethostname()
+    if not re.fullmatch("fluxo-[0-9]{4}",device):
+        raise ValueError("Check device ID.")
+    local, peer = route(host)
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    key, cert = folder/"player.key", folder/"player.crt"
+    if not cert.exists() or not key.exists():
+        subprocess.run(["openssl","req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
+            "-nodes","-days","1825","-subj","/CN="+device,"-keyout",key,"-out",cert],
+            capture_output=True,check=True,timeout=4)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(cert,key)
+    ca = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ca.load_verify_locations(cadata=der)
+    sitekey = folder/(digest+".id")
+    if not sitekey.exists():
+        sitekey.write_text("fx-"+secrets.token_hex(14))
+    link = Link((local,8765),peer,host,device[-4:],sitekey.read_text(),tls,ca)
+    link.fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
+    link.pairing = True
+    link.expires = time.monotonic()+390
+    link.approved = False
+    link.stop = threading.Event()
+    try:
+        code = exchange(link,False).get("code")
+        if not isinstance(code,str) or not re.fullmatch("[0-9]{8}",code):
+            raise ValueError("No code available.")
+        (folder/"ca.der").write_bytes(der)
+    except Exception:
+        link.server_close()
+        link.reader.close()
+        link.writer.close()
+        raise
+
+    def wait():
+        while not link.stop.wait(8) and time.monotonic()<link.expires:
+            try:
+                if exchange(link,True).get("ok") is True:
+                    link.approved=True
+                    return
+            except (ValueError,OSError,AttributeError):
+                continue
+    threading.Thread(target=link.serve_forever,daemon=True).start()
+    threading.Thread(target=wait,daemon=True).start()
+    return link,code
+
+
+def close_pending(link):
+    link.stop.set()
+    link.shutdown()
+    link.server_close()
+    link.reader.close()
+    link.writer.close()

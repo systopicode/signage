@@ -419,6 +419,7 @@ def main():
     target.add_argument("--adb-address", type=ipaddress.IPv4Address, help="device IPv4 address for ADB over Ethernet")
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--apk-sha256", help="expected SHA-256 from the approved signed release handover")
+    parser.add_argument("--pair-by-code", action="store_true", help="confirm a new player in Server Config or the CMS after provisioning")
     parser.add_argument("--address")
     parser.add_argument("--server", help="fluxo SERVER SSH target")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
@@ -476,6 +477,8 @@ def main():
         address = str(ipaddress.IPv4Address(args.address)) if args.address else None
         verify_settings(status_url, tls, address, report)
         return
+    if args.pair_by_code and report.get("lan_mode") != "isoliert":
+        raise ValueError("Code pairing requires an isolated Player LAN.")
     _, settings_origin = settings_report(status_url, tls, report)
     try:
         request_site(settings_origin + "/.well-known/fluxo-player-settings-health", tls)
@@ -558,6 +561,12 @@ def main():
     print("On a new box, accept Add to Home screen if Android asks.", flush=True)
     print("On the display, choose Got it if Android shows a full-screen notice.", flush=True)
     print(f"Setup code for a device without a PIN: {code}", flush=True)
+    if args.pair_by_code:
+        print("Open Player Config on the device, set its ID and PIN, and leave the manual Start URL empty.")
+        print("Select Get connection code. Confirm the ID and eight digits in Server Config or CMS → Devices.")
+        print("Check registration with --verify-only before handover.")
+        open_status(status_url)
+        return
     register = shlex.join(("sudo", "fluxo-server", "register-player", address, fingerprint))
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
     report = wait_for_player_report(read_ssh, address)

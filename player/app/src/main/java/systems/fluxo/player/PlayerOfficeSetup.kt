@@ -26,7 +26,42 @@ internal class PlayerOfficeProfile(
     val siteName: String,
     val caHash: String,
     val r1Button: Boolean,
+    private val playerFingerprint: String,
 ) {
+    fun connectionCode(device: String): String? = runCatching {
+        require(device.matches(Regex("[0-9]{4}")))
+        val host = URI(requireNotNull(server).url).host
+        val endpoint = URI("https", host, "/.well-known/fluxo-enroll", null).toURL()
+        val connection = endpoint.openConnection(java.net.Proxy.NO_PROXY) as javax.net.ssl.HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 4000
+            connection.readTimeout = 4000
+            connection.useCaches = false
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("X-Fluxo-Enroll", "1")
+            val payload = JSONObject().put("device", device).put("fingerprint", playerFingerprint).toString().encodeToByteArray()
+            connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { it.write(payload) }
+            require(connection.responseCode == 200)
+            val body = connection.inputStream.bufferedReader().use { reader ->
+                val data = StringBuilder()
+                while (data.length < 256) {
+                    val value = reader.read()
+                    if (value == -1) break
+                    data.append(value.toChar())
+                }
+                require(data.length < 256)
+                data.toString()
+            }
+            JSONObject(body).getString("code").takeIf { it.matches(Regex("[0-9]{8}")) }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
     fun playbackAddress(settings: PlayerSettings): StartAddress? {
         val localServer = server ?: return null
         val playbackOrigin = StartAddress.parse("https://" + URI(localServer.url).host + "/") ?: return null
@@ -82,7 +117,10 @@ internal class PlayerOfficeProfile(
                 val hash = profile.optString("caHash")
                 if (hash.isNotEmpty()) require(name.matches(Regex("fluxo-[0-9]{4}")) &&
                     hash.matches(Regex("[0-9a-f]{64}")) && server != null)
-                return PlayerOfficeProfile(address, code, tls, server, name, hash, profile.optBoolean("r1Button"))
+                val leaf = store.getCertificate(store.aliases().toList().single { store.isKeyEntry(it) })
+                val fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                return PlayerOfficeProfile(address, code, tls, server, name, hash, profile.optBoolean("r1Button"), fingerprint)
             } finally {
                 password.fill('\u0000')
             }

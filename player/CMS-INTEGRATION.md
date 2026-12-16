@@ -113,3 +113,24 @@ das Testbild starten oder beenden und von Android gemeldete Ausgabemodi wählen.
 Die gemessene Wiedergabefläche erscheint separat. Systemrotation ist auf Geräten
 mit der erforderlichen Android-Berechtigung verfügbar.
 [Fernwartung und Abnahmekriterien](../server/REMOTE-MAINTENANCE-SECURITY.md)
+
+## Player mit Einmalcode verbinden
+
+Ab Server 0.1.55 und R1 0.1.1 bzw. Android 0.1.64 im isolierten Player-LAN.
+Am R1 zuerst das geprüfte Standortzertifikat importieren. Android benötigt
+das Office-Profil des Standorts und eine leere manuelle Start-URL.
+
+1. Player Config öffnen (am Gerät siebenmal tippen), PIN eingeben und
+   **Get connection code** wählen.
+2. In **Server Config** oder im CMS unter **Devices** den richtigen Server
+   und die Geräte-ID prüfen. Den achtstelligen Code unter **Connect player**
+   bestätigen. Alternativ am Server z. B. `sudo fluxo-server confirm-player 1002`
+   ausführen und den Code bei der Abfrage eingeben.
+3. Der Code gilt fünf Minuten, einmalig und für höchstens fünf Fehlversuche.
+   Bei Fehlern die Geräte-ID und den Standort prüfen. Die Bestätigung am R1
+   schaltet die Wiedergabe auf das CMS um. Bis zum nächsten Statusbericht
+   kann etwa eine Minute vergehen.
+4. Im CMS **Add player** wählen, Seite zuweisen und **Publish all on this server**
+   wählen. Das veröffentlicht alle zugewiesenen Seiten dieses Servers.
+
+Für Android beim Einrichten mit dem Office-Rechner `--pair-by-code` wählen. Ohne diese Option bleibt die direkte Registrierung über SSH erhalten. Die Ersteinrichtung des Office-Profils benötigt weiterhin den Wartungszugang.

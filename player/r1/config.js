@@ -57,7 +57,15 @@ function display(d) {
   rates(hz);
   $("rotation").value=d.rotation;
 }
+let codeTimer;
+bind($("enroll"),async()=>{
+  const result=await post("enroll");
+  clearTimeout(codeTimer);
+  codeTimer=setTimeout(()=>message($("pair-player").querySelector("[role=status]"),"Code expired."),300000);
+  return result.code+" · Valid for 5 minutes";
+});
 function status(data) {
+  if(data.managed) $("pair-player").hidden=true;
   for(const id of ["uptime","memory","usb","temperature","storage","integrity"]) $(id).textContent=data[id]||"Unavailable";
   $("playback-state").textContent=data.playback||"Status unavailable";
   $("playback-state").className="status-badge status-"+(data.good?"good":"warning");
@@ -97,6 +105,7 @@ bind($("login"),async()=>{
   $("config").hidden=false;
   $("identity").textContent="Device ID · "+data.player;
   $("name").textContent=data.label;
+  $("pair-player").hidden=!data.host || !!data.managed;
   $("url").readOnly=!!data.managed;
   for(const id of ["label","url","player"]) $(id).value=data[id]||"";
   $("scroll").checked=data.scroll!==false;

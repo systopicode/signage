@@ -131,6 +131,28 @@ class SettingsHandler(BaseHTTPRequestHandler):
         match = PATH.fullmatch(url.path)
         if url.netloc or url.scheme or url.fragment:
             return self.reply(404, b"Page not found.")
+        if (self.command == "POST" and self.path == "/.well-known/fluxo-enroll"
+                and self.client_address[0] == "127.0.0.1" and self.headers.get("X-Fluxo-Enroll") == "1"
+                and not self.headers.get("Origin")):
+            from . import enrollment
+            from .server_config import json_input, json_reply
+            try:
+                payload = json_input(self)
+                if not isinstance(payload, dict):
+                    raise ValueError()
+                if payload.get("check") is True:
+                    routes = json.loads(host.PLAYER_SETTINGS_ROUTES.read_text())
+                    route = routes["routes"].get(payload["device"], {})
+                    ok = (0 <= time.time()-routes["updated_at"] < 95 and route.get("address") == self.peer_address()
+                          and route.get("fingerprint") == payload["fingerprint"])
+                    return json_reply(self, 200, {"ok": ok})
+                result = enrollment.call(dict(address=self.peer_address(), device=payload["device"],
+                                              fingerprint=payload["fingerprint"]))
+                if "code" in result:
+                    return json_reply(self, 200, result)
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                pass
+            return json_reply(self, 403, {"error": "Pairing unavailable."})
         if not match:
             if url.path.startswith(host.CONFIG_URL_PATH) and self.server.config is not None:
                 return self.server.config.serve(self, url)

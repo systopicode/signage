@@ -92,6 +92,8 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             </div>
         <?php } else { ?>
             <p class="cmsHint"><span>Open the <strong>Server Config</strong> address from your setup. Paste the link, choose <strong>Connect to CMS</strong> and return here to check the connection.</span></p>
+            <p class="tagsHint">Or enter the CMS address and one-time code in Server Config. Using either option invalidates both.</p>
+            <code><?= $e(HubEndpoint::url()) ?></code> · <strong><?= $e($this->pairingCode) ?></strong>
             <label class="field"><span>Connection link</span>
                 <input type="text" readonly value="<?= $e($this->pairingLink) ?>" onclick="this.select()" autocomplete="off" spellcheck="false">
             </label>
@@ -148,9 +150,20 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <?php } ?>
     <?php if (!$canPair) { ?>
         <main>
-            <?php if ($hints !== []) { ?>
+            <?php $requests = $online && $server->contentOnly ? Pairing::requests($server->reported['pairRequests'] ?? null) : []; ?>
+            <?php if ($requests && $mayOperate) { ?>
+                <?php foreach ($requests as $device => $token) { ?>
+                    <form class="fieldGrid is-stack" method="put" action="confirmPlayer" data-signal>
+                        <input type="hidden" name="device" value="<?= $e($device) ?>">
+                        <label class="field"><span>One-time code · fluxo-<?= $e($device) ?></span>
+                            <input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required>
+                        </label>
+                        <button class="button submit">Connect player</button>
+                    </form>
+                <?php } ?>
+            <?php } elseif ($hints !== []) { ?>
                 <p><strong><?= $e(implode(', ', $hints)) ?></strong> · Unverified</p>
-                <p class="tagsHint">Found on the player network by name. Verify the certificate and register the player before adding it here. For R1, use option C in the installer.</p>
+                <p class="tagsHint">Found on the player network by name. Open Player Config and select Get connection code. Then check for players here. On older R1 installations use option C in setup.</p>
             <?php } elseif (!$online) { ?>
                 <p class="tagsHint">Waiting for the server to reconnect. Discovery needs a current report.</p>
             <?php } elseif ($server->contentOnly && !isset($server->reported['playerHints'])) { ?>

@@ -541,6 +541,23 @@ class PlayerActivity : Activity() {
             panels.body(this, message ?: getString(summary.label)).setTextColor(getColor(summary.color))
             panels.button(this, R.string.lock_config, primary = true, action = ::returnToPlayback)
 
+            val site = officeProfile
+            if (site?.server != null && settings.startAddress == null && deviceId.isNotBlank()) {
+                val feedback = panels.body(this, "")
+                panels.button(this, R.string.connection_code) {
+                    feedback.text = "…"
+                    maintenanceWorker.execute {
+                        val code = site.connectionCode(deviceId)
+                        handler.post {
+                            if (settingsUnlocked && screen == Screen.Settings && feedback.isAttachedToWindow) {
+                                feedback.text = code?.let { "$it · Valid for 5 minutes. Enter in the CMS or Server Config." }
+                                    ?: "Check the server certificate, connection and registration."
+                                handler.postDelayed({ feedback.text = "" }, 300000)
+                            }
+                        }
+                    }
+                }
+            }
             val device = LinearLayout(this@PlayerActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 val label = panels.field(this, R.string.device_label, R.string.device_label_hint, InputType.TYPE_CLASS_TEXT, 80)

@@ -12,7 +12,8 @@
    the overview to use this CMS as the hub, or open a hub and add the server
    there. Name the server, choose **Get connection link**, then **Copy connection link**.
 3. Sign in to **Server Config** on that appliance. Paste the link under
-   **Connect to CMS** and submit it. The link can be used once within ten
+   **Connect to CMS** and submit it. Alternatively, use the displayed hub
+   address and one-time code. Both options redeem the same invitation. The link can be used once within ten
    minutes. Return to the CMS and choose **Check connection** after the
    appliance confirms the connection.
 4. Connect the Android or R1 player to the isolated Player LAN. Select
@@ -21,8 +22,14 @@
    agent also reports up to 32 unverified DHCP names matching `fluxo-####`.
    A lease may remain after unplugging a device. A name alone grants no
    access. Verify the player certificate and complete registration first.
-   For an R1, use **C** in setup from a computer with maintenance access
-   to both devices. This switches playback to the CMS after confirmation.
+   With Server 0.1.55, R1 0.1.1 or Android 0.1.64, open Player Config
+   with the PIN and choose **Get connection code**. The R1 requires the
+   approved site CA. Android requires the managed office profile and an
+   empty manual Start URL. Match the device ID and enter the eight digits
+   in **Connect player** in Server Config or the CMS. The code expires
+   after five minutes, five wrong entries or one successful use.
+   For terminal access, use e.g. `sudo fluxo-server confirm-player 1002`
+   and enter the code at the prompt. R1 setup option **C** remains available.
    On the server's CMS page, choose **Add player** under **Discovered players**.
    Choose **Choose a page** next to the newly added player, select the page
    from **Page to display**, and choose **Publish all on this server**. The build includes

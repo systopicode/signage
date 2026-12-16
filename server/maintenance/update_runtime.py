@@ -217,6 +217,8 @@ def install_runtime(site):
             previous.rename(INSTALL)
             if originals[host.SYSTEMD / host.INTERNET_UNITS[0]] is None:
                 host.run("systemctl", "stop", host.INTERNET_UNITS[0], check=False)
+            if originals.get(host.SYSTEMD / "fluxo-enroll.socket") is None:
+                host.run("systemctl", "stop", "fluxo-enroll.socket", check=False)
             for unit in pairing_units:
                 if originals[host.SYSTEMD / unit] is None:
                     host.run("systemctl", "disable", "--now", unit, check=False)

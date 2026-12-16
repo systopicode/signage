@@ -61,6 +61,7 @@ class Player:
                 display.Trial().change(*stored)
             except (OSError, ValueError, subprocess.SubprocessError):
                 print("Stored display mode unavailable.", flush=True)
+        self.pairing = None
         self.link = None
         self.retry_link = None
         self.connect_site()
@@ -78,7 +79,7 @@ class Player:
     def url(self):
         if self.link:
             return self.link.url
-        if site_link.ROOT.joinpath("enabled").exists():
+        if (site_link.ROOT/"enabled").exists() or (site_link.profile()/"enabled").exists():
             return ""
         return self.settings.get("url") or self.default.read_text().strip()
 
@@ -99,6 +100,19 @@ class Player:
         self.demo = demo
 
     def connection(self, now):
+        pending = getattr(self, "pairing", None)
+        if pending and pending.approved:
+            path = site_link.profile()/"enabled"
+            path.with_suffix(".tmp").write_text(json.dumps(dict(key=pending.key)))
+            path.with_suffix(".tmp").replace(path)
+            pending.stop.set()
+            pending.pairing = False
+            self.link, self.pairing = pending, None
+            if not self.local and not self.demo:
+                self.play()
+        elif pending and now >= pending.expires:
+            site_link.close_pending(pending)
+            self.pairing = None
         if self.retry_link is not None and now >= self.retry_link:
             self.connect_site()
             if self.link and not self.local and not self.demo:
@@ -133,6 +147,16 @@ class Player:
                     label=self.settings.get("label", self.label))
 
     def action(self, server, path, body):
+        if path == "/enroll":
+            if self.link or self.pairing and self.pairing.approved:
+                raise ValueError("Already connected.")
+            if self.pairing and time.monotonic() < self.pairing.expires - 375:
+                raise ValueError("A code was just issued. Wait 15 seconds before requesting another.")
+            if self.pairing:
+                site_link.close_pending(self.pairing)
+                self.pairing = None
+            self.pairing, code = site_link.begin()
+            return dict(code=code)
         if path == "/status":
             return self.status()
         if path == "/save":
@@ -240,6 +264,8 @@ class Player:
                 if self.link:
                     watchers.append(self.link.reader)
                 deadlines = [s.deadline for s in sessions]
+                if self.pairing:
+                    deadlines.append(now+2)
                 if self.retry_link is not None:
                     deadlines.append(self.retry_link)
                 if self.retry_page is not None and not self.local:

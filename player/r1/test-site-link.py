@@ -58,6 +58,11 @@ class Pairing(unittest.TestCase):
         self.enterContext(patch.object(site_link.display,"read",return_value=screen))
         threading.Thread(target=link.serve_forever,daemon=True).start()
         self.addCleanup(link.shutdown)
+        link.pairing=True
+        pending=player_admin.probe("127.0.0.1",digest)
+        self.assertTrue(pending["registration_pending"])
+        self.assertNotIn("managed_key",pending)
+        link.pairing=False
         def run():
             for _ in range(2):
                 if select.select([link.reader],[],[],5)[0]:

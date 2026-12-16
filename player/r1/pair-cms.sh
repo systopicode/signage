@@ -6,6 +6,7 @@ test "$(hostname)" = "$SUDO_USER"
 dir=/etc/fluxo-r1-cms
 if [ "$1" = off ]; then
     rm -f "$dir/enabled"
+    runuser -u signage -- rm -f /home/signage/.config/fluxo-r1/cms/enabled
     systemctl restart fluxo-r1
     exit
 fi

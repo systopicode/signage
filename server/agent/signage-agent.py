@@ -97,7 +97,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT = '0.7.10'
+AGENT = '0.7.11'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -257,6 +257,8 @@ class Agent:
             if local is not None and local['lan_mode'] == 'isoliert':
                 # Both reports use the same verified version and key lookup.
                 active_keys = {hashlib.sha256(key.encode()).hexdigest(): key for key in self.player_keys()}
+                from fluxo import enrollment
+                body["pairRequests"] = enrollment.pending()
                 body['playerHints'] = self.player_hints(local)
                 body['screenshotRoutes'] = self.screenshot_routes(local, active_keys)
                 body['managedPlayers'], body['players'] = self.managed_players(local, active_keys)
@@ -265,6 +267,13 @@ class Agent:
             answer = json.load(response)
         if self.content_only:
             self.security_log.confirm(batch, answer.get('denialsAck'))
+            order = answer.get("confirmPlayer")
+            if isinstance(order, dict) and isinstance(order.get("device"), str) and order.get("id") and (body.get("pairRequests") or {}).get(order.get("device")) == order["id"]:
+                from fluxo import enrollment
+                try:
+                    enrollment.call({k: order[k] for k in ("device", "id", "proof")})
+                except (KeyError, OSError, ValueError):
+                    log("Player confirmation unavailable")
         if done:
             # the hub has them now
             self.commands['done'] = [d for d in self.commands['done'] if d not in done]

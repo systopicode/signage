@@ -1,0 +1,125 @@
+"""One-use player confirmation. The site issues the code over its own TLS connection."""
+import hashlib
+import hmac
+import json
+import logging
+import pwd
+import re
+import secrets
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+from . import host, player_admin
+from .media import atomic_write, locked, read_regular
+
+SOCKET = "/run/fluxo-enroll.sock"
+STATE = host.DEVICE_STATUS.with_name("enrollment.json")
+PUBLIC = host.DEVICE_STATUS.with_name("pairing-requests.json")
+
+
+def pending():
+    try:
+        rows = json.loads(read_regular(PUBLIC, 8192))
+        return {k: v["id"] for k, v in rows.items() if v["until"] > time.monotonic()}
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def call(request):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(8)
+        client.connect(SOCKET)
+        client.sendall(json.dumps(request).encode() + b"\n")
+        with client.makefile("rb") as stream:
+            return json.loads(stream.readline(256))
+
+
+def confirm(device, code):
+    if not isinstance(code, str) or not re.fullmatch("[0-9]{8}", code):
+        raise ValueError()
+    token = pending().get(device)
+    if not token:
+        raise ValueError()
+    return call(dict(device=device, id=token, proof=proof(token, code)))
+
+
+def proof(token, code):
+    return hashlib.sha256((token + ":" + code).encode()).hexdigest()
+
+
+def process(site, request, *, cms=False):
+    if site.mode != "isoliert" or not isinstance(request, dict):
+        raise ValueError()
+    device = request.get("device")
+    if not isinstance(device, str) or not re.fullmatch("[0-9]{4}", device) or device == site.device_id:
+        raise ValueError()
+    with locked(STATE.with_suffix(".lock")):
+        try:
+            rows = json.loads(read_regular(STATE, 32768))
+        except FileNotFoundError:
+            rows = {}
+        now = time.monotonic()
+        rows = {k: v for k, v in rows.items() if v["until"] > now}
+
+        def save():
+            atomic_write(STATE, json.dumps(rows))
+            atomic_write(PUBLIC, json.dumps({k: dict(id=v["id"], until=v["until"])
+                                             for k, v in rows.items()}), 0o644)
+
+        row = rows.get(device)
+        if not cms and "address" in request:
+            address = player_admin.lan_address(site, request["address"])
+            fingerprint = request["fingerprint"]
+            if (not isinstance(fingerprint, str) or not re.fullmatch("[a-f0-9]{64}", fingerprint)
+                    or (player_admin.REGISTRY / address).exists()
+                    or (row and (row["address"] != address or row["fingerprint"] != fingerprint
+                                 or row["until"] - now > 285))
+                    or (not row and len(rows) >= player_admin.MAX_PLAYERS)
+                    or any(k != device and v["address"] == address for k, v in rows.items())):
+                raise ValueError()
+            code = f"{secrets.randbelow(100000000):08d}"
+            token = secrets.token_hex(16)
+            rows[device] = dict(id=token, address=address, fingerprint=fingerprint,
+                                proof=proof(token, code), until=now+300, tries=5)
+            save()
+            return {"code": code}
+
+        if not row or request.get("id") != row["id"]:
+            raise ValueError()
+        supplied = request.get("proof")
+        if not isinstance(supplied, str) or not re.fullmatch("[a-f0-9]{64}", supplied):
+            raise ValueError()
+        if not hmac.compare_digest(supplied, row["proof"]):
+            row["tries"] -= 1
+            if row["tries"] <= 0:
+                del rows[device]
+            save()
+            raise ValueError()
+        # Consume before touching the registry. Never replace a previously pinned certificate.
+        del rows[device]
+        save()
+        address = player_admin.lan_address(site, row["address"])
+        player = player_admin.probe(address, row["fingerprint"])
+        if not player or player.get("id") != device or not (
+                player.get("managed_key") or player.get("registration_pending")):
+            raise ValueError()
+        if any(other.get("id") == device for other in player_admin.players(site)):
+            raise ValueError()
+        player_admin.register(site, address, row["fingerprint"], new_only=True)
+        logging.info("Player registered device=%s via=%s", device, "cms" if cms else "server")
+        return {"ok": True}
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    try:
+        with socket.fromfd(0, socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+            _, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        payload = json.loads(sys.stdin.buffer.readline(512))
+        result = process(host.load_site(), payload, cms=uid == pwd.getpwnam("fluxo-cms").pw_uid)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
+        result = {"ok": False}
+    print(json.dumps(result))

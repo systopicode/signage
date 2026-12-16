@@ -99,7 +99,7 @@ def pair_browser(link):
                 or any(character.isspace() for character in link.strip())):
             raise PairingError("Paste the connection link from the CMS.")
         address = urlsplit(link.strip())
-        if not re.fullmatch(r"[1-9][0-9]{0,9}-[a-f0-9]{48}", address.fragment):
+        if not re.fullmatch(r"[1-9][0-9]{0,9}-(?:[a-f0-9]{48}|[0-9]{12})", address.fragment):
             raise PairingError("Paste the complete connection link from the CMS.")
         # Validate the origin and fixed hub path before making a request.
         hub = address._replace(fragment="").geturl()

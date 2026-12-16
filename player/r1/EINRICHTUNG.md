@@ -121,3 +121,22 @@ Ein vollständiges, vertrauenswürdig bezogenes Kit enthält die DEB, die gleich
 Auf Ubuntu und Windows die IP im isolierten Einrichtungsnetz angeben. Auf allen Systemen Menü 3 für die Ersteinrichtung mit vorbereitetem Ubuntu, U für Updates, 4 für die Übergabe, 5 für das Standortzertifikat und 6 für die Wartung wählen. Den vollständigen temporären Link aus dem Terminal im Browser öffnen. Vor einem Rechnerwechsel den neuen persönlichen Wartungsschlüssel autorisieren und die bestätigte Gerätekennung übernehmen.
 
 Der Assistent prüft die DEB lokal und der R1 erneut vor der Installation. Der erste signierte Lauf hinterlegt den öffentlichen Schlüssel auf dem R1. Ein Schlüsselwechsel und ältere Versionen werden abgewiesen. Bei Fehlern während eines Updates versucht der R1 das letzte passende signierte Paket wieder zu starten. Beim ersten Wechsel von der unsignierten Player-Software ist das noch nicht möglich. Der Rückfall betrifft das Softwarepaket und die Prüfliste. Ein Stromausfall oder ein defektes Betriebssystem erfordert eine separate Wiederherstellung.
+
+## Player mit Einmalcode verbinden
+
+Ab Server 0.1.55 und R1 0.1.1 bzw. Android 0.1.64 im isolierten Player-LAN.
+Am R1 zuerst das geprüfte Standortzertifikat importieren. Android benötigt
+das Office-Profil des Standorts und eine leere manuelle Start-URL.
+
+1. Player Config öffnen (am Gerät siebenmal tippen), PIN eingeben und
+   **Get connection code** wählen.
+2. In **Server Config** oder im CMS unter **Devices** den richtigen Server
+   und die Geräte-ID prüfen. Den achtstelligen Code unter **Connect player**
+   bestätigen. Alternativ am Server z. B. `sudo fluxo-server confirm-player 1002`
+   ausführen und den Code bei der Abfrage eingeben.
+3. Der Code gilt fünf Minuten, einmalig und für höchstens fünf Fehlversuche.
+   Bei Fehlern die Geräte-ID und den Standort prüfen. Die Bestätigung am R1
+   schaltet die Wiedergabe auf das CMS um. Bis zum nächsten Statusbericht
+   kann etwa eine Minute vergehen.
+4. Im CMS **Add player** wählen, Seite zuweisen und **Publish all on this server**
+   wählen. Das veröffentlicht alle zugewiesenen Seiten dieses Servers.

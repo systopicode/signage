@@ -8,6 +8,7 @@ ConditionPathExists=|/var/lib/fluxo-cms/connection/agent.json
 [Service]
 User=fluxo-cms
 Group=fluxo-cms
+SupplementaryGroups=fluxo-enroll
 UMask=0022
 StateDirectory=fluxo-cms
 StateDirectoryMode=0755

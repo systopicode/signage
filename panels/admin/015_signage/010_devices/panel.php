@@ -30,6 +30,7 @@ class Panel extends CmsPanel
     public $showSubnavi = false;
     public $icon = 'cmsIcon cmsIcon-server';
     public bool $pylonBranch = true;
+    public ?string $pairingCode = null;
     public ?string $pairingLink = null;
     public ?string $maintenanceKey = null;
     public string $advancedGroup = '';

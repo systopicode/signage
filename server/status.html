@@ -53,8 +53,9 @@
     <section>
       <h2>Connect to CMS</h2>
       <form id="cms-pairing" hidden>
-        <p class="note">In the CMS, open Signage, choose this server and copy its connection link.</p>
-        <label>Connection link<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link here"></label>
+        <p class="note">In Signage, select this server. Paste its connection link or enter the CMS address and one-time code.</p>
+        <label>Connection link or CMS address<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link or CMS hub address"></label>
+        <label>One-time code (for CMS address only)<input name="accessCode" maxlength="23" autocomplete="off" placeholder="ID-123456789012"></label>
         <button class="primary">Connect to CMS</button>
       </form>
       <p id="cms-pairing-status" role="status">Checking CMS connection…</p>
@@ -89,6 +90,15 @@
       <p class="note" id="player-summary">Loading Players …</p>
       <ul class="contacts" id="player-contacts"></ul>
       <ul class="contacts" id="player-candidates"></ul>
+      <details id="connect-player"><summary>Connect player</summary><div class="detail-body">
+        <p class="note">Sign in to Player Config and select Get connection code. Only enter a code shown on the intended player.</p>
+        <form id="enroll">
+          <label>Player ID<input name="device" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" required></label>
+          <label>One-time code<input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required></label>
+          <button class="primary">Connect player</button>
+          <p role="status"></p>
+        </form>
+      </div></details>
     </section>
     <details>
       <summary>Network and certificate</summary>
@@ -198,6 +208,30 @@
     let lastReport = null;
     const nameForm = document.getElementById('device-name-form');
 
+    const enroll = document.getElementById('enroll');
+    enroll.onsubmit = async event => {
+      event.preventDefault();
+      const button = enroll.querySelector('button');
+      const feedback = enroll.querySelector('[role=status]');
+      button.disabled = true;
+      feedback.textContent = 'Verifying player…';
+      try {
+        const response = await fetch('./enroll', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({device:enroll.elements.device.value,code:enroll.elements.code.value}),
+          signal:AbortSignal.timeout(12000)});
+        if (response.status === 401) return location.replace('./');
+        if (!response.ok || !(await response.json()).ok) throw Error();
+        feedback.textContent = 'Player verified. Allow up to a minute for it to appear in the CMS.';
+        feedback.className = 'status-good';
+        enroll.reset();
+      } catch {
+        feedback.className = 'status-error';
+        feedback.textContent = 'Check the player ID, connection and one-time code.';
+      } finally {
+        button.disabled = false;
+        enroll.elements.code.value = '';
+      }
+    };
     const pairing = document.getElementById('cms-pairing');
     const pairingStatus = document.getElementById('cms-pairing-status');
     const pairingRetry = document.getElementById('cms-pairing-retry');
@@ -213,7 +247,10 @@
         const options = {method, cache: 'no-store', signal: AbortSignal.timeout(28000)};
         if (method === 'POST') {
           options.headers = {'Content-Type': 'application/json'};
-          options.body = JSON.stringify({link: field.value.trim()});
+          const code = pairing.elements.accessCode.value.trim();
+          if (code && (field.value.includes('#') || !/^[1-9][0-9]{0,9}-[0-9]{12}$$/.test(code))) throw Error('Enter the CMS address and code, or paste just the full link.');
+          options.body = JSON.stringify({link: field.value.trim() + (code ? '#' + code : '')});
+          pairing.elements.accessCode.value = '';
         }
         const response = await fetch('./cms', options);
         if (response.status === 401) {
@@ -619,6 +656,7 @@
       const devices = access?.devices || [];
       const candidates = document.getElementById('player-candidates');
       candidates.replaceChildren();
+      document.getElementById('connect-player').hidden = status?.lan_mode !== 'isoliert';
       const pending = new Set();
       if (status?.lan_mode === 'isoliert' && networkRules.isolated !== false) {
         const observed = access && !access.stale ? devices : status.lan_devices || [];
@@ -632,7 +670,7 @@
           name.textContent = device.label + ' · ' + device.address;
           const note = document.createElement('p');
           note.className = 'note';
-          note.append(badge('Unverified', 'warning'), ' Found by DHCP name. Verify the certificate before registration. For R1, use option C in the installer.');
+          note.append(badge('Unverified', 'warning'), ' Found by DHCP name. Select Get connection code in Player Config, then Connect player below.');
           row.append(name, note);
           candidates.append(row);
         }

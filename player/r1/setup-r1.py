@@ -24,8 +24,8 @@ import certificate
 import flash_r1
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1_0.1.0_arm64.deb"
-PACKAGE_HASH = "d31be370a2a11f78a6a9ab0e8f0331c2589ae505e309ad4871a329d1b8580e7f"
+DEB = "fluxo-r1_0.1.1_arm64.deb"
+PACKAGE_HASH = "64f223ecb6e14af747aaa279d1b757b5d6ded11ac1474307e19457ade46996eb"
 REFERENCE = "192.168.10.217"
 
 

@@ -27,12 +27,14 @@ def lan_address(site, value):
     return str(address)
 
 
-def register(site, address, fingerprint):
+def register(site, address, fingerprint, *, new_only=False):
     address = lan_address(site, address)
     if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
         raise ValueError("Enter the Player certificate SHA-256 fingerprint.")
     with locked(REGISTRY / ".lock"):
         path = REGISTRY / address
+        if new_only and (path.exists() or any(p.read_text().strip() == fingerprint for p in REGISTRY.glob("[0-9]*"))):
+            raise ValueError("Already registered.")
         if not path.exists() and len(list(REGISTRY.glob("[0-9]*"))) >= MAX_PLAYERS:
             raise ValueError("The managed Player list is full.")
         atomic_write(path, fingerprint + "\n")
@@ -110,6 +112,8 @@ def probe(address, fingerprint):
             rotation = state.get("displayRotation")
             if type(rotation) is int and 0 <= rotation <= 3:
                 player["display_rotation"] = rotation
+        if state.get("config") == "/config/" and state.get("registrationPending") is True:
+            player["registration_pending"] = True
         managed = state.get("managedPlayer")
         if (state.get("config") == "/config/" and isinstance(managed, str)
                 and re.fullmatch(r"fx-[0-9a-f]{28}", managed)):

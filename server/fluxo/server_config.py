@@ -73,6 +73,17 @@ class ServerConfig:
             now = time.monotonic()
             self.sessions = {key: expiry for key, expiry in self.sessions.items() if expiry > now}
             signed_in = session in self.sessions
+        if action == "enroll" and request.command == "POST":
+            if not signed_in:
+                return json_reply(request, 401, {"error": "Sign in first."})
+            from . import enrollment
+            try:
+                value = json_input(request)
+                if enrollment.confirm(value["device"], value["code"]).get("ok"):
+                    return json_reply(request, 200, {"ok": True})
+            except (OSError, KeyError, TypeError, ValueError, RecursionError):
+                pass
+            return json_reply(request, 400, {"error": "Check the device ID, code and connection."})
         if action == "cms":
             if not signed_in:
                 return json_reply(request, 401, {"error": "Sign in to Server Config."})

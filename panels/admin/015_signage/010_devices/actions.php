@@ -200,9 +200,25 @@ switch ($this->action) {
             break;
         }
         try {
-            $this->pairingLink = Pairing::issue($object);
+            $this->pairingLink = Pairing::issue($object, $this->pairingCode);
         } catch (\RuntimeException $error) {
             \message::error(htmlspecialchars($error->getMessage(), ENT_QUOTES));
+        }
+        $this->redraw();
+        break;
+
+    case 'confirmPlayer':
+        $actor = Signage::userId();
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
+            || $kind !== 'server' || !$object || $this->server?->id !== $object->id) break;
+        try {
+            $device = (string) \http::posted('device', '');
+            Pairing::confirm($object, $device, trim((string) \http::posted('code', '')));
+            Activity::prepare($this->scope);
+            $this->scope->save(EventOperator::create('command', 'Confirm player fluxo-' . $device, $object, null, $actor));
+            \message::info('Confirmation sent. Check for players in a minute. Only verified players can be added.');
+        } catch (\RuntimeException $error) {
+            \message::error('Check the code and try again after the next server report.');
         }
         $this->redraw();
         break;

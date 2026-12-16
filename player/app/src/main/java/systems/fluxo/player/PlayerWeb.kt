@@ -216,6 +216,18 @@ internal class PlayerWeb(
             }
         }
         if (rejection != null) return redirect(rejection, cookies)
+        if (path == "/enroll") {
+            val code = try {
+                settings.deviceId?.takeIf { settings.startAddress == null }?.let { profile.connectionCode(it) }
+            } finally {
+                synchronized(this) { actionInProgress = false }
+            }
+            return synchronized(this) {
+                if (!authenticated(cookies)) redirect("Sign in again.")
+                else if (code == null) redirect("Check the server certificate, connection and registration.", cookies)
+                else redirect("$code · Valid for 5 minutes. Enter in the CMS or Server Config.", cookies, "good")
+            }
+        }
         val result = CompletableFuture<String?>()
         return try {
             try {
@@ -440,6 +452,11 @@ internal class PlayerWeb(
             </div>
             $feedback
             ${certificateForm(token)}
+            ${if (current != null && managedAvailable && settings.startAddress == null) """
+                <section><h2>Connect player</h2>
+                <form method="post" action="./enroll">$token<button>Get connection code</button></form>
+                </section>
+            """ else ""}
             ${if (current == null) deviceForm else """
             <section><h2>Playback</h2>
             <p><span id="playback-state" class="status-badge status-$playbackStyle" role="status">${escape(playbackLabel)}</span></p>
@@ -583,7 +600,7 @@ internal class PlayerWeb(
             "/player-ui.css" to "text/css; charset=utf-8",
             "/player-ui.js" to "application/javascript; charset=utf-8",
         )
-        private val ACTIONS = setOf("/certificate", "/save", "/demo", "/play", "/reload", "/display-rotation",
+        private val ACTIONS = setOf("/enroll", "/certificate", "/save", "/demo", "/play", "/reload", "/display-rotation",
             "/display-output", "/playback-scroll")
     }
 }
