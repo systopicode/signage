@@ -665,7 +665,7 @@ class PasswordTest(unittest.TestCase):
                         message.index("PENDING Debian package changes."))
         system.config_password.assert_called_once_with()
         self.assertIn("The Server Config sign-in also authorizes changes to internet access.", message)
-        self.assertIn("The button erases the drive.", message)
+        self.assertIn("The button never formats the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 
     def test_installer_leaves_wan_handoff_open_if_vpn_is_incomplete(self):

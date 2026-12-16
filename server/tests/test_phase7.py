@@ -43,6 +43,59 @@ def manifest(version, files):
 
 
 class Phase7Test(unittest.TestCase):
+    def test_regular_server_with_a_project_key_refuses_unsigned_content(self):
+        with tempfile.TemporaryDirectory() as work:
+            instance=agent.Agent({"hub":"https://localhost/", "key":"fixture", "data":work, "require_approval":True})
+            instance.report=lambda:{"activate":1, "deliver":{"version":1}}
+            with patch.object(instance,"stage") as stage, patch.object(instance,"activate") as activate:
+                instance.round()
+                stage.assert_not_called()
+                activate.assert_not_called()
+
+    def test_signed_publication_is_bound_and_cannot_replay(self):
+        import base64, subprocess
+        from fluxo import approval
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            instance=agent.Agent({"hub":"https://127.0.0.1/","key":"fixture","data":work,"content_only":True})
+            key=root/"key.pem"
+            subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",key],check=True)
+            public=subprocess.check_output(["openssl","pkey","-in",key,"-pubout","-outform","DER"])
+            (root/"approval.pub").write_text(public[-32:].hex())
+            self.enterContext(patch.object(approval,"PUBLIC",root/"approval.pub"))
+            files=assets(1,"Approved")
+            doc=manifest(1,files)
+            doc["contentHash"]=agent.content_hash(doc["files"])
+            bodies={hashlib.sha256(v).hexdigest():v for v in files.values()}
+            class Response(io.BytesIO):
+                status=200
+            def request(call,**_):
+                kind,value=call.split("/")
+                return Response(json.dumps(doc).encode() if kind=="manifest" else bodies[value])
+            instance.request=request
+            instance.maybe_report=lambda:None
+            now=int(time.time())
+            def proof(**values):
+                row=dict(purpose="signage.publication",action="publish",actor=5,version=1,
+                         target=hashlib.sha256(b"fixture").hexdigest(),contentHash=doc["contentHash"],
+                         issued=now,expires=now+120,id="1"*32)
+                body=json.dumps(row|values).encode()
+                (root/"body").write_bytes(b"fluxo-approval-v1\n"+body)
+                sig=subprocess.check_output(["openssl","pkeyutl","-sign","-rawin","-inkey",key,"-in",root/"body"])
+                return {"publicationApproval":{"payload":base64.b64encode(body).decode(),"approval":sig.hex()}}
+            self.assertFalse(instance.approved_publication({"activate":1}))
+            for bad in (proof(target="a"*64),proof(expires=now-1),proof(contentHash="3"*64)):
+                with self.assertRaises(agent.HubError):
+                    instance.approved_publication(bad)
+            self.assertIsNone(instance.active())
+            good=proof()
+            self.assertTrue(instance.approved_publication(good))
+            self.assertEqual(instance.active(),1)
+            self.assertFalse(instance.approved_publication(good))
+            with self.assertRaises(agent.HubError):
+                instance.approved_publication(proof(issued=now-1,expires=now+30))
+            self.assertEqual(instance.active(),1)
+
     def test_playback_report_accepts_active_manual_key_and_omits_ambiguous_players(self):
         digest = hashlib.sha256(b"lobby").hexdigest()
         manual = {"screenshot_key_hash": digest, "cms_page": "/lobby/", "cms_version": 7}

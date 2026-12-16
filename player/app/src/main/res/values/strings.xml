@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="admin_new">Web admin password</string>
+    <string name="admin_repeat">Confirm web admin password</string>
+    <string name="admin_hint">16 to 96 characters, no spaces</string>
+    <string name="admin_login">Admin password (optional for status)</string>
+    <string name="admin_required">Sign in with the PIN and admin password for maintenance.</string>
+    <string name="admin_invalid">Use matching passwords with 16 to 96 printable ASCII characters without spaces.</string>
+    <string name="admin_error">Check the device PIN and admin password.</string>
     <string name="app_name">fluxo PLAYER</string>
     <string name="display_title">Display</string>
     <string name="display_active">Display signal · %1$s</string>
@@ -64,7 +71,7 @@
     <string name="pin_hint">6 to 10 digits</string>
     <string name="pin_invalid">Use 6 to 10 digits.</string>
     <string name="pin_weak">Choose a unique PIN without a number sequence or repeating pattern.</string>
-    <string name="setup_record">Record the ID, name and start URL in the device inventory. Save this device PIN in the team vault.</string>
+    <string name="setup_record">Record the ID, name and start URL in the device inventory. Save the device PIN and a separate web admin password in the team vault.</string>
     <string name="pin_record">Update this device in the team vault when you change its PIN.</string>
     <string name="pin_mismatch">The PINs do not match.</string>
     <string name="pin_wrong">Incorrect PIN.</string>
@@ -86,6 +93,7 @@
     <string name="restart_device_confirm">Android will restart, then resume playback with the saved settings.</string>
     <string name="restart_now">Restart now</string>
     <string name="restart_device_error">Android could not restart the device.</string>
+    <string name="add_home_shortcut">Add to home screen</string>
     <string name="kiosk_title">Check kiosk mode</string>
     <string name="kiosk_active">Managed kiosk mode is active</string>
     <string name="kiosk_available">Kiosk permission is available</string>

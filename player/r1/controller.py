@@ -422,6 +422,8 @@ if __name__ == "__main__":
         except (OSError, subprocess.SubprocessError):
             print("Fluxo display: could not start picom", flush=True)
     player = Player(Browser(args),seed)
+    web = Path(os.environ["CREDENTIALS_DIRECTORY"])/"player-web"
+    player.web_record = web.read_text() if web.is_file() else ""
     try:
         player.serve(config.CONTROL)
     except EOFError:

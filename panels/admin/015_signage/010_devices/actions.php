@@ -33,6 +33,12 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
     $this->advancedGroup = (string) \http::dataset('advanced_group', '');
 }
 
+if (in_array($this->action,['maintenanceKey','createPairingLink','addHub','addServer','addPlayer','addManagedPlayer','addUnknownPlayer','confirmPlayer','remove'],true)
+    && !\Systopic\System\Auth\Approval::confirmed($this->action==='remove'?'signage.remove':'signage.manage',[
+        'change'=>$this->action,'type'=>$kind,'id'=>$id,'server'=>(int)\http::dataset('server_id',0),
+        'hub'=>(int)\http::dataset('hub_id',0),'player'=>$this->action==='confirmPlayer'?(string)\http::posted('device',''):'',
+        'fingerprint'=>hash('sha256',(string)\http::dataset('key',''))])) return;
+
 switch ($this->action) {
     case 'maintenanceKey':
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $kind !== 'server' || !$object?->contentOnly) break;
@@ -76,7 +82,7 @@ switch ($this->action) {
         Activity::prepare($this->scope);
         $this->scope->save(EventOperator::create('command', $action . ' · ' . $id, $object->server, $object, $actor));
         \http::sessionWriteClose();
-        $deadline = microtime(true) + 22;
+        $deadline = microtime(true) + 1;
         do {
             $current = Maintenance::view($object, $actor);
             if (($current['state'] ?? null) !== 'pending') break;
@@ -269,6 +275,9 @@ switch ($this->action) {
         }
         $field = (string) \http::dataset('field', '');
         $value = (string) \http::values('value', '');
+        if (in_array($field,['server','hub','endpoint','key','type','autoActivate','contentOnly'],true)
+            && !\Systopic\System\Auth\Approval::confirmed('signage.manage',['type'=>$kind,'id'=>$id,'field'=>$field,
+                'value'=>in_array($field,['key','endpoint'],true)?hash('sha256',$value):$value])) break;
         $folder = $kind === 'server' ? $object->folder : '';
         $problem = match ($kind) {
             'hub' => HubOperator::assign($object, $field, $value),
@@ -337,7 +346,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $event = EventOperator::create('deliver', 'v' . (int) $version->number . ' to fetch', $object, null, Signage::userId());
             $this->scope->save($object, $event);
-            \message::info('The server fetches v' . (int) $version->number . ' ' . Push::when($object) . '.');
+            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Confirm delivery under Profile → Security → Manage approvals within two minutes.' : 'The server fetches v' . (int) $version->number . ' ' . Push::when($object) . '.');
         }
         $this->redraw();
         break;
@@ -425,7 +434,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $event = EventOperator::create($this->action, 'Switch to v' . (int) $object->activateVersion?->number, $object, null, Signage::userId());
             $this->scope->save($object, $event);
-            \message::info('The server switches ' . Push::when($object) . '.');
+            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Confirm the version under Profile → Security → Manage approvals within two minutes.' : 'The server switches ' . Push::when($object) . '.');
         }
         $this->redraw();
         break;
@@ -449,6 +458,8 @@ switch ($this->action) {
             break;
         }
         $player = $kind === 'player' ? $object : null;
+        if (!\Systopic\System\Auth\Approval::confirmed('signage.command',
+            ['server'=>(int)$server->id,'player'=>(int)$player?->id,'command'=>(string)\http::dataset('command','')])) break;
         $command = CommandOperator::create($server, $player, (string) \http::dataset('command', ''), Signage::userId());
         if (is_string($command)) {
             \message::error($command);

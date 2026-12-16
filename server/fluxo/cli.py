@@ -353,8 +353,8 @@ def configure(args, *, release_key=None):
         if not pending:
             host.clear_package_cache()
         handover(None)
-        print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with a disposable USB drive inserted. "
-              f"The button erases the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
+        print(f"\nFor Player HTTPS, download the root certificate from Server Config or press USER/CRT with the signed FLUXO drive inserted (workshop setup option 6). "
+              f"The button never formats the drive. Three LED flashes confirm export. Verify the SHA-256 fingerprint above and import {site.ca_filename} as a root certificate "
               "on the Player or test computer.")
         if ask("Show recovery instructions now (yes/no)", "nein", choice("ja", "nein")) == "ja":
             recovery(None)

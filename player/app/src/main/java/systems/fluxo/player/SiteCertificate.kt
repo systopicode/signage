@@ -149,6 +149,20 @@ internal class SiteCertificate(private val context: Context, private val profile
             ?: return null
         val root = volume.directory ?: return null
         accept {
+            val proof = File(root, "fluxo-cert.sig")
+            require(proof.canonicalFile == proof.absoluteFile && proof.isFile && proof.length() == 64L)
+            val signature = ByteArray(64)
+            java.io.DataInputStream(proof.inputStream()).use {
+                it.readFully(signature)
+                require(it.read() == -1)
+            }
+            val key = java.security.KeyFactory.getInstance("Ed25519").generatePublic(
+                java.security.spec.X509EncodedKeySpec(Base64.getDecoder().decode(
+                    "MCowBQYDK2VwAyEAt21+vyEBo6y31rsP9++nuDHUYPxxXKpCoYE3lw4jMt4=")))
+            val verifier = java.security.Signature.getInstance("Ed25519")
+            verifier.initVerify(key)
+            verifier.update("fluxo-cert-v1 ${profile.siteName} ${profile.caHash}".toByteArray(Charsets.US_ASCII))
+            require(verifier.verify(signature))
             val file = File(root, filename)
             require(file.canonicalFile == file.absoluteFile && file.isFile && file.length() in 1..4096)
             file.inputStream().use { input ->

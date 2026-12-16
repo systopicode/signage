@@ -44,13 +44,14 @@ internal class PlayerWeb(
     private val origin = "https://$authority"
     private val random = SecureRandom()
     private val workers = ThreadPoolExecutor(0, 6, 20, TimeUnit.SECONDS, SynchronousQueue())
+    private var adminSession = false
     private var session = ""
     private var sessionPinRevision: String? = null
     private var expiresAt = 0L
     private var nextLoginAt = 0L
     private val loginTokens = linkedSetOf<String>()
     private val formTokens = linkedSetOf<String>()
-    private val siteMaintenance = SiteMaintenance(maintenanceServer, settings)
+    private val siteMaintenance = SiteMaintenance(maintenanceServer, settings, profile)
     private var siteRequestInProgress = false
     private data class Notice(val message: String, val style: String, val session: String?, val expiresAt: Long)
     private val notices = linkedMapOf<String, Notice>()
@@ -175,7 +176,7 @@ internal class PlayerWeb(
                     } else null
                     signedIn to message
                 }
-                return page(signedIn, message)
+                return synchronized(this) { page(signedIn && authenticated(cookies), message) }
             }
             val type = ASSET_TYPES[path]
             val asset = assets[path]
@@ -193,14 +194,16 @@ internal class PlayerWeb(
         }
         if (request.headers["origin"] != origin) return reply(Response.Status.FORBIDDEN, "Invalid request origin.")
         val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Invalid form data.")
-        if (path == "/login") return login(fields["code"].orEmpty(), fields["_submission"], cookies)
+        if (path == "/login") return login(fields["code"].orEmpty(), fields["admin"].orEmpty(), fields["_submission"], cookies)
         if (path == "/screenshot") return screenshot(fields["_submission"], cookies)
         if (path !in ACTIONS && path != "/logout") {
             return reply(Response.Status.NOT_FOUND, "Action not found.")
         }
         val rejection = synchronized(this) {
             if (!authenticated(cookies)) return redirect("Sign in again.")
-            if (path == "/logout" && !actionInProgress && formTokens.remove(fields["_submission"])) {
+            if (path == "/logout") {
+                if (!formTokens.remove(fields["_submission"])) return redirect("This form expired.", cookies)
+                adminSession = false
                 expiresAt = 0
                 formTokens.clear()
                 return redirect().apply {
@@ -208,6 +211,7 @@ internal class PlayerWeb(
                 }
             }
             when {
+                !adminSession && path !in setOf("/play", "/reload") -> "Sign in with the admin password."
                 fields["_submission"] !in formTokens -> "This form was already submitted or has expired."
                 actionInProgress -> "The Player is applying another change. Try again."
                 else -> {
@@ -268,6 +272,7 @@ internal class PlayerWeb(
         val result = CompletableFuture<PlayerCommandResult>()
         synchronized(this) {
             if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
+            if (!adminSession) return reply(Response.Status.FORBIDDEN, "Sign in with the admin password.")
             if (token !in formTokens) return reply(Response.Status.FORBIDDEN, "Reload Config and try again.")
             if (actionInProgress) return reply(Response.Status.CONFLICT, "The Player is busy. Try again.")
             actionInProgress = true
@@ -366,26 +371,27 @@ internal class PlayerWeb(
     }
 
     @Synchronized
-    private fun login(code: String, token: String?, cookies: String): Response {
+    private fun login(code: String, password: String, token: String?, cookies: String): Response {
         val now = SystemClock.elapsedRealtime()
         if (!loginTokens.remove(token)) return redirect("Sign in again.", cookies)
         if (now < nextLoginAt) return redirect("Wait a moment and sign in again.", cookies)
         nextLoginAt = now + 800
         val revision = settings.pinRevision
         if (revision != null) {
-            val check = settings.checkPin(code)
+            val check = settings.checkPin(code, password)
             if (check.waitSeconds > 0) return redirect("Try again in ${check.waitSeconds} seconds.", cookies)
-            if (!check.accepted || revision != settings.pinRevision) return redirect("Incorrect device PIN.", cookies)
+            if (!check.accepted || revision != settings.pinRevision) return redirect("Check the device PIN and admin password.", cookies)
         } else if (settings.deviceId != null || !MessageDigest.isEqual(profile.accessCode.toByteArray(), code.toByteArray())) {
             return redirect("Incorrect setup code.", cookies)
         }
+        adminSession = revision == null || password.isNotEmpty()
         session = randomToken(32)
         formTokens.clear()
         loginTokens.clear()
         sessionPinRevision = revision
-        expiresAt = now + 15 * 60 * 1000
+        expiresAt = now + 10 * 60 * 1000
         return redirect().apply {
-            addHeader("Set-Cookie", "__Host-fluxo=$session; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900")
+            addHeader("Set-Cookie", "__Host-fluxo=$session; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600")
         }
     }
 
@@ -410,7 +416,9 @@ internal class PlayerWeb(
         return token != null && MessageDigest.isEqual(token.substringAfter('=').toByteArray(), session.toByteArray())
     }
 
+    @Synchronized
     private fun page(authenticated: Boolean, notice: Notice? = null): Response {
+        val admin = authenticated && adminSession && SystemClock.elapsedRealtime() < expiresAt
         val token = submissionField(authenticated)
         val current = settings.deviceId
         val prefix = PlayerBranding.DEVICE_PREFIX
@@ -423,7 +431,7 @@ internal class PlayerWeb(
         val startSetting = if (managedAvailable && (current == null || settings.startAddress == null)) """
             <details><summary>Use a custom start URL</summary><div class="detail-body">$startUrl</div></details>
         """ else startUrl
-        val deviceForm = if (!authenticated) "" else """
+        val deviceForm = if (!admin) "" else """
             <form method="post" action="./save">
               $token
               <label>Device ID<span class="identity-input"><span>$prefix</span><input name="id"
@@ -436,6 +444,10 @@ internal class PlayerWeb(
               <label>${if (current == null) "Device PIN" else "New device PIN (optional)"}<input name="pin" type="password"
                 inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password" ${if (current == null) "required" else ""}></label>
               ${if (current == null) "<p>Use 6 to 10 digits for the device PIN.</p>" else ""}
+              ${if (current == null) """
+                <label>Web admin password<input name="admin" type="password" minlength="16" maxlength="96" required autocomplete="new-password"></label>
+                <label>Confirm web admin password<input name="repeatAdmin" type="password" minlength="16" maxlength="96" required autocomplete="new-password"></label>
+                <p>Save a unique password in Passbolt. Use 16 to 96 printable ASCII characters without spaces.</p>""" else ""}
               <button class="primary">${if (managedSetup) "Save player" else if (current == null) "Save and start" else "Save"}</button>
               ${if (managedSetup) "<p>Choose the page for this player in the CMS.</p>$startSetting" else ""}
             </form>
@@ -447,6 +459,7 @@ internal class PlayerWeb(
               $token
               <label>${if (current == null) "Setup code" else "Device PIN"}<input name="code" type="password"
               $loginInput required autofocus></label>
+              ${if (current != null) """<label>Admin password (optional for status)<input name="admin" type="password" maxlength="96" autocomplete="current-password"></label>""" else ""}
               <button class="primary">Sign in</button>
             </form>
         """ else """
@@ -457,8 +470,8 @@ internal class PlayerWeb(
               <form method="post" action="./logout">$token<button>Sign out</button></form>
             </div>
             $feedback
-            ${certificateForm(token)}
-            ${if (current != null && managedAvailable && settings.startAddress == null) """
+            ${if (admin) certificateForm(token) else ""}
+            ${if (admin && current != null && managedAvailable && settings.startAddress == null) """
                 <section><h2>Connect player</h2>
                 <form method="post" action="./enroll">$token<button class="primary">Show code on PLAYER</button></form>
                 </section>
@@ -480,6 +493,7 @@ internal class PlayerWeb(
               <button formaction="./reload">Reload page</button>
             </form>
             </section>
+            ${if (!admin) "<p>Sign out and enter the PIN and admin password for maintenance.</p>" else """
             <details id="device-settings"><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
             ${displaySettings(display(), token)}
             <section id="screenshot" aria-labelledby="screenshot-heading">
@@ -493,7 +507,7 @@ internal class PlayerWeb(
             </section>
             <details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
               <form method="post" action="./demo">$token<button class="primary">Show test pattern</button></form>
-            </div></details>"""}
+            </div></details>"""}"""}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">

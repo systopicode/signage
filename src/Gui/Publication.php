@@ -57,7 +57,7 @@ final class Publication
                 \message::info("The current content is already active on the server (v$number).");
                 return;
             }
-            if ($requested === $number) {
+            if ($requested === $number && !\Systopic\Signage\Hub\PublicationApproval::required($server)) {
                 \message::info("v$number is already queued. The server checks and activates it when ready.");
                 return;
             }
@@ -68,6 +68,10 @@ final class Publication
             Activity::prepare($scope);
             $event = EventOperator::create('activate', "Published v$number", $server, null, $actor);
             $scope->save($server, $event);
+            if (\Systopic\Signage\Hub\PublicationApproval::required($server)) {
+                \message::info("Confirm v$number within two minutes under Profile → Security → Manage approvals.");
+                return;
+            }
             \message::info("v$number is queued. The server checks and activates it when ready.");
         } : null;
         $builder = Builder::forProject($scope, (string) \http::$siteUrl);

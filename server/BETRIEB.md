@@ -48,9 +48,8 @@
    Startfehler versucht systemd den Start in 30-Sekunden-Abständen erneut.
    Bei einem Offline-Kaltstart bleiben die LAN-Dienste davon unabhängig.
 7. **Zertifikatsexport.** Der Tasterdienst übernimmt den USER-Taster.
-   Jeder Tastendruck löscht genau einen ausgehängten USB-Stick, legt eine
-   FAT32-Partition mit dem Namen `fluxo` an und exportiert das öffentliche Stammzertifikat. Ein
-   Formatierungs-, Schreib- oder Aushängefehler wird im Journal gemeldet.
+   Der Taster prüft die Standortsignatur auf dem vorbereiteten FAT32-Stick FLUXO und exportiert das öffentliche Stammzertifikat. Ein
+   Prüf-, Schreib- oder Aushängefehler wird im Journal gemeldet.
 8. **Neustart.** Eingeschaltete Fluxo-Dienste sind in systemd registriert.
    WireGuard startet automatisch, sobald seine Konfiguration hinterlegt
    und aktiviert wurde. Spätere Systemupdates starten mit einem
@@ -225,7 +224,7 @@ The **HTTPS root certificate** section downloads the public server CA as
 Compare its SHA-256 fingerprint with `sudo fluxo-server handover` before
 trusting it. Use the USER/CRT USB export or a verified SSH connection
 to obtain a first copy if the browser cannot yet establish HTTPS.
-The USB button erases the inserted drive. The private key stays on
+CERT requires a signed site drive and never formats it. The private key stays on
 the server.
 
 ### Zertifikat auf den PLAYER übertragen
@@ -299,8 +298,7 @@ the VPN is unavailable.
    `sudo fluxo-server close-wan` schließen. Die Ausnahme läuft auch
    ohne diesen Befehl nach 30 Minuten ab.
 2. Am Player-Gerät DHCP oder die Kundennetzkonfiguration und die lokale
-   DNS-Auflösung prüfen. Einen entbehrlichen Stick für den Zert-Knopf
-   verwenden, da die Taste den Stick formatiert. LED und
+   DNS-Auflösung prüfen. Den signierten Standortstick für den Zert-Knopf verwenden. LED und
    Aushängen prüfen, die CA importieren und den Server über HTTPS öffnen.
 3. Einen echten Inhaltsexport mit der Kiosk-URL im Browser abspielen.
    WAN kurz trennen, die URL neu laden und lokale Medien sowie die
@@ -339,7 +337,7 @@ mit Internet, Neustart und anschließendem Offlinebetrieb abnehmen.
 System und Gerätekonfiguration liegen auf dem internen eMMC. Für
 zusätzlichen Medienspeicher ist microSD vorgesehen. Der Wechsel im
 laufenden Betrieb braucht eine eigene geprüfte Datenmigration. USB-A
-dient dem Zertifikatsexport, der den angeschlossenen Stick formatiert.
+dient dem Zertifikatsexport, der einen signierten Standortstick erfordert.
 
 ## Ohne CMS-Oberfläche testen
 

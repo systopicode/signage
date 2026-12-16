@@ -105,13 +105,27 @@ internal class PlayerSettings(context: Context) {
     }
 
     @Synchronized
-    fun completeSetup(deviceId: String, label: String, address: StartAddress?, credential: PinCredential) {
+    fun completeSetup(deviceId: String, label: String, address: StartAddress?, credential: PinCredential, admin: PinCredential?) {
+        require(admin != null || preferences.contains("admin_hash"))
         editConfiguration(deviceId, label, address)
+            .apply {
+                if (admin != null) {
+                    putString("admin_hash", admin.hash)
+                    putString("admin_salt", admin.salt)
+                }
+            }
             .putString("pin_salt", credential.salt)
             .putString("pin_hash", credential.hash)
             .remove("pin_failures")
             .remove("pin_blocked_until")
             .apply()
+    }
+
+    @Synchronized
+    fun provisionAdmin(credential: PinCredential): Boolean {
+        if (deviceId == null || pinRevision == null || preferences.contains("admin_hash")) return false
+        return preferences.edit().putString("admin_hash", credential.hash)
+            .putString("admin_salt", credential.salt).commit()
     }
 
     fun setConfiguration(deviceId: String, label: String, address: StartAddress?) {
@@ -143,18 +157,24 @@ internal class PlayerSettings(context: Context) {
     }
 
     @Synchronized
-    fun checkPin(pin: String): PinCheck {
+    fun checkPin(pin: String, password: String = ""): PinCheck {
         val now = System.currentTimeMillis()
         val blockedUntil = preferences.getLong("pin_blocked_until", 0)
         if (blockedUntil > now) return PinCheck(waitSeconds = (blockedUntil - now + 999) / 1000)
 
         val salt = preferences.getString("pin_salt", null)
         val hash = preferences.getString("pin_hash", null)
-        if (PinCredential.accepts(pin) && salt != null && hash != null && PinCredential(salt, hash).matches(pin)) {
+        if (password.isNotEmpty() && preferences.getLong("admin_retry", 0) > now) return PinCheck(waitSeconds = 3)
+        val adminHash = preferences.getString("admin_hash", null)
+        val adminSalt = preferences.getString("admin_salt", null)
+        val verified = password.isEmpty() || (PinCredential.adminValid(password) && adminHash != null &&
+            adminSalt != null && PinCredential(adminSalt, adminHash).matches(password))
+        if (verified && PinCredential.accepts(pin) && salt != null && hash != null && PinCredential(salt, hash).matches(pin)) {
             preferences.edit().remove("pin_failures").remove("pin_blocked_until").apply()
             return PinCheck(accepted = true)
         }
 
+        if (password.isNotEmpty()) preferences.edit().putLong("admin_retry", now + 3000).apply()
         val failures = preferences.getInt("pin_failures", 0) + 1
         if (failures < 5) {
             preferences.edit().putInt("pin_failures", failures).apply()
@@ -177,6 +197,7 @@ internal data class PinCredential(val salt: String, val hash: String) {
     }
 
     companion object {
+        fun adminValid(value: String) = value.length in 16..96 && value.all { it in '!'..'~' }
         fun accepts(pin: String): Boolean = pin.length in 6..10 && pin.all { it in '0'..'9' }
 
         fun canSet(pin: String): Boolean {

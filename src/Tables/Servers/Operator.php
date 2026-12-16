@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage\Tables\Servers;
 
 use DateTimeImmutable;
+use Systopic\Signage\Hub\PublicationApproval;
 use Systopic\Db\Type\Text;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
 use Systopic\Signage\Tables\Versions\Model as Version;
@@ -33,6 +34,7 @@ final class Operator
         if ($version->relationId('server') !== (int) $server->id) {
             return 'This version is not one of this server.';
         }
+        if ($error = PublicationApproval::request($server,$version,(bool)$server->autoActivate)) return $error;
         $server->deliverVersion = $version;
         if ($server->autoActivate) {
             $server->activateVersion = $version;
@@ -46,7 +48,8 @@ final class Operator
         if ($version->relationId('server') !== (int) $server->id) {
             return 'This version is not one of this server.';
         }
-        if ($server->contentOnly || !in_array((int) $version->number, self::held($server), true)) {
+        if ($error = PublicationApproval::request($server,$version,true)) return $error;
+        if (PublicationApproval::required($server) || !in_array((int) $version->number, self::held($server), true)) {
             $server->deliverVersion = $version;
         }
         $server->activateVersion = $version;

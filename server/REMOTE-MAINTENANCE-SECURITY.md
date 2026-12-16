@@ -104,3 +104,9 @@ disabled until these controls and checks are in place.
 References include the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html),
 [OWASP transaction authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html)
 and [Centrifugo recovery documentation](https://centrifugal.dev/docs/server/history_and_recovery).
+
+## Separate project approvals
+
+For content-only deployments, provision the project key independently on both devices before updating. See the project approval section in [EINRICHTUNG.md](../EINRICHTUNG.md). Linux reads the public key from `/etc/fluxo-approval.pub` (root-owned, mode 0644). Android uses the build property `fluxoApprovalKey`. Never accept the key from a command or a CMS response.
+
+Maintenance requires a separate approval in addition to the existing order signature. A publication approval binds the SERVER, version, action and file manifest digest. The SERVER checks this before accepting the version. This does not independently verify every page rendered by a PLAYER if the SERVER itself is compromised. Standalone playback of an external URL does not provide this publishing control.

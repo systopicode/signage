@@ -294,6 +294,27 @@ def authorized_devices(adb):
     return [line.split()[0] for line in devices if line.endswith("\tdevice")]
 
 
+def provision_admin(args):
+    """One-time migration on an authorised, locally attached Device Owner PLAYER."""
+    if not args.adb or args.adb_address or not sys.stdin.isatty():
+        raise ValueError("Use a private terminal and local ADB over USB.")
+    devices = authorized_devices(args.adb)
+    serial = args.serial or (devices[0] if len(devices) == 1 else None)
+    if not serial or serial not in devices or ":" in serial:
+        raise ValueError("Select exactly one local Android PLAYER.")
+    password = getpass.getpass(f"{serial} · New web admin password from Passbolt: ")
+    if not re.fullmatch(r"[!-~]{16,96}", password) or password != getpass.getpass("Repeat password: "):
+        raise ValueError("Use matching passwords with 16 to 96 printable ASCII characters without spaces.")
+    salt = secrets.token_bytes(16)
+    verifier = salt + hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 210000)
+    command = shlex.join(("content", "call", "--uri", f"content://{PACKAGE}.office", "--method",
+                          "provision-admin", "--arg", verifier.hex()))
+    result = run(args.adb, "-s", serial, "shell", "sh", input_data=(command + "\n").encode())
+    if b"provisioned=true" not in result:
+        raise ValueError("Check Device Owner, version and existing admin access. No password was replaced.")
+    print("Web admin access configured. Disable USB debugging.")
+
+
 def install_profile(adb, serial, encoded):
     command = shlex.join(("content", "call", "--uri", f"content://{PACKAGE}.office", "--method", "install", "--arg", encoded))
     result = run(adb, "-s", serial, "shell", "sh", input_data=(command + "\n").encode())
@@ -306,10 +327,9 @@ def choose(label, current=None):
     return value or current or ""
 
 
-UNIVERSAL = "fluxo-player-0.1.71.apk"
+UNIVERSAL = "fluxo-player-0.1.74.apk"
 RELEASE_HASHES = {
-    UNIVERSAL: "40e5de051b7437c2b01bc957f1c05b46a91e52e2a8c633928f27f6c78e058972",
-    "fluxo-player-0.1.71-fluxo-1001.apk": "eb823499072913df87e251b2aa9f720aa66e774fccfc539fe9068eefcb06ddc4",
+    UNIVERSAL: "a1f884482c9fe5a06d1a92f0be2d42240373d10420a7cf54c270c40c2f4ee6ae",
 }
 
 
@@ -330,7 +350,7 @@ def standalone(args):
     with verified_apk(apk, RELEASE_HASHES[UNIVERSAL]) as (snapshot, _):
         run(*adb, "install", str(snapshot))
     run(*adb, "shell", "am", "start", "-W", "-n", PACKAGE + "/.PlayerActivity")
-    print("Set ID, PIN and external HTTPS start URL. Disable USB debugging after setup.")
+    print("Set ID, PIN, a separate web admin password and an external HTTPS start URL. Disable USB debugging after setup.")
 
 
 def latest_apk():
@@ -376,6 +396,10 @@ def verified_apk(apk, expected, *, reapprove=None):
 def check_site_import(apk, host, digest, button):
     try:
         with zipfile.ZipFile(apk) as archive:
+            name = "assets/approval-key.txt"
+            if (archive.namelist().count(name) != 1 or archive.getinfo(name).file_size != 64
+                    or not re.fullmatch(b"[a-f0-9]{64}", archive.read(name))):
+                raise ValueError("Choose a site APK with the correct project approval key.")
             if "assets/site-import.txt" in archive.namelist():
                 if archive.read("assets/site-import.txt") != f"{host} {digest}".encode("ascii"):
                     raise ValueError("The import APK does not match the verified site CA and playback name.")
@@ -454,6 +478,7 @@ def main():
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     parser.add_argument("--status-url", help="override the automatically selected Server Config URL")
     operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--provision-admin", action="store_true", help="add missing web admin access on a managed PLAYER")
     operation.add_argument("--standalone", action="store_true", help="install the universal APK without a SERVER")
     operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
     operation.add_argument("--handover-check", action="store_true", help="check the configured Player over LAN without SSH")
@@ -465,6 +490,8 @@ def main():
     os.umask(0o077)
     office = args.ca_directory = args.ca_directory.expanduser()
     print("fluxo PLAYER · Setup", flush=True)
+    if args.provision_admin:
+        return provision_admin(args)
     if args.standalone:
         return standalone(args)
     if args.handover_check:
@@ -604,10 +631,10 @@ def main():
     print(f"Setup code for a device without a PIN: {code}", flush=True)
     print(f"Factory assignment · PLAYER SHA-256 {fingerprint} · SERVER CA {ca_hash}")
     if report.get("factory_assigned") is True:
-        print("In the workshop set the new PLAYER ID and PIN, leave the manual start URL empty and sign the ID and fingerprint using assign-screen.py.")
+        print("In the workshop set the new PLAYER ID, PIN and separate web admin password, leave the manual start URL empty and sign the ID and fingerprint using assign-screen.py.")
         return
     if args.pair_by_code:
-        print("Open Player Config on the device, set its ID and PIN, and leave the manual Start URL empty.")
+        print("Open Player Config on the device, set its ID, PIN and separate web admin password, and leave the manual Start URL empty.")
         print("Verify the site certificate. In Server Config or CMS → Devices, select Connect next to the correct ID and enter the eight digits shown on the PLAYER.")
         print("Check registration with --verify-only before handover.")
         open_status(status_url)

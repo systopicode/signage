@@ -114,6 +114,18 @@ bind($("login"),async()=>{
   $("config").hidden=false;
   $("identity").textContent="Device ID · "+data.player;
   $("name").textContent=data.label;
+  status(data);
+  poll=setInterval(async()=>{
+    try {status(await post("status"));} catch {if(key) end();}
+  },15000);
+});
+bind($("unlock"),async()=>{
+  const password=$("admin-password").value;
+  $("admin-password").value="";
+  const data=await post("unlock",password);
+  key=data.session;
+  $("admin-access").hidden=true;
+  $("restricted").hidden=false;
   $("pair-player").hidden=!data.host || !!data.managed;
   $("url").readOnly=!!data.managed;
   for(const id of ["label","url","player"]) $(id).value=data[id]||"";
@@ -127,9 +139,7 @@ bind($("login"),async()=>{
   }
   display(data.display);status(data);
   if(local) $("take").textContent="Show last playback image";
-  poll=setInterval(async()=>{
-    try {status(await post("status"));} catch {if(key) end();}
-  },15000);
+  setTimeout(()=>{if(key)end()},600000);
 });
 $("logout").onclick=async()=>{try{await post("logout");}finally{end();}};
 $("cursor").onchange=async()=>{

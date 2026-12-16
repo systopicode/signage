@@ -14,7 +14,7 @@ from . import host, lan_access
 from .media import atomic_write
 
 COOKIE = "__Secure-fluxo-server-config"
-LIFETIME = 900
+LIFETIME = 600
 HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Frame-Options": "DENY",

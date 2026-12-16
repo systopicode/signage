@@ -69,6 +69,8 @@ class DisconnectTest(unittest.TestCase):
 
     def test_password_origin_and_session(self):
         app = server_config.ServerConfig("fixture")
+        self.assertEqual(server_config.LIFETIME, 600)
+        app.sessions["expired"] = 0
         app.sessions["valid"] = float("inf")
         url = SimpleNamespace(path=host.CONFIG_URL_PATH+"cms",query="",fragment="")
         def post(password, session="valid", origin="https://local"):

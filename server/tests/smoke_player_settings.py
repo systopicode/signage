@@ -59,7 +59,7 @@ class Player(BaseHTTPRequestHandler):
             return
         self.send_response(303)
         self.send_header("Location", "/")
-        self.send_header("Set-Cookie", "__Host-fluxo=" + "a"*43 + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=900")
+        self.send_header("Set-Cookie", "__Host-fluxo=" + "a"*43 + "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" + str(self.server.session_seconds))
         self.end_headers()
 
 
@@ -237,9 +237,14 @@ def main():
                                          "-H", "X-Fluxo-LAN-Peer: 192.0.2.6")
                         denied_event.assert_called_once_with("127.0.0.1", 403)
                     assert re.match(r"HTTP/[\d.]+ 403\b", opaque), opaque
+                    player.session_seconds = 600
                     login = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{settings_port}")
                     assert f"location: {prefix}" in login.lower(), login
                     assert f"path={prefix}; secure; httponly; samesite=strict" in login.lower(), login
+                    assert "max-age=600" in login.lower(), login
+                    player.session_seconds = 900
+                    legacy = request(name, prefix + "login", "-d", "code=fixture", "-H", f"Origin: https://{name}:{settings_port}")
+                    assert "max-age=600" in legacy.lower(), legacy
                     session = "__Secure-fluxo-player=" + "a" * 43
                     assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
                     assert '"label":"Current"' in request(name, prefix + "playback-status", "--cookie", session)
@@ -270,7 +275,7 @@ def main():
                         assert upload.startswith(("HTTP/2 " + str(expected), "HTTP/1.1 " + str(expected))), upload
                     not_registered = request(name, "/config/9999/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
-                assert len(player.received) == 8
+                assert len(player.received) == 10  # includes both legacy and current logins on both names
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
                 routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
                                               "routes": {"1002": registered | {"fingerprint": "0" * 64}}}))

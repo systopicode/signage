@@ -211,7 +211,14 @@ class PlayerActivity : Activity() {
     private var capturePending = false
     private var nextCaptureAt = 0L
     private var demoFallback = true
+    private var maintenanceUntil = 0L
     private var settingsUnlocked = false
+    private val lockSettings = Runnable {
+        if (settingsUnlocked && SystemClock.elapsedRealtime() >= maintenanceUntil) {
+            dialog?.dismiss()
+            returnToPlayback()
+        }
+    }
     private var pending: PendingStart? = null
     private var playbackTimeout: Runnable? = null
     private val retry = Runnable {
@@ -230,7 +237,7 @@ class PlayerActivity : Activity() {
             else -> false
         }
 
-    private data class SetupCredentials(val id: String, val label: String, val pin: PinCredential)
+    private data class SetupCredentials(val id: String, val label: String, val pin: PinCredential, val admin: PinCredential?)
     private data class LocalConfiguration(val id: String, val label: String, val address: StartAddress)
     private data class PendingStart(
         val setup: SetupCredentials? = null,
@@ -392,6 +399,11 @@ class PlayerActivity : Activity() {
                 val address = url.takeIf { it.length <= 2048 }?.let(StartAddress::fromInput)
                     ?.takeUnless { it.allows(PlaybackView.DEMO_URL) }
                 val pin = fields["pin"].orEmpty()
+                val password = if (current == null) fields["admin"].orEmpty() else ""
+                if (current == null && (!PinCredential.adminValid(password) || password != fields["repeatAdmin"])) {
+                    reply(getString(R.string.admin_invalid))
+                    return
+                }
                 val scrolling = fields["scroll"] == "1"
                 val saveScrolling = fields["web_page"] == "1"
                 val error = when {
@@ -406,11 +418,11 @@ class PlayerActivity : Activity() {
                     reply(getString(error))
                     return
                 }
-                fun save(credential: PinCredential?) {
+                fun save(credential: PinCredential?, admin: PinCredential?) {
                     val previous = settings.startAddress
                     if (managed || (current != null && address == previous)) {
                         if (credential == null) settings.setConfiguration(id, label, address)
-                        else settings.completeSetup(id, label, address, credential)
+                        else settings.completeSetup(id, label, address, credential, admin)
                         if (saveScrolling) setPageScrolling(scrolling)
                         if (kiosk.ownsDevice && id != current) PlayerBranding.setDeviceName(this, id)
                         refreshPlayerContact()
@@ -424,10 +436,11 @@ class PlayerActivity : Activity() {
                         reply(officeError(it))
                     }
                     val draft = if (credential == null) PendingStart(local = LocalConfiguration(id, label, start), result = result)
-                        else PendingStart(setup = SetupCredentials(id, label, credential), result = result)
+                        else PendingStart(setup = SetupCredentials(id, label, credential, admin), result = result)
                     play(start, draft)
                 }
-                if (pin.isEmpty()) save(null) else createPin(pin, requireSameScreen = false, onCreated = ::save)
+                if (pin.isEmpty()) save(null, null)
+                else createCredentials(pin, password, requireSameScreen = false, onCreated = ::save)
             }
         }
     }
@@ -462,6 +475,9 @@ class PlayerActivity : Activity() {
             panels.body(this, getString(R.string.setup_record))
             val pin = panels.field(this, R.string.pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
             val repeat = panels.field(this, R.string.confirm_pin, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+            val passwordType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            val admin = panels.field(this, R.string.admin_new, R.string.admin_hint, passwordType, 96)
+            val confirm = panels.field(this, R.string.admin_repeat, R.string.admin_hint, passwordType, 96)
             id.setText(idValue)
             label.setText(labelValue)
             url.setText(urlValue)
@@ -471,15 +487,25 @@ class PlayerActivity : Activity() {
                 val address = addressFrom(url) ?: return@save
                 val value = validatedPin(pin, repeat) ?: return@save
                 val location = label.text.toString()
-                createPin(value) {
-                    hideKeyboard(repeat)
-                    play(address, PendingStart(SetupCredentials(deviceId, location, it)))
+                val password = admin.text.toString()
+                if (!PinCredential.adminValid(password) || password != confirm.text.toString()) {
+                    confirm.error = getString(R.string.admin_invalid)
+                    return@save
+                }
+                createCredentials(value, password) { credential, verifier ->
+                    hideKeyboard(confirm)
+                    play(address, PendingStart(SetupCredentials(deviceId, location, credential, verifier)))
                 }
             }
             panels.body(this, getString(R.string.menu_hint))
             panels.button(this, R.string.cert_title) { showCertificateCheck(url.text.toString()) }
             panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
             panels.button(this, R.string.display_title, action = ::showLocalDisplay)
+            if (!kiosk.locked && PlayerBranding.canOfferHomeShortcut(this@PlayerActivity)) {
+                panels.button(this, R.string.add_home_shortcut) {
+                    PlayerBranding.offerHomeShortcut(this@PlayerActivity)
+                }
+            }
             demo.requestFocus()
         })
         if (foreground) offerSetupAddress?.let(gatewayDiscovery::start)
@@ -544,6 +570,10 @@ class PlayerActivity : Activity() {
             panels.body(this, message ?: getString(summary.label)).setTextColor(getColor(summary.color))
             panels.button(this, R.string.lock_config, primary = true, action = ::returnToPlayback)
 
+            if (SystemClock.elapsedRealtime() >= maintenanceUntil) {
+                panels.body(this, getString(R.string.admin_required))
+                return@page
+            }
             val site = officeProfile
             if (site?.server != null && settings.startAddress == null && deviceId.isNotBlank()) {
                 val feedback = panels.body(this, "")
@@ -933,11 +963,14 @@ class PlayerActivity : Activity() {
             return
         }
         lateinit var input: EditText
+        lateinit var admin: EditText
         lateinit var unlock: Button
         val prompt = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
         prompt.setContentView(panels.page(R.string.settings, footerVersion = DeviceProfile.appVersion(this), linkWebsite = false) {
             input = panels.field(this, R.string.pin_prompt, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
-            input.imeOptions = EditorInfo.IME_ACTION_DONE
+            admin = panels.field(this, R.string.admin_login, R.string.admin_hint,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 96)
+            input.imeOptions = EditorInfo.IME_ACTION_NEXT
             unlock = panels.button(this, R.string.unlock, true) {}
             panels.button(this, R.string.cancel) { prompt.cancel() }
         })
@@ -951,25 +984,30 @@ class PlayerActivity : Activity() {
             if (!button.isEnabled) return@setOnClickListener
             button.isEnabled = false
             val value = input.text.toString()
+            val password = admin.text.toString()
+            admin.text.clear()
             pinWorker.execute {
-                val result = settings.checkPin(value)
+                val result = settings.checkPin(value, password)
                 handler.post {
                     if (dialog !== prompt) return@post
                     button.isEnabled = true
                     if (result.accepted) {
                         settingsUnlocked = true
+                        maintenanceUntil = if (password.isNotEmpty()) SystemClock.elapsedRealtime() + 600_000L else 0L
+                        handler.removeCallbacks(lockSettings)
+                        handler.postDelayed(lockSettings, if (password.isNotEmpty()) 600_000L else 180_000L)
                         hideKeyboard(input)
                         prompt.dismiss()
                         showSettings()
                     } else {
                         input.text.clear()
                         input.error = if (result.waitSeconds > 0) getString(R.string.pin_wait, result.waitSeconds)
-                            else getString(R.string.pin_wrong)
+                            else getString(R.string.admin_error)
                     }
                 }
             }
         }
-        input.setOnEditorActionListener { _, action, event ->
+        admin.setOnEditorActionListener { _, action, event ->
             when {
                 event != null && (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) unlock.performClick()
@@ -1151,7 +1189,7 @@ class PlayerActivity : Activity() {
                 val setup = it.setup
                 val local = it.local
                 when {
-                    setup != null -> settings.completeSetup(setup.id, setup.label, view.address, setup.pin)
+                    setup != null -> settings.completeSetup(setup.id, setup.label, view.address, setup.pin, setup.admin)
                     local != null -> settings.setConfiguration(local.id, local.label, view.address)
                     else -> settings.setStartAddress(view.address)
                 }
@@ -1393,7 +1431,6 @@ class PlayerActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             updateWindow()
-            if (settings.deviceId == null && !kiosk.locked) PlayerBranding.offerHomeShortcut(this)
         } else {
             serviceBackPressedAt = null
             serviceTaps = 0
@@ -1632,15 +1669,20 @@ class PlayerActivity : Activity() {
         return value
     }
 
-    private fun createPin(pin: String, requireSameScreen: Boolean = true, onCreated: (PinCredential) -> Unit) {
+    private fun createPin(pin: String, requireSameScreen: Boolean = true, onCreated: (PinCredential) -> Unit) =
+        createCredentials(pin, "", requireSameScreen) { credential, _ -> onCreated(credential) }
+
+    private fun createCredentials(pin: String, password: String, requireSameScreen: Boolean = true,
+                                  onCreated: (PinCredential, PinCredential?) -> Unit) {
         if (preparingPin) return
         preparingPin = true
         val originalScreen = screen
         pinWorker.execute {
             val credential = PinCredential.create(pin)
+            val admin = password.takeIf { it.isNotEmpty() }?.let { PinCredential.create(it) }
             handler.post {
                 preparingPin = false
-                if (!isDestroyed && !isFinishing && (!requireSameScreen || screen == originalScreen)) onCreated(credential)
+                if (!isDestroyed && !isFinishing && (!requireSameScreen || screen == originalScreen)) onCreated(credential, admin)
             }
         }
     }

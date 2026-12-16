@@ -176,6 +176,12 @@ class PlayerOfficeSetup : ContentProvider() {
         if (Binder.getCallingUid() != 2000 || policy?.isDeviceOwnerApp(app.packageName) != true) {
             throw SecurityException("Office setup requires authorized ADB and Device Owner")
         }
+        if (method == "provision-admin") {
+            require(arg != null && arg.matches(Regex("[a-f0-9]{96}")))
+            fun encode(raw: String) = Base64.encodeToString(raw.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), Base64.NO_WRAP)
+            val verifier = PinCredential(encode(arg.take(32)), encode(arg.drop(32)))
+            return Bundle().apply { putBoolean("provisioned", PlayerSettings(app).provisionAdmin(verifier)) }
+        }
         require(method == "install" && arg != null && arg.length <= 22000)
         return Bundle().apply {
             putBoolean("installed", runCatching {

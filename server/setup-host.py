@@ -6,6 +6,7 @@ import io
 import ipaddress
 import platform
 import re
+import shlex
 import shutil
 import socket
 import struct
@@ -484,6 +485,35 @@ def maintenance_ssh(args):
     return ssh
 
 
+def trust_project(args):
+    """Pin only the public key. An existing, different project needs explicit recovery."""
+    ssh = maintenance_ssh(args)
+    raw = args.public_key.read_bytes()
+    if not re.fullmatch(rb"[0-9a-f]{64}\n?", raw) or not any(bytes.fromhex(raw.decode())):
+        raise ValueError("Select the project's public.key file from CMS setup.")
+    key = raw.decode("ascii").strip()
+    if key != args.expected:
+        raise ValueError("The public key differs from the CMS setup record.")
+    script = """set -eu
+file=/etc/fluxo-approval.pub
+test -f /usr/local/bin/fluxo-server || test -d /usr/lib/fluxo-r1
+if [ -e "$file" ] || [ -L "$file" ]; then
+    test ! -L "$file" && [ "$(cat "$file")" = "$1" ] && exit 0
+    echo "Another project key is installed. No changes made." >&2
+    exit 1
+fi
+umask 022
+temp=$(mktemp /etc/fluxo-approval.XXXXXXXX)
+trap 'rm -f -- "$temp"' EXIT
+printf %s "$1" > "$temp"
+chmod 644 "$temp"
+ln "$temp" "$file"
+"""
+    command = shlex.join(["sudo", "/bin/sh", "-c", script, "fluxo", key])
+    subprocess.run(["ssh", *ssh, "-t", args.target, command], check=True)
+    print("Project public key verified on", args.target)
+
+
 def connect_cms(args):
     ssh = maintenance_ssh(args)
     print("In the CMS, open Signage → Devices → your server → Advanced → Manual setup.")
@@ -583,6 +613,11 @@ def main():
     connection = commands.add_parser("cms-connect", help="connect a SERVER to its CMS using the maintenance SSH alias")
     connection.add_argument("target", help="configured Fluxo SSH alias, for example fluxo-1001")
     connection.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
+    trust = commands.add_parser("trust-project", help="pin the CMS public key on SERVER or Linux PLAYER")
+    trust.add_argument("target", metavar="SSH_ALIAS")
+    trust.add_argument("public_key", type=Path)
+    trust.add_argument("--expected", required=True, help="public key printed by the office setup")
+    trust.add_argument("--ssh-config", type=Path)
     packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")
     packaging.add_argument("archive", type=Path)
     args = parser.parse_args()
@@ -597,7 +632,7 @@ def main():
         args.cache = args.cache.expanduser().resolve()
     try:
         {"setup": setup, "prepare": prepare, "probe": probe, "install": install,
-         "update": update_site, "cms-connect": connect_cms, "pack-release": pack_release}[args.command](args)
+         "update": update_site, "trust-project": trust_project, "cms-connect": connect_cms, "pack-release": pack_release}[args.command](args)
     except (EOFError, ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"fluxo Setup: {exc}\n")
 

@@ -38,7 +38,8 @@ class Setup(unittest.TestCase):
                     patch.object(app.secrets, "randbelow", return_value=12345), \
                     patch.object(app.subprocess, "run", side_effect=AssertionError):
                 if answer == "j":
-                    password, record = app.choose_credentials("fluxo-0098")
+                    password, record, web = app.choose_credentials("fluxo-0098")
+                    self.assertNotEqual(web,record)
                     self.assertEqual(password, "aaaaa-aaaaa-aaaaa-aaaaa")
                     self.assertEqual(record, app.certificate.pin_record(b"00012345", bytes.fromhex(record[:32])))
                 else:
@@ -75,6 +76,7 @@ class Setup(unittest.TestCase):
         script = (HERE / "install-r1.sh").read_text()
         for prefix in ("var", "etc", "sys", "run", "boot", "proc", "home"):
             script = script.replace("/" + prefix + "/", str(self.root) + "/" + prefix + "/")
+        script = script.replace("/usr/share/plymouth",str(self.root)+"/plymouth").replace("/usr/lib/*/plymouth",str(self.root)+"/lib/*/plymouth")
         script = script.replace("export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C", STUBS)
         (self.root / "install-r1.sh").write_text(script)
         self.log = self.root / "log"
@@ -183,7 +185,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.10"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.12"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -204,8 +206,8 @@ function test_sshd {
             run = self.simulate()
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(self.log.read_text().splitlines(), ["install", "stop", "restart"])
-            self.assertEqual((self.root / 'etc/fluxo-r1.sha256').read_text().strip(),
-                             DIGEST + '  /usr/lib/fluxo-r1/player.sh')
+            self.assertCountEqual((self.root / 'etc/fluxo-r1.sha256').read_text().splitlines(),
+                                  [DIGEST + '  /usr/lib/fluxo-r1/' + f for f in ('player.sh','fluxo.png')])
             check = self.root / 'etc/systemd/system/fluxo-r1.service.d/10-integrity.conf'
             self.assertIn('ExecStartPre=-/usr/bin/sha256sum --strict -c', check.read_text())
 
@@ -244,6 +246,7 @@ function test_sshd {
             script = shlex.split(ssh[-1])[3]
             self.assertIn("fluxo-r1 update", script)
             self.assertIn("fluxo-r1 verify", script)
+            self.assertIn("try-restart fluxo-r1-cert.service", script)
             self.assertNotIn("reboot", script)
             self.assertIn("runuser -u signage", script)
 
@@ -346,6 +349,21 @@ function test_sshd {
             self.assertNotIn("quiet", (self.root / "boot/armbianEnv.txt.before-fluxo").read_text())
             self.assertIn("xwallpaper --zoom", (self.root / "etc/X11/Xsession.d/45fluxo-background").read_text())
 
+    def test_plymouth(self):
+        (self.root / "sys/block/mmcblk1/device/type").write_text("MMC")
+        (self.root / "home/signage/.Xauthority").unlink()
+        (self.root / "home/signage").rmdir()
+        plugin=self.root/"lib/test/plymouth"
+        plugin.mkdir(parents=True)
+        (plugin/"script.so").touch()
+        (self.root/("boot/initrd.img-"+os.uname().release)).touch()
+        for _ in range(2):
+            run=self.simulate("emmc")
+            self.assertEqual(run.returncode,0,run.stderr)
+            self.assertIn("-R fluxo",self.log.read_text())
+            self.assertEqual((self.root/"boot/armbianEnv.txt").read_text().count(" splash"),1)
+            self.assertTrue((self.root/"plymouth/themes/fluxo/fluxo.script").is_file())
+
     def test_reject_signature_and_changed_pin(self):
         signature = self.root/(app.DEB+".sig")
         original = signature.read_bytes()
@@ -375,6 +393,7 @@ function id {
         *) [ -d home/signage ];;
     esac
 }
+function plymouth-set-default-theme { echo "$*" >> "$LOG"; }
 function dpkg {
     case "$1" in
         --print-architecture) echo arm64;;
@@ -388,17 +407,18 @@ function dpkg-deb {
     if [ "$1" = -x ]; then
         mkdir -p "$3/usr/lib/fluxo-r1"
         printf fixture > "$3/usr/lib/fluxo-r1/player.sh"
+        printf fixture > "$3/usr/lib/fluxo-r1/fluxo.png"
         return
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.10';;
+        Version) echo '0.1.12';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.10'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.12'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {

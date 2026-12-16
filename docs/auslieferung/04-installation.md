@@ -2,6 +2,8 @@
 
 [Einrichtung, Werksfreigabe und Übergabe](../../EINRICHTUNG.md)
 
+[Vertrauenspersonen und Wartungszugänge](../../EINRICHTUNG.md#freigaben-und-wartung) · Noch nicht für die Auslieferung freigegeben.
+
 ## Verbindliche Unterscheidung
 
 | Ziel | System / Routine | Noch keine Freigabe für |

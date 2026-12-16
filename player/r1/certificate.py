@@ -132,8 +132,33 @@ def usb_device(disks):
     return matches[0] if len(matches) == 1 else None
 
 
+CERT_KEY = b'-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAt21+vyEBo6y31rsP9++nuDHUYPxxXKpCoYE3lw4jMt4=\n-----END PUBLIC KEY-----\n'
+
+CERT_OPENSSL = "/usr/bin/openssl"
+
+
+def verify_medium(root, name, digest):
+    with os.fdopen(os.open(root / "fluxo-cert.sig", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        signature = f.read(65)
+    if len(signature) != 64:
+        raise ValueError("Invalid CERT signature.")
+    with tempfile.TemporaryDirectory() as work:
+        data, sig, key = (Path(work) / x for x in ("request", "signature", "key"))
+        data.write_bytes(f"fluxo-cert-v1 {name} {digest}".encode("ascii"))
+        sig.write_bytes(signature)
+        key.write_bytes(CERT_KEY)
+        subprocess.run([CERT_OPENSSL, "pkeyutl", "-verify", "-rawin", "-pubin",
+                        "-inkey", str(key), "-in", str(data), "-sigfile", str(sig)],
+                       check=True, capture_output=True, timeout=5)
+
+
+def usb_window():
+    import runpy
+    return runpy.run_path("/usr/lib/fluxo-r1/usb_policy.py")["storage"]()
+
+
 def from_usb():
-    filename, _, _ = site()
+    filename, _, digest = site()
     disks = subprocess.check_output(["lsblk", "-J", "-o", "PATH,TYPE,TRAN,LABEL,FSTYPE,MOUNTPOINTS",
                                      "--tree"], timeout=4)
     device = usb_device(json.loads(disks)["blockdevices"])
@@ -144,6 +169,7 @@ def from_usb():
         subprocess.run(["mount", "-t", "vfat", "-o", "ro,nosuid,nodev,noexec", device, folder],
                        check=True, timeout=6)
         try:
+            verify_medium(folder, filename[:-7], digest)
             with os.fdopen(os.open(Path(folder) / filename, os.O_RDONLY | os.O_NOFOLLOW), "rb") as source:
                 data = source.read(LIMIT+1)
         finally:
@@ -181,7 +207,8 @@ def watch():
     while True:
         if button.pressed(int(channels[0].read_text()), time.monotonic()):
             try:
-                from_usb()
+                with usb_window():
+                    from_usb()
             except (OSError, ValueError, subprocess.SubprocessError):
                 logging.warning("CERT import failed. Check USB drive and site configuration.")
         time.sleep(.1)
@@ -203,6 +230,30 @@ def pin_record(pin, salt=None):
         raise ValueError("Invalid Player PIN.")
     salt = salt or secrets.token_bytes(16)
     return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", pin, salt, 600000).hex()
+
+
+def web_record(password, salt=None):
+    if not re.fullmatch(b"[!-~]{16,96}", password):
+        raise ValueError("Invalid web password.")
+    salt = salt or secrets.token_bytes(16)
+    return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", password, salt, 600000).hex()
+
+
+def enroll_web():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise SystemExit("Open a maintenance terminal first.")
+    path = PIN_FILE.with_name("fluxo-r1-web")
+    password = getpass.getpass("Neues separates Web-Adminpasswort aus Passbolt  ")
+    if password != getpass.getpass("Passwort wiederholen  "):
+        raise SystemExit("Die Eingaben stimmen nicht überein.")
+    record = web_record(password.encode())
+    with path.open("x") as stream:
+        stream.write(record)
+    dropin = Path("/etc/systemd/system/fluxo-r1.service.d/21-web.conf")
+    with dropin.open("x") as stream:
+        stream.write("[Service]\nLoadCredential=player-web:/etc/fluxo-r1-web\n")
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "restart", "fluxo-r1"], check=True)
 
 
 def load_pin():
@@ -264,6 +315,7 @@ class ConfigServer(HTTPServer):
         self.token = secrets.token_urlsafe(32)
         self.record = record
         self.session = None
+        self.admin_until = 0
         self.failures = 0
         self.retry_at = 0
         self.deadline = time.monotonic() + (60 if local else 600)
@@ -333,14 +385,36 @@ class Config(BaseHTTPRequestHandler):
             return self.reply(503, "Check the approved SERVER in setup step 5.")
         if server.local:
             server.deadline = time.monotonic()+180
+        data.pop("url", None)
         server.token = None
         server.session = secrets.token_urlsafe(32)
+        self.reply(200, json.dumps(dict(data, session=server.session)), "application/json")
+
+    def unlock(self, password):
+        server = self.server
+        auth = server.player or server
+        if time.monotonic() < auth.retry_at:
+            return self.reply(429, "Wait before trying again.")
+        record = getattr(auth, "web_record", "")
+        if not re.fullmatch("[0-9a-f]{32}:[0-9a-f]{64}", record):
+            return self.reply(403, "Set the web admin password in the maintenance terminal.")
+        if not re.fullmatch(b"[!-~]{16,96}", password) or not secrets.compare_digest(
+                record, web_record(password, bytes.fromhex(record[:32]))):
+            auth.retry_at = time.monotonic() + 3
+            logging.warning("PLAYER maintenance access denied")
+            return self.reply(403, "Incorrect admin password.")
+        data = config_status()
+        if server.player:
+            data.update(server.player.status())
+        server.session = secrets.token_urlsafe(32)
+        server.admin_until = server.deadline = time.monotonic() + 600
+        logging.info("PLAYER maintenance access granted")
         self.reply(200, json.dumps(dict(data, session=server.session)), "application/json")
 
     def do_POST(self):
         login = self.path in ("/login", "/cancel")
         expected = self.server.token if login else self.server.session
-        if (not self.valid() or not expected or self.path not in ("/enroll", "/login", "/certificate", "/cursor", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
+        if (not self.valid() or not expected or self.path not in ("/unlock", "/enroll", "/login", "/certificate", "/cursor", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
                 or time.monotonic() >= self.server.deadline
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
                 or not secrets.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -355,11 +429,28 @@ class Config(BaseHTTPRequestHandler):
             return self.reply(400, "Incomplete upload.")
         if self.path == "/login":
             return self.login(data)
+        if time.monotonic() >= self.server.deadline:
+            return self.reply(403, "Session expired.")
+        if self.path == "/unlock":
+            try:
+                return self.unlock(data)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                return self.reply(503, "Unable to load the current settings.")
+        admin = time.monotonic() < self.server.admin_until
+        if self.path == "/logout":
+            self.server.session = None
+            self.server.admin_until = self.server.deadline = 0
+            if not self.server.player:
+                return self.reply(200, "{}", "application/json")
+        if not admin and self.path not in ("/logout","/cancel","/play","/reload","/status"):
+            return self.reply(403, "Sign in for maintenance first.")
         if self.path not in ("/certificate","/cursor"):
             if not self.server.player:
                 return self.reply(503, "Start the player first.")
             try:
                 result = self.server.player.action(self.server, self.path, data)
+                if not admin and isinstance(result, dict):
+                    result.pop("url", None)
                 if self.path == "/screenshot":
                     if not result:
                         raise ValueError("No image available.")
@@ -418,6 +509,8 @@ if __name__ == "__main__":
         print(install(sys.stdin.buffer.read(LIMIT+1)), flush=True)
     elif sys.argv[1:] == ["check"]:
         load_pin() if PIN_FILE.exists() else print("Player-PIN beim ersten Aufruf von Menü 6 festlegen.")
+    elif sys.argv[1:] == ["enroll-web"] and os.geteuid() == 0:
+        enroll_web()
     elif sys.argv[1:] == ["enroll"] and os.geteuid() == 0:
         load_pin()
     elif sys.argv[1:] == ["web"] and os.geteuid() != 0:

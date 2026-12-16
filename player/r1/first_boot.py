@@ -77,7 +77,11 @@ def first_login(user, admin_password):
 
 
 def provision(user, answers):
-    admin, key, label, record = answers
+    require(isinstance(answers,list) and len(answers)==5,'Unvollständige Zugangsdaten.')
+    admin, key, label, record, web = answers
+    web_file = PIN_FILE.with_name("fluxo-r1-web")
+    require(re.fullmatch('[a-f0-9]{32}:[a-f0-9]{64}', web) and web != record and not os.path.lexists(web_file),
+            'Web-Adminpasswort fehlt oder wurde bereits eingerichtet.')
     require(re.fullmatch(r'[!-~]{16,96}', admin) and not admin.startswith('-'), 'Ungültiges Wartungspasswort.')
     require(re.fullmatch('[a-f0-9]{32}:[a-f0-9]{64}', record) and not os.path.lexists(PIN_FILE),
             'Player-PIN fehlt oder wurde bereits eingerichtet.')
@@ -97,6 +101,8 @@ def provision(user, answers):
     subprocess.run(['sed', '-i', 's/\\<youyeetoo-r1-v3\\>/' + user + '/g', '/etc/hosts'], check=True)
     with os.fdopen(os.open(PIN_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
         stream.write(record)
+    with os.fdopen(os.open(web_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as stream:
+        stream.write(web)
     if label:
         subprocess.run(['hostnamectl', '--pretty', 'set-hostname', '--', label], check=True)
     require(output('hostname') == user, 'Gerätename wurde nicht übernommen.')

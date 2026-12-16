@@ -32,7 +32,8 @@ $screenshot = ScreenshotRoutes::forPlayer($player);
 $playerConfig = $screenshot === null ? null : substr($screenshot, 0, -strlen('#screenshot'));
 $origin = ScreenshotRoutes::applianceOrigin($server);
 $actor = Signage::mayOperateDevices() ? Signage::userId() : null;
-$grant = $actor === null ? null : Maintenance::target($player);
+$approvalLink = $actor === null ? null : \Systopic\System\Auth\Approval::link();
+$grant = $approvalLink === null ? null : Maintenance::target($player);
 $maintenance = $actor === null || $grant === null ? null : Maintenance::view($player, $actor);
 $displayModes = $seen['display_modes'] ?? [];
 $controls = $grant !== null && ($seen['playback_controls'] ?? false);
@@ -123,6 +124,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
         <?php } ?>
         <?php if ($grant !== null) { ?>
+            <p class="tagsHint">Confirm each action within 40 seconds in <a target="_blank" rel="noopener noreferrer" href="<?= $e($approvalLink) ?>">Trusted devices</a>.</p>
             <div class="cmsBoxActions is-start">
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="screenshot" data-focus-id="maintenance-screenshot"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Take screenshot</span></button>
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="startDemo" data-focus-id="maintenance-start-demo"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start demo</span></button>
@@ -135,7 +137,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             </div>
             <?php if ($maintenance !== null) { ?>
                 <p class="tagsHint" role="status"><?= $e(match ($maintenance['state']) {
-                    'pending' => 'Waiting for the Player. Use Check playback to check again.',
+                    'pending' => 'Waiting for approval or the PLAYER. Use Check playback to check again.',
                     'applied' => isset($maintenance['image']) ? 'Screenshot captured.' : 'The Player applied the change.',
                     'expired' => 'The Player did not confirm the action in time.',
                     default => 'The Player could not apply the action. Check its current settings and try again.',

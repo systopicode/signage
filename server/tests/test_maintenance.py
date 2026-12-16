@@ -32,6 +32,16 @@ def load(name, path):
 
 
 class MaintenanceTest(unittest.TestCase):
+    def test_android_admin_migration(self):
+        update = load("update_player", PLAYER / "update-player.py")
+        with patch.object(update, "output", return_value="no owners") as owners:
+            update.check_admin_migration(75, 76, ("adb",), None)
+            owners.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "managed migration"):
+                update.check_admin_migration(72, 75, ("adb",), None)
+            owners.return_value = "admin=systems.fluxo.player/.FluxoDeviceAdmin,DeviceOwner"
+            update.check_admin_migration(72, 75, ("adb",), None)
+
     def test_pairing_confirms_the_server_before_saving_and_supports_the_legacy_reply(self):
         link = "https://cms.example/signage/hub/v1/#7-" + "a" * 48
         key = "fixture-device-key"
@@ -148,6 +158,7 @@ class MaintenanceTest(unittest.TestCase):
             apk = folder / "release.apk"
             with zipfile.ZipFile(apk, "w") as archive:
                 archive.writestr("classes.dex", b"approved package")
+                archive.writestr("assets/approval-key.txt", "a" * 64)
             tls = SimpleNamespace(get_ca_certs=lambda binary_form: [b"fixture certificate"])
             digest = hashlib.sha256(apk.read_bytes()).hexdigest()
             defaults = {"server": "fluxo-1001", "apk": str(apk.resolve()), "apk_sha256": digest}
@@ -209,6 +220,7 @@ class MaintenanceTest(unittest.TestCase):
                 archive.writestr("classes.dex", b"fixture")
             with zipfile.ZipFile(site, "w") as archive:
                 archive.writestr("res/short.der", b"fixture certificate")
+                archive.writestr("assets/approval-key.txt", "a" * 64)
 
             def read(*command):
                 if command[:2] == ("ssh", "fluxo-1001"):
@@ -234,9 +246,17 @@ class MaintenanceTest(unittest.TestCase):
             generic = Path(work) / "generic.apk"
             with zipfile.ZipFile(apk, "w") as archive:
                 archive.writestr("assets/site-import.txt", host + " " + digest)
+                archive.writestr("assets/approval-key.txt", "a" * 64)
             with zipfile.ZipFile(generic, "w") as archive:
                 archive.writestr("classes.dex", b"fixture")
             setup.check_site_import(apk, host, digest, True)
+            with self.assertRaises(ValueError):
+                setup.check_site_import(generic, host, digest, False)
+            with zipfile.ZipFile(generic, "a") as archive:
+                archive.writestr("assets/approval-key.txt", "b" * 64)
+            with patch.object(update, "site_trust", return_value=(host,digest)):
+                with self.assertRaisesRegex(ValueError,"changed approval key"):
+                    update.verify_site_trust("aapt2",apk,generic,None)
             for args in [(apk, host, "b" * 64), (apk, "fluxo-1002.local", digest), (generic, host, digest)]:
                 with self.assertRaises(ValueError):
                     setup.check_site_import(*args, True)

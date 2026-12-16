@@ -14,6 +14,7 @@ USER = "fluxo-0098"
 BOOT = b"11223344-0000-0000-0000-000000000001"
 NEW = BOOT[:-1] + b"2"
 RECORD = "a"*32 + ":" + "b"*64
+WEB = "c"*32 + ":" + "d"*64
 ADMIN = "a"*23
 KEY = "ssh-ed25519 "+"B"*68
 
@@ -88,7 +89,7 @@ class Guided(unittest.TestCase):
             app.guided(b"fixture")
 
     def test_keys_and_passwords_only_on_input(self):
-        with patch.object(app, "choose_credentials", return_value=(ADMIN,RECORD)), \
+        with patch.object(app, "choose_credentials", return_value=(ADMIN,RECORD,WEB)), \
                 patch.object(app.subprocess, "run") as call:
             call.return_value.returncode = 0
             call.return_value.stdout = BOOT
@@ -101,7 +102,7 @@ class Guided(unittest.TestCase):
             self.assertEqual(len(call.call_args_list),4)
             probe, apply, secure, install = call.call_args_list
             self.assertIn("StrictHostKeyChecking=yes", apply.args[0])
-            self.assertEqual(json.loads(apply.kwargs["input"]),[ADMIN,KEY,"Insel",RECORD])
+            self.assertEqual(json.loads(apply.kwargs["input"]),[ADMIN,KEY,"Insel",RECORD,WEB])
             for c in [secure,install]:
                 self.assertIn("PreferredAuthentications=publickey", c.args[0])
                 self.assertEqual(c.kwargs["input"],(ADMIN+"\n").encode())
@@ -131,7 +132,7 @@ class Guided(unittest.TestCase):
         with patch("builtins.input", side_effect=["e","j"]), \
                 patch.object(app.getpass, "getpass", side_effect=["short",ADMIN,"oops",ADMIN,ADMIN,
                              "001", "１２３４５６", "123456","654321","012345","012345"]):
-            password, record = app.choose_credentials(USER)
+            password, record, web = app.choose_credentials(USER)
             self.assertEqual(password, ADMIN)
             self.assertEqual(record, app.certificate.pin_record(b"012345", bytes.fromhex(record[:32])))
             self.assertNotIn(ADMIN, app.sys.stdout.getvalue())
@@ -141,12 +142,13 @@ class Guided(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, patch.object(board,"PIN_FILE", Path(work)/"pin"), \
                 patch.object(board, "first_login") as login, patch.object(board.subprocess,"run", return_value=Mock(returncode=0)), \
                 patch.object(board,"output",side_effect=["sudo","root P", USER+" P",USER]):
-            board.provision(USER, [ADMIN,KEY,"",RECORD])
+            board.provision(USER, [ADMIN,KEY,"",RECORD,WEB])
             login.assert_called_once_with(USER, ADMIN)
             self.assertEqual(board.PIN_FILE.read_text(), RECORD)
+            self.assertEqual(board.PIN_FILE.with_name("fluxo-r1-web").read_text(), WEB)
             self.assertEqual(board.PIN_FILE.stat().st_mode & 0o777, 0o600)
             with self.assertRaises(SystemExit):
-                board.provision(USER, [ADMIN,KEY,"",RECORD])
+                board.provision(USER, [ADMIN,KEY,"",RECORD,WEB])
 
     def test_resume_preserves_passwords(self):
         with patch("builtins.input", side_effect=["0098","","","j"]), \

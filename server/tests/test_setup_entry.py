@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Entry(unittest.TestCase):
+    def test_project_pin(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run") as run:
+            path = Path(work) / "public.key"
+            args = Namespace(target="fluxo-1002", public_key=path, expected="a"*64, ssh_config=None)
+            for value in ("b"*64, "0"*64, "not a key"):
+                path.write_text(value)
+                with self.assertRaises(ValueError):
+                    setup.trust_project(args)
+            run.assert_not_called()
+            path.write_text(args.expected)
+            setup.trust_project(args)
+            command = run.call_args.args[0]
+            self.assertIn("StrictHostKeyChecking=yes", command)
+            self.assertIn("/etc/fluxo-approval.pub", command[-1])
+            self.assertNotIn(str(path), command[-1])
+
     def test_device_menu(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)

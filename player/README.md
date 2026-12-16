@@ -18,6 +18,8 @@ Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID
 
 ## Android
 
+[Projektfreigabe und Wartungszugang](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) vor dem Wechsel prüfen. Die universelle APK 0.1.74 ist für den Standalone-Betrieb. Für verwaltete Installationen eine passende Standort-APK mit dem geprüften Projektschlüssel bauen. Ältere Geräte ohne Device Owner vor der Migration einzeln prüfen.
+
 Das Büroprofil setzt auf verwalteten Geräten beim ersten App-Start und nach dem Drehen ein zentriertes Fluxo-Hintergrundbild. Es wird aus dem Vektorlogo für die sichtbare Fläche erzeugt, bei 16:9 mit 3840 × 2160 oder 2160 × 3840 Pixeln. Auf privaten Geräten ohne Geräteverwaltung bleibt der Hintergrund unverändert. Android steuert den ersten System-Splash. Während die Demo oder die konfigurierte Wiedergabe lädt, zeigt der Player das skalierte Logo. Hersteller-Bootlogo und Android-Bootanimation bleiben unverändert.
 
 Für die Grundausspielung genügt der Browser auf dem Player-Gerät. Dort
@@ -208,9 +210,8 @@ richtet das HTTPS-Webinterface ein und trägt den Player in der Server-Config ei
    mehrere angeschlossen sind. Der Assistent registriert den Player und
    prüft, ob der Link bis zur PIN-Anmeldung funktioniert. Wenn der SERVER
    nach seinem Gerätepasswort fragt, dieses im Starter eingeben.
-3. **Player öffnen.** Beim ersten Start fragt der Android-Launcher, ob
-   **fluxo PLAYER** zum Startbildschirm hinzugefügt werden soll. Den Dialog
-   einmal am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
+3. **Player öffnen.** Die Einrichtung öffnet sich direkt. Optional unten
+   **Add to home screen** wählen und die Verknüpfung am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
    Wenn Android einen Vollbildhinweis anzeigt, diesen bei der Einrichtung am

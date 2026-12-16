@@ -29,6 +29,10 @@
 <div class="actions"><button class="primary" data-action="play">Start playback</button>
 <button data-action="reload">Reload page</button></div><p role="status" hidden></p>
 </section>
+<section id="admin-access"><h2>Maintenance</h2>
+<form id="unlock"><label>Web admin password<input id="admin-password" type="password" maxlength="96" required autocomplete="current-password"></label>
+<button class="primary">Unlock for 10 minutes</button><p role="status" hidden></p></form></section>
+<div id="restricted" hidden>
 <section id="pair-player" hidden><h2>Connect player</h2>
 <p>Enter the code in the CMS or Server Config. Confirmation switches playback to the CMS.</p>
 <button class="primary" id="enroll">Show code on PLAYER</button><p role="status" hidden></p></section>
@@ -69,6 +73,6 @@
 <code class="certificate-hash" id="digest"></code>
 <label><span id="filename"></span><input type="file" accept=".crt,.pem,.cer" required></label>
 <button class="primary">Verify and import</button><p role="status" hidden></p></form></section>
-</div></details></div>
+</div></details></div></div>
 <p id="notice" role="status" hidden></p>
 </main><footer>© 2026 systopic GmbH · fluxo.systems · __VERSION__</footer></body></html>

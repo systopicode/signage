@@ -1,2 +1,2 @@
 """fluxo SERVER für Debian auf dem SERVER."""
-__version__ = "0.1.64"
+__version__ = "0.1.66"

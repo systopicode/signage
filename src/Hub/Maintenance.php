@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage\Hub;
 
 use RuntimeException;
+use Systopic\System\Auth\Approval;
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Files;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -99,9 +100,10 @@ final class Maintenance
             }
             $id = bin2hex(random_bytes(16));
             $expires = min($now + self::ORDER_SECONDS, $grant['until']);
-            $payload = json_encode(['id' => $id, 'server' => (int) $server->id, 'device' => $grant['player'],
+            $payload = json_encode(['purpose' => 'signage.maintenance', 'actor' => $actor, 'id' => $id, 'server' => (int) $server->id, 'device' => $grant['player'],
                 'target' => hash('sha256', (string) $player->key), 'grant' => $grant['id'], 'action' => $action,
                 'parameters' => (object) $parameters, 'issued' => $now, 'expires' => $expires], JSON_THROW_ON_ERROR);
+            Approval::submit($payload);
             self::save($dir, ['id' => $id, 'player' => (int) $player->id, 'actor' => $actor, 'action' => $action,
                 'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,
                 'order' => ['payload' => base64_encode($payload), 'signature' => bin2hex(sodium_crypto_sign_detached($payload, $secret))]]);
@@ -121,7 +123,14 @@ final class Maintenance
                 if (is_file("$dir/request.json")) unlink("$dir/request.json");
                 return null;
             }
-            return $request['state'] === 'pending' && $request['expires'] > time() ? $request['order'] : null;
+            if ($request['state'] !== 'pending' || $request['expires'] <= time()) return null;
+            $order = $request['order'];
+            try {
+                $proof = Approval::proof(base64_decode($order['payload'], true));
+            } catch (\RuntimeException | \JsonException) {
+                return null;
+            }
+            return $proof === null ? null : $order + ['approval' => $proof];
         });
     }
 

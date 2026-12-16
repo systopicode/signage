@@ -1,5 +1,7 @@
 """Exportiert das öffentliche Zertifikat und bereitet USB-Sticks vor."""
 import contextlib
+import hashlib
+import ssl
 import json
 import logging
 import os
@@ -9,7 +11,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import host
+from . import host, usb_policy
+from .assignment_key import PUBLIC_KEY as CERT_KEY
 from .media import locked
 
 USB_LOCK = Path("/run/lock/fluxo-usb.lock")
@@ -172,38 +175,47 @@ def export_led():
             logging.warning("Could not restore the normal LED state: %s", exc)
 
 
-def export(prepare=False):
-    with locked(USB_LOCK), export_led():
+CERT_OPENSSL = "/usr/bin/openssl"
+
+
+def verify_medium(root, name, digest):
+    with os.fdopen(os.open(root / "fluxo-cert.sig", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        signature = f.read(65)
+    if len(signature) != 64:
+        raise ValueError("Invalid CERT signature.")
+    with tempfile.TemporaryDirectory() as work:
+        data, sig, key = (Path(work) / x for x in ("request", "signature", "key"))
+        data.write_bytes(f"fluxo-cert-v1 {name} {digest}".encode("ascii"))
+        sig.write_bytes(signature)
+        key.write_bytes(CERT_KEY)
+        subprocess.run([CERT_OPENSSL, "pkeyutl", "-verify", "-rawin", "-pubin",
+                        "-inkey", str(key), "-in", str(data), "-sigfile", str(sig)],
+                       check=True, capture_output=True, timeout=5)
+
+
+def export():
+    with locked(USB_LOCK), export_led(), usb_policy.storage():
         site = host.load_site()
         cert = host.public_ca()
         filename = site.ca_filename
-        if prepare:
-            drives = [disk for disk in block_devices() if disk["type"] == "disk" and disk.get("tran") == "usb"]
-            if len(drives) != 1:
-                raise ValueError("Insert exactly one USB drive before pressing the certificate button.")
-            stick = Path(drives[0]["path"])
-            identity = format_identity(stick)
-            partition = prepare_usb(stick, identity)
-            current, current_seq = format_identity(stick)
-            if current_seq != identity[1] or current["maj:min"] != identity[0]["maj:min"]:
-                raise ValueError("The USB drive changed after formatting.")
         targets = usb_partitions(block_devices())
         if len(targets) != 1:
             raise ValueError(f"Insert exactly one FAT32 USB drive labeled {CERT_LABEL}. "
-                             "Prepare it with sudo fluxo-server format-usb /dev/sdX.")
+                             "Use workshop setup option 6 to sign the site drive.")
         selected = targets[0]
         device = block_device(selected)
-        if prepare and device != partition:
-            raise ValueError("The USB target changed after formatting.")
         verify_fat32(device)
         mountpoint = Path(tempfile.mkdtemp(prefix="fluxo-cert-", dir="/run"))
         mounted = False
-        stage = mountpoint / f".{filename}.tmp"
+        stage = mountpoint / (os.urandom(12).hex() + ".tmp")
         try:
             host.run("mount", "-t", selected["fstype"], "-o",
-                     "nodev,nosuid,noexec,uid=0,gid=0,fmask=0133,dmask=0022",
+                     "ro,nodev,nosuid,noexec,uid=0,gid=0,fmask=0133,dmask=0022",
                      str(device), str(mountpoint))
             mounted = True
+            digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.decode("ascii"))).hexdigest()
+            verify_medium(mountpoint, site.name, digest)
+            host.run("mount", "-o", "remount,rw,nodev,nosuid,noexec", str(mountpoint))
             with stage.open("xb") as stream:
                 stream.write(cert)
                 stream.flush()
@@ -212,8 +224,6 @@ def export(prepare=False):
             host.run("sync", "-f", str(mountpoint))
         finally:
             if mounted:
-                with contextlib.suppress(FileNotFoundError):
-                    stage.unlink()
                 host.run("umount", str(mountpoint))
             mountpoint.rmdir()
     print(f"Wrote {filename}. The USB drive is unmounted.", flush=True)
@@ -252,7 +262,7 @@ def watch():
                 for event in device.read_loop():
                     if event.type == evdev.ecodes.EV_KEY and event.code in wanted and event.value == 1:
                         try:
-                            export(prepare=True)
+                            export()
                         except (OSError, ValueError, subprocess.SubprocessError) as exc:
                             logging.error("Certificate export failed: %s", exc)
         except OSError as exc:

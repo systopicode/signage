@@ -11,6 +11,19 @@ class fs {
     public static string $projectRoot;
     public static function toNative(string $path): string { return $path; }
 }
+if (PHP_SAPI !== 'cli') exit(1);
+// Substitute only the remote approval transport in this standalone fixture.
+final class TestAuthority {
+    public static string $secret;
+    public static string $body;
+    public static function submit(string $body): void { self::$body=$body; }
+    public static function proof(string $body): ?string {
+        if (self::$body!==$body) throw new RuntimeException('Request changed.');
+        return bin2hex(sodium_crypto_sign_detached("fluxo-approval-v1\n".$body,self::$secret));
+    }
+}
+TestAuthority::$secret=sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair());
+class_alias(TestAuthority::class, 'Systopic\\System\\Auth\\Approval');
 require $argv[1];
 fs::$projectRoot = $argv[2];
 if (!mkdir(fs::$projectRoot, 0700)) throw new RuntimeException('Expected a new fixture directory.');
@@ -36,4 +49,4 @@ foreach (['scrollOn', 'scrollOff', 'reload', 'play', 'label', 'display', 'startD
         throw new RuntimeException('Mailbox result isolation or acknowledgement failed.');
     }
 }
-echo json_encode([$window, $orders], JSON_THROW_ON_ERROR);
+echo json_encode([$window, $orders, bin2hex(sodium_crypto_sign_publickey_from_secretkey(TestAuthority::$secret))], JSON_THROW_ON_ERROR);

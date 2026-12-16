@@ -35,6 +35,74 @@ class Factory(unittest.TestCase):
         self.first = office.order("1001","d"*64,"1002","a"*64)
         self.request = dict(device="1002",screen="poll",address="172.27.73.76",fingerprint="a"*64)
 
+    def test_button_export_never_formats(self):
+        import contextlib, hashlib, ssl
+        from fluxo import usb
+        medium = self.base/"media"
+        medium.mkdir()
+        pem = ssl.DER_cert_to_PEM_cert(b"fixture").encode()
+        digest = hashlib.sha256(b"fixture").hexdigest()
+        with patch("os.path.ismount", return_value=True):
+            office.prepare_cert(medium, SITE.name, digest, "openssl", self.base/"factory")
+        modes = []
+        def mount(command,*args):
+            if command == "mount":
+                modes.append(args[args.index("-o")+1])
+                if modes[-1].startswith("remount,"):
+                    return
+                folder.symlink_to(medium)
+            if command == "umount":
+                folder.unlink()
+                folder.mkdir()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(usb.usb_policy, "storage", contextlib.nullcontext))
+            original = tempfile.mkdtemp
+            folder = self.base/"mount"
+            stack.enter_context(patch.multiple(usb, CERT_OPENSSL=shutil.which("openssl"),
+                CERT_KEY=(self.base/"factory.pub").read_bytes(),
+                locked=lambda *_: contextlib.nullcontext(), export_led=contextlib.nullcontext,
+                block_devices=lambda: [], usb_partitions=lambda _: [dict(fstype="vfat")],
+                block_device=lambda _: Path("/dev/fixture"), verify_fat32=lambda _: None,
+                prepare_usb=lambda *_: self.fail("unexpected format")))
+            stack.enter_context(patch.object(usb.tempfile, "mkdtemp", wraps=tempfile.mkdtemp,
+                side_effect=lambda *a, **k: str(folder) if k.get("dir")=="/run" else original(*a, **k)))
+            stack.enter_context(patch.multiple(host, public_ca=lambda:pem, run=mount))
+            (medium/"preserve").write_bytes(b"untouched")
+            usb.export()
+            self.assertEqual((medium/SITE.ca_filename).read_bytes(), pem)
+            (medium/SITE.ca_filename).unlink()
+            (medium/"fluxo-cert.sig").write_bytes(b"x"*64)
+            with self.assertRaises(subprocess.CalledProcessError):
+                usb.export()
+            self.assertEqual([x.split(",")[0] for x in modes], ["ro","remount","ro"])
+            self.assertEqual(modes[1], "remount,rw,nodev,nosuid,noexec")
+            self.assertFalse((medium/SITE.ca_filename).exists())
+            self.assertEqual((medium/"preserve").read_bytes(),b"untouched")
+
+    def test_cert_media(self):
+        from fluxo import usb
+        player = runpy.run_path(str(Path(__file__).resolve().parents[2]/"player/r1/certificate.py"))
+        verify = player["verify_medium"]
+        self.assertEqual(player["CERT_KEY"], usb.CERT_KEY)
+        key = (self.base/"factory.pub").read_bytes()
+        with patch("os.path.ismount", return_value=True):
+            office.prepare_cert(self.base, SITE.name, "d"*64, "openssl", self.base/"factory")
+            with self.assertRaises(FileExistsError):
+                office.prepare_cert(self.base, SITE.name, "d"*64, "openssl", self.base/"factory")
+        for check in [usb.verify_medium, verify]:
+            with patch.dict(check.__globals__, CERT_OPENSSL=shutil.which("openssl"), CERT_KEY=key):
+                check(self.base, SITE.name, "d"*64)
+                for name, digest in [("fluxo-1002","d"*64), (SITE.name, "e"*64)]:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        check(self.base, name, digest)
+        proof = self.base/"fluxo-cert.sig"
+        proof.write_bytes(proof.read_bytes()+b"x")
+        for check in [usb.verify_medium, verify]:
+            with self.assertRaises(ValueError):
+                check(self.base, SITE.name, "d"*64)
+            with self.assertRaises(FileNotFoundError):
+                check(self.base/"missing", SITE.name, "d"*64)
+
     def issue(self, row, key="factory"):
         path = self.base/"assignment.json"
         sig = office.sign("openssl",self.base/key,path,row)

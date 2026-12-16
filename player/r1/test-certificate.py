@@ -45,6 +45,20 @@ class Certificates(unittest.TestCase):
                 self.assertNotIn("host", json.loads(data))
                 session = json.loads(data)["session"]
                 self.assertNotEqual(token, session)
+                self.assertNotIn("url",json.loads(data))
+                for path in ("/save","/output","/cursor","/certificate","/screenshot","/demo","/enroll"):
+                    self.assertEqual(request(path, session)[0],403)
+                password=b"only-test-fixture-123"
+                self.assertEqual(request("/unlock",session,password)[0],403)
+                server.web_record=cert.web_record(password)
+                self.assertEqual(request("/unlock",session)[0],403)
+                self.assertEqual(request("/unlock",session,password)[0],429)
+                server.retry_at=0
+                code, admin=request("/unlock",session,password)
+                self.assertEqual(code,200)
+                self.assertEqual(request("/save",session)[0],403)
+                session=json.loads(admin)["session"]
+                self.assertLessEqual(server.admin_until-cert.time.monotonic(),600)
                 with patch.object(cert, "cursor", return_value=True) as change:
                     self.assertEqual(request("/cursor", token, b"1")[0], 403)
                     self.assertEqual(request("/cursor", session, b"1", "https://invalid.local")[0], 403)
@@ -60,8 +74,10 @@ class Certificates(unittest.TestCase):
                 install.assert_not_called()
                 with patch.object(cert, "SITE", Path(__file__)):
                     self.assertEqual(request("/certificate", session, b"fixture")[0], 200)
-                    server.deadline = 0
+                    server.admin_until = 0
                     self.assertEqual(request("/certificate", session)[0], 403)
+                    self.assertEqual(request("/logout", session)[0], 200)
+                    self.assertEqual(request("/status", session)[0], 403)
                 install.assert_called_once_with(b"fixture")
             finally:
                 server.shutdown()
@@ -125,7 +141,7 @@ class Certificates(unittest.TestCase):
                 calls.clear()
                 mountpoint = Path(work) / "usb"
                 mountpoint.mkdir()
-                with patch.object(cert, "site", return_value=(filename, "", "")), \
+                with patch.object(cert, "verify_medium"), patch.object(cert, "site", return_value=(filename, "", "")), \
                         patch.object(cert.tempfile, "mkdtemp", return_value=str(mountpoint)), \
                         patch.object(cert.subprocess, "check_output", return_value=json.dumps(disks)), \
                         patch.object(cert.subprocess, "run", side_effect=simulate):

@@ -15,6 +15,7 @@ import threading
 import time
 
 import certificate
+import approval
 import device_metrics
 import display
 
@@ -153,13 +154,10 @@ class Link(HTTPServer):
         try:
             conn.request("GET","/.well-known/fluxo-maintenance/"+nonce)
             res=conn.getresponse()
-            data=res.read(2049)
-            if res.status!=200 or len(data)>2048:
+            data=res.read(4097)
+            if res.status!=200 or len(data)>4096:
                 raise ValueError()
-            order=json.loads(data)
-            if not isinstance(order,dict):
-                raise ValueError()
-            return order
+            return approval.verify(json.loads(data), self.device, self.key)
         finally:
             conn.close()
 
@@ -200,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r"ticket=[a-f0-9]{64}",ticket):
                 raise ValueError()
             order=self.server.claim(ticket[7:])
-        except (ValueError,OSError,http.client.HTTPException):
+        except (ValueError,OSError,http.client.HTTPException,subprocess.SubprocessError):
             return self.send_error(403)
         self.request_player(order)
 

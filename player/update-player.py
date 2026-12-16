@@ -74,11 +74,27 @@ def site_trust(binary, apk):
     return hosts[0], fingerprint
 
 
+def approval_key(apk):
+    with zipfile.ZipFile(apk) as archive:
+        name = "assets/approval-key.txt"
+        if name not in archive.namelist():
+            return None
+        if archive.namelist().count(name) != 1 or archive.getinfo(name).file_size != 64:
+            raise ValueError("Invalid project key.")
+        key = archive.read(name)
+        if not re.fullmatch(b"[a-f0-9]{64}", key):
+            raise ValueError("Invalid project key.")
+        return key
+
+
 def verify_site_trust(binary, installed, update, remote):
     old = site_trust(binary, installed)
     new = site_trust(binary, update)
     if old and (not new or new[0] != old[0]):
         raise ValueError(f"The update must keep the private HTTPS trust for {old[0]}.")
+    before, after = approval_key(installed), approval_key(update)
+    if (new and not after) or (before and before != after):
+        raise ValueError("Missing or changed approval key. Verify the project in the workshop.")
     if new and len(new) == 3 and old != new:
         raise ValueError("Prepare the new CA during on-site setup before switching to an import-only release.")
     if new and remote:
@@ -226,6 +242,16 @@ def wait_for_player_contact(remote, player_id, since, expect_cms_page=False):
         time.sleep(3)
 
 
+def check_admin_migration(old_code, new_code, adb, remote):
+    # Existing unprivileged installs cannot provision a missing maintenance credential.
+    if old_code < 75 <= new_code:
+        owners = output(*device_call(adb, remote, "shell", "dpm", "list-owners"))
+        if not any(PACKAGE + "/" in line and "DeviceOwner" in line for line in owners.splitlines()):
+            raise ValueError("Update stopped. This older PLAYER needs a managed migration "
+                             "to retain admin access. Preserve its settings and contact Fluxo.")
+        print("After the update use setup-player.py --provision-admin via local USB for missing admin access.")
+
+
 def check_update(args, adb, remote):
     if output(*device_call(adb, remote, "get-state")).strip() != "device":
         raise ValueError("The selected Android device has not authorized ADB.")
@@ -256,6 +282,7 @@ def check_update(args, adb, remote):
                 raise ValueError("The APK differs from the installed release and has the same version code.")
             print(f"PASS the approved APK with version code {old_code} is already installed.")
             return
+        check_admin_migration(old_code, new_code, adb, remote)
         print(f"PASS approved APK matches the installed signer. Version {old_code} → {new_code}.", flush=True)
         if args.apply:
             watch_player = False

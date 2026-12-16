@@ -5,7 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 fail() { printf 'Stopp – %s\n' "$*" >&2; exit 1; }
 mode=$1
 unit=fluxo-r1
-version='0.1.10'
+version='0.1.12'
 old=fluxo-insel02-test
 [ "$(id -u)" = 0 ] || fail 'Administratorrechte fehlen.'
 grep -qx 'BOARD=youyeetoo-r1-v3' /etc/armbian-release &&
@@ -254,6 +254,9 @@ install -d "/etc/systemd/system/$unit.service.d"
 if [ -f /etc/fluxo-r1-pin ]; then
     printf '%s\n' '[Service]' 'LoadCredential=player-pin:/etc/fluxo-r1-pin' > "/etc/systemd/system/$unit.service.d/20-config.conf"
 fi
+if [ -f /etc/fluxo-r1-web ]; then
+    printf '%s\n' '[Service]' 'LoadCredential=player-web:/etc/fluxo-r1-web' > "/etc/systemd/system/$unit.service.d/21-web.conf"
+fi
 cat > "/etc/systemd/system/$unit.service.d/10-integrity.conf" <<'CHECK'
 [Service]
 ExecStartPre=-/usr/bin/sha256sum --strict -c /etc/fluxo-r1.sha256
@@ -261,11 +264,44 @@ CHECK
 mkdir -p /etc/chromium/policies/managed
 systemctl daemon-reload
 if [ "$mode" = emmc ]; then
+    # Use the distribution's existing Plymouth support only. No custom boot image.
+    splash=no
+    if command -v plymouth-set-default-theme >/dev/null &&
+       [ -f "/boot/initrd.img-$(uname -r)" ] &&
+       compgen -G '/usr/lib/*/plymouth/script.so' >/dev/null; then
+        theme=/usr/share/plymouth/themes/fluxo
+        install -d -m 755 "$theme"
+        install -m 644 "$work/reference/usr/lib/$unit/fluxo.png" "$theme/fluxo.png"
+        cat > "$theme/fluxo.plymouth" <<'PLYMOUTH'
+[Plymouth Theme]
+Name=Fluxo PLAYER
+Description=Fluxo PLAYER startup
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/fluxo
+ScriptFile=/usr/share/plymouth/themes/fluxo/fluxo.script
+PLYMOUTH
+        cat > "$theme/fluxo.script" <<'SCRIPT'
+Window.SetBackgroundTopColor(0.118, 0.224, 0.267);
+Window.SetBackgroundBottomColor(0.118, 0.224, 0.267);
+size = Window.GetWidth();
+if (Window.GetHeight() < size) size = Window.GetHeight();
+image = Image("fluxo.png");
+logo = Sprite(image.Scale(size, size));
+logo.SetX((Window.GetWidth() - size) / 2);
+logo.SetY((Window.GetHeight() - size) / 2);
+SCRIPT
+        plymouth-set-default-theme -R fluxo || fail 'Startlogo konnte nicht eingerichtet werden. Vor dem Neustart das Startabbild prüfen.'
+        splash=yes
+    else
+        echo 'Ohne Plymouth erscheint das Fluxo-Logo beim Grafikstart.'
+    fi
     # Keep console recovery and any existing board options. Replace atomically.
     boot=/boot/armbianEnv.txt
     [ -e "$boot.before-fluxo" ] || cp -p "$boot" "$boot.before-fluxo"
     next=$(mktemp "$boot.XXXXXXXX")
-    awk '
+    awk -v splash="$splash" '
         /^overlays=/ {
             if (++overlays > 1) exit 1
             if ($0 !~ /[= ]panthor-gpu( |$)/) $0 = $0 " panthor-gpu"
@@ -273,13 +309,14 @@ if [ "$mode" = emmc ]; then
         /^extraargs=/ {
             if (++args > 1) exit 1
             if ($0 !~ /[= ]quiet( |$)/) $0 = $0 " quiet"
+            if (splash=="yes" && $0 !~ /[= ]splash( |$)/) $0 = $0 " splash"
             if ($0 !~ /[= ]systemd[.]show_status=/) $0 = $0 " systemd.show_status=error"
             if ($0 !~ /[= ]vt[.]global_cursor_default=/) $0 = $0 " vt.global_cursor_default=0"
         }
         { print }
         END {
             if (!overlays) print "overlays=panthor-gpu"
-            if (!args) print "extraargs=quiet systemd.show_status=error vt.global_cursor_default=0"
+            if (!args) print "extraargs=quiet" (splash=="yes" ? " splash" : "") " systemd.show_status=error vt.global_cursor_default=0"
         }
     ' "$boot" > "$next" || { unlink "$next"; fail 'Doppelte oder ungültige Startparameter.'; }
     chmod 644 "$next"

@@ -22,9 +22,13 @@ internal object PlayerBranding {
     private const val TAG = "FluxoBranding"
     private const val HOME_SHORTCUT = "fluxo-player"
 
+    fun canOfferHomeShortcut(activity: PlayerActivity): Boolean = runCatching {
+        val shortcuts = activity.getSystemService(ShortcutManager::class.java)
+        shortcuts != null && shortcuts.isRequestPinShortcutSupported &&
+            shortcuts.pinnedShortcuts.none { it.id == HOME_SHORTCUT }
+    }.getOrDefault(false)
+
     fun offerHomeShortcut(activity: PlayerActivity) {
-        val preferences = activity.getSharedPreferences("office_branding", Context.MODE_PRIVATE)
-        if (preferences.getBoolean("home_shortcut_requested", false)) return
         val shortcuts = activity.getSystemService(ShortcutManager::class.java) ?: return
         if (!shortcuts.isRequestPinShortcutSupported) return
 
@@ -36,10 +40,7 @@ internal object PlayerBranding {
             .setIntent(launch)
             .build()
         try {
-            if (shortcuts.pinnedShortcuts.any { it.id == HOME_SHORTCUT } ||
-                shortcuts.requestPinShortcut(shortcut, null)) {
-                preferences.edit().putBoolean("home_shortcut_requested", true).apply()
-            }
+            if (canOfferHomeShortcut(activity)) shortcuts.requestPinShortcut(shortcut, null)
         } catch (unavailable: IllegalStateException) {
             Log.w(TAG, "Launcher shortcut requires an unlocked foreground activity", unavailable)
         }

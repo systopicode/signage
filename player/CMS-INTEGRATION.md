@@ -3,6 +3,8 @@
 [Werksfreigabe und Gerätetausch](../EINRICHTUNG.md) · Neue isolierte Standorte nutzen die signierte Zuordnung. Ein Ersatzgerät erhält eine eigene ID und eine separate CMS-Zuweisung. Der Einmalcode gilt nur für Bestandsstandorte ohne Werksfreigabe.
 
 
+Vor der ersten Wartung [Projektfreigaben einrichten](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung). Den öffentlichen Projektschlüssel am SERVER und Ubuntu-PLAYER hinterlegen und in die Android-Standort-APK einbinden. Die universelle APK enthält keinen Projektschlüssel. Die Geräte-PIN allein erlaubt keine Administration.
+
 Der SERVER verbindet sich ausgehend über geprüftes HTTPS mit dem CMS-Hub. Der
 Player arbeitet im Standortnetz mit dem SERVER und spielt dessen aktive
 Inhaltsversion ab.

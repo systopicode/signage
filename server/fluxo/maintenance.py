@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import host, player_admin
+from . import approval, host, player_admin
 from .media import atomic_write
 
 MAX_IMAGE = 768 * 1024
@@ -118,7 +118,12 @@ def verified(order, server, window):
             result = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-rawin",
                                      "-inkey", str(folder / "public.der"), "-in", str(folder / "command"),
                                      "-sigfile", str(folder / "signature")], capture_output=True, timeout=3)
-            return command if result.returncode == 0 else None
+            if result.returncode or window["key"] == approval.PUBLIC.read_text().strip():
+                return None
+            envelope = {"payload":payload, "approval":order.get("approval")}
+            if approval.verify(envelope, window["player"]) != command:
+                return None
+            return dict(command, envelope=envelope)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
         return None
 
@@ -148,8 +153,7 @@ def execute(data, command):
         tickets.mkdir(mode=0o755, exist_ok=True)
         nonce = secrets.token_hex(32)
         ticket = tickets / (nonce + ".json")
-        allowed = {key: command[key] for key in ("id", "device", "action", "parameters", "expires")}
-        atomic_write(ticket, json.dumps(allowed), 0o644)
+        atomic_write(ticket, json.dumps(command["envelope"]), 0o644)
         try:
             with closing(player_admin.pinned_connection(address, timeout=15)) as connection:
                 if not player_admin.connect_verified(connection, fingerprint):

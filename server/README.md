@@ -2,6 +2,8 @@
 
 [Einrichtung, Werksfreigabe und Übergabe](../EINRICHTUNG.md)
 
+Für SERVER 0.1.66 vor der ersten CMS-Wartung [Projektfreigabe und Schlüsselzuordnung](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) durchführen. Die Erstfreigabe erfolgt im CMS-Profil. Der SERVER erhält nur den öffentlichen Schlüssel.
+
 Der Installationsassistent richtet einen **SERVER mit Debian 13 Core
 (ARM64)** als fluxo SERVER ein. Nach Geräte-ID und optionalem Namen legt
 er das passende Administratorkonto an. Danach übernimmt er die
@@ -396,9 +398,7 @@ for Player detection, adding another Player and certificate verification.
   mit dem Serverpasswort bestätigen, DHCP erneuern und den Internetzugriff
   testen. Haken entfernen und sofortige Sperre prüfen. Für restriktive
   Standorte die [Standortsperre](SICHERHEITSPRUEFUNG.md#standortsperre) prüfen.
-- Einen entbehrlichen USB-Stick in USB-A stecken und den **Zert-Knopf**
-  drücken. **Jeder Tastendruck löscht alle Partitionen und Daten des Sticks.**
-  Die Box legt eine FAT32-Partition mit dem Namen `fluxo` an und schreibt das öffentliche
+- Den in der Werkstatt unter **6** signierten FLUXO-Stick in USB-A stecken und den **Zert-Knopf** drücken. Die Box prüft die Standortsignatur und schreibt das öffentliche
   Zertifikat als `fluxo-5873-ca.crt` für die Beispiel-ID `5873`.
   Die rote System-LED blinkt schnell während des Exports. Drei deutliche
   rote Pulse nach dem Aushängen zeigen den Erfolg an. Zwei lange Pulse
@@ -432,7 +432,6 @@ Partitionen prüfen. Den USB-Stick vor dem Formatieren aushängen.
 ```sh
 lsblk -o NAME,PATH,SIZE,FSTYPE,TRAN,MOUNTPOINTS
 sudo fluxo-server format-usb /dev/sda
-sudo fluxo-server export-cert
 ```
 
 `/dev/sda` ist ein Beispiel für den gesamten Stick. Die Eingabe
@@ -440,9 +439,7 @@ sudo fluxo-server export-cert
 Der Befehl erzeugt eine FAT32-Partition mit dem Namen `fluxo`.
 `export-cert` schreibt die öffentliche CA-Datei auf einen vorbereiteten
 Stick, wenn du am Terminal gezielt ohne weitere Formatierung exportieren
-möchtest. Bereits vorbereitete Sticks mit dem früheren Namen `FLUXO`
-funktionieren weiter. Über den Zertifikatstaster wird der Stick bei jedem Tastendruck
-neu vorbereitet. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
+möchtest. Vor dem ersten Export den Stick am Bürorechner mit Option **6** signieren. Auch nach einer Formatierung ist eine neue Freigabe nötig. Die Box verarbeitet jeweils nur ein ausgehängtes USB-Gerät.
 
 ### Deliver content on the SERVER
 

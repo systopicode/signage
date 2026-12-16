@@ -24,20 +24,20 @@ Im vorbereiteten Mac-Ordner **Fluxo einrichten.command** öffnen. Für einen Sta
 |---|---|---|
 | Erstzugang | Am WAN-Anschluss über `pi` mit dem Werkspasswort `pi` | Über LAN als `root` mit dem Armbian-Startpasswort `1234` |
 | ID und Name | Vier Ziffern und optionaler Name im Server-Assistenten | Vier Ziffern und optionaler Name im Mac-Assistenten |
-| Wartung | Passwortvorschlag auf Wunsch anzeigen, Passwort zweimal eingeben, öffentlichen Schlüssel einfügen | **Enter** schlägt Passwort und achtstellige PIN vor. **E** erlaubt eigene Eingaben. Der Mac übernimmt den öffentlichen Schlüssel. |
+| Wartung | Passwortvorschlag auf Wunsch anzeigen, Passwort zweimal eingeben, öffentlichen Schlüssel einfügen | **Enter** schlägt Wartungspasswort und achtstellige PIN vor. Das separate Web-Adminpasswort wird automatisch vorgeschlagen. **E** erlaubt eigene Eingaben. Der Mac übernimmt den öffentlichen Schlüssel. |
 | Zugang prüfen | In einem zweiten Terminal Anmeldung mit Schlüssel und sudo testen. Erst nach der Erfolgsmeldung bestätigen. | Der Assistent prüft Schlüssel und sudo vor und nach der SSH-Umstellung. Danach sperrt er das Root-Passwort. |
 | Webzugang | Eigenes Passwort für **Server Config** bei der ersten Einrichtung sichern | **Player-PIN** mit 6 bis 10 Ziffern für **Player Config**. Im PLAYER-Menü **6** wählen und den lokalen Link öffnen. |
 
 In Passbolt unter der jeweiligen Geräte-ID das Wartungspasswort für Konsole und sudo und den separaten Webzugang sichern. Ins Geräteverzeichnis gehören nur Tresorverweis und öffentliche Geräteangaben. Keine Passwörter, PINs, privaten Schlüssel, Kopplungslinks oder temporären Anmeldelinks eintragen.
 
-**Android mit SERVER** benötigt das Office-Profil des Standorts. Den Einrichtungscode des Assistenten für die Ersteinrichtung verwenden. Am Gerät ID, Namen und PIN setzen und die manuelle Start-URL leer lassen. PIN in Passbolt sichern. Für CERT die zum SERVER passende Standort-APK auswählen. USB-Debugging nach der Abnahme deaktivieren.
+**Android mit SERVER** benötigt das Office-Profil des Standorts. Den Einrichtungscode des Assistenten für die Ersteinrichtung verwenden. Am Gerät ID, Namen, PIN und separates Web-Adminpasswort setzen und die manuelle Start-URL leer lassen. PIN in Passbolt sichern. Für CERT die zum SERVER passende Standort-APK auswählen. USB-Debugging nach der Abnahme deaktivieren.
 
-**Android ohne SERVER** über Menü **4** oder `setup-player.sh --standalone` bzw. `setup-player.cmd --standalone` installieren. Genau ein freigegebenes USB-Gerät anschließen. ID, PIN und externe HTTPS-Adresse am Gerät eintragen. Diese Installation hat keine SERVER-Netztrennung, kein verwaltetes VPN, keinen Device Owner und keine direkte CMS-Kopplung. USB-Debugging danach deaktivieren.
+**Android ohne SERVER** über Menü **4** oder `setup-player.sh --standalone` bzw. `setup-player.cmd --standalone` installieren. Genau ein freigegebenes USB-Gerät anschließen. ID, PIN, Web-Adminpasswort und externe HTTPS-Adresse am Gerät eintragen. Diese Installation hat keine SERVER-Netztrennung, kein verwaltetes VPN, keinen Device Owner und keine direkte CMS-Kopplung. USB-Debugging danach deaktivieren.
 
 ## 4. Standort verbinden und prüfen
 
 - **SERVER** – Netzwerk und WireGuard prüfen. Server Config öffnen und die CMS-Verbindung herstellen. Die kopierbare Übergabe enthält unter anderem den öffentlichen SSH-Fingerabdruck und den SHA-256-Fingerabdruck der Standort-CA. Später über `sudo fluxo-server handover` wieder anzeigen.
-- **PLAYER mit Ubuntu** – Nach dem Neustart LAN und Strom angeschlossen lassen. Die Geräteübergabe erscheint nach den technischen Prüfungen. Bei Bedarf mit **4** wiederholen. Über **5** den SERVER bestätigen und den Fingerabdruck abgleichen. Bei manueller Nachinstallation über **6** mit der PIN anmelden und die öffentliche CA importieren. Alternativ die CERT-Taste am laufenden Gerät mit vorbereitetem Stick verwenden. **Der USB-Export am SERVER löscht den Stick.**
+- **PLAYER mit Ubuntu** – Nach dem Neustart LAN und Strom angeschlossen lassen. Die Geräteübergabe erscheint nach den technischen Prüfungen. Bei Bedarf mit **4** wiederholen. Über **5** den SERVER bestätigen und den Fingerabdruck abgleichen. Bei manueller Nachinstallation über **6** mit der PIN anmelden und die öffentliche CA importieren. Alternativ die CERT-Taste am laufenden Gerät mit vorbereitetem Stick verwenden. Siehe CERT-Vorbereitung unten.
 - **Android** – Die Verbindung über den SERVER, die Seitenzuweisung im CMS und den tatsächlichen Inhalt prüfen. Beim Veröffentlichen entsteht eine Version für den gesamten Server.
 
 Im PLAYER-Setup die HTTPS-Startseite eingeben. Enter öffnet bei der Ersteinrichtung die lokale Einrichtung. Später unter **6 → Device settings** die Start-URL ändern. **Display → Show mouse pointer** ein- und ausschalten. Am Touchscreen siebenmal auf dieselbe Stelle tippen und mit der Geräte-PIN anmelden. Dafür ist keine SERVER-Verbindung nötig. Bei älteren eingerichteten Ubuntu-Geräten zuerst **U** im [PLAYER-Assistenten](player/r1/EINRICHTUNG.md) wählen. Der laufende Dienst bestätigt noch kein sichtbares Bild. Am Monitor zweimal Start, Touch-Scrollen, Kapitelwahl und Film prüfen. Die vollständige Standortabnahme einschließlich Ausfalltest steht noch aus.
@@ -74,7 +74,7 @@ Fehlt der Code, zuerst Standortzertifikat, Geräte-ID und Netzwerk prüfen. Alte
 
 ### Android aktualisieren
 
-Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-0.1.71.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
+Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-0.1.74.apk --serial GERÄT` ausführen, unter Windows mit `py -3` beginnen. Android SDK mit adb, aapt2 und apksigner bereithalten. Für Standortgeräte die passende Standortdatei einsetzen. Erst nach erfolgreicher Prüfung mit `--apply` wiederholen. Danach ID, PIN, Startseite und gegebenenfalls CMS-Status prüfen.
 
 ### SERVER vom CMS trennen und erneut koppeln
 
@@ -98,3 +98,45 @@ anderen Projekt oder SERVER-Eintrag erfordert eine getrennte Inhaltsmigration.
 - Internetfreigabe am Mac nach dem Test wieder ausschalten. Für externe Startseiten weiterhin Internet am PLAYER bereitstellen.
 
 Die Einzelheiten stehen in den Anleitungen für [SERVER](server/README.md), [PLAYER mit Ubuntu](player/r1/EINRICHTUNG.md) und [Android](player/README.md).
+
+### USB-Anschlüsse in der Werkstatt einrichten
+Vor der Umstellung über die eingebaute LAN-Schnittstelle anmelden. Eine USB-Netzwerkkarte oder USB-Tastatur kann beim Aktivieren der Regeln ausfallen. Bestehende eigene USBGuard-Regeln vorab prüfen. Fluxo verwendet eine eigene Regeldatei. Nur mit funktionierendem Wartungszugang über LAN fortfahren.
+
+1. Auf den Linux-Geräten USBGuard installieren (sudo apt-get install usbguard). Auf dem SERVER sudo python3 -I /usr/local/lib/fluxo-server/fluxo/usb_policy.py aufrufen. Der SERVER sperrt externe Geräte.
+2. Am Linux-PLAYER nur bekannte Geräte anschließen und sudo python3 -I /usr/lib/fluxo-r1/usb_policy.py starten. Anschluss und Gerät abgleichen. Nummern der benötigten Eingabegeräte und gegebenenfalls vorgeschalteten Hubs eingeben. Die Auswahl ersetzt die bisherige Liste. Zum Entziehen denselben Befehl erneut ausführen und die Nummer weglassen.
+3. Regeln prüfen und mit APPLY übernehmen. Mit sudo usbguard list-devices und nach Neustart kontrollieren. Bei einem Geräte- oder Anschlusswechsel neu zuordnen. USB-Kennungen lassen sich nachbilden. Die Regel ist kein kryptografischer Identitätsnachweis.
+4. CERT erlaubt vorübergehend genau einen reinen USB-Massenspeicher (08:06:50). Die Sperre wird nach dem Vorgang wieder gesetzt. Ein separater Timer fordert sie nach 115 Sekunden an. Ohne eingerichtete Richtlinie bleibt die Linux-CERT-Funktion gesperrt. Android prüft die Standortsignatur beim Import, die APK allein kontrolliert keine physischen USB-Anschlüsse.
+
+### CERT-Stick bei der SERVER-Einrichtung
+Erst SERVER und PLAYER auf die Version mit signierter CERT-Freigabe aktualisieren, einschließlich des separaten Importdienstes. Bei älteren SERVER-Versionen löscht der Taster den Stick!
+
+1. Einen eigenen FAT32-Stick mit einer Partition namens FLUXO am Bürorechner einhängen. Den SSH-Alias des SERVER und den SHA-256-Fingerabdruck aus der Übergabe bereithalten.
+2. Im Hauptmenü **6** wählen oder im Paketordner unter Windows mit py -3 server/assign-screen.py --cert, unter macOS und Ubuntu mit python3 server/assign-screen.py --cert starten. SERVER-ID und Laufwerk angeben. Fingerabdruck vergleichen und mit dem Werksfreigabeschlüssel signieren.
+3. Der Assistent schreibt nur die Datei fluxo-cert.sig. Eine vorhandene Datei wird nicht ersetzt. Die Freigabe ist kopierbar und gilt für diese SERVER-ID und diese CA. Nach CA-Wechsel einen neuen Stick vorbereiten.
+4. Stick auswerfen und am SERVER CERT drücken, sobald der Stick eingesteckt ist. Drei LED-Pulse abwarten. Am vorbereiteten PLAYER den Stick einstecken und CERT drücken. Status in Player Config prüfen. Bei Android ohne Ed25519-Unterstützung den authentifizierten Upload verwenden.
+
+### Projektfreigaben für Wartung und Veröffentlichung
+
+1. Vor dem Update die integrierte Freigabe nach `system/approvals/README.md` vorbereiten. Im gewählten CMS-Profil unter **Security → Set up approvals** die private Aktivierungsdatei auswählen und den ersten Browser per Passkey registrieren. Die Systemuhren synchronisieren.
+2. Den öffentlichen Ed25519-Projektschlüssel aus der Aktivierungsansicht über einen unabhängigen Kanal abgleichen. Auf SERVER und Linux-PLAYER als `/etc/fluxo-approval.pub` mit Eigentümer root und Modus 0644 ablegen. Die Datei enthält ausschließlich 64 kleine Hexzeichen und optional einen Zeilenumbruch. CMS und Geräte müssen denselben öffentlichen Schlüssel verwenden. Für jedes Gerät `python3 server/setup-host.py trust-project SSH_ALIAS public.key --expected SCHLÜSSEL` verwenden. Der private Schlüssel verbleibt auf dem Host. Werksfreigabe und Paketsignatur behalten eigene Schlüssel.
+3. Für Android den öffentlichen Schlüssel beim Bau der Projekt-APK mit `-PfluxoApprovalKey=<64 kleine Hexzeichen>` setzen. Bei Schlüsselwechsel alle Geräte koordiniert aktualisieren und die APK neu bauen. Ohne gültigen Schlüssel sind die signaturpflichtigen Aufträge gesperrt.
+4. Unter **Profil → Security → Manage approvals** die Freigabeansicht öffnen. Erst dann einen Auftrag starten und dort Ziel, Aktion und Parameter prüfen. Wartungsaufträge gelten höchstens 40 Sekunden, Auslieferung und Veröffentlichung zwei Minuten. Nach Ablauf neu anfordern.
+5. Vor Versand im Testnetz eine freigegebene und eine abgelehnte Aktion sowie die Veröffentlichung und den Neustart prüfen. Test ohne Schlüssel an einem separaten Testgerät durchführen. Bei fehlender Freigabe darf der SERVER keine neue Version aktivieren.
+
+## Freigaben und Wartung
+
+Diese Schritte gelten für die geänderten Quellen. Vor Auslieferung die signierten Pakete und die Projektfreigabe am Standort prüfen.
+
+### 3. Vertrauenspersonen im CMS verwalten
+
+- Im Büro pro Projekt ein erstes Konto mit eigenem Passkey, registriertem Browser und dem Recht `trust.manage` im unabhängigen Freigabedienst einrichten. Schreibgruppen, Pflicht zur Freigabe und Benachrichtigungsadressen konfigurieren. Den Mailversand mit `php office.php notify` einrichten. Details und Wiederherstellung stehen im SYSTEM-Paket unter `approvals/README.md`.
+- Neue Personen lassen sich jederzeit ohne Geräteeinrichtung hinzufügen. Im CMS das Konto anlegen oder öffnen und **Manage trust** wählen. Auf der unabhängigen Seite den Projekthost prüfen, unter **Invite a person** die Rechte auswählen und mit Passkey bestätigen. Für reine Entwürfe ist das nicht erforderlich.
+- Die eingeladene Person hat 24 Stunden, um unter **Security → Manage approvals** ihren Browser zu registrieren. Die Berechtigten erhalten eine Benachrichtigung. Eine Person mit Verwaltungsrecht vergleicht die vollständige Browserkennung außerhalb des CMS und bestätigt innerhalb von fünf Minuten mit dem eigenen Passkey. E-Mail und Anmeldecode allein reichen nicht.
+- Bei Austritt im Freigabedienst **Revoke access** wählen und im CMS das Konto sperren. Bereits abgeholte Signaturen bleiben höchstens bis zu ihrem Ablauf gültig. Bei Schlüsselverlust zuerst entziehen und dann neu einladen.
+
+### 4. Wartung am SERVER und PLAYER
+
+- Je Gerät ein eigenes Web-Adminpasswort in Passbolt unter der Geräte-ID sichern. Das Geräteverzeichnis enthält nur den Tresorverweis. Das Linux-Passwort für sudo bleibt getrennt.
+- Am SERVER das bestehende Webpasswort verwenden. Am Linux-PLAYER öffnet die PIN Status und Wiedergabe. Unter **Maintenance** das zusätzliche Passwort eingeben. Auf Android für die Wartung zusammen mit der PIN das Adminpasswort eingeben. Es braucht 16 bis 96 druckbare ASCII-Zeichen ohne Leerzeichen. Eine Wartungssitzung dauert höchstens zehn Minuten. Danach erneut anmelden.
+- Bei bestehenden Linux-Geräten ohne Adminpasswort nach dem Softwareupdate im Wartungsterminal einmalig `sudo python3 -BI /usr/local/lib/fluxo-r1-certificate.py enroll-web` ausführen. Das startet die Wiedergabe neu. Für verwaltete Android-Geräte mit Device Owner über autorisiertes USB-ADB `python3 player/setup-player.py --provision-admin` ausführen. Danach USB-Debugging abschalten. Der Updater stoppt die Migration älterer Installationen ohne Device Owner vor Versionscode 75. Vor dem Update einen Wiederherstellungsweg festlegen. Keine Geräte zurücksetzen.
+- Zur Abnahme ohne Adminpasswort eine Änderung und einen Screenshot versuchen. Beide müssen abgewiesen werden. Anschließend mit Wartungszugang prüfen, abmelden und den Zugriff erneut prüfen. Keine echten Zugangsdaten protokollieren.

@@ -8,16 +8,21 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.2.21"
 }
 
+val approvalKey = providers.gradleProperty("fluxoApprovalKey").orElse("").get()
+
 android {
     namespace = "systems.fluxo.player"
+    buildFeatures { buildConfig = true }
+    require(approvalKey.isEmpty() || approvalKey.matches(Regex("[a-f0-9]{64}")))
     compileSdk = 36
 
     defaultConfig {
         applicationId = "systems.fluxo.player"
+        buildConfigField("String", "APPROVAL_KEY", "\"$approvalKey\"")
         minSdk = 28
         targetSdk = 36
-        versionCode = 72
-        versionName = "0.1.71"
+        versionCode = 75
+        versionName = "0.1.74"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 
@@ -50,6 +55,7 @@ if (siteHost.isPresent != siteCa.isPresent) {
     throw GradleException("Set both fluxoSiteHost and fluxoSiteCa for a site-specific release.")
 }
 if (siteCa.isPresent) {
+    if (approvalKey.isEmpty()) throw GradleException("Provide the project's public approval key with -PfluxoApprovalKey.")
     val hostname = siteHost.get().lowercase()
     val dnsName = Regex("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
     if (hostname.length > 253 || !dnsName.matches(hostname)) {
@@ -60,6 +66,7 @@ if (siteCa.isPresent) {
     val assetsDir = layout.buildDirectory.dir("generated/fluxo-site-ca/release-assets")
     val prepareSiteTrust = tasks.register("prepareSiteTrust") {
         inputs.property("hostname", hostname)
+        inputs.property("approvalKey", approvalKey)
         inputs.property("importOnly", importOnly)
         inputs.file(certificateFile)
         outputs.dir(generated)
@@ -79,6 +86,7 @@ if (siteCa.isPresent) {
             val raw = resources.resolve("raw/fluxo_site_ca.der")
             val hash = assetsDir.get().asFile.resolve("site-import.txt")
             hash.parentFile.mkdirs()
+            hash.parentFile.resolve("approval-key.txt").writeText(approvalKey)
             val digest = MessageDigest.getInstance("SHA-256")
             val anchor = if (importOnly) {
                 raw.delete()

@@ -25,8 +25,8 @@ import flash_r1
 import preflight
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1_0.1.10_arm64.deb"
-PACKAGE_HASH = "528c54169702b9e7822dd75250592208be3fcd32453ef7a15a4c88c8e4593aaf"
+DEB = "fluxo-r1_0.1.12_arm64.deb"
+PACKAGE_HASH = "65ea812f510bd086aad32d0c24915cc7629303d667d5cfdfca5b741604fddae0"
 REFERENCE = "192.168.10.217"
 
 
@@ -97,7 +97,7 @@ def player_address(user):
 def choose_credentials(user):
     print("\n2 · Zugang für " + user)
     print("Wartungspasswort für das Gerät und separate PIN für Player Config.")
-    print("Beides privat in Passbolt sichern. Für Root brauchst du kein Passwort.")
+    print("Zusätzlich erhält Player Config ein eigenes Adminpasswort. Alle drei Einträge privat in Passbolt sichern.")
     choice = input("Enter für Vorschläge oder E für eigene Eingaben  ").strip().lower()
     if choice == "e":
         while True:
@@ -114,15 +114,17 @@ def choose_credentials(user):
         pin = f"{secrets.randbelow(10**8):08d}"
     else:
         raise ValueError("Keine Zugangsdaten gesetzt.")
+    web = secrets.token_urlsafe(18)
     print("\033[?1049h\033[2J\033[H", end="", flush=True)
     try:
         print(f"Fluxo PLAYER · {user} · In Passbolt sichern\n")
         if not choice:
             print(f"Wartungspasswort   {admin}")
             print(f"Player-PIN         {pin}\n")
-        if input("Wartungspasswort und Player-PIN gespeichert? [j/N]  ").strip().lower() not in ("j", "ja"):
+        print(f"Web-Adminpasswort   {web}")
+        if input("Wartungspasswort, PIN und Web-Adminpasswort gespeichert? [j/N]  ").strip().lower() not in ("j", "ja"):
             raise ValueError("Keine Zugangsdaten gesetzt.")
-        return admin, certificate.pin_record(pin.encode())
+        return admin, certificate.pin_record(pin.encode()), certificate.web_record(web.encode())
     finally:
         print("\033[2J\033[H\033[?1049l", end="", flush=True)
 
@@ -213,9 +215,9 @@ def first_login(address, user, label, key):
             probe = [*ssh_options("emmc"), "-M", "-S", socket, "-o", "ControlPersist=10m", "-T"]
             if subprocess.run([*probe, host, command("check")]).returncode:
                 raise ValueError("Der PLAYER ist noch nicht bereit. Es wurde kein Konto angelegt.")
-            admin, record = choose_credentials(user)
+            admin, record, web = choose_credentials(user)
             print("Der PLAYER richtet den Wartungszugang ein. Das kann einige Minuten dauern.", flush=True)
-            data = json.dumps([admin, key, label, record]).encode()
+            data = json.dumps([admin, key, label, record, web]).encode()
             if subprocess.run([*ssh, "-T", host, command("apply")], input=data).returncode:
                 raise ValueError("Erstanmeldung nicht abgeschlossen. Konten prüfen, bevor du fortfährst.")
             return admin
@@ -265,11 +267,15 @@ def valid_boot(value):
 
 INSTALL_CONFIG = """helper=$(mktemp /usr/local/lib/.fluxo-config.XXXXXX)
 trap 'unlink "$helper"' EXIT
+sha256sum --strict --quiet -c /etc/fluxo-r1.sha256
 cp /usr/lib/fluxo-r1/certificate.py "$helper"
 /usr/bin/python3 -BI "$helper" check
 chmod 644 "$helper"
 mv -f "$helper" /usr/local/lib/fluxo-r1-certificate.py
 trap - EXIT
+if [ -f /etc/systemd/system/fluxo-r1-cert.service ]; then
+    systemctl try-restart fluxo-r1-cert.service
+fi
 """
 
 

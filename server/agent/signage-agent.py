@@ -142,9 +142,10 @@ class Agent:
         self.hub = config['hub'].rstrip('/') + '/'
         self.key = config['key']
         self.content_only = bool(config.get('content_only'))
-        if self.content_only and (urllib.parse.urlsplit(self.hub).scheme != 'https' or config.get('insecure')):
+        self.require_approval = self.content_only or bool(config.get('require_approval')) or Path('/etc/fluxo-approval.pub').exists()
+        if self.require_approval and (urllib.parse.urlsplit(self.hub).scheme != 'https' or config.get('insecure')):
             raise ValueError('Production content delivery requires verified HTTPS.')
-        if self.content_only:
+        if self.require_approval:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from fluxo import maintenance, security_log
             self.security_log = security_log
@@ -866,6 +867,45 @@ class Agent:
 
     # ---- the loop ---------------------------------------------------
 
+    def approved_publication(self, answer):
+        envelope = answer.get("publicationApproval")
+        if not envelope:
+            return False
+        from fluxo import approval
+        state = Path(self.data)/"publication-receipt.json"
+        if state.exists():
+            receipt = json.loads(state.read_bytes())
+            if receipt.get("envelope") == envelope:
+                return False
+        else:
+            receipt = {}
+        try:
+            row = approval.signed(envelope)
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            raise HubError("Invalid publication approval") from error
+        now = time.time()
+        number = row.get("version")
+        issued = row.get("issued")
+        expires = row.get("expires")
+        digest = row.get("contentHash")
+        if (row.get("purpose") != "signage.publication" or row.get("action") not in ("publish","deliver")
+                or type(row.get("actor")) is not int or row["actor"]<1
+                or row.get("target") != hashlib.sha256(self.key.encode()).hexdigest()
+                or type(number) is not int or number < 1 or type(issued) is not int or type(expires) is not int
+                or not issued <= now+5 or not now < expires <= issued+120 or issued <= receipt.get("issued",0)
+                or not isinstance(digest,str) or not re.fullmatch("[a-f0-9]{64}",digest)):
+            raise HubError("Publication approval expired or for another SERVER")
+        if number not in self.held():
+            self.stage({"version":number,"contentHash":digest})
+        held = self.manifest(number) or {}
+        if held.get("version")!=number or content_hash(held.get("files") or {})!=digest:
+            raise HubError("Approved file list differs from held version")
+        if row["action"]=="publish" and number!=self.active():
+            self.activate(number)
+        write_json(str(state),{"issued":issued,"envelope":envelope})
+        self.tidy({"deliver":{"version":number}})
+        return True
+
     def round(self):
         answer = self.report()
         if self.content_only:
@@ -884,6 +924,11 @@ class Agent:
         done = len(self.commands['done'])
         self.carry_out(answer.get('commands'))
         changed = len(self.commands['done']) != done
+        if self.require_approval or answer.get('publicationApproval'):
+            if self.approved_publication(answer):
+                self.report()
+            self.error = None
+            return
         deliver = answer.get('deliver')
         if deliver and int(deliver['version']) not in self.held():
             self.stage(deliver)

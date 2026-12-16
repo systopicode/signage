@@ -262,18 +262,27 @@ final class Endpoint
     public static function instructions(Server $server, ?Versions $versions = null): array
     {
         $deliver = $server->deliverVersion;
+        $signed = PublicationApproval::required($server);
+        $proof = $signed && $deliver ? PublicationApproval::proof($server) : null;
+        $activate = $server->activateVersion;
+        if ($signed) {
+            // Legacy agents must not act on an unsigned instruction either.
+            if (!$proof) $deliver = null;
+            if (!$proof || json_decode(base64_decode($proof['payload']),true)['action']!=='publish') $activate = null;
+        }
         return [
             // the versions the hub still has: the agent drops the others it holds
             'versions' => $versions === null ? null : array_map(static fn(Version $v): int => (int) $v->number, $versions->forServer($server)),
             'protocol' => self::PROTOCOL,
             'server' => ['id' => (int) $server->id, 'name' => (string) $server->name],
+            'publicationApproval' => $proof,
             'deliver' => $deliver === null ? null : [
                 'version' => (int) $deliver->number,
                 'contentHash' => (string) $deliver->manifestHash,
                 'files' => (int) $deliver->files,
                 'size' => (int) ($deliver->size?->value ?? 0),
             ],
-            'activate' => $server->activateVersion === null ? null : (int) $server->activateVersion->number,
+            'activate' => $activate === null ? null : (int) $activate->number,
             'poll' => self::POLL,
         ];
     }

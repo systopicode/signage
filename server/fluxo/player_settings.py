@@ -275,10 +275,12 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 return self.reply(502, b"Unexpected Player redirect.")
             headers["Location"] = prefix + location
         cookie = response.getheader("Set-Cookie", "")
-        session = re.fullmatch(r"__Host-fluxo=([a-zA-Z0-9_-]{43}|); Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=(900|0)", cookie)
+        session = re.fullmatch(r"__Host-fluxo=([a-zA-Z0-9_-]{43}|); Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=(600|900|0)", cookie)
         if session is not None:
+            # Older players advertise 15 minutes. Never extend the maintenance window.
+            lifetime = 600 if session[1] and session[2] != "0" else 0
             headers["Set-Cookie"] = (f"{COOKIE}={session[1]}; Path={prefix}/; Secure; HttpOnly; "
-                                     f"SameSite=Strict; Max-Age={session[2]}")
+                                     f"SameSite=Strict; Max-Age={lifetime}")
         if kind == "text/html" and not upstream_prefix:
             def relative(match):
                 target = match[2].decode()
@@ -289,7 +291,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
     def reply(self, status, content, headers=None, kind="text/plain", *, server_page=False, player_prefix=None):
         # Android reports an unsuccessful login with a redirect but no new session.
         failed_login = (status == 303 and self.command == "POST" and self.path.endswith("/login")
-                        and not (headers or {}).get("Set-Cookie", "").endswith("Max-Age=900"))
+                        and not (headers or {}).get("Set-Cookie", "").endswith("Max-Age=600"))
         if status in (401, 403, 429) or failed_login:
             denials.record(self.peer_address(), 401 if failed_login else status)
         self.send_response(status)
