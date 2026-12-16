@@ -223,6 +223,9 @@ final class Endpoint
         }
         if (($fields['contentOnly'] ?? false) && is_array($report['managedPlayers'] ?? null)) {
             $fields['managedPlayers'] = ManagedPlayers::validated($report['managedPlayers']);
+            if (is_array($report['playerHints'] ?? null)) {
+                $fields['playerHints'] = ManagedPlayers::hints($report['playerHints']);
+            }
         }
         if (($fields['contentOnly'] ?? false) && ($routes = ScreenshotRoutes::validate($report['screenshotRoutes'] ?? null)) !== null) {
             $fields['screenshotRoutes'] = $routes;

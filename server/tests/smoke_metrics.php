@@ -19,6 +19,14 @@ $filter = new ReflectionMethod(Endpoint::class, 'reportFields');
 $take = static fn(array $report) => Intake::take(
     $server, $filter->invoke(null, $report), static fn(int $version) => null, [$player], [], new DateTimeImmutable
 );
+$discovery = ['contentOnly' => true, 'managedPlayers' => [],
+    'playerHints' => ['fluxo-1002', 'fluxo-1002', '<script>', '172.27.73.76', ['key' => 'fake']]];
+$take($discovery);
+if (($server->reported['playerHints'] ?? null) !== ['fluxo-1002']
+    || $server->reported['managedPlayers'] !== []
+    || isset($filter->invoke(null, ['contentOnly' => false] + $discovery)['playerHints'])) {
+    throw new RuntimeException('Invalid discovery report');
+}
 $disk = ['total' => 8 << 30, 'used' => 3 << 30, 'free' => 4 << 30];
 $report = [
     'contentOnly' => true, 'overview' => ['usb' => 'Input, Storage', 'memory' => '<html>'], 'integrity' => 'unchanged', 'temperatureC' => 47, 'disk' => ['total' => 100, 'free' => 30],

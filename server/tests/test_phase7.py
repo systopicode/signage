@@ -85,6 +85,7 @@ class Phase7Test(unittest.TestCase):
             self.assertEqual(report["temperatureC"], 47)
             self.assertEqual(report["players"], {})
             self.assertEqual(report["managedPlayers"], {})
+            self.assertNotIn("playerHints", report)
             self.assertIsNone(report["screenshotRoutes"])
 
     def test_appliance_report_reads_active_player_keys_once_and_skips_stale_discovery(self):
@@ -93,6 +94,11 @@ class Phase7Test(unittest.TestCase):
             {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest,
              "temperatureC": 53, "disk": {"total": 100, "used": 35, "free": 60}},
         ]}
+        device = {"address": "172.27.73.76", "dhcp": True, "label": "fluxo-1003"}
+        local["player_admin"][0]["address"] = "172.27.73.75"
+        local["lan_devices"] = [device, device, device | {"label": "fluxo-1001"},
+                                device | {"address": "172.27.73.75", "label": "fluxo-1002"},
+                                device | {"label": "other"}, device | {"label": "fluxo-1004", "dhcp": False}]
         with tempfile.TemporaryDirectory() as work:
             instance = agent.Agent({"hub": "https://127.0.0.1/", "key": "fixture",
                                     "data": work, "content_only": True})
@@ -105,6 +111,9 @@ class Phase7Test(unittest.TestCase):
             player_keys.assert_called_once_with()
             first, second = [call.args[1] for call in request.call_args_list]
             self.assertEqual(first["screenshotRoutes"]["players"], {digest: "1002"})
+            self.assertEqual(first["playerHints"], ["fluxo-1003"])
+            self.assertNotIn("playerHints", second)
+            self.assertEqual(first["managedPlayers"], {})
             self.assertIn("lobby", first["players"])
             self.assertEqual(first["players"]["lobby"]["temperatureC"], 53)
             self.assertEqual(first["players"]["lobby"]["disk"]["used"], 35)

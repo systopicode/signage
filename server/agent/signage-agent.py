@@ -97,7 +97,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENT = '0.7.9'
+AGENT = '0.7.10'
 PROTOCOL = 1
 # the manifest format it takes (src/Export/Manifest.php)
 FORMAT = 2
@@ -257,6 +257,7 @@ class Agent:
             if local is not None and local['lan_mode'] == 'isoliert':
                 # Both reports use the same verified version and key lookup.
                 active_keys = {hashlib.sha256(key.encode()).hexdigest(): key for key in self.player_keys()}
+                body['playerHints'] = self.player_hints(local)
                 body['screenshotRoutes'] = self.screenshot_routes(local, active_keys)
                 body['managedPlayers'], body['players'] = self.managed_players(local, active_keys)
         # short: without the hub the round ends quickly, the players play on
@@ -312,6 +313,25 @@ class Agent:
             return report
         except (OSError, ValueError, KeyError, TypeError):
             return None
+
+    @staticmethod
+    def player_hints(report):
+        """DHCP names are untrusted hints, never identities or control routes."""
+        devices = report.get('lan_devices')
+        if report.get('lan_mode') != 'isoliert' or not isinstance(devices, list):
+            return []
+        known = {p.get('address') for p in report['player_admin'] if isinstance(p, dict)
+                 and isinstance(p.get('address'), str)}
+        hints = set()
+        for device in devices[:256]:
+            if not isinstance(device, dict) or device.get('dhcp') is not True:
+                continue
+            address, label = device.get('address'), device.get('label')
+            if not isinstance(address, str) or address in known or not isinstance(label, str):
+                continue
+            if re.fullmatch(r'fluxo-[0-9]{4}', label) and label[6:] != report['device_id']:
+                hints.add(label)
+        return sorted(hints)[:32]
 
     @staticmethod
     def managed_players(report, active_keys):

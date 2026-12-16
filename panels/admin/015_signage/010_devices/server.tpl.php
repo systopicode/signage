@@ -51,6 +51,8 @@ $unknown = array_values(array_diff(array_filter(
     static fn($k): bool => is_string($k) && preg_match('~^[A-Za-z0-9_-]{4,32}$~D', $k) === 1,
 ), $known));
 $managed = array_diff_key(ManagedPlayers::candidates($server), array_fill_keys($known, true));
+$online = $server->lastSeen !== null && time() - $server->lastSeen->getTimestamp() <= Intake::ONLINE_SECONDS;
+$hints = $online && $server->contentOnly ? ManagedPlayers::hints($server->reported['playerHints'] ?? null) : [];
 $commandButton = static fn(string $command, string $label, string $confirm, string $class = ''): string => sprintf(
     '<button type="button" data-cms-action class="button %s" data-kind="server" data-object_id="%d" data-on_click="userConfirm" data-action="command" data-command="%s" data-confirm="%s"><i class="cmsIcon cmsIcon-%s" aria-hidden="true"></i><span>%s</span></button>',
     $class, (int) $server->id, $command, htmlspecialchars($confirm, ENT_QUOTES),
@@ -103,7 +105,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     </main>
 </section>
 <?php } ?>
-<?php if ((!$canPair && $managed === [] && $unknown === []) || $players !== []) { ?>
+<?php if (!$canPair || $players !== []) { ?>
 <section class="widget is-list" data-kind="server" data-object_id="<?= (int) $server->id ?>">
     <header>
         <h2><?= $players === [] ? 'Connect a player' : 'Players' ?></h2>
@@ -143,12 +145,23 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                 </tbody>
             </table>
         </div>
-    <?php } else { ?>
+    <?php } ?>
+    <?php if (!$canPair) { ?>
         <main>
-            <p class="tagsHint"><?= $server->contentOnly
-                ? 'Turn on the player and connect its network cable to the server’s player network.'
-                : 'Players will appear here when the server finds them.' ?></p>
-            <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-magnifying-glass" aria-hidden="true"></i><span>Check for players</span></button>
+            <?php if ($hints !== []) { ?>
+                <p><strong><?= $e(implode(', ', $hints)) ?></strong> · Unverified</p>
+                <p class="tagsHint">Found on the player network by name. Verify the certificate and register the player before adding it here. For R1, use option C in the installer.</p>
+            <?php } elseif (!$online) { ?>
+                <p class="tagsHint">Waiting for the server to reconnect. Discovery needs a current report.</p>
+            <?php } elseif ($server->contentOnly && !isset($server->reported['playerHints'])) { ?>
+                <p class="tagsHint">Only registered players are reported. Check the player network in Server Config. Discovery by name requires Server 0.1.53 or later on an isolated player network.</p>
+            <?php } elseif ($managed === [] && $unknown === []) { ?>
+                <p class="tagsHint">No new players in the latest report. Connect the player and allow up to a minute for discovery.</p>
+            <?php } ?>
+            <button type="button" class="button" data-cms-action data-on_click="discoverPlayers"><i class="cmsIcon cmsIcon-magnifying-glass" aria-hidden="true"></i><span>Check for players</span></button>
+            <?php if ($this->action === 'discoverPlayers' && $online) { ?>
+                <p class="tagsHint" role="status">Last server report <?= $e(ActivityView::when($server->lastSeen)) ?> · <?= count($hints) ?> unverified · <?= count($managed) + count($unknown) ?> ready to add</p>
+            <?php } ?>
         </main>
     <?php } ?>
 </section>

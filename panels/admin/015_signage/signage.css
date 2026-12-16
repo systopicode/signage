@@ -79,6 +79,17 @@
     .cms .signageHead .signageState { flex-basis: 100%; }
 }
 
+/* Reserve the toggle column even on leaves, including empty spans removed by HTML optimisation. */
+.cms .signageTree nav ul.controlmapNav li > .treeRow {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+}
+.cms .signageTree nav ul.controlmapNav .treeRow > a.label {
+    grid-column: 2;
+}
+body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRow {
+    grid-template-columns: 36px minmax(0, 1fr);
+}
 .cms .signageTree nav ul.controlmapNav li > ul:not(:empty){
     margin-inline-start: 1.25rem;
     border: 0;

@@ -15,7 +15,14 @@
    **Connect to CMS** and submit it. The link can be used once within ten
    minutes. Return to the CMS and choose **Check connection** after the
    appliance confirms the connection.
-4. Connect an office-provisioned Android Player to the isolated Player LAN.
+4. Connect the Android or R1 player to the isolated Player LAN. Select
+   **Check for players** to read the latest report. Allow up to a minute
+   for the next network inventory and CMS report. From Server 0.1.53 the
+   agent also reports up to 32 unverified DHCP names matching `fluxo-####`.
+   A lease may remain after unplugging a device. A name alone grants no
+   access. Verify the player certificate and complete registration first.
+   For an R1, use **C** in setup from a computer with maintenance access
+   to both devices. This switches playback to the CMS after confirmation.
    On the server's CMS page, choose **Add player** under **Discovered players**.
    Choose **Choose a page** next to the newly added player, select the page
    from **Page to display**, and choose **Publish all on this server**. The build includes

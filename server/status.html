@@ -88,6 +88,7 @@
       <h2 id="players">Players</h2>
       <p class="note" id="player-summary">Loading Players …</p>
       <ul class="contacts" id="player-contacts"></ul>
+      <ul class="contacts" id="player-candidates"></ul>
     </section>
     <details>
       <summary>Network and certificate</summary>
@@ -616,6 +617,29 @@
       const verified = new Set((status?.player_admin ?? []).map(player => player.address));
       const access = networkRules.internet;
       const devices = access?.devices || [];
+      const candidates = document.getElementById('player-candidates');
+      candidates.replaceChildren();
+      const pending = new Set();
+      if (status?.lan_mode === 'isoliert' && networkRules.isolated !== false) {
+        const observed = access && !access.stale ? devices : status.lan_devices || [];
+        for (const device of observed) {
+          if (!validIPv4(device.address) || verified.has(device.address) || pending.has(device.address)
+              || device.dhcp !== true || typeof device.label !== 'string'
+              || !/^fluxo-[0-9]{4}$$/.test(device.label) || device.label === 'fluxo-' + status.device_id) continue;
+          pending.add(device.address);
+          const row = document.createElement('li');
+          const name = document.createElement('strong');
+          name.textContent = device.label + ' · ' + device.address;
+          const note = document.createElement('p');
+          note.className = 'note';
+          note.append(badge('Unverified', 'warning'), ' Found by DHCP name. Verify the certificate before registration. For R1, use option C in the installer.');
+          row.append(name, note);
+          candidates.append(row);
+        }
+      }
+      if (pending.size && !contacts.childElementCount) {
+        document.getElementById('player-summary').textContent = 'New devices awaiting verification';
+      }
       const grants = access?.grants || {};
       const available = access?.available || {};
       const keys = new Map(Object.entries(available).map(([key, address]) => [address, key]));
@@ -629,7 +653,7 @@
         name.textContent = device.label || device.address;
         const note = document.createElement('p');
         note.className = 'note';
-        note.textContent = [device.label && device.address, offline ? 'Inactive permission · uncheck to remove'
+        note.textContent = [device.label && device.address, offline ? 'Saved permission · uncheck to remove'
           : !key ? 'Access unavailable' : device.dhcp ? 'DHCP lease' : 'Manual IP · set gateway and public DNS']
           .filter(Boolean).join(' · ');
         identity.append(name, note);
@@ -652,7 +676,13 @@
       if (networkRules.isolated) {
         for (const device of devices) {
           if (!validIPv4(device.address) || verified.has(device.address)) continue;
-          addDevice(device, keys.get(device.address), false);
+          const key = keys.get(device.address);
+          // Keep existing permissions revocable even if a device changes its DHCP name.
+          if (pending.has(device.address)) {
+            if (key && grants[key]) addDevice(device, key, true);
+            continue;
+          }
+          addDevice(device, key, false);
         }
         for (const [key, address] of Object.entries(grants)) {
           if (!available[key] || verified.has(address)) addDevice({address}, key, true);

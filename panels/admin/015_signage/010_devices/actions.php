@@ -207,6 +207,15 @@ switch ($this->action) {
         $this->redraw();
         break;
 
+    case 'discoverPlayers':
+        if ($kind !== 'server' || !$object || $this->kind !== 'server' || $id !== (int) $this->state->id
+            || Pairing::available($object)) {
+            break;
+        }
+        Push::poke($object);
+        $this->redraw();
+        break;
+
     case 'checkStatus':
         if ($kind === 'server' && $object !== null && Pairing::available($object)) {
             \message::info('Still waiting for the server. Check that Server Config says Connected, then try again.');
