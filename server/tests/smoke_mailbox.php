@@ -12,21 +12,35 @@ class fs {
     public static function toNative(string $path): string { return $path; }
 }
 if (PHP_SAPI !== 'cli') exit(1);
-// Substitute only the remote approval transport in this standalone fixture.
-final class TestAuthority {
-    public static string $secret;
-    public static string $body;
-    public static function submit(string $body): void { self::$body=$body; }
-    public static function proof(string $body): ?string {
-        if (self::$body!==$body) throw new RuntimeException('Request changed.');
-        return bin2hex(sodium_crypto_sign_detached("fluxo-approval-v1\n".$body,self::$secret));
+// The only substitute is the signed-in test identity. Use the same authority
+// and request validation as the CMS, with a temporary, local project key.
+final class TestSession {
+    public static function id(): int { return 5; }
+    public static function hasRole(string $role): bool { return $role==='cmsAdmin'; }
+    public static function current(): object {
+        return (object)['id'=>5,'isActive'=>true,'recovery'=>false,'writeGroupIds'=>[]];
     }
 }
-TestAuthority::$secret=sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair());
-class_alias(TestAuthority::class, 'Systopic\\System\\Auth\\Approval');
+class_alias(TestSession::class, 'Systopic\\System\\Auth\\Session');
+putenv('FLUXO_APPROVAL_GROUPS');
 require $argv[1];
 fs::$projectRoot = $argv[2];
 if (!mkdir(fs::$projectRoot, 0700)) throw new RuntimeException('Expected a new fixture directory.');
+$system=dirname((new ReflectionClass(\Systopic\System\Auth\LocalApprovals::class))->getFileName(),3);
+require_once $system.'/approvals/Authority.php';
+$dir=fs::$projectRoot.'/.authority.approvals';
+mkdir($dir,0700);
+$pair=sodium_crypto_sign_keypair();
+$public=bin2hex(sodium_crypto_sign_publickey($pair));
+file_put_contents($dir.'/sign.key',sodium_crypto_sign_secretkey($pair));
+file_put_contents($dir.'/public.key',$public);
+file_put_contents($dir.'/url','https://fixture.invalid/fluxo-approvals/');
+file_put_contents($dir.'/rights.json',json_encode([5=>Maintenance::ACTIONS]));
+$store=new \Systopic\System\Approvals\Authority($dir);
+$store->initializeTrust();
+$device=$store->enroll(5,'test','test','test','test');
+$store->decide(5,'office','approve',$device);
+\Systopic\System\Auth\LocalApprovals::boot(fs::$projectRoot);
 $server = Server::withId(7);
 $player = Player::withId(8);
 $player->server = $server;
@@ -44,9 +58,13 @@ if ($key !== $modes[0]['key'] || Maintenance::matchMode($modes, '1920', '1080', 
 $orders = [];
 foreach (['scrollOn', 'scrollOff', 'reload', 'play', 'label', 'display', 'startDemo', 'endDemo'] as $action) {
     $id = Maintenance::queue($player, 5, $action, $action === 'display' ? ['mode' => $key] : []);
+    if (Maintenance::order($server)!==null) throw new RuntimeException('An unsigned order was delivered.');
+    $pending=$store->listFor(5,$device)['requests'];
+    if (count($pending)!==1) throw new RuntimeException('Expected exactly one pending approval.');
+    $store->decide(5,$device,'sign',$pending[0]['id']);
     $orders[] = Maintenance::order($server);
     if (Maintenance::view($player, 6) !== null || !Maintenance::complete($server, $id, true, '')) {
         throw new RuntimeException('Mailbox result isolation or acknowledgement failed.');
     }
 }
-echo json_encode([$window, $orders, bin2hex(sodium_crypto_sign_publickey_from_secretkey(TestAuthority::$secret))], JSON_THROW_ON_ERROR);
+echo json_encode([$window, $orders, $public], JSON_THROW_ON_ERROR);

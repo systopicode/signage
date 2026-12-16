@@ -129,9 +129,10 @@ Diese Schritte gelten für die geänderten Quellen. Vor Auslieferung die signier
 
 ### 3. Vertrauenspersonen im CMS verwalten
 
-- Im Büro pro Projekt ein erstes Konto mit eigenem Passkey, registriertem Browser und dem Recht `trust.manage` im unabhängigen Freigabedienst einrichten. Schreibgruppen, Pflicht zur Freigabe und Benachrichtigungsadressen konfigurieren. Den Mailversand mit `php office.php notify` einrichten. Details und Wiederherstellung stehen im SYSTEM-Paket unter `approvals/README.md`.
-- Neue Personen lassen sich jederzeit ohne Geräteeinrichtung hinzufügen. Im CMS das Konto anlegen oder öffnen und **Manage trust** wählen. Auf der unabhängigen Seite den Projekthost prüfen, unter **Invite a person** die Rechte auswählen und mit Passkey bestätigen. Für reine Entwürfe ist das nicht erforderlich.
-- Die eingeladene Person hat 24 Stunden, um unter **Security → Manage approvals** ihren Browser zu registrieren. Die Berechtigten erhalten eine Benachrichtigung. Eine Person mit Verwaltungsrecht vergleicht die vollständige Browserkennung außerhalb des CMS und bestätigt innerhalb von fünf Minuten mit dem eigenen Passkey. E-Mail und Anmeldecode allein reichen nicht.
+- Bei der ersten Einrichtung das persönliche Konto im CMS wie oben aktivieren. Für die spätere Verwaltung ist das Recht `trust.manage` nötig. Den optionalen Mailversand mit `php office.php notify` als minütlichen Auftrag einrichten. Details und Wiederherstellung stehen im SYSTEM-Paket unter `approvals/README.md`.
+- Neue Personen lassen sich jederzeit ohne Geräteeinrichtung hinzufügen. Im CMS Konto und Schreibgruppe prüfen. **Manage trust → Open approvals → Invite a person** wählen. Projekthost, Konto-ID und E-Mail prüfen, nur benötigte Rechte auswählen und **Create invitation** per Passkey bestätigen. Für reine Entwürfe ist das nicht erforderlich.
+- Die eingeladene Person hat 24 Stunden, um unter **Security → Manage approvals** ihren Browser zu registrieren. Innerhalb von fünf Minuten die ersten 24 Zeichen der Browserkennung persönlich oder über eine bekannte Telefonnummer vergleichen. Unter **Verify and approve** die letzten acht Zeichen erfragen und eingeben. Mit dem eigenen Passkey bestätigen. Bei Abweichung abbrechen. Nach Freigabe öffnet die eingeladene Person **Open approvals**.
+- Die Ansicht sperrt sich nach knapp fünf Minuten. Mit **Lock** sofort schließen. Eine Ablehnung oder ein abgelaufener Auftrag erfordert eine neue Anfrage.
 - Bei Austritt im Freigabedienst **Revoke access** wählen und im CMS das Konto sperren. Bereits abgeholte Signaturen bleiben höchstens bis zu ihrem Ablauf gültig. Bei Schlüsselverlust zuerst entziehen und dann neu einladen.
 
 ### 4. Wartung am SERVER und PLAYER
