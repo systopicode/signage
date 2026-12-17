@@ -160,15 +160,14 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 }
 .cms .signage cms-live-status > button.transparent{ color: var(--cmsTextColor); }
 .cms .signage cms-live-status > [role=status]{ grid-column: 1 / -1; }
-.cms .signageFlow + .tagsHint{ margin-block: .85rem 0; }
 .cms .signageRetry{
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: .5rem 1rem;
-    margin-block-start: .85rem;
+    gap: .5rem .75rem;
+    margin-block-start: .35rem;
 }
-.cms .signageRetry small{ color: var(--cmsSubText); }
+.cms .signageRetry small{ flex: 1 1 11rem; }
 .cms .signageFlow{
     --route-gap: clamp(4rem, 8cqi, 8rem);
     display: grid;
@@ -195,8 +194,8 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 .cms .signageFlow [data-state="error"]{ --step: var(--cmsError); }
 .cms .signageFlow [data-state="warning"]{ --step: var(--cmsWarning); }
 .cms .signageFlow [data-state="busy"]{ --step: var(--cmsAlias); }
-.cms .signageFlow :is(span, small){ color: var(--cmsSubText); font-size: .85rem; }
-.cms .signageFlow span{ font-weight: 600; }
+.cms .signageFlow :is(li > span, small){ color: var(--cmsSubText); font-size: .85rem; }
+.cms .signageFlow li > span{ font-weight: 600; }
 .cms .signageFlow [data-state="queued"]{ --step: var(--cmsAlias); }
 .cms .signageRoute{
     position: absolute;

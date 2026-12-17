@@ -140,7 +140,7 @@ Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zei
 
 - Bei **Check project key** den öffentlichen Projektschlüssel wie in Schritt 2 prüfen. Eine bestehende abweichende Zuordnung vor Ort klären. Der SERVER übernimmt keinen Schlüssel aus dem CMS-Status.
 - Mit **Publish all on this server** die aktuellen Seiten aller zugewiesenen PLAYER veröffentlichen. Die Passkey-Abfrage bezieht sich auf den SERVER und die konkrete Version. Die Inhalte vorher in Pages ansehen. Bei **Awaiting passkey** lässt sich die Anfrage über **Open approvals** erneut öffnen. Die Freigabe gilt zwei Minuten.
-- Nach Abbruch, Ablauf oder Ablehnung fordert **Retry saved v…** die Freigabe genau dieser gespeicherten Version an. Für spätere Änderungen erneut **Publish all on this server** wählen.
+- Nach Abbruch, Ablauf oder Ablehnung direkt im SERVER-Feld unter **Delivery status** auf **Retry saved v…** klicken. Damit wird dieselbe gespeicherte Version erneut zur Freigabe vorgelegt. Es entsteht kein neuer Build. Für spätere Änderungen erneut **Publish all on this server** wählen.
 - **Delivery status** zeigt den Weg vom CMS über den SERVER zum PLAYER. Der erste Pfeil bewegt sich beim gemeldeten Download. Der zweite zeigt an, dass ein erreichbarer PLAYER noch eine andere Version meldet. Bei reduzierter Bewegung bleiben die Markierungen statisch.
 - In **Server Config** das eigene SERVER-Webpasswort beim Verbinden oder Trennen des CMS, Öffnen der Wartung und Freigeben des Internetzugangs erneut eingeben. **End maintenance** schließt den Zugriff sofort. Die PLAYER-PIN gilt nur am PLAYER.
 

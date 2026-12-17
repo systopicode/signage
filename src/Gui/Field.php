@@ -19,7 +19,7 @@ final class Field
     }
 
     /** @param list<array{string,string,string,string,4?:string}> $steps */
-    public static function publication(array $steps, bool $transferring): string
+    public static function publication(array $steps, bool $transferring, string $serverAction = ''): string
     {
         $html = '<ol aria-label="Publication status" class="signageFlow">';
         foreach ($steps as $i => $step) {
@@ -28,7 +28,8 @@ final class Field
             $html .= '<li data-state="' . self::e($tone) . '">'
                 . ($i ? '<i class="signageRoute" aria-hidden="true"></i>' : '')
                 . '<span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
-                . self::e($label) . '</span><strong>' . self::e($value) . '</strong><small>' . self::e($detail) . '</small></li>';
+                . self::e($label) . '</span><strong>' . self::e($value) . '</strong><small>' . self::e($detail) . '</small>'
+                . ($i === 1 ? $serverAction : '') . '</li>';
         }
         return $html . '</ol>';
     }
@@ -36,20 +37,22 @@ final class Field
     public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId): string
     {
         $steps = [$page, ['broadcast', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
-        $html = self::publication($steps, false);
+        $action = '';
         if ($state['retry'] && $mayOperate) {
             $number = (int) $state['next'];
-            $html .= '<div class="signageRetry"><small>Assignments are saved. Retry v'.$number.' as saved, or publish again to include new edits.</small>'
-                .'<button type="button" class="button" data-cms-action'
+            $action = '<div class="signageRetry"><button type="button" class="button submit" data-cms-action'
                 .' data-on_click="retryPublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'
-                .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Retry saved v'.$number.'</span></button></div>';
+                .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Retry saved v'.$number.'</span></button>'
+                .'<small>Reuses the saved build. Later edits are excluded.</small></div>';
         } elseif ($state['status'] === 'pending' && $mayOperate && $state['online']) {
             $url = \Systopic\System\Auth\Approval::reviewUrl();
-            $html .= '<p class="tagsHint" data-awaiting-approval>Confirm the SERVER and version with your passkey within two minutes. '
-                .($url ? '<a href="'.self::e($url).'" target="_blank" rel="noopener noreferrer">Open approvals</a>'
-                       : 'Review requests under Profile → Sign-in &amp; Security.').'</p>';
+            $action = '<div class="signageRetry" data-awaiting-approval>'
+                .($url ? '<a class="button" href="'.self::e($url).'" target="_blank" rel="noopener noreferrer">'
+                    .'<i class="cmsIcon cmsIcon-user-viewfinder" aria-hidden="true"></i><span>Open approvals</span></a>'
+                    .'<small>Confirm this version with your passkey within two minutes.</small>'
+                    : '<small>Review requests under Profile → Sign-in &amp; Security.</small>').'</div>';
         }
-        return $html;
+        return self::publication($steps, false, $action);
     }
 
     public static function selectedPage(array $page): string

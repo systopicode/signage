@@ -158,11 +158,16 @@ try {
         if(state==='cancelled'){
             assert.equal(await p.locator('[data-awaiting-approval]').count(),0);
             await retry.scrollIntoViewIfNeeded();
+            assert.equal(await retry.evaluate(el=>el.closest('li')===document.querySelector('.signageFlow li:nth-child(2)')),true);
+            assert.equal(await retry.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(252, 182, 12)');
+            assert.equal(await retry.evaluate(el=>el.form),null);
+            assert.equal(await retry.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
             await retry.click({trial:true});
             assert(await retry.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
         }else await p.locator('section.signage').evaluate(el=>el.scrollTop=0);
         await p.screenshot({path:out+'/'+state+width+'.png'});
         assert.equal(await retry.count(),['cancelled','expired'].includes(state)?1:0);
+        if(state==='pending')assert.equal(await p.locator('.signageFlow li:nth-child(2) [data-awaiting-approval]').count(),1);
         const arrows=p.locator('.signageRoute');
         assert.equal(await arrows.count(),2);
         assert(await arrows.evaluateAll(els=>els.every(el=>Math.max(el.getBoundingClientRect().width,el.getBoundingClientRect().height)>20)));

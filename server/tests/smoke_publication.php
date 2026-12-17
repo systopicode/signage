@@ -112,7 +112,7 @@ checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
 $render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
     ['monitor-play','PLAYER · Insel 02','Playing v'.$s['active'],'fluxo-1002','done'],$may,1);
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
-checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'publish again to include new edits'), 'saved version retry');
+checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Reuses the saved build'), 'saved version retry');
 $cancelled = array_replace($expired, ['status'=>'cancelled','label'=>'Publication cancelled','note'=>'v9 not published. v8 remains active.']);
 checkPublication(!str_contains($render($cancelled,true),'data-awaiting-approval') && str_contains($render($cancelled,true),'Retry saved v9'), 'cancelled publication can be retried');
 $pending = array_replace($expired, ['status'=>'pending','retry'=>false,'label'=>'v9 awaiting passkey']);
