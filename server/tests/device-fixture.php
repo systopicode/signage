@@ -113,7 +113,7 @@ $update(array_replace($window,['until'=>time()-1]));
 if (Maintenance::target($player)) throw new RuntimeException('Expired grant');
 $server->report=new Text(json_encode(['maintenanceGrant'=>null,'remoteControl'=>array_replace(Maintenance::remote($window),['id'=>bin2hex(random_bytes(16))])]+$report, JSON_THROW_ON_ERROR));
 if (empty(Maintenance::target($player)['routine'])) throw new RuntimeException('Routine controls unavailable');
-foreach (['label'=>[], 'play'=>[], 'reload'=>[], 'display'=>['mode'=>'custom','rotation'=>'1'], 'scrollOn'=>['unexpected'=>1]] as $operation=>$parameters) {
+foreach (['label'=>[], 'display'=>['mode'=>'custom','rotation'=>'1'], 'scrollOn'=>['unexpected'=>1]] as $operation=>$parameters) {
     try {
         Maintenance::queue($player,5,$operation,$parameters);
         throw new LogicException('Routine access exceeded');

@@ -46,14 +46,10 @@ $approvals = Approval::reviewUrl();
                 <?php
                 $operations = ['screenshot'=>['camera','Take screenshot'], 'startDemo'=>['play','Start demo'], 'endDemo'=>['stop','End demo']];
                 if ($controls) $operations += ['play'=>['play','Resume playback'], 'reload'=>['arrows-rotate','Reload']];
-                foreach ($operations as $operation => [$icon,$label]) {
-                    $locked = $routine && in_array($operation, ['play','reload'], true); ?>
-                    <button type="button" class="button<?= $operation==='screenshot' ? ' submit' : '' ?>" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy || $locked ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $locked ? 'lock' : $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
+                foreach ($operations as $operation => [$icon,$label]) { ?>
+                    <button type="button" class="button<?= $operation==='screenshot' ? ' submit' : '' ?>" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
                 <?php } ?>
             </div>
-            <?php if ($routine && $controls) { ?>
-                <p class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> Unlock Resume playback and Reload for 10 minutes in SERVER Config → CMS maintenance.</p>
-            <?php } ?>
             <?php if ($maintenance !== null) { ?>
                 <?php
                 $pending = $maintenance['state'] === 'pending';

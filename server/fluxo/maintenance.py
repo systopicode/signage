@@ -93,7 +93,7 @@ def routine(command, state):
     if command["action"] == "display":
         return (set(params) == {"rotation", "mode"}
                 and params["mode"] == (state.get("preferredDisplayMode") or "auto"))
-    return not params and command["action"] in {"screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff", "pointerOn", "pointerOff"}
+    return not params and command["action"] in {"screenshot", "startDemo", "endDemo", "play", "reload", "scrollOn", "scrollOff", "pointerOn", "pointerOff"}
 
 
 def grant():

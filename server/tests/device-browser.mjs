@@ -225,9 +225,10 @@ try {
         await toggle(kind+'-settings');
     }
     await render('routine');
-    assert.equal(await root.locator('[data-operation]:enabled').count(),5);
+    assert.equal(await root.locator('[data-operation]:enabled').count(),7);
     assert.equal(await root.locator('select[name=mode]').count(),0);
-    for (const action of ['play','reload','label']) assert(await root.locator('[data-operation='+action+']').isDisabled());
+    for (const action of ['play','reload']) assert(await root.locator('[data-operation='+action+']').isEnabled());
+    assert(await root.locator('[data-operation=label]').isDisabled());
     const resolution=root.getByRole('combobox',{name:'Resolution',exact:true});
     const rate=root.getByRole('combobox',{name:'Refresh rate',exact:true});
     const rotation=root.getByRole('combobox',{name:'System rotation',exact:true});

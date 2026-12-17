@@ -37,10 +37,10 @@ class Controls(unittest.TestCase):
             self.assertTrue(maintenance.routine(dict(action=action, parameters={}), state))
 
     def test_routine_scope(self):
-        for action in ("screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff"):
+        for action in ("screenshot", "startDemo", "endDemo", "play", "reload", "scrollOn", "scrollOff"):
             self.assertTrue(maintenance.routine(dict(action=action, parameters={}), {}))
             self.assertFalse(maintenance.routine(dict(action=action, parameters={"url":"unexpected"}), {}))
-        for action in ("label", "play", "reload", "url", "usb"):
+        for action in ("label", "url", "usb"):
             self.assertFalse(maintenance.routine(dict(action=action, parameters={}), {}))
         turn = dict(action="display", parameters=dict(rotation="1", mode="auto"))
         self.assertTrue(maintenance.routine(turn, {}))

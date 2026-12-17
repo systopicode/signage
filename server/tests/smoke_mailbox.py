@@ -106,7 +106,7 @@ def main():
         for order in orders:
             command = maintenance.verified(order, 7, {})
             assert command
-            assert maintenance.routine(command, state) == (command["action"] in {"scrollOn", "scrollOff", "pointerOn", "pointerOff", "startDemo", "endDemo"})
+            assert maintenance.routine(command, state) == (command["action"] in {"scrollOn", "scrollOff", "pointerOn", "pointerOff", "startDemo", "endDemo", "play", "reload"})
         maintenance.control_path().unlink()
         assert not maintenance.verified(orders[0], 7, {})
     print(f"PASS {len(orders)} signed CMS orders + 2 USB passkey orders, acknowledgement, actor, target and signature checks")
