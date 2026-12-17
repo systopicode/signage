@@ -64,7 +64,7 @@ if (isset($changes[$this->action])) {
     if (!\Systopic\System\Auth\Approval::change($this->action==='remove'?'signage.remove':'signage.manage', $target,
         [$this->action,$kind,$id,$parentId,$hubId,$key,$parent?->key,
             $this->action==='confirmPlayer' ? (string) \http::posted('code','') : null])) {
-        $this->updateView('main');
+        $this->redraw();
         return;
     }
 }
@@ -272,7 +272,7 @@ switch ($this->action) {
         if (!\Systopic\System\Auth\Approval::change('signage.manage', [
             'change'=>'Create connection link', 'serverName'=>(string) $object->name, 'serverId'=>$id,
         ], [(string) $object->key])) {
-            $this->updateView('main');
+            $this->redraw();
             return;
         }
         try {
@@ -383,7 +383,7 @@ switch ($this->action) {
         if (in_array($field,['server','hub','endpoint','key','type','autoActivate','contentOnly'],true)
             && !\Systopic\System\Auth\Approval::confirmed('signage.manage',['type'=>$kind,'id'=>$id,'field'=>$field,
                 'value'=>in_array($field,['key','endpoint'],true)?hash('sha256',$value):$value])) {
-            $this->updateView('main');
+            $this->redraw();
             return;
         }
         $folder = $kind === 'server' ? $object->folder : '';
@@ -578,7 +578,7 @@ switch ($this->action) {
         $player = $kind === 'player' ? $object : null;
         if (!\Systopic\System\Auth\Approval::confirmed('signage.command',
             ['server'=>(int)$server->id,'player'=>(int)$player?->id,'command'=>(string)\http::dataset('command','')])) {
-            $this->updateView('main');
+            $this->redraw();
             return;
         }
         $command = CommandOperator::create($server, $player, (string) \http::dataset('command', ''), Signage::userId());

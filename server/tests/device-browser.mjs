@@ -37,6 +37,51 @@ try {
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
     await p.addScriptTag({path:'../system/public/js/gui/tableFit.js'});
     const root=p.locator('.pylonSheetDetail');
+    await p.evaluate(()=>{
+        sys.initEvents=()=>{};
+        sys.lib={getOrCreateNode:()=>({}),add({route},Class){
+            if(route==='core.dom.layer')sys.core.dom={layer:{__class:Class}};
+            else window.renderer=new Class();
+        }};
+    });
+    await p.addScriptTag({path:'../system/public/js/core/domLayer.js'});
+    await p.addScriptTag({path:'../system/lib/class/dom/renderer/domRenderer.js'});
+    for(const kind of ['player','server']){
+        const initial=views[kind+'Initial'], heartbeat=views[kind+'Heartbeat'], unchanged=views[kind+'Unchanged'];
+        assert.equal(heartbeat.data.type,'keep');
+        assert.deepEqual(heartbeat.childLayers.filter(c=>c.data.type!=='keep').map(c=>c.data.viewName),[kind+'Status']);
+        assert(unchanged.childLayers.every(c=>c.data.type==='keep'));
+        await root.evaluate((el,data)=>{
+            const anchor=document.createElement('template');
+            el.replaceChildren(anchor);
+            window.deviceLayer=new sys.core.dom.layer.__class();
+            deviceLayer.createDomObjects(data);
+            deviceLayer.appendDomObjects(anchor);
+            deviceLayer.createChildren(data);
+            document.dispatchEvent(new CustomEvent('cms:rendered'));
+        },initial);
+        const box=root.locator('details[data-advanced_group="'+kind+'-settings"]');
+        const summary=box.locator('summary').first();
+        if(width<1000)await summary.tap();else await summary.click();
+        const field=box.locator('input[data-field="name"]').first();
+        await field.fill('Draft 42');
+        assert(await field.evaluate((input,updates)=>{
+            const top=document.scrollingElement.scrollTop;
+            const metrics=document.querySelector('.signageMetrics');
+            input.setSelectionRange(1,4);
+            for(const data of updates){
+                renderer.updateLayer(data,deviceLayer);
+                document.dispatchEvent(new CustomEvent('cms:rendered'));
+            }
+            return !metrics.isConnected && input.isConnected && input===document.activeElement &&
+                input.closest('details').open && input.value==='Draft 42' && input.selectionStart===1 &&
+                input.selectionEnd===4 && Math.abs(document.scrollingElement.scrollTop-top)<2;
+        },[heartbeat,unchanged]),kind+' Relay keeps the open form, draft, focus, selection and scroll');
+        await box.screenshot({path:out+'/diff-'+kind+width+'.png'});
+        await summary.click();
+        await p.waitForTimeout(50);
+    }
+    console.log('PASS CMS device layer diff',width);
     const render=async name=>{
         await root.evaluate((el,html)=>{el.innerHTML=html},views[name]);
         await root.locator('.tableScroll').evaluateAll(boxes=>boxes.forEach(sys.fitTables.fit));

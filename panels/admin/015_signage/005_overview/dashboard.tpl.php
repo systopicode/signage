@@ -19,7 +19,7 @@ $limit = 4;
 <?php } else { ?>
     <div class="dashFigures">
         <a class="ajax" href="<?= $e($overview) ?>">
-            <i class="cmsIcon cmsIcon-cube" aria-hidden="true"></i>
+            <i class="cmsIcon cmsIcon-sitemap" aria-hidden="true"></i>
             <strong><?= $status->serversOnline ?> / <?= $status->servers ?></strong>
             <span>SERVERS online</span>
         </a>
@@ -63,7 +63,7 @@ $limit = 4;
                 if (isset($data['disk'])) $detail[] = round(100 * $data['disk']['used'] / $data['disk']['total']) . '% disk used';
                 ?>
                 <li><a class="ajax" href="<?= $e($this->deviceLink('server', (int) $server->id) ?: $overview) ?>">
-                    <i class="cmsIcon cmsIcon-cube" aria-hidden="true"></i>
+                    <i class="cmsIcon cmsIcon-sitemap" aria-hidden="true"></i>
                     <span><strong><?= $e($server->name) ?></strong><small><?= $e(implode(' · ', $detail)) ?></small></span>
                 </a></li>
             <?php } ?>

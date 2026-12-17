@@ -12,7 +12,7 @@ $servers = $this->devices->serversOf($hub);
 [, $status] = Signage::status($hub->lastSeen);
 ?>
 <header class="signageHead">
-    <h1><i class="cmsIcon cmsIcon-sitemap"></i><span title="<?= $e($hub->name) ?>"><?= $e($hub->name) ?></span></h1>
+    <h1><i class="cmsIcon cmsIcon-crosshairs"></i><span title="<?= $e($hub->name) ?>"><?= $e($hub->name) ?></span></h1>
     <span class="signageState"><?= Signage::dot($hub->lastSeen) ?><?= $e($status) ?></span>
     <button type="button" data-cms-action class="button icononly" data-kind="hub" data-object_id="<?= (int) $hub->id ?>" data-focus-id="remove-hub-<?= (int) $hub->id ?>"
         <?= $servers !== [] ? 'disabled title="Remove its SERVERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this hub?" title="Remove hub"' ?> aria-label="Remove hub"><i class="cmsIcon cmsIcon-trash"></i></button>

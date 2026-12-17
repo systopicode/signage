@@ -40,10 +40,10 @@ foreach ($devices->hubs as $hub) {
         foreach ($devices->playersOf($server) as $player) {
             $players[] = $row('player', (int) $player->id, $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-monitor-play', (string) $player->name, Signage::playerDot($player));
         }
-        $servers[] = $row('server', (int) $server->id, 'cmsIcon-cube', (string) $server->name, Signage::serverDot($server), $players,
+        $servers[] = $row('server', (int) $server->id, 'cmsIcon-sitemap', (string) $server->name, Signage::serverDot($server), $players,
             in_array((int) $server->id, $this->state->openServers, true));
     }
-    $hubs .= $row('hub', (int) $hub->id, 'cmsIcon-sitemap', (string) $hub->name, Signage::dot($hub->lastSeen), $servers,
+    $hubs .= $row('hub', (int) $hub->id, 'cmsIcon-crosshairs', (string) $hub->name, Signage::dot($hub->lastSeen), $servers,
         !in_array((int) $hub->id, $this->state->closedHubs, true));
 }
 $treeWidth = (int) ($this->state->treeWidth ?? Panel::DEFAULT_TREE_WIDTH);

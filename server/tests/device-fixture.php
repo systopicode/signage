@@ -8,7 +8,7 @@ use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Db\Type\Text;
 
 if (PHP_SAPI !== 'cli') exit(1);
-class http { public static string $root = '/test/', $siteUrl = 'https://fixture.invalid/', $siteRoot = '/test/'; }
+class http { static function put($key) {return null;}  public static string $root = '/test/', $siteUrl = 'https://fixture.invalid/', $siteRoot = '/test/'; }
 class AdminFixture {}
 class ActivityFixture { static function commandsOf(...$args): array { return []; } }
 class_alias(AdminFixture::class, 'Systopic\System\Panels\Root\Admin\Panel');
@@ -17,7 +17,8 @@ ob_start();
 require __DIR__.'/smoke_mailbox.php';
 ob_end_clean();
 require dirname(__DIR__,2).'/panels/admin/015_signage/panel.php';
-$panel = new class {
+require __DIR__.'/device-diff.php';
+$panel = new class extends DeviceDiff {
     public $player, $server, $devices, $pages, $versions, $scope, $action, $screenshotOrder;
     public string $href = '/test/admin/signage/devices/', $advancedGroup = '';
     function render($name): string {
@@ -25,7 +26,11 @@ $panel = new class {
         include dirname(__DIR__,2).'/panels/admin/015_signage/010_devices/'.$name.'.tpl.php';
         return ob_get_clean();
     }
-    function withView($name) {}
+    function withView($name, $render=null) {
+        if ($render && $this->layers) $this->slot($name, $render);
+        elseif ($render) $render($this);
+        elseif (!in_array($name, ['events','denials'], true)) echo $this->render($name);
+    }
     function serversById() { return [7=>$this->server]; }
     function hubsById() { return []; }
     function changes(...$args) { return []; }
@@ -153,6 +158,15 @@ $property->setValue($panel->devices,[7=>[$player]]);
 $server->report=$savedServer;
 $update($window);
 $views['active']=$panel->render('player');
+foreach (['player','server'] as $kind) {
+    $unit = $panel->$kind;
+    $last = $unit->lastSeen;
+    $views[$kind.'Initial'] = $panel->capture($kind);
+    $unit->lastSeen = new DateTimeImmutable('+3 seconds');
+    $views[$kind.'Heartbeat'] = $panel->capture($kind);
+    $views[$kind.'Unchanged'] = $panel->capture($kind);
+    $unit->lastSeen = $last;
+}
 $savedPlayerReport=$player->reported;
 foreach (['normal','right','inverted','left'] as $turn=>$label) {
     $player->report=new Text(json_encode(['rotation'=>$label,'display_rotation'=>$turn]+$savedPlayerReport));

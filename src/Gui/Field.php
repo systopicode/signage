@@ -38,7 +38,7 @@ final class Field
 
     public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId, string $pageAction = ''): string
     {
-        $steps = [$page, ['cube', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
+        $steps = [$page, ['sitemap', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
         $action = '';
         if (!empty($state['canActivate']) && $mayOperate) {
             $number = (int) $state['next'];

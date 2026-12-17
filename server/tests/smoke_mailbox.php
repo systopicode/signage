@@ -13,6 +13,7 @@ use Systopic\Signage\Tables\Servers\Model as Server;
 
 // Only use a fresh, disposable directory. No CMS login or project data.
 class fs {
+    public static function cwd(): string { return __DIR__; }
     public static string $projectRoot;
     public static function toNative(string $path): string { return $path; }
 }

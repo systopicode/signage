@@ -34,8 +34,10 @@ use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 class Panel extends CmsPanel
 {
     public $showSubnavi = false;
-    public $icon = 'cmsIcon cmsIcon-cube';
+    public $icon = 'cmsIcon cmsIcon-sitemap';
     public bool $pylonBranch = true;
+    // Relay watches whole tables. Only replace widgets whose own markup changed.
+    public bool $compareRenderedViews = true;
     public ?string $pairingCode = null;
     public ?string $pairingLink = null;
     public ?string $screenshotOrder = null;
@@ -294,10 +296,9 @@ class Panel extends CmsPanel
             . Field::progress($state, (string)$server->name, $page, $screen, $mayOperate, (int)$server->id, $actions);
     }
 
-    /** Redraw what shows devices: main, and the tree in the pylon. */
+    /** Start a CMS diff even for file-based commands without a database write. */
     public function redraw(): void
     {
-        $this->updateViews(['main', 'pylon']);
-        $this->parent?->updateView('pylon');
+        $this->updateView('deviceMessages');
     }
 }
