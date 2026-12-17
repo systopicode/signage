@@ -37,7 +37,10 @@ if (in_array($this->action,['maintenanceKey','createPairingLink','addHub','addSe
     && !\Systopic\System\Auth\Approval::confirmed($this->action==='remove'?'signage.remove':'signage.manage',[
         'change'=>$this->action,'type'=>$kind,'id'=>$id,'server'=>(int)\http::dataset('server_id',0),
         'hub'=>(int)\http::dataset('hub_id',0),'player'=>$this->action==='confirmPlayer'?(string)\http::posted('device',''):'',
-        'fingerprint'=>hash('sha256',(string)\http::dataset('key',''))])) return;
+        'fingerprint'=>hash('sha256',(string)\http::dataset('key',''))])) {
+        $this->updateView('main');
+        return;
+    }
 
 switch ($this->action) {
     case 'maintenanceKey':
@@ -277,7 +280,10 @@ switch ($this->action) {
         $value = (string) \http::values('value', '');
         if (in_array($field,['server','hub','endpoint','key','type','autoActivate','contentOnly'],true)
             && !\Systopic\System\Auth\Approval::confirmed('signage.manage',['type'=>$kind,'id'=>$id,'field'=>$field,
-                'value'=>in_array($field,['key','endpoint'],true)?hash('sha256',$value):$value])) break;
+                'value'=>in_array($field,['key','endpoint'],true)?hash('sha256',$value):$value])) {
+            $this->updateView('main');
+            return;
+        }
         $folder = $kind === 'server' ? $object->folder : '';
         $problem = match ($kind) {
             'hub' => HubOperator::assign($object, $field, $value),
@@ -459,7 +465,10 @@ switch ($this->action) {
         }
         $player = $kind === 'player' ? $object : null;
         if (!\Systopic\System\Auth\Approval::confirmed('signage.command',
-            ['server'=>(int)$server->id,'player'=>(int)$player?->id,'command'=>(string)\http::dataset('command','')])) break;
+            ['server'=>(int)$server->id,'player'=>(int)$player?->id,'command'=>(string)\http::dataset('command','')])) {
+            $this->updateView('main');
+            return;
+        }
         $command = CommandOperator::create($server, $player, (string) \http::dataset('command', ''), Signage::userId());
         if (is_string($command)) {
             \message::error($command);
