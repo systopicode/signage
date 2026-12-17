@@ -158,8 +158,11 @@ class MaintenanceTest(unittest.TestCase):
             apk = folder / "release.apk"
             with zipfile.ZipFile(apk, "w") as archive:
                 archive.writestr("classes.dex", b"approved package")
+                archive.writestr("assets/site-bundled.txt", "fluxo-1001.local " + hashlib.sha256(b"fixture certificate").hexdigest())
                 archive.writestr("assets/approval-key.txt", "a" * 64)
             tls = SimpleNamespace(get_ca_certs=lambda binary_form: [b"fixture certificate"])
+            with self.assertRaisesRegex(ValueError, "SERVER name"):
+                setup.check_site_import(apk, "fluxo-1002.local", hashlib.sha256(b"fixture certificate").hexdigest(), False, "a"*64)
             digest = hashlib.sha256(apk.read_bytes()).hexdigest()
             defaults = {"server": "fluxo-1001", "apk": str(apk.resolve()), "apk_sha256": digest}
             (folder / "setup.json").write_text(json.dumps(defaults))
@@ -168,7 +171,6 @@ class MaintenanceTest(unittest.TestCase):
                                                   "--apk", str(apk), "--adb", "adb"]), \
                     patch.object(setup, "site_identity", return_value=("fluxo-1001", tls)), \
                     patch.object(setup, "select_status_url", return_value=status_url), \
-                    patch.object(setup, "read_remote", return_value='{"player_settings_port":8443}'), \
                     patch.object(setup, "settings_report", return_value=({}, "https://fluxo-1001.local:8443")), \
                     patch.object(setup, "request_site"), patch.object(setup, "prepare_office"), patch.object(setup, "ensure_host_tools"), \
                     patch.object(setup, "authorized_devices", return_value=["orbsmart"]), \
@@ -179,13 +181,14 @@ class MaintenanceTest(unittest.TestCase):
                     patch.object(setup, "run", return_value=b"systems.fluxo.player/admin DeviceOwner") as adb, \
                     patch.object(setup, "wait_for_player_report"), patch.object(setup, "verify_settings") as verify, \
                     patch.object(setup, "open_status") as browser, patch.object(setup, "choose") as ask:
-                with patch.object(setup, "read_remote", return_value='{"lan_mode":"isoliert","player_settings_port":8443}'):
+                with patch.object(setup, "read_remote", side_effect=['{"lan_mode":"isoliert","player_settings_port":8443}', "a"*64]):
                     setup.main()
                     transport.run.assert_not_called()
                     browser.assert_called_once_with(status_url)
                 transport.run.reset_mock()
                 browser.reset_mock()
-                setup.main()
+                with patch.object(setup, "read_remote", side_effect=['{"player_settings_port":8443}', "a"*64]):
+                    setup.main()
             ask.assert_not_called()
             self.assertEqual(profile.call_args.args[-4:], ("fluxo-1001", hashlib.sha256(b"fixture certificate").hexdigest(), False, b"fixture certificate"))
             self.assertIn("install", adb.call_args_list[0].args)
@@ -223,6 +226,8 @@ class MaintenanceTest(unittest.TestCase):
                 archive.writestr("assets/approval-key.txt", "a" * 64)
 
             def read(*command):
+                if command[-1] == "/etc/fluxo-approval.pub":
+                    return server_key
                 if command[:2] == ("ssh", "fluxo-1001"):
                     return "-----BEGIN CERTIFICATE-----\nZml4dHVyZSBjZXJ0aWZpY2F0ZQ==\n-----END CERTIFICATE-----\n"
                 if command[-1] == str(generic):
@@ -233,6 +238,12 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(update.site_trust("aapt2", site)[0], "fluxo-1001.local")
                 with self.assertRaisesRegex(ValueError, "must keep the private HTTPS trust"):
                     update.verify_site_trust("aapt2", site, generic, None)
+                with self.assertRaisesRegex(ValueError, "setup or --via"):
+                    update.verify_site_trust("aapt2", generic, site, None)
+                server_key = "b" * 64
+                with self.assertRaisesRegex(ValueError, "project key does not match"):
+                    update.verify_site_trust("aapt2", generic, site, ([], "fluxo-1001", "fixture"))
+                server_key = "a" * 64
                 self.assertEqual(update.verify_site_trust("aapt2", generic, site, ([], "fluxo-1001", "fixture"))[0],
                                  "fluxo-1001.local")
 
@@ -249,9 +260,11 @@ class MaintenanceTest(unittest.TestCase):
                 archive.writestr("assets/approval-key.txt", "a" * 64)
             with zipfile.ZipFile(generic, "w") as archive:
                 archive.writestr("classes.dex", b"fixture")
-            setup.check_site_import(apk, host, digest, True)
+            setup.check_site_import(apk, host, digest, True, "a"*64)
+            with self.assertRaisesRegex(ValueError, "project approval key"):
+                setup.check_site_import(apk, host, digest, True, "b"*64)
             with self.assertRaises(ValueError):
-                setup.check_site_import(generic, host, digest, False)
+                setup.check_site_import(generic, host, digest, False, "a"*64)
             with zipfile.ZipFile(generic, "a") as archive:
                 archive.writestr("assets/approval-key.txt", "b" * 64)
             with patch.object(update, "site_trust", return_value=(host,digest)):
@@ -259,7 +272,7 @@ class MaintenanceTest(unittest.TestCase):
                     update.verify_site_trust("aapt2",apk,generic,None)
             for args in [(apk, host, "b" * 64), (apk, "fluxo-1002.local", digest), (generic, host, digest)]:
                 with self.assertRaises(ValueError):
-                    setup.check_site_import(*args, True)
+                    setup.check_site_import(*args, True, "a"*64)
             resources = "    resource 0x7f0d0002 xml/network_security\n      () (file) res/short.xml type=XML"
             tree = """          A: includeSubdomains=false
             T: 'fluxo-1001.local'

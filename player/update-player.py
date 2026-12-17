@@ -82,7 +82,7 @@ def approval_key(apk):
         if archive.namelist().count(name) != 1 or archive.getinfo(name).file_size != 64:
             raise ValueError("Invalid project key.")
         key = archive.read(name)
-        if not re.fullmatch(b"[a-f0-9]{64}", key):
+        if not re.fullmatch(b"[a-f0-9]{64}", key) or key == b"0" * 64:
             raise ValueError("Invalid project key.")
         return key
 
@@ -95,6 +95,10 @@ def verify_site_trust(binary, installed, update, remote):
     before, after = approval_key(installed), approval_key(update)
     if (new and not after) or (before and before != after):
         raise ValueError("Missing or changed approval key. Verify the project in the workshop.")
+    if after and not new:
+        raise ValueError("An APK with a project key requires verified site trust.")
+    if new and not before and not remote:
+        raise ValueError("Use setup or --via with the verified SERVER to add a project key.")
     if new and len(new) == 3 and old != new:
         raise ValueError("Prepare the new CA during on-site setup before switching to an import-only release.")
     if new and remote:
@@ -102,6 +106,12 @@ def verify_site_trust(binary, installed, update, remote):
         site_certificate = ssl.PEM_cert_to_DER_cert(output("ssh", *options, host, "cat", SITE_CA).strip())
         if hashlib.sha256(site_certificate).hexdigest() != new[1]:
             raise ValueError("The update's site CA does not match the verified SERVER.")
+        try:
+            expected = output("ssh", *options, host, "cat", "/etc/fluxo-approval.pub").strip()
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise ValueError("Check SERVER access and its project key (trust-project).") from exc
+        if expected != after.decode("ascii"):
+            raise ValueError("The APK project key does not match the verified SERVER.")
     elif old and new and old[1] != new[1]:
         raise ValueError("Verify a rotated site CA through the SERVER maintenance connection before updating.")
     return new

@@ -13,7 +13,7 @@ val approvalKey = providers.gradleProperty("fluxoApprovalKey").orElse("").get()
 android {
     namespace = "systems.fluxo.player"
     buildFeatures { buildConfig = true }
-    require(approvalKey.isEmpty() || approvalKey.matches(Regex("[a-f0-9]{64}")))
+    require(approvalKey.isEmpty() || (approvalKey.matches(Regex("[a-f0-9]{64}")) && approvalKey.any { it != '0' }))
     compileSdk = 36
 
     defaultConfig {
@@ -21,8 +21,8 @@ android {
         buildConfigField("String", "APPROVAL_KEY", "\"$approvalKey\"")
         minSdk = 28
         targetSdk = 36
-        versionCode = 78
-        versionName = "0.1.77"
+        versionCode = 79
+        versionName = "0.1.78"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 
@@ -40,6 +40,8 @@ android {
 }
 
 dependencies {
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
+    testImplementation("junit:junit:4.13.2")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("androidx.webkit:webkit:1.14.0")
 }
@@ -54,6 +56,7 @@ if (importOnly && !siteCa.isPresent) throw GradleException("Import requires a ve
 if (siteHost.isPresent != siteCa.isPresent) {
     throw GradleException("Set both fluxoSiteHost and fluxoSiteCa for a site-specific release.")
 }
+if (approvalKey.isNotEmpty() && !siteCa.isPresent) throw GradleException("A project key requires the site CA and host.")
 if (siteCa.isPresent) {
     if (approvalKey.isEmpty()) throw GradleException("Provide the project's public approval key with -PfluxoApprovalKey.")
     val hostname = siteHost.get().lowercase()
@@ -88,12 +91,16 @@ if (siteCa.isPresent) {
             hash.parentFile.mkdirs()
             hash.parentFile.resolve("approval-key.txt").writeText(approvalKey)
             val digest = MessageDigest.getInstance("SHA-256")
+            val siteIdentity = "$hostname " + digest.digest(certificate.encoded).joinToString("") { "%02x".format(it) }
+            val bundled = hash.parentFile.resolve("site-bundled.txt")
             val anchor = if (importOnly) {
                 raw.delete()
-                hash.writeText("$hostname " + digest.digest(certificate.encoded).joinToString("") { "%02x".format(it) })
+                bundled.delete()
+                hash.writeText(siteIdentity)
                 "user"
             } else {
                 hash.delete()
+                bundled.writeText(siteIdentity)
                 raw.writeBytes(certificate.encoded)
                 "@raw/fluxo_site_ca"
             }

@@ -2,6 +2,8 @@
 
 Im vorbereiteten Mac-Ordner **Fluxo einrichten.command** öffnen. Für einen Standort zuerst den SERVER einrichten. Der Ubuntu-Player lässt sich schon ohne Server testen.
 
+**Im separaten PLAYER-Paket** zuerst die Plattform wählen. Für Linux im Unterordner player/r1 die EINRICHTUNG.md öffnen, für Android im Ordner player die README.md. Die mitgelieferte APK dient der eigenständigen Installation. Für den Betrieb am SERVER die signierte Standort-APK aus der Projektübergabe verwenden. Das separate Paket enthält den Befehl für den öffentlichen Projektschlüssel. Für die komplette SERVER-Installation den SERVER-Assistenten verwenden.
+
 ## 1. Gerät vorbereiten
 
 - Vierstellige ID im Geräteverzeichnis reservieren, Etikett prüfen und Namen wählen. Server und Player bekommen eigene IDs, zum Beispiel `fluxo-1001` und `fluxo-1002`.

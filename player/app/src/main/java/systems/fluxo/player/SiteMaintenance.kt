@@ -4,6 +4,12 @@ import org.json.JSONObject
 import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 
+// Android 9–12 do not expose Ed25519 through the platform Signature API.
+internal fun verifyProjectOrder(publicKey: ByteArray, signature: ByteArray, payload: ByteArray) {
+    com.google.crypto.tink.subtle.Ed25519Verify(publicKey)
+        .verify(signature, "fluxo-approval-v1\n".encodeToByteArray() + payload)
+}
+
 /** Load a single order from the already paired, TLS-verified server. */
 internal class SiteMaintenance(private val server: StartAddress?, private val settings: PlayerSettings, private val profile: PlayerOfficeProfile) {
     val available: Boolean get() = server != null && settings.deviceId != null && BuildConfig.APPROVAL_KEY.isNotEmpty()
@@ -38,13 +44,7 @@ internal class SiteMaintenance(private val server: StartAddress?, private val se
                 val proof = envelope.getString("approval")
                 if (!proof.matches(Regex("[a-f0-9]{128}"))) return null
                 fun bytes(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-                val pub = java.security.KeyFactory.getInstance("Ed25519").generatePublic(
-                    java.security.spec.X509EncodedKeySpec(bytes("302a300506032b6570032100" + key)))
-                val verifier = java.security.Signature.getInstance("Ed25519")
-                verifier.initVerify(pub)
-                verifier.update("fluxo-approval-v1\n".toByteArray())
-                verifier.update(payload)
-                if (!verifier.verify(bytes(proof))) return null
+                verifyProjectOrder(bytes(key), bytes(proof), payload)
                 val data = JSONObject(String(payload, Charsets.UTF_8))
                 val player = (settings.startAddress ?: profile.playbackAddress(settings))?.cmsPlayerKey() ?: return null
                 val target = java.security.MessageDigest.getInstance("SHA-256").digest(player.encodeToByteArray())
@@ -53,7 +53,11 @@ internal class SiteMaintenance(private val server: StartAddress?, private val se
                     data.getLong("actor") <= 0) return null
                 val expires = data.getLong("expires")
                 val now = System.currentTimeMillis() / 1000
-                if (data.getLong("issued") > now + 5 || expires > data.getLong("issued") + 40) return null
+                val issued = data.getLong("issued")
+                if (issued > now + 5 || expires <= issued || expires > issued + 40) return null
+                val identifier = Regex("[0-9a-f]{32}")
+                if (data.getLong("server") <= 0 || !identifier.matches(data.getString("grant")) ||
+                    !identifier.matches(data.getString("id")) || data.optJSONObject("parameters") == null) return null
                 if (data.getString("device") != device || expires <= now || expires > now + 40) return null
                 if (data.getString("action") !in ACTIONS || !settings.consumeSiteOrder(data.getString("id"), expires)) return null
                 data

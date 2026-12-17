@@ -328,9 +328,9 @@ def choose(label, current=None):
 
 
 # Keep the last signed APK pinned until the next release passes signer verification.
-UNIVERSAL = "fluxo-player-0.1.77.apk"
+UNIVERSAL = "fluxo-player-0.1.78.apk"
 RELEASE_HASHES = {
-    UNIVERSAL: "50a10f321efd8b48d97238e05d6e3ca59acc107bf84062149790144fbf82742b",
+    UNIVERSAL: "daf3d79c58f222a3f46dc1f1627cbc0c77e1013638291fddf8b7dc41af47c603",
 }
 
 
@@ -394,17 +394,20 @@ def verified_apk(apk, expected, *, reapprove=None):
         yield snapshot, expected
 
 
-def check_site_import(apk, host, digest, button):
+def check_site_import(apk, host, digest, button, project_key):
     try:
         with zipfile.ZipFile(apk) as archive:
             name = "assets/approval-key.txt"
             if (archive.namelist().count(name) != 1 or archive.getinfo(name).file_size != 64
-                    or not re.fullmatch(b"[a-f0-9]{64}", archive.read(name))):
+                    or not re.fullmatch("[a-f0-9]{64}", project_key) or project_key == "0" * 64
+                    or archive.read(name) != project_key.encode("ascii")):
                 raise ValueError("Choose a site APK with the correct project approval key.")
-            if "assets/site-import.txt" in archive.namelist():
-                if archive.read("assets/site-import.txt") != f"{host} {digest}".encode("ascii"):
-                    raise ValueError("The import APK does not match the verified site CA and playback name.")
-            elif button:
+            profiles = [entry for entry in archive.namelist()
+                        if entry in ("assets/site-import.txt", "assets/site-bundled.txt")]
+            if (len(profiles) != 1 or archive.getinfo(profiles[0]).file_size > 318
+                    or archive.read(profiles[0]) != f"{host} {digest}".encode("ascii")):
+                raise ValueError("Choose a site APK for this SERVER name and HTTPS certificate. Rebuild older site APKs.")
+            if button and profiles[0] != "assets/site-import.txt":
                 raise ValueError("CERT requires a site import APK. Nothing was installed.")
     except zipfile.BadZipFile as exc:
         raise ValueError("Invalid Player APK.") from exc
@@ -537,6 +540,12 @@ def main():
         address = str(ipaddress.IPv4Address(args.address)) if args.address else None
         verify_settings(status_url, tls, address, report)
         return
+    try:
+        project_key = read_remote(read_ssh, "cat /etc/fluxo-approval.pub").strip()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("Check SERVER access and install the CMS public key with trust-project before setup.") from exc
+    if not re.fullmatch("[a-f0-9]{64}", project_key) or project_key == "0" * 64:
+        raise ValueError("Check the CMS public key on the SERVER before setup.")
     if args.pair_by_code is None:
         args.pair_by_code = report.get("lan_mode") == "isoliert"
     if args.pair_by_code and report.get("lan_mode") != "isoliert":
@@ -586,12 +595,15 @@ def main():
         raise ValueError("The selected box does not have this IP address.")
     saved_apk = Path(saved["apk"]) if saved.get("apk") else None
     apk = args.apk or latest_apk()
-    if not args.apk and apk and args.r1_cert_button:
+    if not args.apk and apk:
         site_apk = apk.with_name(f"{apk.stem}-{site_name.removesuffix('.local')}.apk")
         if site_apk.is_file():
             apk = site_apk
+        elif apk.name == UNIVERSAL:
+            apk = None
     if not apk:
-        apk = saved_apk if saved_apk and saved_apk.is_file() else Path(choose("Path to the signed fluxo PLAYER APK"))
+        apk = (saved_apk if same_site and saved_apk and saved_apk.is_file() and saved_apk.name != UNIVERSAL
+               else Path(choose("Path to the signed site APK for " + site_name)))
     if not apk.is_file():
         raise ValueError("No APK found at that path.")
     apk_path = str(apk.resolve())
@@ -607,7 +619,7 @@ def main():
             return choose("Approved SHA-256 for the new APK")
     adb = (args.adb, "-s", serial)
     with verified_apk(apk, expected_sha256, reapprove=reapprove) as (snapshot, expected_sha256):
-        check_site_import(snapshot, urlsplit(status_url).hostname, ca_hash, args.r1_cert_button)
+        check_site_import(snapshot, urlsplit(status_url).hostname, ca_hash, args.r1_cert_button, project_key)
         save_preferences(preferences, {"server": server, "ssh_config": config, "status_url": status_url,
                                        "apk": apk_path, "apk_sha256": expected_sha256})
         print(f"Verified and installing {apk.name} on {serial}.", flush=True)

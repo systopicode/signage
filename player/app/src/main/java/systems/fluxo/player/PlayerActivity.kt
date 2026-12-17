@@ -1426,8 +1426,11 @@ class PlayerActivity : Activity() {
     private fun updateSystemBars(target: Window, hidden: Boolean, locked: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             target.insetsController?.let { controller ->
-                controller.systemBarsBehavior = if (locked) WindowInsetsController.BEHAVIOR_DEFAULT
-                    else WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.systemBarsBehavior = when {
+                    !locked -> WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> WindowInsetsController.BEHAVIOR_DEFAULT
+                    else -> WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE
+                }
                 if (hidden) controller.hide(WindowInsets.Type.systemBars())
                 else controller.show(WindowInsets.Type.systemBars())
             }

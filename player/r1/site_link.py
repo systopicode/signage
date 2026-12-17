@@ -157,7 +157,14 @@ class Link(HTTPServer):
             data=res.read(4097)
             if res.status!=200 or len(data)>4096:
                 raise ValueError()
-            return approval.verify(json.loads(data), self.device, self.key)
+            row = approval.verify(json.loads(data), self.device, self.key)
+            if (type(row.get("server")) is not int or row["server"] < 1
+                    or not isinstance(row.get("parameters"), dict)
+                    or not all(isinstance(row.get(k), str) and re.fullmatch("[a-f0-9]{32}", row[k])
+                               for k in ("grant", "id"))
+                    or row["expires"] <= row["issued"] or row["expires"] > time.time() + 40):
+                raise ValueError("Invalid maintenance order")
+            return row
         finally:
             conn.close()
 

@@ -18,6 +18,24 @@ import site_link
 from fluxo import player_admin,maintenance
 
 
+class Claims(unittest.TestCase):
+    def test_signed_order_scope(self):
+        now = int(time.time())
+        row = dict(id="a"*32, server=1, grant="b"*32, parameters={}, issued=now, expires=now+35)
+        with patch.object(site_link.http.client,"HTTPSConnection") as conn, \
+                patch.object(site_link.approval,"verify") as verify:
+            response = conn.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"{}"
+            verify.return_value = row
+            self.assertEqual(site_link.Link.claim(Mock(),"nonce"), row)
+            for change in (dict(server=0),dict(grant=""),dict(parameters=[]),dict(id=None),
+                           dict(issued=now+2,expires=now+1),dict(expires=now+42)):
+                verify.return_value = dict(row,**change)
+                with self.assertRaises(ValueError):
+                    site_link.Link.claim(Mock(),"nonce")
+
+
 class Pairing(unittest.TestCase):
     def setUp(self):
         self.player=Mock(local=None,pairing=None,demo=False,link=None,settings={},label="Insel",integrity="Package verified at startup")

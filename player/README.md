@@ -2,10 +2,13 @@
 
 [Einrichtung, Werksfreigabe und Übergabe](../EINRICHTUNG.md)
 
-Der PLAYER wird zuerst mit Ubuntu getestet. Die Android-APK bleibt für vorhandene Android-Geräte verfügbar.
-Die Entscheidung für das PLAYER-Seriensystem bleibt bis zum Vergleich offen.
-Die [CMS-Anbindung](CMS-INTEGRATION.md) der APK ist das Ziel für den Linux-Player.
-Im vorbereiteten Mac-Testordner startet **Fluxo einrichten.command** beide Assistenten und die SERVER-Einrichtung.
+## Welcher Assistent passt?
+
+- **Android ohne SERVER** – Im Ordner player unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.78 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
+- **Android mit SERVER** – Zuerst den öffentlichen Projektschlüssel am SERVER hinterlegen. Eine dafür gebaute und signierte Standort-APK auswählen. Ab 0.1.78 prüft das Setup vor der Installation den Projektschlüssel, den Wiedergabenamen und den Fingerabdruck der HTTPS-Stamm-CA. Alte Standort-APKs ohne diese Angaben neu bauen. Beim Aufruf mit `--apk` die freigegebene SHA-256-Prüfsumme bereithalten. Für den Import per CERT die Importvariante verwenden.
+- **Linux** – Der [PLAYER-Assistent](r1/EINRICHTUNG.md) verwendet die signierte DEB für das unterstützte ARM64-Gerät. Die [CMS-Anbindung](CMS-INTEGRATION.md) setzt eine passende Standortkonfiguration voraus.
+
+Bei Updates vorhandene Standortbindung und Signatur beibehalten. Über den SERVER prüft `update-player.py --via` den neuen Projektschlüssel auch gegen den SERVER. Für einen Wechsel von der Universal- zur Standort-APK zuerst den SERVER vorbereiten und den Updateassistenten mit `--via` verwenden. Bei abweichendem Schlüssel die Gerätezuordnung prüfen. Ein Überschreiben des Schlüssels ist im normalen Update nicht vorgesehen.
 
 Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID, die Zugänge in Passbolt und die Prüfung vor der Übergabe. Für die [Einrichtung des PLAYER](r1/EINRICHTUNG.md) mit bereits installiertem Ubuntu im gemeinsamen Menü **1 → 3** wählen.
 

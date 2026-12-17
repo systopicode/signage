@@ -25,8 +25,8 @@ import flash_r1
 import preflight
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1_0.1.17_arm64.deb"
-PACKAGE_HASH = "336bf6327dcd06119b241c13c157696f325e799d1bae71327fc43648aed25f6a"
+DEB = "fluxo-r1_0.1.18_arm64.deb"
+PACKAGE_HASH = "85d9803408c55d975d2dc5ed6078e99bbb9bc26bdc7f081e8a9908fbbba7b619"
 REFERENCE = "192.168.10.217"
 
 
@@ -398,6 +398,18 @@ def install(mode, address, user, package, url=""):
         raise ValueError("Einrichtung nicht bestätigt. Bitte die Meldung darüber prüfen.")
 
 
+def project_key(options, destination, expected):
+    try:
+        key = subprocess.check_output([*options, "-T", destination,
+            'test "$(hostname)" = ' + shlex.quote(expected) + ' && cat /etc/fluxo-approval.pub'],
+            text=True, timeout=30, stderr=subprocess.PIPE).strip()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"{expected} prüfen. Wartungszugang und öffentlicher Projektschlüssel (trust-project) erforderlich.") from exc
+    if not re.fullmatch("[0-9a-f]{64}", key) or key == "0" * 64:
+        raise ValueError(f"Ungültiger Projektschlüssel auf {expected}.")
+    return key
+
+
 def pair_cms():
     user=identity()
     address=target(input("IP des PLAYER im Standortnetz  ").strip())
@@ -409,6 +421,12 @@ def pair_cms():
         return subprocess.run([*options,"-t",destination,shlex.join(command+["off"])],check=True)
     if not re.fullmatch("fluxo-[0-9]{4}",server):
         raise ValueError("Ungültige Server-ID.")
+    ssh=["ssh","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=8"]
+    config=Path.home()/".ssh/fluxo-maintenance"/(server+".conf")
+    if config.is_file():
+        ssh+=["-F",str(config)]
+    if project_key(options, destination, user) != project_key(ssh, server, server):
+        raise ValueError("PLAYER und SERVER gehören zu verschiedenen Projekten. Kopplung abgebrochen.")
     peer=target(input("LAN-IP des SERVER im Player-Netz  ").strip())
     if input(f"{user} mit {server} verbinden und CMS-Wiedergabe starten? [j/N]  ").lower() not in ("j","ja"):
         return
@@ -417,10 +435,6 @@ def pair_cms():
         "openssl x509 -in /etc/fluxo-r1-cms/player.crt -outform DER | sha256sum"],text=True).split()[0]
     if not re.fullmatch("[a-f0-9]{64}",fingerprint) or fingerprint==hashlib.sha256(b"").hexdigest():
         raise ValueError("Player-Zertifikat fehlt.")
-    ssh=["ssh","-o","StrictHostKeyChecking=yes","-o","ConnectTimeout=8"]
-    config=Path.home()/".ssh/fluxo-maintenance"/(server+".conf")
-    if config.is_file():
-        ssh+=["-F",str(config)]
     register=shlex.join(["sudo","fluxo-server","register-player",address,fingerprint])
     subprocess.run([*ssh,"-t",server,"test $(hostname) = "+server+" && "+register],check=True)
     print("Zertifikat registriert. Im CMS unter Discovered players die Geräte-ID prüfen.")

@@ -3,6 +3,12 @@
 [Werksfreigabe und Gerätetausch](../../EINRICHTUNG.md) · Neue isolierte Standorte nutzen die signierte Zuordnung. Ein Ersatzgerät erhält eine eigene ID und eine separate CMS-Zuweisung. Der Einmalcode gilt nur für Bestandsstandorte ohne Werksfreigabe.
 
 
+## Installation und Update ab 0.1.18
+
+Im entpackten Ordner player/r1 unter macOS oder Ubuntu zuerst `bash setup-r1.sh --check` ausführen. Unter Windows mit Ubuntu in WSL 2 `setup-r1.cmd --check` verwenden. Die DEB, ihre Signatur, der öffentliche Prüfschlüssel und der Assistent gehören zur selben Lieferung. Für ein bestehendes Gerät das Software-Update im Menü wählen. Beim Update das Systemlaufwerk nicht erneut beschreiben.
+
+Für die manuelle CMS-Kopplung prüft der Assistent beide Geräte vor der Änderung. SERVER und PLAYER müssen über den jeweiligen Wartungszugang erreichbar sein und denselben öffentlichen Projektschlüssel besitzen. Bei einem Fehler zuerst Geräte-ID, Wartungszugang und Projektzuordnung prüfen. Die Schritte für **trust-project** stehen in der übergeordneten Einrichtung. Die eigenständige HTTPS-Wiedergabe und der Import des HTTPS-Zertifikats bleiben getrennt verfügbar.
+
 ## Bildschirmanzeigen ab 0.1.10
 
 Der PLAYER bringt Logo, Schrift und Farben für Fluxo-Statusmeldungen lokal mit.

@@ -24,7 +24,7 @@ try {
         return route.fulfill({json:['/cursor','/scroll'].includes(path)? req.postData()==='1': data});
       }
       if(path==='/') {
-        const html=(await readFile(join(lib,'config.html'),'utf8')).replace('__VERSION__','0.1.17');
+        const html=(await readFile(join(lib,'config.html'),'utf8')).replace('__VERSION__','0.1.18');
         return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':"default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:"},
           body:local? html.replace('<body>','<body data-local>'):html});
       }

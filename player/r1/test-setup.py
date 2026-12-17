@@ -23,6 +23,15 @@ DIGEST = hashlib.sha256(DEB).hexdigest()
 
 
 class Setup(unittest.TestCase):
+    def test_wrong_project_stops_before_pairing(self):
+        for key in ["0"*64, "invalid", "b"*64]:
+            with patch.object(app, "identity", return_value="fluxo-1002"), \
+                    patch("builtins.input", side_effect=["192.168.11.2", "fluxo-1001"]), \
+                    patch.object(app.subprocess,"check_output",side_effect=["a"*64, key]), \
+                    patch.object(app.subprocess,"run") as run, self.assertRaises(ValueError):
+                app.pair_cms()
+            run.assert_not_called()
+
     def test_credentials_require_terminal(self):
         for reader, writer in ((False, True), (True, False)):
             with patch.object(app.sys.stdin, "isatty", return_value=reader), \
@@ -185,7 +194,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.17"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.18"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -493,13 +502,13 @@ function dpkg-deb {
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.17';;
+        Version) echo '0.1.18';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.17'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.18'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {
