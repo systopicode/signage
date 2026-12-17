@@ -149,6 +149,9 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 .cms .signageNotes textarea{ min-height: 4.5rem; height: 4.5rem; resize: vertical; }
 .cms .signageRemote p{ margin: 0; }
 .cms .signageRemote .cmsBoxActions + [role=status]{ margin-block-start: .75rem; }
+.cms .signageSteps > li{ list-style:decimal; margin-inline-start:1.35rem; }
+.cms .signageSteps > li + li{ margin-top:.5rem; }
+
 .cms .signageScreenshot main{ overflow-wrap: anywhere; min-width: 0; }
 .cms .signageScreenshot img{ display:block; width:100%; height:auto; max-height:60dvh; object-fit:contain; border-radius:var(--cmsRadius); }
 .cms .signageScreenshot [role=status]{ display:flex; align-items:center; gap:.625rem; }

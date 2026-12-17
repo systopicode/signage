@@ -108,7 +108,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <?php if (!$canPair || $players !== []) { ?>
 <section class="widget is-list" data-kind="server" data-object_id="<?= (int) $server->id ?>">
     <header>
-        <h2><?= $players === [] ? 'Connect a PLAYER' : 'PLAYERS' ?></h2>
+        <h2>PLAYERS</h2>
     </header>
     <?php if ($players !== []) { ?>
         <div class="tableScroll">
@@ -190,11 +190,41 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             <?php } elseif (!$online) { ?>
                 <p class="tagsHint">Waiting for the SERVER to reconnect. Discovery needs a current report.</p>
             <?php } elseif ($server->contentOnly && !isset($server->reported['playerHints'])) { ?>
-                <p class="tagsHint">Only registered PLAYERS are reported. Check the PLAYER network in SERVER Config. Discovery by name requires SERVER 0.1.53 or later on an isolated PLAYER network.</p>
+                <p class="tagsHint">Only registered PLAYERS are reported. Check the PLAYER network in SERVER Config. Discovery by name requires an isolated PLAYER network.</p>
             <?php } elseif ($managed === [] && $unknown === []) { ?>
                 <p class="tagsHint">No new PLAYERS in the latest report. Connect the PLAYER and allow up to a minute for discovery.</p>
             <?php } ?>
-            <button type="button" class="button" data-cms-action data-on_click="discoverPlayers"><i class="cmsIcon cmsIcon-magnifying-glass" aria-hidden="true"></i><span>Check for players</span></button>
+            <div class="cmsBoxActions is-start">
+                <button type="button" class="button submit" data-cms-action data-on_click="discoverPlayers"><i class="cmsIcon cmsIcon-magnifying-glass" aria-hidden="true"></i><span>Check for PLAYERS</span></button>
+                <?php if ($mayOperate) { ?>
+                    <button type="button" class="button" aria-haspopup="dialog" aria-controls="manual-player-<?= (int)$server->id ?>"
+                        onclick="const box=document.getElementById(this.getAttribute('aria-controls')); box.classList.add('cmslightbox'); box.showModal()"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add manually</span></button>
+                <?php } ?>
+            </div>
+            <?php if ($mayOperate) { ?>
+                <dialog class="cms" onclose="if (!this.open) this.classList.remove('cmslightbox')"
+                    id="manual-player-<?= (int)$server->id ?>" data-size="compact" aria-labelledby="manual-title-<?= (int)$server->id ?>">
+                    <section class="widget">
+                        <header>
+                            <h1 id="manual-title-<?= (int)$server->id ?>">Add a kiosk browser</h1>
+                            <ul class="barmenu"><li><button type="button" aria-label="Close" onclick="this.closest('dialog').close()" autofocus><i class="cmsIcon cmsIcon-xmark" aria-hidden="true"></i></button></li></ul>
+                        </header>
+                        <main class="fieldGrid is-stack">
+                            <p class="cmsHint"><i class="cmsIcon cmsIcon-cube" aria-hidden="true"></i> <?= $e($server->name) ?></p>
+                            <div>For a fluxo PLAYER, use <strong>Check for PLAYERS</strong>. For a separate kiosk browser, follow these steps.</div>
+                            <ol class="signageSteps">
+                                <li>Choose <strong>Create PLAYER</strong> and confirm with your passkey.</li>
+                                <li>On the new PLAYER, save a page under <strong>Screen</strong> and publish it.</li>
+                                <li>Under <strong>Manual kiosk setup</strong>, copy the <strong>Kiosk URL</strong> and set it as the browser’s start page.</li>
+                            </ol>
+                        </main>
+                        <footer>
+                            <button type="button" data-cms-action class="button submit" data-on_click="addPlayer" data-server_id="<?= (int)$server->id ?>"
+                                onclick="this.closest('dialog').close()"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Create PLAYER</span></button>
+                        </footer>
+                    </section>
+                </dialog>
+            <?php } ?>
             <?php if ($this->action === 'discoverPlayers' && $online) { ?>
                 <p class="tagsHint" role="status">Last SERVER report <?= $e(ActivityView::when($server->lastSeen)) ?> · <?= count($hints) ?> unverified · <?= count($managed) + count($unknown) ?> ready to add</p>
             <?php } ?>
@@ -241,11 +271,9 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <div class="cmsBoxSplit">
         <?php if (!$canPair) { ?><?= Field::text('SERVER name', 'name', $server->name) ?><?php } ?>
         <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
-        <?= Field::select('Activate', 'autoActivate', $server->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged'], '', 'Choose when a verified version starts playing.') ?>
         <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
         </div>
         <?php if ($server->contentOnly) { ?>
-            <?= Field::readonly('Mode', 'Content delivery') ?>
             <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove from CMS deletes this entry.</p>
         <?php } ?>
         <?= Field::textarea('Notes', 'notes', $server->notes, 'signageNotes') ?>
@@ -258,6 +286,11 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
     <summary><h2>Versions</h2></summary>
     <main class="fieldGrid is-stack">
+        <?php if ($mayOperate) { ?>
+            <?= Field::select('Playback after Deliver', 'autoActivate', $server->autoActivate ? '1' : '0',
+                ['0' => 'Wait for Activate', '1' => 'Play after verification'], '',
+                'Applies only to Deliver. Publish all always starts playback after verification.') ?>
+        <?php } ?>
         <?php if ($server->contentOnly) { ?>
             <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the SERVER downloads and checks the files it needs.</p>
         <?php } ?>
@@ -360,15 +393,6 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                 </table>
             </div>
         <?php } ?>
-    </main>
-</details>
-<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-manual"<?= $this->advancedGroup === 'server-manual' ? ' open' : '' ?>>
-    <summary><h2>Manual setup</h2></summary>
-    <main class="fieldGrid is-stack">
-        <p class="tagsHint">For a kiosk browser or older PLAYER, add it manually. fluxo PLAYERS appear under PLAYERS on this SERVER page.</p>
-        <div class="cmsBoxActions is-start">
-            <button type="button" data-cms-action class="button" data-on_click="addPlayer" data-server_id="<?= (int) $server->id ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add PLAYER manually</span></button>
-        </div>
     </main>
 </details>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-terminal">

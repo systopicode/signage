@@ -56,13 +56,18 @@
    and confirm the screen output. Recover a previous version under
    **Versions**. Verify an offline cold start before handover.
 
-A PLAYER with an existing manual Start URL keeps it. For older APKs or
-unmanaged kiosk browsers, use **Manual setup → Add PLAYER manually**
-on the SERVER page, then open **Manual kiosk setup** on the PLAYER
-page for its **Kiosk URL**. Older SERVER builds can connect with
-`sudo fluxo-server cms-connect` using the connection line under
-**Terminal setup**. Open SERVER
-Config and PLAYER Config with their own credentials.
+Use **PLAYERS → Check for PLAYERS** to pair a fluxo PLAYER. For a separate
+kiosk browser, choose **PLAYERS → Add manually → Create PLAYER**. Assign and
+publish a page, then copy **Manual kiosk setup → Kiosk URL** to the browser.
+
+**Versions → Playback after Deliver** controls the signed **Deliver** command.
+**Wait for Activate** keeps the current version playing until you choose
+**Activate**. **Play after verification** switches once the SERVER has checked the
+files. **Publish all** always requests playback after verification.
+
+For terminal setup, use the connection line under **Terminal setup** with
+`sudo fluxo-server cms-connect`. Open SERVER Config and PLAYER Config with
+their own credentials.
 
 ## Test pairing in the local GUI
 

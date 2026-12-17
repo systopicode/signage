@@ -54,7 +54,7 @@ if (isset($changes[$this->action])) {
     if ($this->action === 'addManagedPlayer') {
         $candidate = $parent ? (ManagedPlayers::candidates($parent)[$key] ?? null) : null;
         if (!$candidate) {
-            \message::error('This SERVER has not recently reported that PLAYER. Check for players again.');
+            \message::error('This SERVER has not recently reported that PLAYER. Check for PLAYERS again.');
             return;
         }
         $target['playerName'] = $candidate['name'];
@@ -279,7 +279,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $this->scope->save(EventOperator::create('command', 'Confirm PLAYER fluxo-' . $device, $object, null, $actor));
             Push::poke($object);
-            \message::info('Confirmation sent. The SERVER has 40 seconds to collect it. The PLAYER connects automatically. Check for players in a minute.');
+            \message::info('Confirmation sent. The SERVER has 40 seconds to collect it. The PLAYER connects automatically. Check for PLAYERS in a minute.');
         } catch (\RuntimeException $error) {
             \message::error('Check the code and try again after the next SERVER report.');
         }

@@ -19,7 +19,7 @@ try {
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
     await p.route('**/*',r=>{
         const path=new URL(r.request().url()).pathname;
-        if(path==='/cms/')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>'+css+'</style><body class="cms"><div class="pylonSheetLayout signage" data-pylon-view="detail"><section class="cms pylonSheetDetail"></section></div></body>'});
+        if(path==='/cms/')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>'+css+'</style><body class="cms"><header class="cmsMobileHeader"></header><div class="pylonSheetLayout signage" data-pylon-view="detail"><section class="cms pylonSheetDetail"></section></div></body>'});
         if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
         return r.fulfill({status:200,body:''});
     });
@@ -356,17 +356,65 @@ try {
     assert.deepEqual(await states(),[]);
     assert.equal(await root.locator('details details').count(),0);
     await shot('server');
+    assert.equal(await root.locator('[data-advanced_group=server-manual]').count(),0);
+    const check=root.getByRole('button',{name:'Check for PLAYERS',exact:true});
+    const add=root.getByRole('button',{name:'Add manually',exact:true});
+    const manual=root.getByRole('dialog',{name:'Add a kiosk browser'});
+    assert(await check.evaluate(b=>b.classList.contains('submit') && b.dataset.on_click==='discoverPlayers'));
+    await root.evaluate(el=>{
+        window.manualCalls=[];
+        el.addEventListener('click',e=>{
+            const button=e.target.closest('[data-on_click=discoverPlayers],[data-on_click=addPlayer]');
+            if(button)manualCalls.push([button.dataset.on_click,button.dataset.server_id||button.closest('[data-kind]').dataset.object_id]);
+        });
+    });
+    assert.equal(await root.locator('.cmslightbox').count(),0);
+    await operate(check);
+    await check.locator('xpath=ancestor::section[1]').screenshot({path:out+'/players'+width+'.png'});
+    await operate(add);
+    await manual.waitFor();
+    assert.match(await manual.innerText(),/Manual kiosk setup/);
+    assert(await manual.evaluate(dialog=>{
+        const main=dialog.querySelector('main');
+        return parseFloat(getComputedStyle(main).paddingLeft)>8 && main.scrollWidth<=main.clientWidth
+            && getComputedStyle(main.querySelector('ol li')).listStyleType==='decimal';
+    }),'inset and numbered manual instructions '+width);
+    await p.screenshot({path:out+'/manual'+width+'.png'});
+    await operate(manual.getByRole('button',{name:'Close'}));
+    await manual.waitFor({state:'hidden'});
+    await root.locator('.cmslightbox').waitFor({state:'detached'});
+    await operate(add);
+    await p.keyboard.press('Escape');
+    await manual.waitFor({state:'hidden'});
+    await root.locator('.cmslightbox').waitFor({state:'detached'});
+    assert.deepEqual(await p.evaluate(()=>manualCalls),[['discoverPlayers','7']]);
+    await operate(add);
+    await operate(manual.getByRole('button',{name:'Create PLAYER'}));
+    await manual.waitFor({state:'hidden'});
+    await root.locator('.cmslightbox').waitFor({state:'detached'});
+    assert.deepEqual(await p.evaluate(()=>manualCalls),[['discoverPlayers','7'],['addPlayer','7']]);
     assert(await root.getByText('Use SERVER Config on the local network',{exact:false}).isVisible());
-    for(const group of ['server-settings','versions','server-manual','server-terminal','activity'])await toggle(group);
+    for(const group of ['server-settings','versions','server-terminal','activity'])await toggle(group);
+    const settings=root.locator('[data-advanced_group=server-settings]');
+    assert.equal(await settings.locator('[data-field=autoActivate]').count(),0);
+    assert(!/Content delivery/.test(await settings.innerText()));
+    await settings.screenshot({path:out+'/serverSettings'+width+'.png'});
+    const versions=root.locator('[data-advanced_group=versions]');
+    const policy=versions.locator('select[data-field=autoActivate]');
+    assert.equal(await policy.getAttribute('data-on_change'),'saveField');
+    assert.equal(await policy.inputValue(),'0');
+    await policy.selectOption('1');
+    assert.equal(await policy.inputValue(),'1');
+    await versions.screenshot({path:out+'/versionsPolicy'+width+'.png'});
     await morph('server','[data-advanced_group=server-settings] textarea');
-    assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
+    assert.deepEqual(await states(),['server-settings','versions','server-terminal','activity']);
     await render('several');
     const links=root.locator('.signageRemote a.ajax');
     assert.equal(await links.count(),2);
     assert.deepEqual(await links.evaluateAll(list=>list.map(a=>[a.search,a.querySelector('small').textContent])),[['?player=8','fluxo-1003'],['?player=9','fluxo-1004']]);
     await root.locator('.signageRemote').screenshot({path:out+'/targets'+width+'.png'});
     await render('activeServer');
-    assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
+    assert.deepEqual(await states(),['server-settings','versions','server-terminal','activity']);
     assert((await p.getByText('Control Insel 03').locator('..').getAttribute('href')).endsWith('?player=8'));
     await shot('serverOpen');
     assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
