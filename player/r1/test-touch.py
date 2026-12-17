@@ -51,6 +51,9 @@ def main(lib, chrome):
                 assert js("getComputedStyle(document.querySelector('p')).userSelect") == "none"
                 for event in ('contextmenu','selectstart','dragstart'):
                     assert not js("document.querySelector('a').dispatchEvent(new Event('"+event+"',{bubbles:true,cancelable:true}))")
+                js("getSelection().selectAllChildren(document.querySelector('p'));true")
+                time.sleep(.1)
+                assert js("getSelection().isCollapsed")
                 gesture(hold=True)
                 time.sleep(.15)
                 assert js("!location.hash && !menus && getSelection().isCollapsed")

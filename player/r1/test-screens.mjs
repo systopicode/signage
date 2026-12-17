@@ -11,7 +11,47 @@ const legacy = `<!doctype html><html class="signage-loading"><head><title>Fluxo 
 <style>html.signage-loading,html.signage-loading body{background:#000;color:#ccc;font:16px/1.5 system-ui}
 .signage-notice{position:fixed;inset:0}.signage-notice strong{font-size:3rem;color:#fff}</style></head>
 <body><div class="signage-notice"><strong>Waiting for a page</strong><span>Choose a page and publish it in Signage.</span></div></body></html>`;
+// A first boot can run without the controller. Check the files themselves too.
+async function checkGestures(page, cdp, selector) {
+    const text = page.locator(selector).first();
+    await text.scrollIntoViewIfNeeded();
+    assert.equal(await text.evaluate(el => getComputedStyle(el).userSelect), 'none');
+    const {x,y,width,height} = await text.boundingBox();
+    await page.mouse.move(x+width*.3,y+height/2);
+    await page.mouse.down();
+    await page.mouse.move(x+width*.7,y+height/2,{steps:10});
+    await page.mouse.up();
+    assert.ok(await page.evaluate(() => getSelection().isCollapsed));
+    assert.equal(await text.evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu',
+        {bubbles:true,cancelable:true}))), false);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+width/2,y:y+height/2}]});
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.ok(await page.evaluate(() => getSelection().isCollapsed));
+}
+
 try {
+    for (const [width,height] of [[1366,768],[820,1180],[390,844]]) {
+        const page = await browser.newPage({viewport:{width,height},hasTouch:true});
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        const cdp = await page.context().newCDPSession(page);
+        for (const name of ['welcome','offline','pairing','demo']) {
+            await page.goto(pathToFileURL(join(process.argv[2],name+'.html')).href);
+            await page.evaluate(() => document.fonts.ready);
+            await checkGestures(page, cdp, 'h1');
+            if (name==='offline') {
+                await page.evaluate(() => document.querySelector('#retry').onclick = () => window.retried = true);
+                await page.locator('#retry').tap();
+                assert.ok(await page.evaluate(() => window.retried));
+            }
+            if (process.env.FLUXO_SCREEN_DIR) await page.screenshot({path:join(process.env.FLUXO_SCREEN_DIR,name+width+'.png')});
+        }
+        assert.deepEqual(errors,[]);
+        await page.close();
+        console.log('PASS local screens, mouse drag, long press, context menu and retry',width,height);
+    }
     for (const [width, height] of [[1366,768],[820,1180],[390,844],[844,390],[2160,3840],[3840,2160]]) {
         const page = await browser.newPage({viewport:{width,height}, hasTouch:width < 1000});
         const errors = [];

@@ -21,8 +21,8 @@ android {
         buildConfigField("String", "APPROVAL_KEY", "\"$approvalKey\"")
         minSdk = 28
         targetSdk = 36
-        versionCode = 80
-        versionName = "0.1.79"
+        versionCode = 81
+        versionName = "0.1.80"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 

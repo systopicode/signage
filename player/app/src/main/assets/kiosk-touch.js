@@ -6,6 +6,11 @@
       event.stopImmediatePropagation();
     }, true);
   }
+  // Some WebViews start a selection via native handles or Select All without selectstart.
+  document.addEventListener('selectionchange', () => {
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed) selection.removeAllRanges();
+  });
   const css = '* { -webkit-touch-callout:none !important; -webkit-user-drag:none !important; -webkit-user-select:none !important; user-select:none !important; }';
   if ('adoptedStyleSheets' in document && CSSStyleSheet.prototype.replaceSync) {
     const sheet = new CSSStyleSheet();

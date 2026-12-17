@@ -24,13 +24,16 @@ try {
         return route.fulfill({json:['/cursor','/scroll'].includes(path)? req.postData()==='1': data});
       }
       if(path==='/') {
-        const html=(await readFile(join(lib,'config.html'),'utf8')).replace('__VERSION__','0.1.18');
+        const html=(await readFile(join(lib,'config.html'),'utf8')).replace('__VERSION__','0.1.19');
         return route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':"default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:"},
           body:local? html.replace('<body>','<body data-local>'):html});
       }
       await route.fulfill({path:join(lib,path)});
     });
     await page.goto('http://127.0.0.1:'+(local?'24241':'18765')+'/#fixture');
+    assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).userSelect === 'none'),local);
+    assert.equal(await page.locator('body').evaluate(el => el.dispatchEvent(new MouseEvent('contextmenu',
+        {bubbles:true,cancelable:true}))), !local);
     const tap = selector=>page.locator(selector).tap();
     const key = name=>page.locator('#keyboard').getByText(name,{exact:true}).tap();
     if(local) for(const n of '123456') await page.locator('#keys').getByText(n,{exact:true}).tap();

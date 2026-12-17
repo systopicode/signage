@@ -328,9 +328,9 @@ def choose(label, current=None):
 
 
 # Keep the last signed APK pinned until the next release passes signer verification.
-UNIVERSAL = "fluxo-player-0.1.79.apk"
+UNIVERSAL = "fluxo-player-0.1.80.apk"
 RELEASE_HASHES = {
-    UNIVERSAL: "963f94529bbccc831f4554b5516cba808fdf0d954b794704ad3c451f1affc023",
+    UNIVERSAL: "b9dd58b707ce737796e0778e9cc7498996928d9e0014f607e8393ca213f9b7dc",
 }
 
 

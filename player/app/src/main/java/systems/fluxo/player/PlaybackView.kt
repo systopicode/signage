@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.http.SslError
 import android.os.Message
 import android.util.Base64
+import android.view.ActionMode
 import android.view.Display
 import android.view.View
 import android.webkit.PermissionRequest
@@ -175,6 +176,10 @@ internal class PlaybackView(
             builtInZoomControls = false
         }
     }
+
+    // A mouse can request the native selection toolbar without a touch long press.
+    override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? =
+        if (lockViewport) null else super.startActionMode(callback, type)
 
     fun start() = loadUrl(address.url)
 

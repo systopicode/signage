@@ -6,6 +6,9 @@
 <meta name="referrer" content="no-referrer">
 <title>Fluxo Signage</title>
 <style>
+  html.signage-loading, html.signage-loading *, html > #signage-identify, html > #signage-identify * {
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none;
+  }
   html.signage-loading, html.signage-loading body { margin:0; background:#1f3a45; color:#fff; font:clamp(16px,2.25vmin,44px)/1.5 "Fluxo Inter",Inter,system-ui,sans-serif; }
   html.signage-loading .signage-notice, html > #signage-identify {
     box-sizing:border-box; position:fixed; inset:0; display:flex; flex-direction:column;
@@ -35,6 +38,12 @@
   }
 </style>
 <script>
+  // The loader can also run without the installed PLAYER.
+  document.addEventListener('contextmenu', event => {
+    if (document.documentElement.classList.contains('signage-loading') || event.target.closest?.('#signage-identify')) {
+      event.preventDefault();
+    }
+  }, true);
   // The loader (plan §12.3): current.json says which version plays and where
   // its player script lies (/v<n>/player/player.js). The same page at /, at
   // /player/ and at the address of every page of the version (phase 8: the

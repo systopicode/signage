@@ -251,6 +251,7 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
     }
 
     fun text(value: String, size: Float, emphasized: Boolean = false): TextView = TextView(context).apply {
+        setTextIsSelectable(false)
         text = value
         textSize = size
         setTextColor(if (emphasized) ink else muted)

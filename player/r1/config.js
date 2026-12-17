@@ -96,6 +96,7 @@ function bind(node,fn) {
   };
 }
 if (local) {
+  document.addEventListener("contextmenu", event => event.preventDefault(), true);
   $("keys").hidden=$("cancel").hidden=false;
   for (const n of [..."123456789","Clear","0","⌫"]) {
     const b=document.createElement("button");

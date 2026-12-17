@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" oncontextmenu="return false">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>fluxo PLAYER · Playback demo</title>
     <style>
         :root { --frame: #fcb60c; --frame-width: clamp(3px, .55vmin, 8px) }
-        * { box-sizing: border-box }
+        * { box-sizing: border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none; }
         body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; overflow: hidden;
             background: #1f3a45; color: #f0f3f4; font-family: system-ui, sans-serif }
         main { z-index: 1; text-align: center; max-width: 90vw; padding: .5rem; margin-top: 5vh }

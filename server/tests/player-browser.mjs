@@ -106,6 +106,8 @@ try {
         playerSocket.send(JSON.stringify({push:{pub:{data:{type:'identify'}}}}));
         const identify = page.locator('#signage-identify');
         await identify.waitFor();
+        assert.equal(await identify.evaluate(e => getComputedStyle(e).userSelect), 'none');
+        assert.equal(await identify.evaluate(e => e.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}))), false);
         assert.equal(await identify.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(31, 58, 69)');
         assert.ok(await identify.evaluate(e => getComputedStyle(e, '::before').backgroundImage.includes('image/svg+xml')));
         if (process.env.FLUXO_SCREEN_DIR) await page.screenshot({path:join(process.env.FLUXO_SCREEN_DIR, 'identify'+width+'.png')});
@@ -120,6 +122,8 @@ try {
         assert.equal(await preview.getByText(newPlayer, {exact: true}).count(), 0);
         assert.equal(await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         const box = preview.locator('.signage-notice');
+        assert.equal(await box.evaluate(e => getComputedStyle(e).userSelect), 'none');
+        assert.equal(await box.evaluate(e => e.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true}))), false);
         assert.equal(await box.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(31, 58, 69)');
         assert.ok(await box.evaluate(e => getComputedStyle(e, '::before').backgroundImage.includes('image/svg+xml')));
         if (process.env.FLUXO_SCREEN_DIR) await preview.screenshot({path:join(process.env.FLUXO_SCREEN_DIR, 'waiting'+width+'.png')});
