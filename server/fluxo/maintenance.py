@@ -54,6 +54,32 @@ def control():
     return {}
 
 
+def disable_control():
+    # Always close the PLAYER window before removing the SERVER binding.
+    grant_path().unlink(missing_ok=True)
+    control_path().unlink(missing_ok=True)
+
+
+def revoke(command):
+    from . import cms
+    try:
+        with cms.pairing_lock():
+            binding = control()
+            config = cms.registered_config()
+            status = read(host.DEVICE_STATUS, 384 * 1024)
+            key = read(config).get("key") if config else None
+            if (not key or not isinstance(key, str) or binding.get("id") != command["grant"]
+                    or binding.get("server") != command["server"] or status.get("device_id") != command["device"]
+                    or command["parameters"] != {"role": "SERVER", "operation": "Disable remote control"}
+                    or approval.verify(command["envelope"], command["device"], key) !=
+                       {k: v for k, v in command.items() if k != "envelope"}):
+                return False
+            disable_control()
+            return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def routine(command, state):
     params = command["parameters"]
     if command["action"] == "display":
@@ -183,6 +209,8 @@ def execute(data, command):
     if command["action"] == "signage.manage" and command["parameters"].get("role") == "SERVER":
         if control().get("id") != command["grant"] or time.time() >= command["expires"]:
             return False, b""
+        if command["parameters"].get("operation") == "Disable remote control":
+            return revoke(command), b""
         return usb_controls.request(command["envelope"]) is True, b""
     # Resolve the address only from the fresh, locally verified device registry.
     row = routes().get(command["device"])

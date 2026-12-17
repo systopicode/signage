@@ -37,7 +37,7 @@ content delivery and device reports.
 
 ## Security controls
 
-- **Site approval.** The site administrator can revoke routine and extended access together in SERVER Config. Ending only the temporary window leaves routine controls available if enabled. Disconnecting clears both. Access requires the CMS role and the appropriate approval permissions. The SERVER checks the local grant again before handing over the signed command.
+- **Site approval.** The site administrator can revoke routine and extended access together in SERVER Config. On SERVER 0.1.78 and later, an authorized CMS administrator can also choose **SERVER → CMS maintenance → Disable remote control** and confirm with a passkey. The SERVER checks the signed request against its own identity and current connection when it collects the order. Check for confirmation before assuming access has ended. The order expires after 40 seconds. This preserves pairing, publishing and playback. Restoring access requires the SERVER password in SERVER Config. Ending only the temporary window leaves routine controls available if enabled. Disconnecting clears both. Access requires the CMS role and the appropriate approval permissions. The SERVER checks the local grant again before handing over the signed command.
 
 - **Trust and transport.** The appliance initiates HTTPS to the paired hub.
   Keep inbound WAN ports closed and retain the separate WireGuard path for

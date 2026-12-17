@@ -119,5 +119,17 @@ if (($argv[3] ?? '') === 'usb') {
             || Maintenance::view($unit,5)['state']!=='applied') throw new RuntimeException('USB scope');
         $orders[] = $order;
     }
+    $server->report = new \Systopic\Db\Type\Text(json_encode(['remoteControl'=>Maintenance::remote($window)+['canRevoke'=>true]]+$server->reported));
+    try {
+        Maintenance::revoke($server,5,'expired-binding');
+        throw new RuntimeException('Stale binding accepted');
+    } catch (RuntimeException $error) {
+        if (!str_contains($error->getMessage(), 'current maintenance')) throw $error;
+    }
+    $id=Maintenance::revoke($server,5,$window['id']);
+    $pending=$store->listFor(5,$device)['requests'];
+    if (count($pending)!==1 || Maintenance::order($server)!==null) throw new RuntimeException('Expected revoke approval');
+    $store->decide(5,$device,'sign',$pending[0]['id']);
+    $orders[]=Maintenance::order($server);
 }
 echo json_encode([$window, $orders, $public], JSON_THROW_ON_ERROR);

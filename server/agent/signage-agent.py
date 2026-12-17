@@ -258,7 +258,7 @@ class Agent:
             body['managedPlayers'] = {}
             control = self.maintenance.control()
             if control and local and local.get('lan_mode') == 'isoliert' and body['projectFingerprint'] != 'missing':
-                body['remoteControl'] = {field: control[field] for field in ('id', 'key')}
+                body['remoteControl'] = {'id': control['id'], 'key': control['key'], 'canRevoke': True}
             window = self.maintenance.grant()
             if window:
                 body['maintenanceGrant'] = window
@@ -928,6 +928,8 @@ class Agent:
                         maintenance.clear_result(self.data)
                 except HubError as error:
                     log('maintenance result:', error)
+                if outcome['ok'] and command['parameters'].get('operation') == 'Disable remote control':
+                    self.report()
         # commands first: a fetch can take long
         done = len(self.commands['done'])
         self.carry_out(answer.get('commands'))

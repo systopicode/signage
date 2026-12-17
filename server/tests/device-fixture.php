@@ -133,6 +133,7 @@ $second->key='island4';
 $second->lastSeen=$player->lastSeen;
 $second->report=$player->report;
 $many=$server->reported;
+$many['remoteControl']['canRevoke']=true;
 $many['screenshotRoutes']['players'][hash('sha256','island4')]='1004';
 $server->report=new Text(json_encode($many));
 $property=new ReflectionProperty(Devices::class,'players');
@@ -175,4 +176,9 @@ if (!Maintenance::complete($server,$failed,false,'')) throw new RuntimeException
 $views['failed']=$panel->render('player');
 $update(array_replace($window,['id'=>bin2hex(random_bytes(16))]));
 if (Maintenance::view($player,5)) throw new RuntimeException('Previous maintenance image reused');
+$server->report=new Text(json_encode($many));
+$stop=Maintenance::revoke($server,5,$many['remoteControl']['id']);
+$views['revokePending']=$panel->render('server');
+if (!Maintenance::complete($server,$stop,true,'')) throw new RuntimeException('Revocation response');
+$views['revokeApplied']=$panel->render('server');
 echo json_encode($views,JSON_THROW_ON_ERROR);

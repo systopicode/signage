@@ -150,8 +150,7 @@ def pair_browser(link):
             raise PairingError("Could not verify the connection to the CMS. Check the SERVER’s network connection and try again.") from None
         if str(server["id"]) != address.fragment.split("-", 1)[0]:
             raise PairingError("The CMS returned a different SERVER.")
-        maintenance.grant_path().unlink(missing_ok=True)
-        maintenance.control_path().unlink(missing_ok=True)
+        maintenance.disable_control()
         if "controlKey" in server:
             maintenance.enable_control(server)
         atomic_write(host.CMS_PAIRED_CONFIG, json.dumps(config) + "\n")
@@ -181,8 +180,7 @@ def serve_pairing(stream, output):
                         server = verify_hub(json.loads(path.read_text()), control=True)
                         maintenance.enable_control(server)
                     if request["operation"] == "control-off":
-                        maintenance.control_path().unlink(missing_ok=True)
-                        maintenance.grant_path().unlink(missing_ok=True)
+                        maintenance.disable_control()
                     if request["operation"].startswith("control-"):
                         request = {"operation": "maintenance-status"}
                     reply = maintenance.configure(request, path is not None)

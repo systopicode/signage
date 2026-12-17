@@ -149,7 +149,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <main class="fieldGrid is-stack">
         <?php if ($server?->contentOnly) { ?>
             <?php if (!$grant && ($displayModes || $controls)) { ?>
-                <p class="tagsHint">Enable remote control above to change the display or scrolling.</p>
+                <p class="tagsHint">Check the PLAYER connection and CMS maintenance on the SERVER to change these settings.</p>
             <?php } ?>
             <?php if (!isset($seen['display']) && !isset($seen['rotation'])
                 && !isset($seen['page_scrolling']) && !isset($seen['playback_area'])) { ?>
@@ -191,7 +191,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                         </label>
                     </div>
                     <?php if ($routine) { ?>
-                        <small class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> To change resolution or refresh rate, open extended maintenance under Remote control.</small>
+                        <small class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> To change resolution or refresh rate, enable extended maintenance for this PLAYER in SERVER Config.</small>
                     <?php } else { ?>
                         <div class="signal-fields">
                             <div class="cmsBoxSplit">

@@ -50,7 +50,7 @@ final class Maintenance
     {
         if (!is_array($value) || !is_string($value['id'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $value['id'])
             || !is_string($value['key'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $value['key'])) return null;
-        return ['id'=>$value['id'], 'key'=>$value['key']];
+        return ['id'=>$value['id'], 'key'=>$value['key']] + (($value['canRevoke'] ?? false) === true ? ['canRevoke'=>true] : []);
     }
 
     /** Diagnostic only. Neither reported fingerprint is a source of trust. */
@@ -122,6 +122,18 @@ final class Maintenance
         if (!$server->contentOnly || !$control || !$number || !$server->lastSeen
             || time()-$server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS) return null;
         return $control + ['player'=>$number, 'until'=>PHP_INT_MAX];
+    }
+
+    public const REVOKE = 'Disable remote control';
+
+    public static function revoke(Server $server, int $actor, string $binding): string
+    {
+        $control = self::serverControl($server);
+        if (empty($control['canRevoke']) || $control['id'] !== $binding) {
+            throw new RuntimeException('Check the current maintenance connection on the SERVER.');
+        }
+        return self::enqueue($server, null, $control, $actor, 'signage.manage',
+            ['role'=>'SERVER', 'operation'=>self::REVOKE]);
     }
 
     public static function usb(Player|Server $device, int $actor, string $instance, string $operation): string

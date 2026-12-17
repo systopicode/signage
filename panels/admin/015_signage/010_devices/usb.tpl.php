@@ -1,11 +1,11 @@
 <?php
 use Systopic\Signage\Hub\Maintenance;
-use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
+
 
 $usbDevice = $remotePlayer ?: $server;
 $usbRows = Maintenance::usbInputs($usbDevice->reported['usbInputs'] ?? null, $remotePlayer ? 'PLAYER' : 'SERVER');
-$usbResult = !$remotePlayer && $approvals ? Maintenance::view($server, (int) Signage::userId()) : null;
-$usbAccess = $approvals && ($remotePlayer ? !$busy : Maintenance::serverControl($server) && ($usbResult['state'] ?? null) !== 'pending');
+$usbResult = !$remotePlayer && ($serverResult['action'] ?? '') !== Maintenance::REVOKE ? $serverResult : null;
+$usbAccess = $approvals && ($remotePlayer ? !$busy : $control && ($serverResult['state'] ?? null) !== 'pending');
 if ($usbRows !== null) { ?>
     <div class="fieldGrid is-stack" data-kind="<?= $remotePlayer ? 'player' : 'server' ?>" data-object_id="<?= (int)$usbDevice->id ?>">
         <strong>USB input devices</strong>

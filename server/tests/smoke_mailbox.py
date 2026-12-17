@@ -20,6 +20,30 @@ def main():
         assert remote["id"] != grant["id"]
         remote["id"] = grant["id"]
         maintenance.control_path().write_text(json.dumps(remote))
+        revoke = orders.pop()
+        assert not maintenance.verified(dict(revoke, approval=None), 7, {})
+        assert not maintenance.verified(revoke, 8, {})
+        cmd = maintenance.verified(revoke, 7, {})
+        assert cmd and not maintenance.routine(cmd, {})
+        maintenance.host.CMS_CONFIG = Path(work)/"static.json"
+        maintenance.host.DEVICE_STATUS = Path(work)/"device.json"
+        maintenance.host.CMS_PAIRED_CONFIG.write_text(json.dumps({"key":"test-server"}))
+        maintenance.grant_path().write_text(json.dumps(dict(grant, id="a"*32)))
+        maintenance.host.DEVICE_STATUS.write_text(json.dumps({"device_id":"1005"}))
+        assert not maintenance.execute(work,cmd)[0]
+        maintenance.host.DEVICE_STATUS.write_text(json.dumps({"device_id":"1001"}))
+        maintenance.host.CMS_PAIRED_CONFIG.write_text(json.dumps({"key":"other"}))
+        assert not maintenance.execute(work,cmd)[0]
+        maintenance.host.CMS_PAIRED_CONFIG.write_text(json.dumps({"key":"test-server"}))
+        assert maintenance.control() and maintenance.grant()
+        assert maintenance.result(work,cmd)["ok"]
+        assert not maintenance.control() and not maintenance.grant()
+        assert json.loads(maintenance.host.CMS_PAIRED_CONFIG.read_text()) == {"key":"test-server"}
+        maintenance.enable_control({"id":7,"controlKey":grant["key"]})
+        assert not maintenance.verified(revoke,7,{}) and not maintenance.execute(work,cmd)[0]
+        assert maintenance.control()
+        print("PASS signed revocation, matching SERVER, expired binding, both grants closed, CMS still connected")
+        maintenance.control_path().write_text(json.dumps(remote))
         for order, role, number, key in zip(orders[-2:], ("PLAYER","SERVER"), ("1003","1001"), ("island3","test-server")):
             cmd = maintenance.verified(order, 7, {})
             assert cmd and cmd["parameters"]["role"] == role and cmd["action"] == "signage.manage"

@@ -70,13 +70,20 @@ if (isset($changes[$this->action])) {
 }
 
 switch ($this->action) {
+    case 'revokeMaintenance':
     case 'usbInput':
         $actor = Signage::userId();
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
             || !in_array($kind, ['player','server'], true) || !$object) break;
         try {
-            $operation = (string) \http::dataset('operation', '');
-            $order = Maintenance::usb($object, $actor, (string) \http::dataset('instance', ''), $operation);
+            if ($this->action === 'revokeMaintenance') {
+                if ($kind !== 'server') break;
+                $operation = Maintenance::REVOKE;
+                $order = Maintenance::revoke($object, $actor, (string) \http::dataset('binding', ''));
+            } else {
+                $operation = (string) \http::dataset('operation', '');
+                $order = Maintenance::usb($object, $actor, (string) \http::dataset('instance', ''), $operation);
+            }
             Activity::prepare($this->scope);
             $this->scope->save(EventOperator::create('command', $operation.' · '.$order,
                 $kind === 'player' ? $object->server : $object, $kind === 'player' ? $object : null, $actor));

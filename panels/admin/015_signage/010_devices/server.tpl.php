@@ -263,7 +263,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <?php } ?>
 <?php if ($mayOperate && $server->contentOnly && !$canPair) {
     $remotePlayer = null;
-    include __DIR__ . '/maintenance.tpl.php';
+    include __DIR__ . '/server-maintenance.tpl.php';
 } ?>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
     <summary><h2>SERVER settings</h2></summary>
@@ -277,6 +277,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove from CMS deletes this entry.</p>
         <?php } ?>
         <?= Field::textarea('Notes', 'notes', $server->notes, 'signageNotes') ?>
+        <?php if ($mayOperate && $server->contentOnly && !$canPair) include __DIR__.'/usb.tpl.php'; ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"

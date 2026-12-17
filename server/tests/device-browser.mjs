@@ -16,7 +16,7 @@ try {
     const p=await browser.newPage({viewport:{width,height:930},hasTouch:width<1000});
     p.setDefaultTimeout(4500);
     p.on('pageerror',err=>errors.push(err.message));
-    p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+    p.on('console',m=>{if(m.type()==='error')errors.push([width,m.text(),m.location()])});
     await p.route('**/*',r=>{
         const path=new URL(r.request().url()).pathname;
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>'+css+'</style><body class="cms"><header class="cmsMobileHeader"></header><div class="pylonSheetLayout signage" data-pylon-view="detail"><section class="cms pylonSheetDetail"></section></div></body>'});
@@ -165,6 +165,8 @@ try {
     assert(!/Older SERVER|Copy the key|10 minutes|older PLAYERS/.test(await root.textContent()));
     const checkPlayerLinks=async ()=>{
         const remote=root.locator('.signageRemote');
+        assert.equal(await remote.locator('h2').innerText(),'PLAYER controls');
+        assert.equal(await remote.locator('a[href*="cms-maintenance"],[data-on_click=revokeMaintenance]').count(),0);
         assert(!/On site or via the tunnel|local PLAYER link|open Screenshot locally/.test(await remote.innerText()));
         assert.equal(await remote.locator('a[href*="/config/1003/"]').count(),0);
     };
@@ -208,11 +210,13 @@ try {
     assert(await root.locator('[data-operation=screenshot]').isDisabled());
     for (const [view,kind] of [['usbServer','server'],['usbPlayer','player']]){
         await render(view);
+        if(kind==='server')await toggle('server-settings');
         const button=root.getByRole('button',{name:'Allow USB input'});
         assert.deepEqual(await button.evaluate(b=>[b.closest('[data-kind]').dataset.kind,b.dataset.instance]),[kind,'e'.repeat(64)]);
         assert(await button.isEnabled());
         await button.click({trial:true});
         await shot(view);
+        if(kind==='server')await toggle('server-settings');
     }
     await render('routine');
     assert.equal(await root.locator('[data-operation]:enabled').count(),5);
@@ -243,6 +247,8 @@ try {
     assert(!(await scrolling.isChecked()));
     await root.locator('select[name=rotation]').selectOption('1');
     await shot('routine');
+    await checkPlayerLinks();
+    await root.locator('.signageRemote').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
     await root.locator('.signageRemote').screenshot({path:out+'/control'+width+'.png'});
     await root.locator('[data-advanced_group=player-display]').screenshot({path:out+'/switches'+width+'.png'});
     await render('active');
@@ -393,7 +399,7 @@ try {
     await manual.waitFor({state:'hidden'});
     await root.locator('.cmslightbox').waitFor({state:'detached'});
     assert.deepEqual(await p.evaluate(()=>manualCalls),[['discoverPlayers','7'],['addPlayer','7']]);
-    assert(await root.getByText('Use SERVER Config on the local network',{exact:false}).isVisible());
+    assert(await root.locator('.signageRemote').getByRole('heading',{name:'CMS maintenance'}).isVisible());
     for(const group of ['server-settings','versions','server-terminal','activity'])await toggle(group);
     const settings=root.locator('[data-advanced_group=server-settings]');
     assert.equal(await settings.locator('[data-field=autoActivate]').count(),0);
@@ -409,13 +415,31 @@ try {
     await morph('server','[data-advanced_group=server-settings] textarea');
     assert.deepEqual(await states(),['server-settings','versions','server-terminal','activity']);
     await render('several');
-    const links=root.locator('.signageRemote a.ajax');
-    assert.equal(await links.count(),2);
-    assert.deepEqual(await links.evaluateAll(list=>list.map(a=>[a.search,a.querySelector('small').textContent])),[['?player=8','fluxo-1003'],['?player=9','fluxo-1004']]);
-    await root.locator('.signageRemote').screenshot({path:out+'/targets'+width+'.png'});
+    const connection=root.locator('.signageRemote');
+    assert.equal(await connection.locator('a.ajax,[data-operation]').count(),0);
+    const disable=connection.getByRole('button',{name:'Disable remote control'});
+    assert(await disable.isEnabled());
+    assert.match(await disable.getAttribute('data-binding'),/^[a-f0-9]{32}$/);
+    assert.equal(await disable.getAttribute('data-on_click'),'revokeMaintenance');
+    assert.equal(await disable.evaluate(b=>b.closest('[data-kind]').dataset.object_id),'7');
+    await disable.evaluate(b=>{
+        b.scrollIntoView({block:'center',behavior:'instant'});
+        b.addEventListener('click',()=>window.revocation=b.dataset.binding,{once:true});
+    });
+    await operate(disable);
+    assert.equal(await p.evaluate(()=>window.revocation),await disable.getAttribute('data-binding'));
+    await connection.screenshot({path:out+'/targets'+width+'.png'});
+    await render('revokePending');
+    assert(await disable.isDisabled());
+    assert(await connection.getByText(/Waiting for passkey/).isVisible());
+    assert.equal(await connection.locator('[data-pending]').getAttribute('data-server'),'7');
+    await render('revokeApplied');
+    assert.equal(await disable.count(),0);
+    assert(await connection.getByText('Remote control off').isVisible());
     await render('activeServer');
     assert.deepEqual(await states(),['server-settings','versions','server-terminal','activity']);
-    assert((await p.getByText('Control Insel 03').locator('..').getAttribute('href')).endsWith('?player=8'));
+    assert.equal(await connection.locator('a.ajax,[data-operation]').count(),0);
+    assert(await connection.getByText(/fluxo-1003 · Until/).isVisible());
     await shot('serverOpen');
     assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.deepEqual(await p.evaluate(()=>window.calls),[['maintenanceResult','8',true]]);
@@ -425,4 +449,5 @@ try {
     console.log('PASS device disclosures, locked, access, screenshot, server',width);
  }
  assert.deepEqual(errors,[]);
+ console.log('PASS no page or browser console errors');
 } finally { await browser.close(); }
