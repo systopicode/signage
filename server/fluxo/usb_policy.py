@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 GUARD = "/usr/bin/usbguard"
 CONFIG = Path("/etc/usbguard/fluxo.conf")
@@ -95,10 +96,22 @@ def choose(report, player):
     return input("Alle erlaubten Nummern mit Leerzeichen, leer sperrt alle: ").split()
 
 
+def ready_inventory():
+    # Type=simple reports active before the USBGuard IPC socket is ready.
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            return run(GUARD, "list-devices")
+        except subprocess.CalledProcessError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.25)
+
+
 def configure(player):
     if not Path("/usr/sbin/usbguard-daemon").is_file():
         raise ValueError("Install usbguard first")
-    report = run(GUARD, "list-devices")
+    report = ready_inventory()
     policy = rules(report, choose(report, player))
     print(policy)
     if input("Apply this USB policy on the appliance? Type APPLY: ") != "APPLY":
@@ -109,7 +122,7 @@ def configure(player):
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", "usbguard.service")
     run("systemctl", "restart", "usbguard.service")
-    print(run(GUARD, "list-devices"))
+    print(ready_inventory())
     controls = "CMS" if player else "SERVER Config and CMS"
     if input(f"Enable {controls} control for individual USB input devices? Type ENABLE: ") == "ENABLE":
         if __package__:

@@ -27,6 +27,17 @@ class UsbPolicy(unittest.TestCase):
                 return self.inventory
         self.enterContext(patch.object(policy, "run", side_effect=fake))
 
+    def test_usbguard_startup(self):
+        error = policy.subprocess.CalledProcessError(1, "usbguard")
+        with patch.object(policy.time, "sleep") as pause:
+            policy.run.side_effect = [error, self.inventory]
+            self.assertEqual(policy.ready_inventory(), self.inventory)
+            pause.assert_called_once_with(0.25)
+            policy.run.side_effect = error
+            with patch.object(policy.time, "monotonic", side_effect=[0, 10]):
+                with self.assertRaises(policy.subprocess.CalledProcessError):
+                    policy.ready_inventory()
+
     def test_local_usb_attachment(self):
         controls = usb_controls.Controls(policy, Mock(), "SERVER", "1001")
         self.inventory += device(4, "03:01:01") + device(5, "{ 03:01:01 08:06:50 }")
