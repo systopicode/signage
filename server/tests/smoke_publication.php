@@ -85,6 +85,13 @@ if (!class_exists('fs', false)) {
 }
 $server->deliverVersion = $server->activateVersion = $version;
 $server->name = 'fluxo-1001';
+class PublicationAdminFixture {}
+class_alias(PublicationAdminFixture::class, 'Systopic\System\Panels\Root\Admin\Panel');
+require dirname(__DIR__,2).'/panels/admin/015_signage/panel.php';
+Intake::take($server, ['active'=>8,'players'=>['island3'=>['version'=>8,'url'=>'/insel_03/','online'=>true]]],
+    static fn(int $version)=>null, [$player], [], new DateTimeImmutable);
+checkPublication(\Systopic\Signage\Panels\Root\Admin\Signage\Panel::playbackStatus($player, 2) === ['playing','Playing'],
+    'Screen still plays the confirmed version while a new assignment awaits approval');
 $progress = static function(array $report, int $age=0) use ($server,$state) {
     $time = new DateTimeImmutable("-$age seconds");
     Intake::take($server,$report+['active'=>8,'contentOnly'=>true],static fn(int $n)=>null,[],[],$time);
@@ -103,9 +110,11 @@ checkPublication(!$busy['retry'] && $busy['tone']==='busy','transfer');
 $done = $progress(['active'=>9]);
 checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
 $render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
-    ['monitor-play','PLAYER · Insel 02',$s['active']===9?'Playing v9':'Waiting for server','fluxo-1002',$s['active']===9?'done':'idle'],$may,1);
+    ['monitor-play','PLAYER · Insel 02','Playing v'.$s['active'],'fluxo-1002','done'],$may,1);
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
-checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Later edits are excluded'), 'saved version retry');
+checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'publish again to include new edits'), 'saved version retry');
+$cancelled = array_replace($expired, ['status'=>'cancelled','label'=>'Publication cancelled','note'=>'v9 not published. v8 remains active.']);
+checkPublication(!str_contains($render($cancelled,true),'data-awaiting-approval') && str_contains($render($cancelled,true),'Retry saved v9'), 'cancelled publication can be retried');
 $pending = array_replace($expired, ['status'=>'pending','retry'=>false,'label'=>'v9 awaiting passkey']);
 checkPublication(!str_contains($render($pending,true),'retryPublication') && str_contains($render($pending,true),'passkey'), 'one pending approval');
 $queued = array_replace($busy, ['tone'=>'queued','label'=>'v9 queued','note'=>'Approved · Active · v8']);
@@ -129,7 +138,7 @@ if (isset($argv[2])) {
         checkPublication(\Systopic\Signage\Gui\Publication::buttonAction($server, $action) === 'data-on_click="'.$action.'"', 'direct publish');
     }
     $states = ['assignment'=>$assignment, 'choice'=>Field::pageChoice($pages->pages[2], '/nord/'), 'updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
-    foreach (compact('missing','wrong','expired','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
+    foreach (compact('missing','wrong','expired','cancelled','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
     file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
 }
 echo "PASS server publication scope, observation times, controls and escaping\n";

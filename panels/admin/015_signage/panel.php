@@ -100,13 +100,13 @@ class Panel extends CmsPanel
     {
         $server = $player->server;
         $active = (int) ($server?->reported['active'] ?? 0);
-        $pending = (int) ($server?->activateVersion?->number ?? 0);
         $report = $player->reported;
         $assigned = $player->relationId('node');
 
         return match (true) {
+            // A new assignment or an unsigned request does not interrupt verified playback.
+            \Systopic\Signage\Hub\Intake::confirms($player, $active) => ['playing', 'Playing'],
             $assigned === null => ['waiting', 'Choose a page'],
-            $pending > 0 && $pending !== $active => ['waiting', 'Waiting for server'],
             $assigned !== $publishedNode => ['waiting', 'Ready to publish'],
             self::playerStatus($player)[0] !== 'is-online' => ['waiting', 'Waiting for player'],
             !empty($report['error']) => ['error', 'Playback problem'],

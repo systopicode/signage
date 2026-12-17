@@ -23,9 +23,9 @@ $selected = $pages->pages[$node] ?? null;
     </div>
     <div>
         <strong>2 · Publish to <?= $e($server->name) ?></strong>
-        <p class="tagsHint">This saves the page for this PLAYER. <?= $protected
-            ? 'Your passkey confirms publication to all assigned screens.'
-            : 'Publishing updates all assigned screens on this SERVER.' ?></p>
+        <p class="tagsHint"><?= $protected
+            ? 'The page assignment is saved first. Your passkey then publishes to all assigned screens.'
+            : 'This saves the page for this PLAYER and updates all assigned screens on this SERVER.' ?></p>
         <button class="button submit" type="submit"<?= $selected ? '' : ' disabled' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
     </div>
 </form>

@@ -39,7 +39,7 @@ final class Field
         $html = self::publication($steps, false);
         if ($state['retry'] && $mayOperate) {
             $number = (int) $state['next'];
-            $html .= '<div class="signageRetry"><small>Retry the saved version on all assigned screens. Later edits are excluded.</small>'
+            $html .= '<div class="signageRetry"><small>Assignments are saved. Retry v'.$number.' as saved, or publish again to include new edits.</small>'
                 .'<button type="button" class="button" data-cms-action'
                 .' data-on_click="retryPublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'
                 .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Retry saved v'.$number.'</span></button></div>';

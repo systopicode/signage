@@ -77,14 +77,15 @@ final class ServerState
         $transfer = $this->transfer();
         $issue = PublicationApproval::keyIssue($server);
         $status = $pending && !$issue && !$transfer ? PublicationApproval::status($server) : '';
-        $retry = $online && in_array($status, ['expired','declined'], true);
+        $retry = $online && in_array($status, ['expired','declined','cancelled'], true);
         $detail = $active ? ($online ? 'Active' : 'Last seen') . " · v$active" : 'No active version reported';
         [$tone, $label, $note] = match (true) {
             !$online => ['error', 'SERVER offline', 'Check the SERVER connection. '.$detail],
             $transfer !== '' => ['busy', 'Downloading', $transfer],
             $issue !== null => ['error', 'Check project key', $issue],
-            $status === 'expired' => ['warning', "v$next request expired", $detail],
-            $status === 'declined' => ['error', "v$next declined", $detail],
+            $status === 'cancelled' => ['warning', 'Publication cancelled', "v$next not published. ".($active ? "v$active remains active." : $detail)],
+            $status === 'expired' => ['warning', "v$next not published", "Approval expired · ".$detail],
+            $status === 'declined' => ['error', "v$next not published", "Approval declined · ".$detail],
             $status === 'unavailable' => ['error', 'Cannot check approval', 'Check Sign-in & Security. '.$detail],
             $status === 'pending' => ['warning', "v$next awaiting passkey", $detail],
             $this->error() !== '' => ['error', 'Delivery failed', $this->error()],

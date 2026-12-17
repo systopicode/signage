@@ -44,7 +44,7 @@ try {
         if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
-         <body class="cms"><section class="signage"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
+         <body class="cms"><section class="signage" style="height:100dvh;overflow:auto"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
          ${states.assignment}
          ${states.widget}</main></section></section></body>`});
         if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
@@ -141,17 +141,28 @@ try {
         assert.equal(await search.inputValue(),'Nord & "Süd"');
     }
     await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states.expired);
+    await p.locator('cms-live-status').evaluate(el=>el.refresh(true));
+    await p.waitForFunction(()=>sys.core.server.inFlight===0);
+    assert.equal(calls.length,3,'refresh after review even with Relay and no timer');
+    assert.equal(await p.evaluate(()=>window.busy),0);
+    assert.equal(await search.inputValue(),'Nord & "Süd"');
     await p.reload();
     await p.evaluate(()=>window.scrollTo(0,0));
     const retry = p.getByRole('button',{name:'Retry saved v9'});
     assert.deepEqual(await retry.evaluate(el=>[el.dataset.on_click,el.dataset.number,el.dataset.server_id]),['retryPublication','9','1']);
-    for(const state of ['expired','pending','busy','updating','queued','done','missing']){
+    for(const state of ['expired','cancelled','pending','busy','updating','queued','done','missing']){
         await p.evaluate(dark=>document.documentElement.dataset.mode=dark?'dark':'light',state==='updating');
         await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states[state]);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await p.waitForTimeout(360);
+        if(state==='cancelled'){
+            assert.equal(await p.locator('[data-awaiting-approval]').count(),0);
+            await retry.scrollIntoViewIfNeeded();
+            await retry.click({trial:true});
+            assert(await retry.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+        }else await p.locator('section.signage').evaluate(el=>el.scrollTop=0);
         await p.screenshot({path:out+'/'+state+width+'.png'});
-        assert.equal(await retry.count(),state==='expired'?1:0);
+        assert.equal(await retry.count(),['cancelled','expired'].includes(state)?1:0);
         const arrows=p.locator('.signageRoute');
         assert.equal(await arrows.count(),2);
         assert(await arrows.evaluateAll(els=>els.every(el=>Math.max(el.getBoundingClientRect().width,el.getBoundingClientRect().height)>20)));
