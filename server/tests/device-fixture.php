@@ -40,11 +40,11 @@ $panel->devices=new Devices();
 (new ReflectionProperty(Devices::class,'players'))->setValue($panel->devices, [7=>[$player]]);
 $panel->pages=new PageChoice();
 $panel->versions=new Versions();
-$server->name='fluxo-1001';
+$server->name='Museum';
 $server->key='fixture-key';
 $readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'380 / 4096 MiB','uptime'=>'0 d 4 h 27 min','usb'=>'Hub, Input'],
     'disk'=>['total'=>32<<30,'used'=>30<<30,'free'=>1<<30]];
-$report += ['softwareVersion'=>'0.1.72'] + $readings;
+$report += ['softwareVersion'=>'0.1.72','active'=>10] + $readings;
 $readings += ['softwareVersion'=>'0.1.21','softwarePackage'=>'DEB'];
 $player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,
     'display_modes'=>$modes,'display'=>'1920 × 1080','display_rotation'=>0,'rotation'=>'Normal'])));
@@ -53,6 +53,11 @@ $update = static function($grant) use($server,$report) {
 };
 $update(null);
 $views=['locked'=>$panel->render('player'),'server'=>$panel->render('server')];
+$server->report = new Text(json_encode(['error'=>'Transfer interrupted'] + $report));
+$views['deliveryError'] = $panel->render('server');
+$server->report = new Text(json_encode(['screenshotRoutes'=>null] + $report));
+$views['missingIdentity'] = $panel->render('player');
+$update(null);
 $debReport = $player->report;
 $player->report = new Text(json_encode(['softwarePackage'=>'APK'] + $player->reported));
 $views['androidPlayer'] = $panel->render('player');

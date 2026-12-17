@@ -6,6 +6,7 @@ use Systopic\Signage\Gui\Activity as ActivityView;
 use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Gui\ServerState;
+use Systopic\Signage\Hub\DeviceMetrics;
 use Systopic\Signage\Hub\Endpoint as HubEndpoint;
 use Systopic\Signage\Hub\ManagedPlayers;
 use Systopic\Signage\Hub\Intake;
@@ -17,6 +18,7 @@ use Systopic\Signage\Queries\Activity\Activity;
 
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $server = $this->server;
+$report = $server->reported;
 $mayOperate = Signage::mayOperateDevices();
 $siteOrigin = ScreenshotRoutes::applianceOrigin($server);
 $players = $this->devices->playersOf($server);
@@ -67,12 +69,25 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <a class="button" href="<?= $e($siteOrigin . '/config/') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open SERVER Config</span></a>
     <?php } ?>
 </header>
-<?php if (!$canPair) { ?>
+<?php if (!$canPair) {
+    $connected = $statusClass === 'is-online';
+    $delivery = $connected ? $state->progress() : null;
+    $onlinePlayers = count(array_filter($players, static fn($player) => Intake::playerOnline($player)));
+?>
 <section class="widget">
     <header><h2>SERVER status</h2></header>
     <main class="fieldGrid is-stack">
-        <?= Field::connection($statusClass, $status) ?>
-        <?= Field::deviceMetrics($server->reported, $statusClass === 'is-online') ?>
+        <div class="fieldGrid signageMetrics">
+            <?= Field::connection($statusClass, $status) ?>
+            <div class="field"><span>PLAYERS online</span><div><?= $connected ? $onlinePlayers . ' of ' . count($players) : 'Unavailable' ?></div></div>
+            <div class="field"><span><?= $connected ? 'Active content version' : 'Last reported content version' ?></span>
+                <div><?= $activeNumber > 0 ? $e($activeVersion) : 'No active version reported' ?></div>
+            </div>
+            <div class="field"><span>CMS delivery</span><div><?= $e(($delivery['tone'] ?? '') === 'done' ? 'Version confirmed' : ($delivery['label'] ?? 'Unavailable')) ?></div>
+                <?php if ($delivery && in_array($delivery['tone'], ['busy', 'error'], true)) { ?><small><?= $e($delivery['note']) ?></small><?php } ?>
+            </div>
+        </div>
+        <?= Field::deviceMetrics($report, $connected, DeviceMetrics::deviceId($report)) ?>
         <?php if ($server->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($server->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($server->lastSeen)) ?></time></div>
         <?php } ?>
@@ -103,7 +118,9 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     [$playbackClass, $playbackLabel] = Signage::playbackStatus($player, isset($publishedNode) ? (int) $publishedNode : null);
                     ?>
                     <tr>
-                        <td data-table-subject><?= Signage::playerDot($player) ?> <a class="ajax" href="<?= $e($playerLink) ?>"><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-monitor-play' ?>"></i> <?= $e($player->name) ?></a></td>
+                        <td data-table-subject><?= Signage::playerDot($player) ?> <a class="ajax" href="<?= $e($playerLink) ?>"><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-monitor-play' ?>"></i> <?= $e($player->name) ?></a>
+                            <?php if (($number = DeviceMetrics::deviceId($report, (string) $player->key)) !== null) { ?><br><small class="nowrap" title="Device ID">fluxo-<?= $e($number) ?></small><?php } ?>
+                        </td>
                         <td data-table-summary><?= Field::softwareVersion($player->reported) ?></td>
                         <td data-table-preview-only<?= $node !== null && $assignedPage !== $reportedPage ? ' data-table-summary' : '' ?>>
                             <?php if ($node !== null) { ?><span data-table-mobile-only>Assigned </span><?= $e($assignedPage) ?><?php } else { ?>—<?php } ?>

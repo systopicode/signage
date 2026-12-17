@@ -7,6 +7,23 @@ namespace Systopic\Signage\Hub;
 /** Optional status fields shared by servers and verified players. All sizes are bytes. */
 final class DeviceMetrics
 {
+    /** Display only. Never infer a device number from its editable name or CMS row ID. */
+    public static function deviceId(array $report, ?string $playerKey = null): ?string
+    {
+        if (($report['contentOnly'] ?? false) !== true) return null;
+        $routes = $report['screenshotRoutes'] ?? [];
+        if ($playerKey === null) {
+            $id = $routes['server'] ?? null;
+        } else {
+            $digest = hash('sha256', $playerKey);
+            $route = $routes['players'][$digest] ?? null;
+            $managed = $report['managedPlayers'][$playerKey]['id'] ?? '';
+            if ($route !== null && $managed !== '' && $route !== $managed) return null;
+            $id = $route ?? ($managed !== '' ? $managed : ($report['lastPlayerIds'][$digest] ?? null));
+        }
+        return is_string($id) && preg_match('~^[0-9]{4}$~D', $id) ? $id : null;
+    }
+
     /** CMS indicators, not hardware shutdown limits. Only use validated device reports. */
     public static function levels(array $data): array
     {

@@ -183,7 +183,7 @@ final class Field
             . '<div class="signageHealth">'.implode('', $values).'</div>';
     }
 
-    public static function deviceMetrics(array $report, bool $online): string
+    public static function deviceMetrics(array $report, bool $online, ?string $deviceId = null): string
     {
         $data = DeviceMetrics::validated($report);
         $levels = DeviceMetrics::levels($data);
@@ -210,12 +210,12 @@ final class Field
         $diskLabel = !$online && $disk ? 'Last reported storage' : 'Storage';
         $extra = '';
         foreach (['uptime' => 'Uptime', 'memory' => 'RAM available / total', 'usb' => 'USB devices'] as $key => $label) {
-            if (isset($data['overview'][$key])) {
-                $extra .= '<div class="field is-wide"><span>' . ($online ? $label : 'Last reported ' . ($key === 'uptime' ? 'uptime' : $label))
-                    . '</span><div>' . self::reading(self::e($data['overview'][$key]), $levels[$key] ?? null, $online) . '</div></div>';
-            }
+            $value = $data['overview'][$key] ?? null;
+            $extra .= '<div class="field is-wide"><span>' . ($online || $value === null ? $label : 'Last reported ' . ($key === 'uptime' ? 'uptime' : $label))
+                . '</span><div>' . self::reading(self::e($value ?? 'Unavailable'), $levels[$key] ?? null, $online) . '</div></div>';
         }
         return '<div class="fieldGrid signageMetrics">'
+            . '<div class="field is-wide"><span>Device ID</span><div>' . ($deviceId === null ? 'Not reported' : 'fluxo-' . self::e($deviceId)) . '</div></div>'
             . '<div class="field is-wide"><span>' . $versionLabel . '</span><div>' . self::softwareVersion($data) . '</div></div>' . $extra
             . '<div class="field is-wide"><span>' . $tempLabel . '</span><div>' . $temp . '</div></div>'
             . '<div class="field is-wide"><span>' . $diskLabel . '</span><div>' . $storage . '</div></div>'

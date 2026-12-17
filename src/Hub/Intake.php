@@ -43,6 +43,19 @@ final class Intake
     {
         $before = $server->reported;
         $lastSeen = $server->lastSeen;
+        // Keep the last ID of an absent PLAYER for display only. Never retain a control route.
+        unset($report['lastPlayerIds']);
+        $device = DeviceMetrics::deviceId($report);
+        if ($device !== null && $device === DeviceMetrics::deviceId($before)) {
+            foreach ($players as $player) {
+                $key = (string) $player->key;
+                $digest = hash('sha256', $key);
+                if (($report['players'][$key]['online'] ?? false) === true) continue;
+                if (isset($report['managedPlayers'][$key]) || isset($report['screenshotRoutes']['players'][$digest])) continue;
+                $number = DeviceMetrics::deviceId($before, $key);
+                if ($number !== null) $report['lastPlayerIds'][$digest] = $number;
+            }
+        }
         // Timestamp the first continuous CMS observation. Never accept device clocks for this.
         $active = (int) ($report['active'] ?? 0);
         unset($report['activeSince']);

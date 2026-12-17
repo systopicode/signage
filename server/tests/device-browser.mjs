@@ -55,8 +55,9 @@ try {
         await p.waitForTimeout(60);
     };
     const states=()=>p.locator('details[data-advanced_group][open]').evaluateAll(els=>els.map(el=>el.dataset.advanced_group));
+    const readings=root.locator('.signageMetrics').filter({hasText:'Device ID'});
+    const summary=readings.locator('xpath=ancestor::section[1]');
     const checkConnection=async (tone,icon,label)=>{
-        const summary=root.locator('.signageMetrics').locator('xpath=ancestor::section[1]');
         const field=summary.getByText('Connection',{exact:true}).locator('..');
         const reading=field.locator('.signageReading.is-'+tone);
         assert.equal(await reading.count(),1);
@@ -65,13 +66,21 @@ try {
         assert.equal(await field.locator('.signageDot').count(),0);
         assert.equal(await root.locator('.signageState .signageDot').first().getAttribute('aria-label'),await reading.innerText());
     };
+    const statusValue=label=>summary
+        .getByText(label,{exact:true}).locator('..').locator(':scope > div').innerText();
     await p.evaluate(w=>document.documentElement.dataset.mode=w===820?'dark':'light',width);
     for(const device of ['server','locked']){
         await render(device);
         await checkConnection('success','circle-check',/^Online$/);
-        const metrics=root.locator('.signageMetrics .signageReading');
+        assert.equal(await statusValue('Device ID'),device==='server'?'fluxo-1001':'fluxo-1003');
+        if(device==='server'){
+            assert.equal(await statusValue('Active content version'),'v10');
+            assert.equal(await statusValue('CMS delivery'),'Version confirmed');
+            assert.equal(await statusValue('PLAYERS online'),'1 of 1');
+        }
+        const metrics=readings.locator('.signageReading');
         assert.equal(await metrics.count(),4);
-        const versions=await root.locator('.signageMetrics').innerText();
+        const versions=await readings.innerText();
         assert(versions.includes('Software version'));
         assert(versions.includes(device==='server'?'0.1.72':'0.1.21 · DEB'));
         if(device==='server')assert((await root.locator('table').allTextContents()).some(t=>t.includes('0.1.21 · DEB')));
@@ -82,6 +91,9 @@ try {
         await widget.screenshot({path:out+'/metrics-'+device+width+'.png'});
         if(device==='server'){
             const row=root.locator('tbody tr').filter({hasText:'0.1.21 · DEB'}).first();
+            const identity=row.getByTitle('Device ID');
+            assert.equal(await identity.innerText(),'fluxo-1003');
+            assert(await identity.evaluate(el=>el.getClientRects().length===1));
             const list=row.locator('xpath=ancestor::section[1]');
             await list.screenshot({path:out+'/versions'+width+'.png'});
             if(width<768){
@@ -106,9 +118,18 @@ try {
     assert((await healthy.innerText()).includes('40 °C'));
     await healthy.locator('xpath=ancestor::section[1]').screenshot({path:out+'/healthy-player'+width+'.png'});
     await render('offlineList');
+    assert.equal(await statusValue('PLAYERS online'),'0 of 1');
     assert.equal(await root.locator('.signageHealth .cmsIcon-clock').count(),3);
     await render('offlineServer');
     await checkConnection('error','circle-exclamation',/^Offline since .+/);
+    assert.equal(await statusValue('Device ID'),'fluxo-1001');
+    assert.equal(await statusValue('Last reported content version'),'v10');
+    assert.equal(await statusValue('PLAYERS online'),'Unavailable');
+    await render('deliveryError');
+    assert.equal(await statusValue('CMS delivery'),'Delivery failed');
+    assert(await root.getByText('Transfer interrupted',{exact:true}).first().isVisible());
+    await render('missingIdentity');
+    assert.equal(await statusValue('Device ID'),'Not reported');
     for(const device of ['unseenPlayer','unseenServer']){
         await render(device);
         await checkConnection('warning','clock',/^Never seen$/);

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Hub\DeviceMetrics;
 use Systopic\Signage\Hub\Endpoint;
 use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -65,7 +66,7 @@ $invalid = ['softwareVersion'=>'<script>', 'softwarePackage'=>'APK', 'integrity'
 $take($invalid + ['players' => ['lobby' => $invalid + ['online' => true]]]);
 foreach ([$player, $server] as $device) {
     if (Field::softwareVersion($device->reported)!=='Not reported' || isset($device->reported['integrity']) || isset($device->reported['disk']) || isset($device->reported['temperatureC'])
-        || substr_count(Field::deviceMetrics($device->reported, true), 'Unavailable') !== 2) {
+        || substr_count(Field::deviceMetrics($device->reported, true), 'Unavailable') !== 5) {
         throw new RuntimeException('Invalid readings must not be shown.');
     }
 }
@@ -92,4 +93,28 @@ $near = ['total'=>10000000000,'free'=>500000001];
 $take(['disk'=>$near]);
 $near['free']--;
 if (in_array($server,$take(['disk'=>$near])['seen'],true)) throw new RuntimeException('Hidden change in severity');
-echo "PASS CMS reports, legacy disk usage, refresh limits and unavailable sensors\n";
+$digest = hash('sha256', 'lobby');
+$routes = ['contentOnly'=>true, 'screenshotRoutes'=>['server'=>'0010', 'players'=>[$digest=>'0011']]];
+$take($routes);
+if (DeviceMetrics::deviceId($server->reported) !== '0010' || DeviceMetrics::deviceId($server->reported, 'lobby') !== '0011') {
+    throw new RuntimeException('Lost device ID or leading zeros');
+}
+$routes['screenshotRoutes']['players'] = [];
+$take($routes);
+$take($routes);
+if (DeviceMetrics::deviceId($server->reported, 'lobby') !== '0011' || $server->reported['screenshotRoutes']['players'] !== []) {
+    throw new RuntimeException('Must retain only the last ID of an absent PLAYER');
+}
+$routes['screenshotRoutes']['server'] = '0012';
+$take($routes);
+if (DeviceMetrics::deviceId($server->reported, 'lobby') !== null) throw new RuntimeException('Old SERVER identity reused');
+$managedKey = 'fx-'.str_repeat('c', 28);
+$take(['contentOnly'=>true,'managedPlayers'=>[$managedKey=>['id'=>'0013','name'=>'fluxo-1111']]]);
+if (DeviceMetrics::deviceId($server->reported, $managedKey) !== '0013') throw new RuntimeException('Missing ID before publication');
+$conflict = $server->reported + ['screenshotRoutes'=>['server'=>'0012','players'=>[hash('sha256',$managedKey)=>'0014']]];
+if (DeviceMetrics::deviceId($conflict, $managedKey) !== null) throw new RuntimeException('Conflicting identities');
+$take($discovery + ['lastPlayerIds'=>[$digest=>'0015'], 'screenshotRoutes'=>['server'=>'fake','players'=>[$digest=>'0015']]]);
+if (DeviceMetrics::deviceId($server->reported) !== null || DeviceMetrics::deviceId($server->reported, 'lobby') !== null) {
+    throw new RuntimeException('Unverified device hint or injected history');
+}
+echo "PASS CMS reports, device IDs, legacy disk usage, refresh limits and unavailable sensors\n";
