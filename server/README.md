@@ -463,14 +463,14 @@ server, choose **Publish to players**. This publishes all assigned pages
 for that server. The server fetches and checks the content before switching,
 and the Player checks for the active version every minute.
 
-Use **Advanced → Versions** to build without publishing, preview a version
+Use **Versions** to build without publishing, preview a version
 on an isolated browser origin configured for the CMS, or roll back.
 [Connect the server to the CMS](CMS-AGENT.md)
 
 ### Publish content manually on a standalone SERVER
 
 In **Signage → Devices → server**, select the CMS page and navigation scope
-for each Player. Run **Build** under **Advanced → Versions** and use
+for each Player. Run **Build** under **Versions** and use
 **Open** to preview the version with the intended Player key. A Phase 7 version can reference files in earlier
 versions. If it does, use **Consolidate** before taking it to a site that
 uses manual publishing.

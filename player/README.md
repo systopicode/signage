@@ -155,7 +155,7 @@ erneut, wenn die erste Veröffentlichung noch aussteht.
 Für ältere APKs und für Geräte mit eigener Kiosk-Adresse bleibt die
 manuelle Einrichtung verfügbar.
 
-In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-Serveradresse lässt sich ändern. Den Key unter **Signage → Devices → Player → Advanced → Manual kiosk setup** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt eine Adresse nach dem Muster `https://fluxo-5873.local/player/?key=<Player-Key>` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
+In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-Serveradresse lässt sich ändern. Den Key unter **Signage → Devices → Player → Manual kiosk setup** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt eine Adresse nach dem Muster `https://fluxo-5873.local/player/?key=<Player-Key>` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
 
 Der CMS-Player-Key bestimmt die zugewiesene Webseite. Die vierstellige Player-ID bleibt die Gerätekennung für die lokale Kontaktmeldung. Der HTTPS-Server muss eine aktive Fassung des CMS-Exports mit dem Web-Player bereitstellen. Nach einer neuen Seitenzuweisung im CMS den Export neu bauen und aktivieren. Der Web-Player verwendet beim nächsten vollständigen Laden die Zuweisung aus der aktiven Fassung. Über die Start-URL lässt sich weiterhin jede freigegebene HTTPS-Seite direkt einrichten.
 

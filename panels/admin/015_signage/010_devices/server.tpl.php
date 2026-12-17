@@ -215,203 +215,194 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     </main>
 </section>
 <?php } ?>
-<details class="widget"<?= $this->advancedGroup !== '' ? ' open' : '' ?>>
-    <summary><h2>Advanced</h2></summary>
-    <main>
-        <details class="cmsBox" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
-            <summary><h2>Server settings</h2></summary>
-            <div class="cmsBoxBody fieldGrid is-stack">
-                <?php if (!$canPair) { ?><?= Field::text('Server name', 'name', $server->name) ?><?php } ?>
-                <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
-                <?= Field::select('Activate', 'autoActivate', $server->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged'], '', 'Choose when a verified version starts playing.') ?>
-                <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
-                <?php if ($server->contentOnly) { ?>
-                    <?= Field::readonly('Mode', 'Content delivery') ?>
-                    <p class="tagsHint">To reconnect, choose Disconnect from CMS in Server Config. Keep this entry and reload it to get a new connection link. Remove server deletes the CMS entry.</p>
-                    <?php if ($mayOperate) { ?>
-                        <div class="cmsBoxActions is-start">
-                            <button type="button" class="button" data-cms-action data-on_click="maintenanceKey"><i class="cmsIcon cmsIcon-key" aria-hidden="true"></i><span>Show CMS maintenance key</span></button>
-                        </div>
-                        <?php if ($this->maintenanceKey !== null) { ?>
-                            <?= Field::readonly('CMS maintenance key', $this->maintenanceKey, '', 'Copy this key to Server Config → CMS maintenance, then select the Player.') ?>
-                        <?php } ?>
+<?php if ($mayOperate && $server->contentOnly && !$canPair) {
+    $remotePlayer = null;
+    include __DIR__ . '/maintenance.tpl.php';
+} ?>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
+    <summary><h2>Server settings</h2></summary>
+    <main class="fieldGrid is-stack">
+        <?php if (!$canPair) { ?><?= Field::text('Server name', 'name', $server->name) ?><?php } ?>
+        <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
+        <?= Field::select('Activate', 'autoActivate', $server->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged'], '', 'Choose when a verified version starts playing.') ?>
+        <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
+        <?php if ($server->contentOnly) { ?>
+            <?= Field::readonly('Mode', 'Content delivery') ?>
+            <p class="tagsHint">To reconnect, choose Disconnect from CMS in Server Config. Keep this entry and reload it to get a new connection link. Remove server deletes the CMS entry.</p>
+        <?php } ?>
+        <?= Field::textarea('Notes', 'notes', $server->notes, '') ?>
+    </main>
+    <footer>
+        <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"
+            <?= $players !== [] ? 'disabled title="Remove its players first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this server?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove server</span></button>
+    </footer>
+</details>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
+    <summary><h2>Versions</h2></summary>
+    <main class="fieldGrid is-stack">
+        <?php if ($server->contentOnly) { ?>
+            <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the server downloads and checks the files it needs.</p>
+        <?php } ?>
+        <div class="cmsBoxActions is-start">
+            <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="build"
+                data-confirm="Build a new version of this server? It exports the pages of its players. The first build copies all media and can take minutes." title="Prepare a version to preview before publishing"<?= $players === [] ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-hammer" aria-hidden="true"></i><span>Build version</span></button>
+            <?php if (($n = $state->activatable()) !== null) { ?>
+                <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this server now? All players on this server reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
+            <?php } ?>
+            <?php if (($n = $state->rollBackTo()) !== null) { ?>
+                <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-number="<?= $n ?>"
+                    data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?> for all players on this server? The server downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
+            <?php } ?>
+            <?php if ($consolidatable) { ?>
+                <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="consolidate"
+                    data-confirm="Make v<?= (int) $latest->number + 1 ?>: the content of v<?= (int) $latest->number ?>, every file in its own folder (copied, nothing rendered)? Deliver it; then the older versions can be removed." title="The latest again, every file in its own folder, so that the older versions can go"><i class="cmsIcon cmsIcon-rectangle-history" aria-hidden="true"></i><span>Consolidate</span></button>
+            <?php } ?>
+            <?php if ($unused !== []) { ?>
+                <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="removeUnused"
+                    data-confirm="<?= $e('Remove ' . $vList($unused) . ' from the CMS history? These versions will no longer be available for rollback.') ?>" title="Remove saved versions that playback and upcoming deliveries do not need"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove unused</span></button>
+            <?php } ?>
+        </div>
+        <?php if ($versions === []) { ?>
+            <p class="tagsHint">No versions yet.</p>
+        <?php } else { ?>
+            <div class="tableScroll">
+                <table class="hover">
+                    <thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Built</th><th scope="col">Content</th><th scope="col">Changes</th><?php if ($previewAvailable) { ?><th scope="col">Preview</th><?php } ?><th scope="col">Actions</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($versions as $version) {
+                        $n = (int) $version->number;
+                        $isActive = $activeVersion === "v$n";
+                        $change = $changes[(int) $version->id] ?? null;
+                        $manifest = $manifests[(int) $version->id] ?? null;
+                        $based = $manifest?->basedOn() ?? [];
+                        $onServer = in_array($n, $held, true);
+                        $requested = $n === (int) ($server->deliverVersion?->number ?? 0);
+                        $fetching = $n === (int) ($server->reported['transfer']['version'] ?? 0); ?>
+                        <tr>
+                            <td data-table-subject><strong>v<?= $n ?></strong></td>
+                            <td data-table-summary>
+                                <?php if ($isActive) { ?><strong>Active</strong>
+                                <?php } elseif ($onServer) { ?>Ready on server
+                                <?php } elseif ($fetching) { ?>Downloading
+                                <?php } elseif ($requested) { ?>Queued
+                                <?php } else { ?>In CMS<?php } ?>
+                            </td>
+                            <td><div>
+                                <?php if ($version->created !== null) { ?><time class="nowrap" datetime="<?= $e($version->created->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($version->created)) ?></time><?php } else { ?>—<?php } ?>
+                                <?php if ($version->createdBy !== null) { ?><br><small><?= $e($version->createdBy->name) ?></small><?php } ?>
+                            </div></td>
+                            <td><div><?= (int) $version->files ?> files · <?= $e(\str::formatbytes((int) ($version->size?->value ?? 0))) ?>
+                                <?php if ($based !== []) { ?><br><small>Reuses files from <?= $e($vList($based)) ?></small><?php } ?></div></td>
+                            <td>
+                                <?php if ($change === null) { ?>—
+                                <?php } else { ?>
+                                    <div>
+                                        <span title="Added, changed and removed files"><?= $e("+{$change['added']} ~{$change['changed']} −{$change['removed']}") ?></span><br>
+                                        <small title="Size of new and changed files compared with the previous version"><?= $e(\str::formatbytes($change['bytes'])) ?> changed</small>
+                                    </div>
+                                <?php } ?>
+                            </td>
+                            <?php if ($previewAvailable) { ?>
+                                <td class="signageOpen">
+                                    <?php if ($change !== null) {
+                                        $start = Preview::baseOf((int) $server->id, $n) . 'player/'; ?>
+                                        <a href="<?= $e($start) ?>" target="_blank" rel="noopener noreferrer" title="The start page of the version">Start</a>
+                                        <?php foreach ($this->playersIn($server, $version) as $key => $name) { ?>
+                                            · <a href="<?= $e($start . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener noreferrer" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
+                                        <?php } ?>
+                                    <?php } else { echo '—'; } ?>
+                                </td>
+                            <?php } ?>
+                            <td class="icons" data-table-inline><ul>
+                                <?php $confirm = $server->autoActivate
+                                    ? "Deliver v$n for all players on this server? It plays it as soon as it is checked."
+                                    : "Deliver v$n for all players on this server? It fetches it; Activate plays it."; ?>
+                                <?php if ($server->contentOnly && $n < $activeNumber && !$requested) { ?>
+                                    <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>" aria-label="Restore v<?= $n ?>" data-focus-id="restore-v<?= $n ?>"
+                                        data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?> for all players on this server? The server verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
+                                <?php } elseif (!$isActive && !$onServer && !$requested) { ?>
+                                    <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>"
+                                        data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>"><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i><span>Deliver</span></button></li>
+                                <?php } ?>
+                                <?php $option = $options[$n] ?? ['state' => 'kept', 'why' => '']; ?>
+                                <?php if ($option['state'] === 'used') { ?>
+                                    <li><button type="button" class="button icononly" disabled aria-label="v<?= $n ?> is used by <?= $e($vList($option['by'])) ?>"
+                                        title="<?= $e('Used by ' . $vList($option['by']) . ': removing that one removes this one too') ?>"><i class="cmsIcon cmsIcon-link"></i></button></li>
+                                <?php } elseif ($option['state'] === 'remove') {
+                                    $with = $option['with'];
+                                    $confirm = 'Remove v' . $n . ($with !== [] ? ' and ' . $vList($with) . ' (it uses their files)' : '') . ' from the CMS history? The removed versions will no longer be available for rollback.'; ?>
+                                    <li><button type="button" data-cms-action class="button icononly" data-number="<?= $n ?>" aria-label="Remove v<?= $n ?>"
+                                        data-on_click="userConfirm" data-action="removeVersion" data-confirm="<?= $e($confirm) ?>"
+                                        title="<?= $e('Remove v' . $n . ($with !== [] ? ' with ' . $vList($with) : '')) ?>"><i class="cmsIcon cmsIcon-trash"></i></button></li>
+                                <?php } ?>
+                            </ul></td>
+                        </tr>
                     <?php } ?>
-                <?php } ?>
-                <?= Field::textarea('Notes', 'notes', $server->notes, '') ?>
+                    </tbody>
+                </table>
             </div>
-            <div class="cmsBoxActions is-start">
-                <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"
-                    <?= $players !== [] ? 'disabled title="Remove its players first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this server?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove server</span></button>
-            </div>
-        </details>
-        <details class="cmsBox" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
-            <summary><h2>Versions</h2></summary>
-            <div class="cmsBoxBody fieldGrid is-stack">
-                <?php if ($server->contentOnly) { ?>
-                    <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the server downloads and checks the files it needs.</p>
-                <?php } ?>
-                <div class="cmsBoxActions is-start">
-                    <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="build"
-                        data-confirm="Build a new version of this server? It exports the pages of its players. The first build copies all media and can take minutes." title="Prepare a version to preview before publishing"<?= $players === [] ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-hammer" aria-hidden="true"></i><span>Build version</span></button>
-                    <?php if (($n = $state->activatable()) !== null) { ?>
-                        <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this server now? All players on this server reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
-                    <?php } ?>
-                    <?php if (($n = $state->rollBackTo()) !== null) { ?>
-                        <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-number="<?= $n ?>"
-                            data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?> for all players on this server? The server downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
-                    <?php } ?>
-                    <?php if ($consolidatable) { ?>
-                        <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="consolidate"
-                            data-confirm="Make v<?= (int) $latest->number + 1 ?>: the content of v<?= (int) $latest->number ?>, every file in its own folder (copied, nothing rendered)? Deliver it; then the older versions can be removed." title="The latest again, every file in its own folder, so that the older versions can go"><i class="cmsIcon cmsIcon-rectangle-history" aria-hidden="true"></i><span>Consolidate</span></button>
-                    <?php } ?>
-                    <?php if ($unused !== []) { ?>
-                        <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="removeUnused"
-                            data-confirm="<?= $e('Remove ' . $vList($unused) . ' from the CMS history? These versions will no longer be available for rollback.') ?>" title="Remove saved versions that playback and upcoming deliveries do not need"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove unused</span></button>
-                    <?php } ?>
-                </div>
-                <?php if ($versions === []) { ?>
-                    <p class="tagsHint">No versions yet.</p>
+        <?php } ?>
+    </main>
+</details>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-manual"<?= $this->advancedGroup === 'server-manual' ? ' open' : '' ?>>
+    <summary><h2>Manual setup</h2></summary>
+    <main class="fieldGrid is-stack">
+        <p class="tagsHint">For a kiosk browser or older player, add it manually. fluxo Players appear under Players on this server page.</p>
+        <div class="cmsBoxActions is-start">
+            <button type="button" data-cms-action class="button" data-on_click="addPlayer" data-server_id="<?= (int) $server->id ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add player manually</span></button>
+        </div>
+    </main>
+</details>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-terminal">
+    <summary><h2>Terminal setup</h2></summary>
+    <main class="fieldGrid is-stack">
+        <h3>fluxo SERVER</h3>
+        <?php if (str_starts_with($hubUrl, 'https://')) { ?>
+            <p class="tagsHint">For a server that needs terminal setup, run <code>sudo fluxo-server cms-connect</code> and paste this line at the prompt.</p>
+            <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_UNESCAPED_SLASHES)) ?></pre>
+        <?php } else { ?>
+            <p class="tagsHint">Configure an HTTPS hub address to connect a fluxo Server.</p>
+        <?php } ?>
+        <h3>Separate DEV server</h3>
+        <p class="tagsHint">On the DEV host, run this from <code>vendor/systopic/signage/server/</code>.</p>
+        <pre class="signageCode"><?= $e('bash install.sh --hub ' . $hubUrl . ' --key ' . $server->key) ?></pre>
+        <?php if (DevServer::applies($server)) { ?>
+            <h3>On this machine</h3>
+            <p class="tagsHint">Run a local test server with Python 3, or use <em>Start</em> under Activity. Press Ctrl+C to stop the command.</p>
+            <pre class="signageCode"><?= $e(DevServer::command($server)) ?></pre>
+            <?php if ($players !== []) { ?>
+                <p class="tagsHint">Open the test players in a separate browser window.</p>
+                <pre class="signageCode"><?= $e(implode("\n", array_map(static fn($p): string => DevServer::playerUrl($server, $p), $players))) ?></pre>
+                <p class="tagsHint">Append <code>&amp;debug=1</code> to a player URL to open its debug tools.</p>
+            <?php } ?>
+        <?php } ?>
+    </main>
+</details>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="activity"<?= $this->advancedGroup === 'activity' ? ' open' : '' ?>>
+    <summary><h2>Activity</h2></summary>
+    <main class="fieldGrid is-stack">
+        <div>
+            <h3>Commands</h3>
+            <?php if ($mayOperate && !$server->contentOnly && DevServer::emulated($server)) { ?>
+                <?php // played on this machine by server/dev/dev-server-daemon.py: start here, restart and stop are commands to it ?>
+                <?php if ($statusClass === 'is-online') { ?>
+                    <?= $commandButton('restart', 'Restart', 'Restart the DEV server on this machine (agent and web server of the players)? It starts anew with the current code; its players reconnect.') ?>
+                    <?= $commandButton('stop', 'Stop', 'Stop the DEV server on this machine (agent and web server of the players)?') ?>
                 <?php } else { ?>
-                    <div class="tableScroll">
-                        <table class="hover">
-                            <thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Built</th><th scope="col">Content</th><th scope="col">Changes</th><?php if ($previewAvailable) { ?><th scope="col">Preview</th><?php } ?><th scope="col">Actions</th></tr></thead>
-                            <tbody>
-                            <?php foreach ($versions as $version) {
-                                $n = (int) $version->number;
-                                $isActive = $activeVersion === "v$n";
-                                $change = $changes[(int) $version->id] ?? null;
-                                $manifest = $manifests[(int) $version->id] ?? null;
-                                $based = $manifest?->basedOn() ?? [];
-                                $onServer = in_array($n, $held, true);
-                                $requested = $n === (int) ($server->deliverVersion?->number ?? 0);
-                                $fetching = $n === (int) ($server->reported['transfer']['version'] ?? 0); ?>
-                                <tr>
-                                    <td data-table-subject><strong>v<?= $n ?></strong></td>
-                                    <td data-table-summary>
-                                        <?php if ($isActive) { ?><strong>Active</strong>
-                                        <?php } elseif ($onServer) { ?>Ready on server
-                                        <?php } elseif ($fetching) { ?>Downloading
-                                        <?php } elseif ($requested) { ?>Queued
-                                        <?php } else { ?>In CMS<?php } ?>
-                                    </td>
-                                    <td><div>
-                                        <?php if ($version->created !== null) { ?><time class="nowrap" datetime="<?= $e($version->created->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($version->created)) ?></time><?php } else { ?>—<?php } ?>
-                                        <?php if ($version->createdBy !== null) { ?><br><small><?= $e($version->createdBy->name) ?></small><?php } ?>
-                                    </div></td>
-                                    <td><div><?= (int) $version->files ?> files · <?= $e(\str::formatbytes((int) ($version->size?->value ?? 0))) ?>
-                                        <?php if ($based !== []) { ?><br><small>Reuses files from <?= $e($vList($based)) ?></small><?php } ?></div></td>
-                                    <td>
-                                        <?php if ($change === null) { ?>—
-                                        <?php } else { ?>
-                                            <div>
-                                                <span title="Added, changed and removed files"><?= $e("+{$change['added']} ~{$change['changed']} −{$change['removed']}") ?></span><br>
-                                                <small title="Size of new and changed files compared with the previous version"><?= $e(\str::formatbytes($change['bytes'])) ?> changed</small>
-                                            </div>
-                                        <?php } ?>
-                                    </td>
-                                    <?php if ($previewAvailable) { ?>
-                                        <td class="signageOpen">
-                                            <?php if ($change !== null) {
-                                                $start = Preview::baseOf((int) $server->id, $n) . 'player/'; ?>
-                                                <a href="<?= $e($start) ?>" target="_blank" rel="noopener noreferrer" title="The start page of the version">Start</a>
-                                                <?php foreach ($this->playersIn($server, $version) as $key => $name) { ?>
-                                                    · <a href="<?= $e($start . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener noreferrer" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
-                                                <?php } ?>
-                                            <?php } else { echo '—'; } ?>
-                                        </td>
-                                    <?php } ?>
-                                    <td class="icons" data-table-inline><ul>
-                                        <?php $confirm = $server->autoActivate
-                                            ? "Deliver v$n for all players on this server? It plays it as soon as it is checked."
-                                            : "Deliver v$n for all players on this server? It fetches it; Activate plays it."; ?>
-                                        <?php if ($server->contentOnly && $n < $activeNumber && !$requested) { ?>
-                                            <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>" aria-label="Restore v<?= $n ?>" data-focus-id="restore-v<?= $n ?>"
-                                                data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?> for all players on this server? The server verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
-                                        <?php } elseif (!$isActive && !$onServer && !$requested) { ?>
-                                            <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>"
-                                                data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>"><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i><span>Deliver</span></button></li>
-                                        <?php } ?>
-                                        <?php $option = $options[$n] ?? ['state' => 'kept', 'why' => '']; ?>
-                                        <?php if ($option['state'] === 'used') { ?>
-                                            <li><button type="button" class="button icononly" disabled aria-label="v<?= $n ?> is used by <?= $e($vList($option['by'])) ?>"
-                                                title="<?= $e('Used by ' . $vList($option['by']) . ': removing that one removes this one too') ?>"><i class="cmsIcon cmsIcon-link"></i></button></li>
-                                        <?php } elseif ($option['state'] === 'remove') {
-                                            $with = $option['with'];
-                                            $confirm = 'Remove v' . $n . ($with !== [] ? ' and ' . $vList($with) . ' (it uses their files)' : '') . ' from the CMS history? The removed versions will no longer be available for rollback.'; ?>
-                                            <li><button type="button" data-cms-action class="button icononly" data-number="<?= $n ?>" aria-label="Remove v<?= $n ?>"
-                                                data-on_click="userConfirm" data-action="removeVersion" data-confirm="<?= $e($confirm) ?>"
-                                                title="<?= $e('Remove v' . $n . ($with !== [] ? ' with ' . $vList($with) : '')) ?>"><i class="cmsIcon cmsIcon-trash"></i></button></li>
-                                        <?php } ?>
-                                    </ul></td>
-                                </tr>
-                            <?php } ?>
-                            </tbody>
-                        </table>
-                    </div>
+                    <button type="button" data-cms-action class="button" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-on_click="startDev"
+                        title="Start the DEV server on this machine, without a console (output: <?= $e(DevServer::logFile($server)) ?>)"><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start</span></button>
                 <?php } ?>
-            </div>
-        </details>
-        <details class="cmsBox" data-kind="server" data-object_id="<?= (int) $server->id ?>">
-            <summary><h2>Manual setup</h2></summary>
-            <div class="cmsBoxBody fieldGrid is-stack">
-                <p class="tagsHint">For a kiosk browser or older player, add it manually. fluxo Players appear under Players on this server page.</p>
-                <div class="cmsBoxActions is-start">
-                    <button type="button" data-cms-action class="button" data-on_click="addPlayer" data-server_id="<?= (int) $server->id ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add player manually</span></button>
-                </div>
-                <details class="cmsBox">
-                    <summary><h2>Connect a server using the terminal</h2></summary>
-                    <div class="cmsBoxBody">
-                        <h3>fluxo Server</h3>
-                        <?php if (str_starts_with($hubUrl, 'https://')) { ?>
-                            <p class="tagsHint">For a server that needs terminal setup, run <code>sudo fluxo-server cms-connect</code> and paste this line at the prompt.</p>
-                            <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_UNESCAPED_SLASHES)) ?></pre>
-                        <?php } else { ?>
-                            <p class="tagsHint">Configure an HTTPS hub address to connect a fluxo Server.</p>
-                        <?php } ?>
-                        <h3>Separate DEV server</h3>
-                        <p class="tagsHint">On the DEV host, run this from <code>vendor/systopic/signage/server/</code>.</p>
-                        <pre class="signageCode"><?= $e('bash install.sh --hub ' . $hubUrl . ' --key ' . $server->key) ?></pre>
-                        <?php if (DevServer::applies($server)) { ?>
-                            <h3>On this machine</h3>
-                            <p class="tagsHint">Run a local test server with Python 3, or use <em>Start</em> under Activity. Press Ctrl+C to stop the command.</p>
-                            <pre class="signageCode"><?= $e(DevServer::command($server)) ?></pre>
-                            <?php if ($players !== []) { ?>
-                                <p class="tagsHint">Open the test players in a separate browser window.</p>
-                                <pre class="signageCode"><?= $e(implode("\n", array_map(static fn($p): string => DevServer::playerUrl($server, $p), $players))) ?></pre>
-                                <p class="tagsHint">Append <code>&amp;debug=1</code> to a player URL to open its debug tools.</p>
-                            <?php } ?>
-                        <?php } ?>
-                    </div>
-                </details>
-            </div>
-        </details>
-        <details class="cmsBox" data-advanced_group="activity"<?= $this->advancedGroup === 'activity' ? ' open' : '' ?>>
-            <summary><h2>Activity</h2></summary>
-            <div class="cmsBoxBody fieldGrid is-stack">
-                <div>
-                    <h3>Commands</h3>
-                    <?php if ($mayOperate && !$server->contentOnly && DevServer::emulated($server)) { ?>
-                        <?php // played on this machine by server/dev/dev-server-daemon.py: start here, restart and stop are commands to it ?>
-                        <?php if ($statusClass === 'is-online') { ?>
-                            <?= $commandButton('restart', 'Restart', 'Restart the DEV server on this machine (agent and web server of the players)? It starts anew with the current code; its players reconnect.') ?>
-                            <?= $commandButton('stop', 'Stop', 'Stop the DEV server on this machine (agent and web server of the players)?') ?>
-                        <?php } else { ?>
-                            <button type="button" data-cms-action class="button" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-on_click="startDev"
-                                title="Start the DEV server on this machine, without a console (output: <?= $e(DevServer::logFile($server)) ?>)"><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start</span></button>
-                        <?php } ?>
-                    <?php } elseif ($mayOperate && !$server->contentOnly) { ?>
-                        <?= $commandButton('restart', 'Restart services', 'Restart the web server and Centrifugo on this server? Its players reconnect.') ?>
-                        <?= $commandButton('reboot', 'Reboot', 'Reboot this server? Its players lose the connection for a minute or two.') ?>
-                    <?php } ?>
-                    <?php if ($mayOperate && $players !== [] && !$server->contentOnly) { ?>
-                        <?= $commandButton('identify', 'Identify all', 'Show name and key on every screen of this server for 15 seconds?') ?>
-                        <?= $commandButton('reload', 'Reload all', 'Reload every player of this server?') ?>
-                    <?php } ?>
-                    <?= ActivityView::commands(Activity::commandsOf($this->scope, (int) $server->id), $link) ?>
-                </div>
-                <?php $this->withView('events'); ?>
-                <?php if ($server->contentOnly && \Systopic\System\Auth\Session::isSuperuser()) $this->withView('denials'); ?>
-            </div>
-        </details>
+            <?php } elseif ($mayOperate && !$server->contentOnly) { ?>
+                <?= $commandButton('restart', 'Restart services', 'Restart the web server and Centrifugo on this server? Its players reconnect.') ?>
+                <?= $commandButton('reboot', 'Reboot', 'Reboot this server? Its players lose the connection for a minute or two.') ?>
+            <?php } ?>
+            <?php if ($mayOperate && $players !== [] && !$server->contentOnly) { ?>
+                <?= $commandButton('identify', 'Identify all', 'Show name and key on every screen of this server for 15 seconds?') ?>
+                <?= $commandButton('reload', 'Reload all', 'Reload every player of this server?') ?>
+            <?php } ?>
+            <?= ActivityView::commands(Activity::commandsOf($this->scope, (int) $server->id), $link) ?>
+        </div>
+        <?php $this->withView('events'); ?>
+        <?php if ($server->contentOnly && \Systopic\System\Auth\Session::isSuperuser()) $this->withView('denials'); ?>
     </main>
 </details>

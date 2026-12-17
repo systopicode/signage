@@ -1,0 +1,78 @@
+<?php
+declare(strict_types=1);
+// Render the actual device templates against a disposable, signed mailbox.
+use Systopic\Signage\Hub\Maintenance;
+use Systopic\Signage\Queries\Devices\Devices;
+use Systopic\Signage\Queries\PageChoice\PageChoice;
+use Systopic\Signage\Queries\Versions\Versions;
+use Systopic\Db\Type\Text;
+
+if (PHP_SAPI !== 'cli') exit(1);
+class http { public static string $root = '/test/', $siteUrl = 'https://fixture.invalid/', $siteRoot = '/test/'; }
+class AdminFixture {}
+class ActivityFixture { static function commandsOf(...$args): array { return []; } }
+class_alias(AdminFixture::class, 'Systopic\System\Panels\Root\Admin\Panel');
+class_alias(ActivityFixture::class, 'Systopic\Signage\Queries\Activity\Activity');
+ob_start();
+require __DIR__.'/smoke_mailbox.php';
+ob_end_clean();
+require dirname(__DIR__,2).'/panels/admin/015_signage/panel.php';
+$panel = new class {
+    public $player, $server, $devices, $pages, $versions, $scope, $action, $maintenanceKey;
+    public string $href = '/test/admin/signage/devices/', $advancedGroup = '';
+    function render($name): string {
+        ob_start();
+        include dirname(__DIR__,2).'/panels/admin/015_signage/010_devices/'.$name.'.tpl.php';
+        return ob_get_clean();
+    }
+    function withView($name) {}
+    function serversById() { return [7=>$this->server]; }
+    function hubsById() { return []; }
+    function changes(...$args) { return []; }
+    function manifests(...$args) { return []; }
+    function reportedPage(...$args) { return 'Insel 03'; }
+    function publicationStatus(...$args) { return 'Playing v10'; }
+    function link($kind,$id) { return $this->href."?$kind=$id"; }
+};
+$panel->server=$server;
+$panel->player=$player;
+$panel->devices=new Devices();
+(new ReflectionProperty(Devices::class,'players'))->setValue($panel->devices, [7=>[$player]]);
+$panel->pages=new PageChoice();
+$panel->versions=new Versions();
+$server->name='fluxo-1001';
+$server->key='fixture-key';
+$player->report=new Text(json_encode(array_replace($player->reported,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,
+    'display_modes'=>$modes,'display'=>'1920 × 1080','display_rotation'=>0,'rotation'=>'Normal'])));
+$update = static function($grant) use($server,$report) {
+    $server->report=new Text(json_encode(['maintenanceGrant'=>$grant]+$report, JSON_THROW_ON_ERROR));
+};
+$update(null);
+$views=['locked'=>$panel->render('player'),'server'=>$panel->render('server')];
+$panel->maintenanceKey=Maintenance::setup($server);
+$views['key']=$panel->render('player');
+$panel->maintenanceKey=null;
+$update(array_replace($window,['player'=>'1004']));
+$views['wrong']=$panel->render('player');
+if (Maintenance::target($player)) throw new RuntimeException('Wrong PLAYER');
+$update(array_replace($window,['key'=>str_repeat('a',64)]));
+if (Maintenance::target($player)) throw new RuntimeException('Mismatched key');
+$update(array_replace($window,['until'=>time()-1]));
+if (Maintenance::target($player)) throw new RuntimeException('Expired grant');
+$update($window);
+$views['active']=$panel->render('player');
+$views['activeServer']=$panel->render('server');
+$id=Maintenance::queue($player,5,'screenshot',[]);
+$views['pending']=$panel->render('player');
+if (Maintenance::order($server)!==null) throw new RuntimeException('Unsigned screenshot');
+$request=$store->listFor(5,$device)['requests'][0];
+$store->decide(5,$device,'sign',$request['id']);
+if (!Maintenance::order($server)) throw new RuntimeException('Missing order');
+ob_start();
+imagejpeg(imagecreatetruecolor(160,90));
+$image=ob_get_clean();
+if (!Maintenance::complete($server,$id,true,$image) || Maintenance::view($player,6)) throw new RuntimeException('Image scope');
+$views['result']=$panel->render('player');
+$update(array_replace($window,['id'=>bin2hex(random_bytes(16))]));
+if (Maintenance::view($player,5)) throw new RuntimeException('Previous maintenance image reused');
+echo json_encode($views,JSON_THROW_ON_ERROR);

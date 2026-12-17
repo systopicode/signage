@@ -18,15 +18,10 @@ content delivery and device reports.
 
 ## Enable CMS maintenance for one Player
 
-1. In the CMS, open **Signage → Devices → server → Advanced → Server settings**.
-   Choose **Show CMS maintenance key** and copy the displayed public key and server ID.
-2. Sign in to **Server Config → CMS maintenance**, paste the key and select
-   the paired Player. Choose **Open maintenance**. The window lasts ten
-   minutes. **End maintenance** revokes it locally.
-3. In the CMS, select that Player. Under **Screen**, take a screenshot or
-   start or end the demo. The screenshot appears in **Screen** for the operator
-   who requested it. The demo ends automatically after 90 seconds.
-4. Under **Advanced → Display and interaction**, compare the reported signal
+1. In **Signage → Devices**, open the PLAYER’s **Remote control** section or the SERVER’s **CMS maintenance** section. Choose **Show CMS maintenance key**, approve the request and copy the complete value.
+2. On the local network or via the approved maintenance tunnel, sign in to **Server Config → CMS maintenance**. Paste the key, choose the PLAYER and confirm with the SERVER password. This opens a ten-minute window for that device. **End maintenance** revokes it locally.
+3. Choose **Check access** in the CMS. The SERVER links to the selected PLAYER. Under **Remote control**, request a screenshot or start or end the demo. Confirm each request with a passkey within 40 seconds. The demo ends after 90 seconds. Only the requesting operator sees the screenshot, for up to five minutes within the same maintenance window. **Open Screenshot locally** uses the separately authenticated Player Config.
+4. Under **Display and interaction**, compare the reported signal
    and playback size. If the Player offers native display modes, select one
    and choose **Apply to Player**. System rotation is offered where Android
    grants the required permission. The appliance rechecks the current modes and

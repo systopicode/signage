@@ -144,6 +144,13 @@ Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zei
 - **Delivery status** zeigt den Weg vom CMS über den SERVER zum PLAYER. Der erste Pfeil bewegt sich beim gemeldeten Download. Der zweite zeigt an, dass ein erreichbarer PLAYER noch eine andere Version meldet. Bei reduzierter Bewegung bleiben die Markierungen statisch.
 - In **Server Config** das eigene SERVER-Webpasswort beim Verbinden oder Trennen des CMS, Öffnen der Wartung und Freigeben des Internetzugangs erneut eingeben. **End maintenance** schließt den Zugriff sofort. Die PLAYER-PIN gilt nur am PLAYER.
 
+## PLAYER fernsteuern
+
+1. Im CMS unter **Signage → Devices** den PLAYER öffnen und unter **Remote control** auf **Show CMS maintenance key** klicken. Alternativ am SERVER unter **CMS maintenance** den gleichen Schlüssel abrufen. Mit Passkey bestätigen und den vollständigen Wert kopieren.
+2. **Server Config** im Standortnetz oder über den Wartungstunnel öffnen. Unter **CMS maintenance** den Schlüssel einfügen, den PLAYER auswählen und mit dem SERVER-Passwort für zehn Minuten freigeben.
+3. Zurück im CMS **Check access** wählen. Unter **Remote control** stehen Screenshot und Demo sowie je nach Gerät Wiedergabe und Neuladen bereit. **Display and interaction** enthält die unterstützten Anzeige- und Scrolloptionen. Jeden Auftrag innerhalb von 40 Sekunden mit Passkey bestätigen.
+4. Unter **Server Config → End maintenance** den Zugriff vorzeitig schließen. Für PIN, Zertifikate, Netzwerk und andere lokale Einstellungen weiterhin die jeweilige Geräteoberfläche verwenden.
+
 ## Freigaben und Wartung
 
 Diese Schritte gelten für die geänderten Quellen. Vor Auslieferung die signierten Pakete und die Projektfreigabe am Standort prüfen.

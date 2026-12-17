@@ -64,7 +64,7 @@ in den Einzelbetrieb wechseln.
    gilt das auch für Seitenwechsel, Versionswechsel, Fehler und ausgeschaltete Bildschirme.
    Unter **Screen** Seite, Version und letzten Kontakt prüfen.
 
-Für einen älteren Player oder Kiosk-Browser zeigt **Advanced → Manual kiosk setup**
+Für einen älteren Player oder Kiosk-Browser zeigt **Manual kiosk setup**
 die **Kiosk URL**. Deren Zuordnungsschlüssel ist Teil der Inhaltsversion. Eine
 manuell gespeicherte Start-URL hat Vorrang vor der automatischen Zuordnung.
 Die Server-Anmeldung, die Player-PIN und die CMS-Hub-Zugangsdaten haben
@@ -105,11 +105,12 @@ bestehende Websitzung.
 App-Ausgabe oder des Testbilds. Das Bild bleibt bis zum Verlassen oder
 Neuladen der Seite in der Vorschau. Die Aufnahme bestätigt die
 gerenderte App-Ausgabe. Das tatsächliche HDMI-Signal wird am Display geprüft.
-Im CMS unter **Screen** erscheinen **Take screenshot**, **Start demo** und
-**End demo** im [freigegebenen Wartungsfenster](../server/REMOTE-MAINTENANCE-SECURITY.md).
-Das Ergebnis sieht der anfordernde Administrator direkt im CMS. Mit der neuen
+Im CMS unter **Remote control** sind **Take screenshot**, **Start demo** und
+**End demo** sichtbar. Die Tasten werden im [freigegebenen Wartungsfenster](../server/REMOTE-MAINTENANCE-SECURITY.md) aktiv.
+Unter **Show CMS maintenance key** den Schlüssel anzeigen und in **Server Config → CMS maintenance** einfügen. Den PLAYER auswählen, mit dem SERVER-Passwort bestätigen und im CMS **Check access** wählen.
+Das Ergebnis sieht der anfordernde Administrator direkt im CMS. Die gemeldete Adresse steht unter **Screen**. Mit der neuen
 APK und dem neuen Agenten kommen **Resume playback** und **Reload** hinzu.
-**Advanced → Player settings → Send saved name to player** überträgt den
+**Player settings → Send saved name to player** überträgt den
 gespeicherten CMS-Namen und zeigt den zuletzt vom Player gemeldeten Namen.
 Änderungen an Startadresse, Geräte-ID und PIN erfordern weiter die lokale
 Player Config im Standortnetz oder über den zugelassenen Wartungstunnel.
@@ -118,7 +119,7 @@ Die Player-Kontaktmeldung überträgt die vierstellige Geräte-ID lokal per
 HTTPS. Der Android-Player fragt zusätzlich die Funktionen des Servers ab
 und meldet bei unterstützten Servern auch Auflösung und Bildrate. Verifizierte
 Player können ihre Displaywerte, Rotation und Seitenscrollen im CMS anzeigen.
-Unter **Advanced → Display and interaction** stehen die gemeldeten Werte des
+Unter **Display and interaction** stehen die gemeldeten Werte des
 jeweiligen Players. Im Wartungsfenster stehen dort die vom Gerät
 angebotenen Ausgabemodi, gegebenenfalls Systemrotation und bei gemeldeter
 Unterstützung das Ein- und Ausschalten des Scrollens bereit. Der Server

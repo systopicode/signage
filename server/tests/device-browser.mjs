@@ -1,0 +1,113 @@
+// From signage, with an empty scratch directory and FLUXO_WEBAUTHN_AUTOLOAD.
+import { readFileSync, readdirSync, mkdtempSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+const {chromium} = await import(process.env.FLUXO_PLAYWRIGHT_MODULE || 'playwright');
+const out=process.argv[2];
+const views=JSON.parse(execFileSync('php',['server/tests/device-fixture.php',process.env.FLUXO_WEBAUTHN_AUTOLOAD,
+    mkdtempSync(out+'/fixture-')+'/project'],{encoding:'utf8'}));
+const cssDir='../system/public/css/';
+const css=readdirSync(cssDir).filter(x=>x.endsWith('.css')).sort().map(x=>readFileSync(cssDir+x,'utf8')).join('\n')
+    +readFileSync('panels/admin/015_signage/signage.css','utf8');
+const errors=[];
+const browser=await chromium.launch({channel:'chrome'});
+try {
+ for(const width of [1366,820,390]){
+    const p=await browser.newPage({viewport:{width,height:930},hasTouch:width<1000});
+    p.setDefaultTimeout(4500);
+    p.on('pageerror',err=>errors.push(err.message));
+    p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+    await p.route('**/*',r=>{
+        const path=new URL(r.request().url()).pathname;
+        if(path==='/cms/')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>'+css+'</style><body class="cms"><div class="pylonSheetLayout signage" data-pylon-view="detail"><section class="cms pylonSheetDetail"></section></div></body>'});
+        if(path.includes('/icons/tabler/')&&/^[\w-]+\.svg$/.test(path.split('/').pop()))return r.fulfill({path:'../system/public/icons/tabler/'+path.split('/').pop()});
+        return r.fulfill({status:200,body:''});
+    });
+    await p.goto('https://fixture.invalid/cms/');
+    await p.evaluate(()=>{
+        window.$=()=>({keydown(){}});
+        window.calls=[];
+        window.sys={singletons:{relay:{__data:{enabled:true}}},core:{server:{call:class {
+            constructor(data){this.data=data}
+            send({action}){calls.push([action,this.data.dataset.object_id,this.background])}
+        }}}};
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
+    });
+    await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
+    const root=p.locator('.pylonSheetDetail');
+    const render=async name=>{
+        await root.evaluate((el,html)=>{el.innerHTML=html},views[name]);
+        await root.locator('.summaryToggle').first().waitFor({state:'attached'});
+        await p.waitForTimeout(100);
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+name);
+    };
+    const shot=async label=>{
+        const widget = root.locator('.signageRemote');
+        await widget.evaluate(el=>el.scrollIntoView({block:'start'}));
+        await p.waitForTimeout(100);
+        await p.screenshot({path:out+'/'+label+width+'.png',fullPage:false});
+    };
+    const toggle=async name=>{
+        const element=p.locator('details[data-advanced_group="'+name+'"] > summary');
+        if(width<1000)await element.tap();else await element.click();
+        await p.waitForTimeout(60);
+    };
+    const states=()=>p.locator('details[open]').evaluateAll(els=>els.map(el=>el.dataset.advanced_group));
+    await render('locked');
+    assert.equal(await root.locator('details details').count(),0);
+    assert.deepEqual(await root.locator('details > summary h2').allTextContents(),['Player settings','Display and interaction','Manual kiosk setup']);
+    assert(!/Change page scrolling|Advanced|Playback details/.test(await root.textContent()));
+    assert(await root.locator('input[value="/insel_03/"]').isVisible());
+    assert.equal(await root.locator('[data-operation]:enabled').count(),0);
+    assert.equal(await root.locator('[data-on_click=maintenanceKey]').evaluate(b=>b.closest('[data-kind]').dataset.object_id),'7');
+    assert((await p.getByText('open Screenshot locally').getAttribute('href')).endsWith('/config/1003/#screenshot'));
+    await shot('locked');
+    await toggle('player-settings');await toggle('player-display');
+    await render('key');
+    assert.deepEqual(await states(),['player-settings','player-display']);
+    await p.locator('[data-copy]').first().click();
+    assert.equal(await p.evaluate(()=>JSON.parse(window.copied).server),7);
+    await toggle('player-settings');
+    await render('wrong');
+    assert.deepEqual(await states(),['player-display']);
+    assert(await root.locator('[data-operation=screenshot]').isDisabled());
+    await render('active');
+    assert.deepEqual(await states(),['player-display']);
+    assert.equal(await root.locator('[data-operation]:enabled').count(),7);
+    assert(await root.locator('form[action=maintenanceDisplay] button').isEnabled());
+    await root.locator('select[name=rotation]').selectOption('1');
+    await shot('active');
+    await root.locator('[data-advanced_group=player-display]').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await p.screenshot({path:out+'/display'+width+'.png'});
+    assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await render('pending');
+    assert.equal(await root.locator('[data-operation]:enabled').count(),0);
+    await p.waitForFunction(()=>window.calls.length===1);
+    assert.deepEqual(await p.evaluate(()=>window.calls),[['maintenanceResult','8',true]]);
+    await render('result');
+    assert(await p.locator('img[alt="Current PLAYER output"]').evaluate(img=>img.naturalWidth===160));
+    assert.deepEqual(await states(),['player-display']);
+    const shortened=views.result.replace(/data-seconds="\d+"/,'data-seconds="1"');
+    await root.evaluate((el,html)=>{el.innerHTML=html},shortened);
+    await root.getByText(/Maintenance ended/).waitFor();
+    assert.equal(await root.locator('[data-operation]:enabled').count(),0);
+    assert.equal(await root.locator('img').count(),0);
+    await toggle('player-manual');
+    await render('server');
+    assert.deepEqual(await states(),[]);
+    assert.equal(await root.locator('details details').count(),0);
+    await shot('server');
+    for(const group of ['server-settings','versions','server-manual','server-terminal','activity'])await toggle(group);
+    await render('activeServer');
+    assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
+    assert((await p.getByText('Control Insel 03').locator('..').getAttribute('href')).endsWith('?player=8'));
+    await shot('serverOpen');
+    assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.deepEqual(await p.evaluate(()=>window.calls),[['maintenanceResult','8',true]]);
+    await render('locked');
+    assert.deepEqual(await states(),['player-display','player-manual']);
+    await p.close();
+    console.log('PASS device disclosures, locked, access, screenshot, server',width);
+ }
+ assert.deepEqual(errors,[]);
+} finally { await browser.close(); }

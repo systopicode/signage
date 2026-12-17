@@ -53,14 +53,14 @@
    page and version stay visible.
    Check **CMS delivery** and **Active content version** in Server Config
    and confirm the screen output. Recover a previous version under
-   **Advanced → Versions**. Verify an offline cold start before handover.
+   **Versions**. Verify an offline cold start before handover.
 
 A Player with an existing manual Start URL keeps it. For older APKs or
-unmanaged kiosk browsers, use **Advanced → Manual setup → Add player manually**
-on the server page, then open **Advanced → Manual kiosk setup** on the Player
+unmanaged kiosk browsers, use **Manual setup → Add player manually**
+on the server page, then open **Manual kiosk setup** on the Player
 page for its **Kiosk URL**. Older server builds can connect with
 `sudo fluxo-server cms-connect` using the connection line under
-**Advanced → Manual setup → Connect a server using the terminal**. Open Server
+**Terminal setup**. Open Server
 Config and Player Config with their own credentials.
 
 ## Test pairing in the local GUI
@@ -86,7 +86,7 @@ is issued before the first report of the new entry.
    the connection and discovery. With a physical test player, choose a page,
    publish it, and confirm the page and version under **Screen → On screen**.
 
-Open **Latest events** or the server's **Advanced → Activity → Events** to
+Open **Latest events** or the server's **Activity → Events** to
 check the report. Verify a WAN disconnect and return while the Player keeps
 playing the active version. Use the signed release update procedure for an
 already paired appliance. [Server and Player updates](FERNWARTUNG.md#software-updates-over-the-maintenance-tunnel)
@@ -126,7 +126,7 @@ The appliance verifies the CMS manifest checksum and each asset before
 activating a version. It keeps the active version and any delivery awaiting
 activation. It retains only the files those versions reference, including files
 shared with older versions. The CMS keeps the version history. **Roll back** in
-**Signage → Devices → server → Advanced → Versions** downloads any missing files
+**Signage → Devices → server → Versions** downloads any missing files
 and verifies the requested version before the appliance switches over. Playback
 keeps running from the active version while the CMS is unreachable, and a queued
 rollback resumes when it reconnects. Downloads are bounded by
@@ -159,8 +159,7 @@ Use the appliance connection described above on that device.
 
 ### Install the DEV stack
 
-On the server page in the CMS, open **Advanced → Manual setup → Connect a
-server using the terminal**. Use the command under **Separate DEV server**
+On the server page in the CMS, open **Terminal setup**. Use the command under **Separate DEV server**
 on the DEV host as root, with this folder copied over.
 
 ```bash

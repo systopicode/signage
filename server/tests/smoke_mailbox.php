@@ -15,6 +15,8 @@ if (PHP_SAPI !== 'cli') exit(1);
 // The only substitute is the signed-in test identity. Use the same authority
 // and request validation as the CMS, with a temporary, local project key.
 final class TestSession {
+    public static function active(): bool { return true; }
+    public static function isSuperuser(): bool { return false; }
     public static function id(): int { return 5; }
     public static function hasRole(string $role): bool { return $role==='cmsAdmin'; }
     public static function current(): object {

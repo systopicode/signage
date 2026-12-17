@@ -49,14 +49,18 @@ final class Maintenance
     public static function target(Player $player): ?array
     {
         $server = $player->server;
-        if (!$server?->contentOnly || $server->lastSeen === null
+        if (!$server?->contentOnly || !Intake::playerOnline($player) || $server->lastSeen === null
             || time() - $server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS) {
             return null;
         }
         $grant = self::grant($server->reported['maintenanceGrant'] ?? null);
         $routes = ScreenshotRoutes::validate($server->reported['screenshotRoutes'] ?? null);
         $digest = hash('sha256', (string) $player->key);
-        return $grant !== null && ($routes['players'][$digest] ?? null) === $grant['player'] ? $grant : null;
+        if (!$grant || ($routes['players'][$digest] ?? null) !== $grant['player']) return null;
+        // A stale local key must not make the controls appear ready. Never generate one on a read.
+        $secret = @file_get_contents(self::directory($server).'/signing.key');
+        return is_string($secret) && strlen($secret) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES
+            && hash_equals($grant['key'], bin2hex(sodium_crypto_sign_publickey_from_secretkey($secret))) ? $grant : null;
     }
 
     public static function setup(Server $server): string
@@ -105,7 +109,7 @@ final class Maintenance
                 'parameters' => (object) $parameters, 'issued' => $now, 'expires' => $expires], JSON_THROW_ON_ERROR);
             Approval::submit($payload);
             self::save($dir, ['id' => $id, 'player' => (int) $player->id, 'actor' => $actor, 'action' => $action,
-                'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,
+                'grant' => $grant['id'], 'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,
                 'order' => ['payload' => base64_encode($payload), 'signature' => bin2hex(sodium_crypto_sign_detached($payload, $secret))]]);
             return $id;
         });
@@ -165,8 +169,10 @@ final class Maintenance
 
     public static function view(Player $player, int $actor): ?array
     {
-        if ($player->server === null) return null;
+        $grant = self::target($player);
+        if (!$grant) return null;
         $request = self::read(self::directory($player->server));
+        if (($request['grant'] ?? null) !== $grant['id']) return null;
         if (($request['actor'] ?? null) !== $actor || ($request['player'] ?? null) !== (int) $player->id
             || $request['keep'] <= time()) return null;
         if ($request['state'] === 'pending' && $request['expires'] <= time()) $request['state'] = 'expired';

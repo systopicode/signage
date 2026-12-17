@@ -111,14 +111,15 @@ switch ($this->action) {
         }
         Activity::prepare($this->scope);
         $this->scope->save(EventOperator::create('command', $action . ' · ' . $id, $object->server, $object, $actor));
-        \http::sessionWriteClose();
-        $deadline = microtime(true) + 1;
-        do {
-            $current = Maintenance::view($object, $actor);
-            if (($current['state'] ?? null) !== 'pending') break;
-            usleep(300000);
-        } while (microtime(true) < $deadline && !connection_aborted());
         $this->redraw();
+        break;
+
+    case 'maintenanceResult':
+        $actor = Signage::userId();
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
+            || $kind !== 'player' || !$object || $this->kind !== $kind || (int)$this->state->id !== $id) break;
+        // The signed mailbox result is a file, so it may arrive without a Relay event.
+        if ((Maintenance::view($object, $actor)['state'] ?? '') !== 'pending') $this->redraw();
         break;
 
     case 'filterEvents':

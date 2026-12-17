@@ -119,6 +119,12 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 }
 .cms .signageAssignment .cmsBoxActions{ margin: 0; }
 .cms .signageAssignment .submit{ margin-block-start: auto; }
+.cms .signageRemote p{ margin: 0; }
+.cms .signageRemote .cmsBoxActions + [role=status]{ margin-block-start: .75rem; }
+.cms .signageRemote img{ display: block; margin-block-start: .75rem; max-width: 100%; max-height: 65vh; }
+@media (max-width: 520px){
+    .cms .signageRemote header button span{ display: none; }
+}
 .cms .signage cms-live-status{
     display: grid;
     grid-column: 1 / -1;
