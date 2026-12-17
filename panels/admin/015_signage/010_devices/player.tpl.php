@@ -33,6 +33,17 @@ $grant = $approvalLink === null ? null : Maintenance::target($player);
 $routine = isset($grant['routine']);
 $maintenance = $actor === null || $grant === null ? null : Maintenance::view($player, $actor);
 $displayModes = $seen['display_modes'] ?? [];
+$rotation = $seen['display_rotation'] ?? null;
+$reportedTurn = $rotation ?? (['normal'=>0, 'right'=>1, 'inverted'=>2, 'left'=>3][strtolower($seen['rotation'] ?? '')] ?? null);
+$modeKey = $seen['preferred_display_mode'] ?? 'auto';
+$resolution = 'auto';
+$rates = ['auto'=>['auto'=>'Automatic']];
+foreach ($displayModes as $mode) {
+    $size = $mode['width'].'x'.$mode['height'];
+    $hz = rtrim(rtrim(number_format($mode['millihertz'] / 1000, 3, '.', ''), '0'), '.');
+    $rates[$size][$mode['key']] = $hz.' Hz';
+    if ($mode['key'] === $modeKey) $resolution = $size;
+}
 $controls = $actor !== null && $server?->contentOnly && ($seen['playback_controls'] ?? false);
 $busy = $grant === null || $grant['until'] <= time() + 5 || ($maintenance['state'] ?? '') === 'pending';
 $commandButton = static fn(string $command, string $label, string $confirm = ''): string => sprintf(
@@ -144,7 +155,9 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                     <?php if (isset($seen['playback_area']['width'], $seen['playback_area']['height'])) { ?>
                         <div class="field"><span>Playback size</span><div><?= (int) $seen['playback_area']['width'] ?> × <?= (int) $seen['playback_area']['height'] ?> px</div></div>
                     <?php } ?>
-                    <div class="field"><span>Current rotation</span><div><?= $e($seen['rotation'] ?? 'Unavailable') ?></div></div>
+                    <?php if (!$grant || !$displayModes || $rotation === null) { ?>
+                        <div class="field"><span>System rotation</span><div><?= $reportedTurn === null ? 'Unavailable' : (int)$reportedTurn * 90 . '°' ?></div></div>
+                    <?php } ?>
                     <?php if (!$controls || !isset($seen['page_scrolling'])) { ?>
                         <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
                     <?php } ?>
@@ -153,43 +166,50 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <?php if ($grant && $displayModes !== []) { ?>
                 <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
                     <div class="cmsBoxSplit">
-                        <?php if ($routine) { ?>
-                            <input type="hidden" name="mode" value="<?= $e($seen['preferred_display_mode'] ?? 'auto') ?>">
-                        <?php } ?>
-                        <label class="field"><span><?php if ($routine) { ?><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> <?php } ?>Output mode</span>
-                            <select<?= $routine ? ' disabled' : ' name="mode" required'.($busy ? ' disabled' : '') ?>>
-                                <option value="auto">Automatic</option>
-                                <?php foreach ($displayModes as $mode) { ?>
-                                    <option value="<?= $e($mode['key']) ?>"<?= ($seen['preferred_display_mode'] ?? null) === $mode['key'] ? ' selected' : '' ?>><?= (int) $mode['width'] ?> × <?= (int) $mode['height'] ?> · <?= $e(rtrim(rtrim(number_format($mode['millihertz'] / 1000, 3, '.', ''), '0'), '.')) ?> Hz</option>
+                        <label class="field"><span>Resolution</span>
+                            <select name="resolution" data-options-for="mode"<?= $routine || $busy ? ' disabled' : '' ?>>
+                                <?php foreach ($rates as $size=>$options) { ?>
+                                    <option value="<?= $e($size) ?>" data-options="<?= $e(json_encode($options, JSON_THROW_ON_ERROR)) ?>"<?= $resolution === $size ? ' selected' : '' ?>><?= $size === 'auto' ? 'Automatic' : $e(str_replace('x',' × ',$size)).' px' ?></option>
                                 <?php } ?>
-                                <option value="custom">Custom…</option>
+                                <option value="custom" data-options='{"custom":"Custom"}'>Custom…</option>
                             </select>
                         </label>
-                        <?php if (isset($seen['display_rotation'])) { ?>
-                            <label class="field"><span>Rotate screen</span>
-                                <select name="rotation"<?= $routine ? ' required' : '' ?><?= $busy ? ' disabled' : '' ?>>
-                                    <option value=""><?= $routine ? 'Choose rotation' : 'Keep current rotation' ?></option>
-                                    <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
-                                        <option value="<?= $i ?>"><?= $degrees ?>°</option>
-                                    <?php } ?>
-                                </select>
-                            </label>
+                        <?php if ($routine) { ?>
+                            <input type="hidden" name="mode" value="<?= $e($modeKey) ?>">
                         <?php } ?>
+                        <label class="field" data-rate><span>Refresh rate</span>
+                            <select<?= $routine ? ' disabled' : ' name="mode" required'.($busy ? ' disabled' : '') ?>>
+                                <?php foreach ($rates[$resolution] as $key=>$rate) { ?>
+                                    <option value="<?= $e($key) ?>"<?= $modeKey === $key ? ' selected' : '' ?>><?= $e($rate) ?></option>
+                                <?php } ?>
+                            </select>
+                        </label>
                     </div>
-                    <?php if (!$routine) { ?>
-                    <div class="signal-fields">
-                        <div class="cmsBoxSplit">
-                            <label class="field"><span>Width (px)</span><input name="width" type="number" min="1" max="16384"></label>
-                            <label class="field"><span>Height (px)</span><input name="height" type="number" min="1" max="16384"></label>
-                            <label class="field"><span>Refresh rate (Hz)</span><input name="hz" type="number" step="0.001" min="1" max="1000"></label>
+                    <?php if ($routine) { ?>
+                        <small class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> To change resolution or refresh rate, open extended maintenance under Remote control.</small>
+                    <?php } else { ?>
+                        <div class="signal-fields">
+                            <div class="cmsBoxSplit">
+                                <label class="field"><span>Width (px)</span><input name="width" type="number" min="1" max="16384" disabled required></label>
+                                <label class="field"><span>Height (px)</span><input name="height" type="number" min="1" max="16384" disabled required></label>
+                                <label class="field"><span>Refresh rate (Hz)</span><input name="hz" type="number" step="0.001" min="1" max="1000" disabled required></label>
+                            </div>
+                            <p class="tagsHint">Enter a resolution and refresh rate supported by this PLAYER.</p>
                         </div>
-                        <p class="tagsHint">Enter a signal reported by this PLAYER. Android cannot create additional HDMI modes.</p>
-                    </div>
                     <?php } ?>
-                    <?php if (!$routine || isset($seen['display_rotation'])) { ?>
-                    <div class="cmsBoxActions is-start">
-                        <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Apply to PLAYER</span></button>
-                    </div>
+                    <?php if ($rotation !== null) { ?>
+                        <label class="field"><span>System rotation</span>
+                            <select name="rotation" required<?= $busy ? ' disabled' : '' ?>>
+                                <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
+                                    <option value="<?= $i ?>"<?= $rotation === $i ? ' selected' : '' ?>><?= $degrees ?>°</option>
+                                <?php } ?>
+                            </select>
+                        </label>
+                    <?php } ?>
+                    <?php if (!$routine || $rotation !== null) { ?>
+                        <div class="cmsBoxActions is-start">
+                            <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Apply to PLAYER</span></button>
+                        </div>
                     <?php } ?>
                 </form>
             <?php } ?>

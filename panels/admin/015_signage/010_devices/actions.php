@@ -96,6 +96,11 @@ switch ($this->action) {
             $mode = (string) \http::posted('mode', '');
             $rotation = (string) \http::posted('rotation', '');
             $reported = $object->reported;
+            $resolution = (string) \http::posted('resolution', '');
+            if ($resolution !== '' && $resolution !== (explode(':', $mode, 2)[0])) {
+                \message::error('Select a refresh rate for the chosen resolution.');
+                break;
+            }
             if ($mode === 'custom') {
                 $mode = Maintenance::matchMode((array) ($reported['display_modes'] ?? []),
                     (string) \http::posted('width', ''), (string) \http::posted('height', ''), (string) \http::posted('hz', ''));

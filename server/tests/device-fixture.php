@@ -47,7 +47,11 @@ $readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'3
 $report += ['softwareVersion'=>'0.1.72','active'=>10] + $readings;
 $readings += ['softwareVersion'=>'0.1.21','softwarePackage'=>'DEB'];
 $player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,'pointer_visible'=>false,
-    'display_modes'=>$modes,'display'=>'1920 × 1080','display_rotation'=>0,'rotation'=>'Normal'])));
+    'display_modes'=>array_merge($modes, [
+        ['key'=>'2560x1440:59950','width'=>2560,'height'=>1440,'millihertz'=>59950],
+        ['key'=>'2560x1440:60000','width'=>2560,'height'=>1440,'millihertz'=>60000],
+    ]),'display'=>'2560x1440@59.95','preferred_display_mode'=>'2560x1440:59950',
+    'playback_area'=>['width'=>1440,'height'=>2560],'display_rotation'=>1,'rotation'=>'right'])));
 $update = static function($grant) use($server,$report) {
     $server->report=new Text(json_encode(['maintenanceGrant'=>$grant]+$report, JSON_THROW_ON_ERROR));
 };
@@ -138,6 +142,14 @@ $property->setValue($panel->devices,[7=>[$player]]);
 $server->report=$savedServer;
 $update($window);
 $views['active']=$panel->render('player');
+$savedPlayerReport=$player->reported;
+foreach (['normal','right','inverted','left'] as $turn=>$label) {
+    $player->report=new Text(json_encode(['rotation'=>$label,'display_rotation'=>$turn]+$savedPlayerReport));
+    $views['turn'.$turn]=$panel->render('player');
+}
+$player->report=new Text(json_encode(['rotation'=>'Portrait · 270°','display_rotation'=>3,'preferred_display_mode'=>null]+$savedPlayerReport));
+$views['auto']=$panel->render('player');
+$player->report=$savedPlayer;
 $views['activeServer']=$panel->render('server');
 $id=Maintenance::queue($player,5,'screenshot',[]);
 $panel->screenshotOrder=$id;

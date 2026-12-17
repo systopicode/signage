@@ -267,4 +267,5 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     .cms .signage .widget > header{ flex-wrap: wrap; height: auto; padding-block: .5rem; }
 }
 
+[data-signal]:has(option[value="custom"]:checked) [data-rate],
 [data-signal]:not(:has(option[value="custom"]:checked)) .signal-fields { display: none; }
