@@ -471,17 +471,19 @@ def certificates(configure):
         name, certificate = result.split("\n", 1)
         if name != server:
             raise ValueError("Der SERVER hat eine andere Geräte-ID.")
+        key = project_key(ssh, server, server)
         digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate.strip())).hexdigest()
         host = input(f"Wiedergabe-Host [{name}.local]  ").strip() or name + ".local"
         if host not in (name, name + ".local"):
             raise ValueError("Bitte den bestätigten SERVER-Namen verwenden.")
-        print(f"SERVER {host} · SHA-256 {digest}")
-        if input("Standort für diesen PLAYER bestätigen und CERT einrichten? [j/N]  ").strip().lower() not in ("ja", "j"):
+        print(f"SERVER {host} · HTTPS SHA-256 {digest}")
+        print("CMS-Projektschlüssel · SHA-256 " + hashlib.sha256(bytes.fromhex(key)).hexdigest())
+        if input("Standort bestätigen und Projektschlüssel und CERT einrichten? [j/N]  ").strip().lower() not in ("ja", "j"):
             return
         profile = json.dumps(dict(name=name, host=host, sha256=digest, workshopCA=certificate)).encode()
         command = shlex.join(["/bin/bash", "-c", (HERE/"install-cert.sh").read_text(), "fluxo-cert",
                               "signed",
-                              base64.b64encode(profile).decode()])
+                              base64.b64encode(profile).decode(), key])
         subprocess.run([*options, "-t", destination, ("sudo " if user != "root" else "") + command], check=True)
     else:
         open_config(options, destination, user)
@@ -594,7 +596,7 @@ def main():
         report = preflight.inspect()
         print(json.dumps(report, ensure_ascii=False, indent=2))
         parser.exit(0 if report["ok"] else 1)
-    print("\n  Fluxo PLAYER   ·   Player\n")
+    print("\n  fluxo PLAYER\n")
     if args.guided:
         return guided(checked_package().read_bytes())
     if args.check:
@@ -606,12 +608,12 @@ def main():
         flash_r1.prepare(HERE)
         print("DEB, USB-Werkzeug, Loader und Ubuntu 26.04 geprüft. Kein Gerät verbunden.")
         return
-    print("\n  3   Neuer Player mit Ubuntu · ID, Wartungspasswort, Player-PIN und Fluxo einrichten")
-    print("  W   Einrichtung mit bestehender Fluxo-ID fortsetzen")
+    print("\n  3   Neuer Player mit Ubuntu · ID, Wartungspasswort, Player-PIN und fluxo einrichten")
+    print("  W   Einrichtung mit bestehender fluxo-ID fortsetzen")
     print("  2   Ubuntu über USB neu installieren · ersetzt das bisherige System")
     print("  4   Installation prüfen und Geräteübergabe anzeigen")
-    print("  5   SERVER bestätigen und CERT-Taste einrichten")
-    print("      Nach Zertifikatsimport in Server Config oder CMS → Devices bei der PLAYER-ID Connect wählen.")
+    print("  5   SERVER bestätigen, Projektschlüssel übernehmen und CERT einrichten")
+    print("      Danach den PLAYER im Hauptmenü unter 5 für diesen SERVER freigeben.")
     print("  C   Alternative per SSH · CMS verbinden oder trennen")
     print("  6   Player Config · Start-URL ansehen, Mauszeiger und Zertifikat")
     print("  U   Start-URL ändern oder Player-Software aktualisieren und Player Config öffnen")

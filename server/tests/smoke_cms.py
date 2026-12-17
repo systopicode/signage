@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from fluxo import approval, cms, host
+from fluxo import approval, cli, cms, host
 from fluxo.config import Site
 from smoke_https import free_port
 from test_phase7 import agent, assets, manifest
@@ -87,7 +87,6 @@ def main():
         signing_key = path / "fixture.key"
         subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", signing_key], check=True)
         public = subprocess.check_output(["openssl", "pkey", "-in", signing_key, "-pubout", "-outform", "DER"])
-        (path / "approval.pub").write_text(public[-32:].hex())
         issued = 0
 
         def approve(action, number):
@@ -151,6 +150,7 @@ def main():
         try:
             with (patch.dict(os.environ, {"SSL_CERT_FILE": str(ca), "no_proxy": "localhost,127.0.0.1"}),
                   patch.object(approval, "PUBLIC", path / "approval.pub")):
+                cli.setup_project_key(public[-32:].hex())
                 config = cms.settings(json.dumps({"hub": hub_url, "key": key})) | {"data": str(cms_site.parent)}
                 wait_for_web()
                 assert cms.verify_hub(config)["id"] == 73

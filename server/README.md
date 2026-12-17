@@ -32,6 +32,12 @@ Dienste ein und erzeugt die Schlüssel für diese Box.
 
 Im [gemeinsamen Büroablauf](../EINRICHTUNG.md) am Mac **3 → 2** für die USB-Neuinstallation wählen. Läuft bereits frisches Debian mit aktivem Werkzugang `pi`, mit **3 → 3** oder `sh server/setup.sh install` direkt zur Netzwerkeinrichtung gehen. Der Mac sucht die IP-Adresse. Eine bekannte IP kannst du mit `sh server/setup.sh install 192.168.2.4` direkt übergeben. Die Beispieladresse durch die Adresse des SERVER ersetzen. Bei bereits gesperrtem Werkzugang über das Wartungskonto mit `sudo fluxo-server check` prüfen und bei Bedarf mit `sudo fluxo-server install` fortsetzen.
 
+### Vor dem Flashen
+
+Ab SERVER 0.1.70 fragt der Assistent bei Neuinstallation und Fortsetzung auf frischem Debian nach der öffentlichen Datei `fluxo-project-public.key` und dem separat bestätigten öffentlichen Schlüssel aus der Projektübergabe. [Im CMS vorbereiten](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung). Beide Werte lassen sich auch mit `--public-key PFAD --expected SCHLÜSSEL` übergeben. Ohne übereinstimmende Angaben startet der Flashvorgang nicht. Zur reinen Vorbereitung des Debian-Pakets steht `python3 server/setup-host.py prepare` zur Verfügung.
+
+Bei direktem `sudo fluxo-server install` ohne vorhandenen Schlüssel den öffentlichen Schlüssel aus dem CMS und den Vergleichswert aus der Übergabe eingeben. Ein bereits eingerichtetes Gerät behält seinen Schlüssel. Unter `sudo fluxo-server handover` **CMS project key SHA-256** mit der Projektübergabe abgleichen. Die spätere CMS-Kopplung bleibt ein eigener Schritt. Vor Versand eine neue Veröffentlichung am Bildschirm prüfen.
+
 ## 1. Debian auf dem Gerät vorbereiten
 
 ### Einrichtung vom Mac, Windows oder Ubuntu

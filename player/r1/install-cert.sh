@@ -14,6 +14,26 @@ trap 'rm -rf -- "$work"' EXIT
 sha256sum --strict --quiet -c /etc/fluxo-r1.sha256
 cp /usr/lib/fluxo-r1/certificate.py "$work/certificate.py"
 printf '%s' "$2" | base64 -d > "$work/site.json"
+# Only the authenticated workshop installer can pin a project, never the USB button.
+project=/etc/fluxo-approval.pub
+[[ "${3:-}" =~ ^[0-9a-f]{64}$ && "$3" =~ [1-9a-f] ]] || {
+    echo 'Gültiger CMS-Projektschlüssel des SERVER erforderlich.' >&2
+    exit 1
+}
+if [[ ! -e "$project" && ! -L "$project" ]]; then
+    pending=$(mktemp /etc/fluxo-approval.XXXXXXXX)
+    trap 'rm -f -- "$pending"; rm -rf -- "$work"' EXIT
+    printf %s "$3" > "$pending"
+    chmod 644 "$pending"
+    ln "$pending" "$project"
+fi
+if [[ -L "$project" || ! -f "$project" || ! -O "$project" ||
+      -z "$(find "$project" -perm 0644 -print)" ]] ||
+   ! { printf %s "$3" | cmp -s - "$project" || printf '%s\n' "$3" | cmp -s - "$project"; }; then
+    echo 'Anderes oder ungültiges CMS-Projekt auf dem PLAYER. Standortprofil unverändert.' >&2
+    exit 1
+fi
+echo 'CMS-Projektschlüssel geprüft.'
 cat > "$work/fluxo-r1-cert.service" <<'UNIT'
 [Unit]
 Description=Fluxo PLAYER certificate button

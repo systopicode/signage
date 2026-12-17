@@ -1,4 +1,5 @@
 """Exercise the common Mac menu and NanoPi resume without touching a device."""
+import hashlib
 import importlib
 import io
 from argparse import Namespace
@@ -8,11 +9,58 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from fluxo import cli
+
 setup = importlib.import_module("setup-host")
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class Entry(unittest.TestCase):
+    def test_project_before_flash_and_no_second_prompt(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(setup, "download_firmware") as download, \
+                patch.object(setup, "extract_firmware"), patch.object(setup, "rockchip_tool"), \
+                patch.object(setup, "flash_native") as flash, patch.object(setup, "show_network_steps"), \
+                patch.object(setup, "clean_downloads"), patch.object(setup, "install") as install, \
+                patch.object(setup.platform, "system", return_value="Linux"), patch("builtins.print"):
+            public = Path(work) / "public project.key"
+            args = Namespace(address="192.0.2.3", cache=Path(work), archive=None, public_key=None, expected=None)
+            public.write_text("a"*64)
+            for record in ("", "b"*64):
+                with patch("builtins.input", side_effect=[str(public), record]), self.assertRaises(ValueError):
+                    setup.setup(args)
+            download.assert_not_called()
+            flash.assert_not_called()
+            install.assert_not_called()
+            with patch("builtins.input", side_effect=[f"'{public}'", "a"*64]):
+                setup.setup(args)
+            flash.assert_called_once()
+            install.assert_called_once_with(Namespace(address=args.address), project_key="a"*64)
+
+    def test_install_pin_readback_and_reentry(self):
+        with tempfile.TemporaryDirectory() as work, patch("builtins.print"), \
+                patch.object(cli.approval, "PUBLIC", Path(work)/"approval.pub") as path:
+            key = "a"*64
+            fingerprint = hashlib.sha256(bytes.fromhex(key)).hexdigest()
+            for value in ("0"*64, "", "wrong"):
+                self.assertRaises(ValueError, cli.setup_project_key, value)
+            with patch("builtins.input", side_effect=[key, "b"*64]):
+                self.assertRaises(ValueError, cli.setup_project_key, None)
+            self.assertFalse(path.exists())
+            with patch("builtins.input", side_effect=[key, key]):
+                self.assertEqual(cli.setup_project_key(None), fingerprint)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            inode = path.stat().st_ino
+            self.assertEqual(cli.setup_project_key(key), fingerprint)
+            self.assertEqual(cli.setup_project_key(None), fingerprint)
+            self.assertRaises(ValueError, cli.setup_project_key, "b"*64)
+            self.assertEqual(path.stat().st_ino, inode)
+            self.assertEqual(path.read_text(), key)
+            path.chmod(0o666)
+            self.assertRaises(ValueError, cli.setup_project_key, key)
+            path.rename(path.with_suffix(".original"))
+            path.symlink_to(path.with_suffix(".original"))
+            self.assertRaises(ValueError, cli.setup_project_key, key)
+
     def test_project_pin_touch(self):
         with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run") as run, \
                 patch.object(setup.sys, "platform", "darwin"), patch.object(setup.sys.stdin, "isatty", return_value=True), \
@@ -85,12 +133,15 @@ class Entry(unittest.TestCase):
                     patch.object(setup.socket, "create_connection") as connect, patch("sys.stdout", io.StringIO()), \
                     patch.object(setup.subprocess, "run") as call:
                 call.return_value.returncode = 0
-                setup.install(Namespace(address=address))
+                with tempfile.TemporaryDirectory() as work:
+                    public = Path(work) / "public.key"
+                    public.write_bytes(b"a"*64 + b"\n")
+                    setup.install(Namespace(address=address, public_key=public, expected="a"*64))
                 self.assertEqual(ask.called,address is None)
                 self.assertEqual(help_text.called,address is None)
                 connect.assert_called_once_with(("192.168.2.8",22),timeout=5)
                 self.assertIn("pi@192.168.2.8",call.call_args.args[0])
-                self.assertIn("fluxo-server install",call.call_args.args[0][-1])
+                self.assertIn("fluxo-server install --project-key " + "a"*64, call.call_args.args[0][-1])
 
 
 if __name__ == "__main__":

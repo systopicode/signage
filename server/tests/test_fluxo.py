@@ -591,6 +591,7 @@ class PasswordTest(unittest.TestCase):
                   mock.patch.object(cli, "collect", return_value=SITE),
                   mock.patch("builtins.input", side_effect=["", *answers]),
                   mock.patch.object(cli, "wireguard_candidate", return_value=candidate),
+                  mock.patch.object(cli.approval, "PUBLIC", Path(work) / "project.pub"),
                   mock.patch.object(cli, "start_wireguard", return_value="test-key"),
                   mock.patch.object(cli, "verify_wireguard", side_effect=lambda _: events.append("vpn") or next(results)),
                   mock.patch.object(cli, "close_wan_access"),
@@ -603,7 +604,7 @@ class PasswordTest(unittest.TestCase):
                 credentials.harden_ssh.side_effect = lambda _: events.append("ssh")
                 system.write_runtime.side_effect = lambda *_: events.append("runtime")
                 system.install_dependencies.side_effect = lambda *_, **_options: events.append("apt")
-                self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 0 if after_preflight else 1)
+                self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None), project_key="a"*64), 0 if after_preflight else 1)
                 self.assertEqual(events, ["vpn", *after_preflight])
                 if after_preflight:
                     system.write_runtime.assert_called_once_with(candidate, None, cli.STATIC, "192.0.2.4")
@@ -643,6 +644,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(output, "isatty", return_value=True),
               mock.patch.object(cli.sys.stdin, "isatty", return_value=True),
               mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+              mock.patch.object(cli.approval, "PUBLIC", Path(work) / "project.pub"),
               mock.patch.object(cli, "host", system),
               mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
               mock.patch.object(cli, "prepare_access", side_effect=lambda user, _: events.append(user)),
@@ -655,7 +657,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(cli, "pair_wireguard", return_value=0),
               mock.patch.object(cli, "check", return_value=0) as check,
               mock.patch.object(cli, "handover", side_effect=lambda _: print("Geräteübergabe"))):
-            self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None)), 1)
+            self.assertEqual(cli.configure(mock.Mock(provision_ssh="", package_cache=None), project_key="a"*64), 1)
         self.assertEqual(events, ["fluxo-5873", "SSH", "lock", "banner", "APT"])
         self.assertTrue(check.call_args.args[0].expect_vpn)
         message = output.getvalue()
@@ -678,6 +680,7 @@ class PasswordTest(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as work, contextlib.redirect_stdout(report),
               mock.patch.dict(os.environ, {"SSH_CONNECTION": ""}),
               mock.patch.object(cli, "SETUP_LOCK", Path(work) / "setup.lock"),
+              mock.patch.object(cli.approval, "PUBLIC", Path(work) / "project.pub"),
               mock.patch.object(cli, "host", system),
               mock.patch.object(cli, "collect_identity", return_value=(SITE.device_id, SITE.label)),
               mock.patch.object(cli, "prepare_access"),
@@ -688,7 +691,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(cli, "close_wan_access") as close,
               mock.patch.object(cli, "check", return_value=1),
               mock.patch.object(cli, "handover")):
-            self.assertEqual(cli.configure(mock.Mock(provision_ssh="192.0.2.4", package_cache=None)), 1)
+            self.assertEqual(cli.configure(mock.Mock(provision_ssh="192.0.2.4", package_cache=None), project_key="a"*64), 1)
         close.assert_not_called()
         system.clear_package_cache.assert_not_called()
         self.assertEqual(ask.call_count, 3)

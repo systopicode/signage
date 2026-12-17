@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Firmware auf dem Einrichtungsrechner vorbereiten und den Fluxo-Assistenten starten."""
+"""Firmware auf dem Einrichtungsrechner vorbereiten und den fluxo-Assistenten starten."""
 import argparse
 import hashlib
 import io
@@ -347,11 +347,36 @@ def ask_address(system):
             print("Enter an IPv4 address, for example 192.168.1.42.")
 
 
+def verified_project_key(path, expected):
+    if path is None:
+        print("CMS project · Open approvals → Public project key → Download public key.\n"
+              "Use the public file only. Keep activate.fluxo and all private keys off the device.")
+        value = input("Path to fluxo-project-public.key: ").strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        elif sys.platform != "win32":
+            value = value.replace("\\ ", " ")
+        path = Path(value)
+    path = path.expanduser()
+    if not path.is_file() or path.stat().st_size not in (64, 65):
+        raise ValueError("Select the project's public.key file from CMS setup.")
+    raw = path.read_bytes()
+    if not re.fullmatch(rb"[0-9a-f]{64}\n?", raw) or not any(bytes.fromhex(raw.decode())):
+        raise ValueError("Select the project's public.key file from CMS setup.")
+    key = raw.decode("ascii").strip()
+    if expected is None:
+        expected = input("Paste the public key from the independent project record (64 characters): ").strip()
+    if key != expected:
+        raise ValueError("The public key differs from the CMS setup record.")
+    return key
+
+
 def setup(args):
     system = platform.system()
     if system not in {"Darwin", "Linux", "Windows"}:
         raise ValueError("Setup supports macOS, Ubuntu and Windows.")
     address = str(ipaddress.IPv4Address(args.address)) if args.address else ""
+    key = verified_project_key(args.public_key, args.expected)
     print("Set up fluxo SERVER\n\nStep 1 of 4 · Prepare Debian", flush=True)
     archive = args.archive or download_firmware(args.cache)
     args.cache.mkdir(parents=True, exist_ok=True)
@@ -371,8 +396,8 @@ def setup(args):
             flash_native(firmware, rockchip_tool(args.cache))
     show_network_steps(system)
     address = address or ask_address(system)
-    print("\nStep 4 of 4 · Set up Fluxo", flush=True)
-    install(argparse.Namespace(address=address))
+    print("\nStep 4 of 4 · Set up fluxo", flush=True)
+    install(argparse.Namespace(address=address), project_key=key)
     clean_downloads(args.cache, archive if args.archive is not None else None)
 
 
@@ -424,7 +449,9 @@ def probe(_args):
     subprocess.run([tool, command], check=True)
 
 
-def install(args):
+def install(args, *, project_key=None):
+    if project_key is None:
+        project_key = verified_project_key(args.public_key, args.expected)
     if not args.address:
         system = platform.system()
         show_network_steps(system)
@@ -464,13 +491,13 @@ def install(args):
         remote_command = (
             f"cd {remote} && tar -xzf server.tar.gz && sudo sh bootstrap.sh && "
             f'cd "$HOME" && rm -rf -- {remote} && '
-            'sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install'
+            'sudo SSH_CONNECTION="$SSH_CONNECTION" fluxo-server install --project-key ' + shlex.quote(project_key)
         )
         result = subprocess.run(["ssh", *ssh_options, "-t", target, remote_command], check=False)
         if result.returncode == INSTALL_DECLINED:
             prefix = "& " if platform.system() == "Windows" else ""
             restart = f'{prefix}"{sys.executable}" "{Path(__file__).resolve()}" install {address}'
-            raise ValueError(f"Debian is already installed. Resume Fluxo setup with:\n  {restart}")
+            raise ValueError(f"Debian is already installed. Resume fluxo setup with:\n  {restart}")
         if result.returncode:
             raise ValueError("SERVER setup requires follow-up. "
                              "Read the last message above. Debian is already installed.")
@@ -478,7 +505,7 @@ def install(args):
 
 def maintenance_ssh(args):
     if re.fullmatch(r"fluxo-[0-9]{4}", args.target) is None:
-        raise ValueError("Use a configured Fluxo SSH alias, for example fluxo-1001.")
+        raise ValueError("Use a configured fluxo SSH alias, for example fluxo-1001.")
     ssh = ["-o", "ConnectTimeout=8", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes"]
     if args.ssh_config:
         ssh += ["-F", str(args.ssh_config.expanduser().resolve(strict=True))]
@@ -488,12 +515,7 @@ def maintenance_ssh(args):
 def trust_project(args):
     """Pin only the public key. An existing, different project needs explicit recovery."""
     ssh = maintenance_ssh(args)
-    raw = args.public_key.read_bytes()
-    if not re.fullmatch(rb"[0-9a-f]{64}\n?", raw) or not any(bytes.fromhex(raw.decode())):
-        raise ValueError("Select the project's public.key file from CMS setup.")
-    key = raw.decode("ascii").strip()
-    if key != args.expected:
-        raise ValueError("The public key differs from the CMS setup record.")
+    key = verified_project_key(args.public_key, args.expected)
     script = """set -eu
 file=/etc/fluxo-approval.pub
 test -f /usr/local/bin/fluxo-server || test -d /usr/lib/fluxo-r1
@@ -597,7 +619,7 @@ def update_site(args):
 def main():
     parser = argparse.ArgumentParser(description="fluxo SERVER · Setup from macOS, Windows or Ubuntu")
     commands = parser.add_subparsers(dest="command", required=True)
-    full = commands.add_parser("setup", help="prepare and flash Debian, then install Fluxo")
+    full = commands.add_parser("setup", help="prepare and flash Debian, then install fluxo")
     full.add_argument("--address", help="SERVER IPv4 address after Debian starts")
     firmware = commands.add_parser("prepare", help="download, verify and extract the Debian USB package")
     for command in (full, firmware):
@@ -605,8 +627,11 @@ def main():
         command.add_argument("--cache", type=Path, default=Path.home() / "Downloads" / "fluxo-setup")
     firmware.add_argument("--open", action="store_true", help="open RKDevTool on Windows")
     commands.add_parser("probe", help="find the Rockchip device over USB with rkdeveloptool")
-    server = commands.add_parser("install", help="install Fluxo on a SERVER running Debian")
+    server = commands.add_parser("install", help="install fluxo on a SERVER running Debian")
     server.add_argument("address", metavar="NANOPI_IP", nargs="?", help="omit for guided network setup")
+    for command in (full, server):
+        command.add_argument("--public-key", type=Path, help="public project key file downloaded from Open approvals")
+        command.add_argument("--expected", help="public key from the independent project record")
     upgrade = commands.add_parser("update", help="update an installed server through its maintenance SSH alias")
     upgrade.add_argument("target", metavar="SSH_ALIAS")
     upgrade.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
@@ -617,7 +642,7 @@ def main():
     upgrade.add_argument("--player-apk", type=Path, help="approved signed APK to install after the Server check")
     upgrade.add_argument("--player-id", help="four-digit ID of the registered Player to update")
     connection = commands.add_parser("cms-connect", help="connect a SERVER to its CMS using the maintenance SSH alias")
-    connection.add_argument("target", help="configured Fluxo SSH alias, for example fluxo-1001")
+    connection.add_argument("target", help="configured fluxo SSH alias, for example fluxo-1001")
     connection.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     trust = commands.add_parser("trust-project", help="pin the CMS public key on SERVER or Linux PLAYER")
     trust.add_argument("target", metavar="SSH_ALIAS")

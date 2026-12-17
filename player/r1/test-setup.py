@@ -23,6 +23,49 @@ DIGEST = hashlib.sha256(DEB).hexdigest()
 
 
 class Setup(unittest.TestCase):
+    def test_site_setup_takes_key_only_from_verified_server(self):
+        for key in ("a"*64, "0"*64, "invalid"):
+            with patch("builtins.input", side_effect=["n", "192.168.11.2", "fluxo-1002", "fluxo-1001", "", "j"]), \
+                    patch.object(app, "maintenance_ssh", return_value=["ssh"]), \
+                    patch.object(app.ssl, "PEM_cert_to_DER_cert", return_value=b"fixture"), \
+                    patch.object(app.subprocess, "check_output", side_effect=["fluxo-1001\ncert", key]) as read, \
+                    patch.object(app.subprocess, "run") as run:
+                if key != "a"*64:
+                    self.assertRaises(ValueError, app.certificates, True)
+                    run.assert_not_called()
+                    continue
+                app.certificates(True)
+                command = read.call_args.args[0]
+                self.assertIn("StrictHostKeyChecking=yes", command)
+                self.assertIn("fluxo-1001", command)
+                self.assertIn("/etc/fluxo-approval.pub", command[-1])
+                self.assertEqual(shlex.split(run.call_args.args[0][-1])[-1], key)
+
+    def test_site_pin_never_replaces_existing_project(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            script = (HERE / "install-cert.sh").read_text().split("project=/etc/", 1)[1].split('cat > "$work/', 1)[0]
+            script = ("set -eu\nwork=$(mktemp -d)\ntrap 'rm -rf -- \"$work\"' EXIT\nproject=/etc/" + script)
+            script = script.replace("/etc/", shlex.quote(work) + "/")
+            def attempt(key):
+                return subprocess.run(["bash", "-c", script, "cert", "signed", "profile", key],
+                                      text=True, capture_output=True, timeout=5).returncode
+            target = folder / "fluxo-approval.pub"
+            self.assertNotEqual(attempt("0"*64), 0)
+            self.assertNotEqual(attempt("bad"), 0)
+            self.assertFalse(target.exists())
+            self.assertEqual(attempt("a"*64), 0)
+            self.assertEqual(attempt("a"*64), 0)
+            self.assertNotEqual(attempt("b"*64), 0)
+            self.assertEqual(target.read_text(), "a"*64)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+            target.chmod(0o666)
+            self.assertNotEqual(attempt("a"*64), 0)
+            target.chmod(0o644)
+            target.rename(folder / "original")
+            target.symlink_to(folder / "original")
+            self.assertNotEqual(attempt("a"*64), 0)
+
     def test_wrong_project_stops_before_pairing(self):
         for key in ["0"*64, "invalid", "b"*64]:
             with patch.object(app, "identity", return_value="fluxo-1002"), \
@@ -121,7 +164,7 @@ class Setup(unittest.TestCase):
             with patch("builtins.input", side_effect=answers), patch("sys.argv", ["setup-r1.py"]), \
                     patch.object(app, "checked_package", side_effect=AssertionError), \
                     patch.object(app.subprocess, "check_output",
-                                 return_value="fluxo-1001\n-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----"), \
+                                 side_effect=["fluxo-1001\n-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----", "a"*64]), \
                     patch.object(app.subprocess, "run") as call:
                 call.return_value.returncode = 0
                 app.main()
@@ -130,7 +173,8 @@ class Setup(unittest.TestCase):
             self.assertIn("StrictHostKeyChecking=yes", ssh)
             if option == "5":
                 self.assertIn("ClearAllForwardings=yes", ssh)
-                profile = json.loads(base64.b64decode(shlex.split(ssh[-1])[-1]))
+                self.assertEqual(shlex.split(ssh[-1])[-1], "a"*64)
+                profile = json.loads(base64.b64decode(shlex.split(ssh[-1])[-2]))
                 self.assertEqual(profile["host"], "fluxo-1001.local")
                 self.assertEqual(profile["sha256"], hashlib.sha256(b"a").hexdigest())
             else:

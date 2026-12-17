@@ -1,12 +1,14 @@
 """Geführte Installation und lokale Betriebsbefehle."""
 import argparse
 import getpass
+import hashlib
 import ipaddress
 import json
 import logging
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import __version__, access, config, device_metrics, diagnostics, host, lan_access, player_admin, release, security_log, usb
+from . import __version__, access, approval, config, device_metrics, diagnostics, host, lan_access, player_admin, release, security_log, usb
 from .media import atomic_write, locked, publish
 
 STATIC = Path(__file__).resolve().parents[1]
@@ -253,7 +255,36 @@ def setup_certificate(site, apt_env):
         return False
 
 
-def configure(args, *, release_key=None):
+def setup_project_key(requested):
+    """Run after confirmation, before changing access or starting any services."""
+    path = approval.PUBLIC
+    if requested is None and not path.exists() and not path.is_symlink():
+        requested = input("Paste the public project key from Open approvals (64 characters): ").strip()
+        if requested != input("Confirm with the public key from the independent project record: ").strip():
+            raise ValueError("The CMS project keys differ. Check the assignment before continuing.")
+    if requested is not None:
+        if not re.fullmatch("[0-9a-f]{64}", requested) or requested == "0" * 64:
+            raise ValueError("A valid CMS public project key is required before setup.")
+        if not path.exists() and not path.is_symlink():
+            with tempfile.NamedTemporaryFile(dir=path.parent) as temp:
+                temp.write(requested.encode("ascii"))
+                temp.flush()
+                os.fchmod(temp.fileno(), 0o644)
+                os.fsync(temp.fileno())
+                os.link(temp.name, path)
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o644 or info.st_size not in (64, 65)):
+        raise ValueError("Check the installed project key file and its permissions.")
+    fingerprint = approval.project_fingerprint()
+    if fingerprint == "missing" or (requested is not None and
+            fingerprint != hashlib.sha256(bytes.fromhex(requested)).hexdigest()):
+        raise ValueError("The installed project key is invalid or belongs to another project. No key replaced.")
+    print("CMS project key verified · SHA-256 " + fingerprint)
+    return fingerprint
+
+
+def configure(args, *, release_key=None, project_key=None):
     with locked(SETUP_LOCK):
         host.verify_host()
         print(f"\n{access.LOGO}\n")
@@ -329,6 +360,7 @@ def configure(args, *, release_key=None):
             if host.LEGACY_VPN_HTTPS_FIREWALL.is_file():
                 raise ValueError("This device uses a manually installed VPN HTTPS firewall rule. "
                                  "Follow the maintenance guide to migrate it before running setup.")
+        project_fingerprint = setup_project_key(project_key)
         access.harden_ssh(user)
         access.lock_factory_accounts()
         access.install_banner()
@@ -385,6 +417,9 @@ def configure(args, *, release_key=None):
             result = 1
         if host.REBOOT_REQUIRED.is_file():
             print("PENDING Debian needs a restart. Run the checks again after restarting.")
+            result = 1
+        if approval.project_fingerprint() != project_fingerprint:
+            print("CMS project key verification failed. Do not hand over this SERVER.")
             result = 1
         if result:
             print("Setup requires follow-up. Complete the checks above.")
@@ -465,6 +500,7 @@ def handover(_args):
         ("Hub VPN IP", site.vpn_gateway or "–"),
         ("VPN endpoint", site.vpn_endpoint),
         ("Software version", __version__),
+        ("CMS project key SHA-256", approval.project_fingerprint()),
         ("CMS delivery", {"running": "service running", "stopped": "service stopped",
                           "unconfigured": "not configured"}[diagnostics.cms_delivery_state()]),
         ("SSH account", site.name),
@@ -807,6 +843,7 @@ def main():
                          help="allow WAN SSH from this IPv4 address for up to 30 minutes during setup")
     install.add_argument("--package-cache", type=Path, metavar="ORDNER",
                          help="reuse matching Debian packages from an unpacked cache")
+    install.add_argument("--project-key", help="public key already checked by the office installer")
     install.add_argument("--release-key", type=Path, help="install the approved Server release public key")
     check_parser = commands.add_parser("check", help="check local services, HTTPS and optionally VPN")
     check_parser.add_argument("--expect-vpn", action="store_true", help="fail if the VPN is not paired")
@@ -872,7 +909,8 @@ def main():
         return safe(suggest_password, args)
     if os.geteuid() != 0:
         parser.error("Run this command with sudo on the SERVER.")
-    handlers = {"trust-assignment-key": assignment.trust, "assign-screen": assignment.install, "install": lambda args: configure(args, release_key=args.release_key),
+    handlers = {"trust-assignment-key": assignment.trust, "assign-screen": assignment.install,
+                "install": lambda args: configure(args, release_key=args.release_key, project_key=args.project_key),
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
                 "config-password": show_config_password, "config-pin": show_config_password, "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
