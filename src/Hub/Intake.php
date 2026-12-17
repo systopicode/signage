@@ -136,9 +136,13 @@ final class Intake
             if (!is_array($info)) {
                 continue;
             }
-            // what the player said comes from the player: kept to what the GUI shows
+            // A disconnect carries no fresh readings. Replace the whole snapshot on reconnect.
+            $was = $player->lastSeen;
+            $old = $player->reported;
+            $online = ($info['online'] ?? null) === true;
+            $metrics = DeviceMetrics::validated($online ? $info : ($was ? $old : []));
             $info = [
-                'online' => ($info['online'] ?? null) === true,
+                'online' => $online,
                 'url' => self::text($info['url'] ?? null, 255),
                 'version' => is_int($info['version'] ?? null) && $info['version'] > 0 && $info['version'] <= 2_147_483_647
                     ? $info['version'] : null,
@@ -148,10 +152,7 @@ final class Intake
                 'display' => self::text($info['display'] ?? null, 80),
                 'rotation' => self::text($info['rotation'] ?? null, 80),
                 'page_scrolling' => is_bool($info['page_scrolling'] ?? null) ? $info['page_scrolling'] : null,
-            ] + self::displayReport($info) + DeviceMetrics::validated($info);
-            $was = $player->lastSeen;
-            // the time of its last word alone is nothing new: it says the same every minute
-            $old = $player->reported;
+            ] + self::displayReport($info) + $metrics;
             if (($info['integrity'] ?? null) === 'changed' && ($old['integrity'] ?? null) !== 'changed') {
                 $event('error', 'PLAYER software change detected', $player);
             }

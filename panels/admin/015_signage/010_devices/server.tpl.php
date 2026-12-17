@@ -89,7 +89,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <?php if ($players !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>PLAYER</th><th>Software version</th><th>Assigned page</th><th>Playback</th></tr></thead>
+                <thead><tr><th>PLAYER</th><th>Software version</th><th>Assigned page</th><th>Playback</th><th>Device health</th></tr></thead>
                 <tbody>
                 <?php foreach ($players as $player) {
                     $playerLink = $this->link('player', (int) $player->id);
@@ -117,6 +117,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                                 <?php } ?>
                             <?php } ?>
                         </td>
+                        <td><?= Field::playerHealth($player->reported, Intake::playerOnline($player)) ?></td>
                     </tr>
                 <?php } ?>
                 </tbody>

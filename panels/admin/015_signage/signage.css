@@ -17,6 +17,14 @@
     grid-template-columns:repeat(auto-fit, minmax(min(100%, max(21rem, 45%)), 1fr));
 }
 .cms .signageMetrics > .field.is-wide{ grid-column:auto; }
+.cms .signageHealth{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:.4rem 1rem;
+    font-size:.875rem;
+}
+.cms .signageHealth .signageReading{ white-space:nowrap; }
 .cms .signageReading{
     --reading: var(--cmsSuccess);
     display:inline-flex;
@@ -24,16 +32,15 @@
     gap:.4rem;
     color:color-mix(in srgb, var(--reading) 36%, var(--cmsTextColor));
     font-variant-numeric:tabular-nums;
-}
-.cms .signageReading > .cmsIcon{ flex:none; color:var(--reading); }
-.cms .signageReading.is-warning{ --reading:var(--cmsWarning); }
-.cms .signageReading.is-error{ --reading:var(--cmsError); }
-.cms .signageReading:is(.is-warning,.is-error){
     font-weight:600;
     padding:.15rem .45rem;
     border-radius:.35rem;
     background:color-mix(in srgb, var(--reading) 13%, var(--cmsCanvas));
 }
+
+.cms .signageReading > .cmsIcon{ flex:none; color:var(--reading); }
+.cms .signageReading.is-warning{ --reading:var(--cmsWarning); }
+.cms .signageReading.is-error{ --reading:var(--cmsError); }
 
 .cms .signageEmpty{ padding: .75rem 1rem; }
 

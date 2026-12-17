@@ -72,11 +72,22 @@ foreach ([$player, $server] as $device) {
 foreach ([[69,16,'success'],[70,15,'warning'],[79,6,'warning'],[80,5,'error'],[90,0,'error']] as [$temp,$free,$level]) {
     $data = ['temperatureC'=>$temp,'overview'=>['memory'=>"$free / 100 MiB"],'disk'=>['total'=>100,'free'=>$free]];
     if (substr_count(Field::deviceMetrics($data,true),'signageReading is-'.$level)!==3
-        || str_contains(Field::deviceMetrics($data,false),'signageReading')) throw new RuntimeException('Unexpected level '.$level);
+        || substr_count(Field::deviceMetrics($data,false),'cmsIcon-clock')!==3
+        || substr_count(Field::playerHealth($data,true),'signageReading is-'.$level)!==3
+        || !str_contains(Field::playerHealth($data,false),'Last reported')) throw new RuntimeException('Unexpected level '.$level);
 }
 foreach (['0 / 0 MiB','200 / 100 MiB','Unavailable'] as $ram) {
     if (str_contains(Field::deviceMetrics(['overview'=>['memory'=>$ram]], true),'signageReading')) throw new RuntimeException('Invalid RAM');
 }
+$take(['players'=>['lobby'=>['online'=>true]+$data]]);
+$lastSeen = $player->lastSeen;
+$take(['players'=>['lobby'=>['online'=>false]]]);
+if (Intake::playerOnline($player) || $player->lastSeen !== $lastSeen
+    || substr_count(Field::playerHealth($player->reported,false),'cmsIcon-clock')!==3) {
+    throw new RuntimeException('Offline report lost the last readings or changed the connection status');
+}
+$take(['players'=>['lobby'=>['online'=>true]]]);
+if (Field::playerHealth($player->reported,true)!=='Unavailable') throw new RuntimeException('Stale values after reconnect');
 $near = ['total'=>10000000000,'free'=>500000001];
 $take(['disk'=>$near]);
 $near['free']--;

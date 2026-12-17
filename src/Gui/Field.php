@@ -126,20 +126,46 @@ final class Field
         return self::e($data['softwareVersion'] . (isset($data['softwarePackage']) ? ' · ' . $data['softwarePackage'] : ''));
     }
 
+    private static function reading(string $text, ?string $level, bool $online, bool $compact = false): string
+    {
+        if (!$level) return $text;
+        [$icon, $label] = match ($level) {
+            'error' => ['circle-exclamation', 'Critical'],
+            'warning' => ['triangle-exclamation', 'Warning'],
+            default => ['circle-check', ''],
+        };
+        if (!$online) $icon = 'clock';
+        $hint = $label && $compact ? ' title="'.$label.'" aria-label="'.$label.'"' : ' aria-hidden="true"';
+        if ($label && !$compact) $text .= ' · '.$label;
+        return '<span class="signageReading is-'.$level.'"><i class="cmsIcon cmsIcon-'.$icon.'"'.$hint.'></i>'
+            . '<span>'.$text.'</span></span>';
+    }
+
+    public static function playerHealth(array $report, bool $online): string
+    {
+        $data = DeviceMetrics::validated($report);
+        $levels = DeviceMetrics::levels($data);
+        if (!$levels) return 'Unavailable';
+        $values = [];
+        if (isset($levels['temperatureC'])) {
+            $values[] = self::reading('CPU '.$data['temperatureC'].' °C', $levels['temperatureC'], $online, true);
+        }
+        if (isset($levels['memory'])) {
+            [$free, $total] = array_map('intval', explode(' / ', $data['overview']['memory']));
+            $values[] = self::reading('RAM '.round(100 * $free / $total).'% free', $levels['memory'], $online, true);
+        }
+        if (isset($levels['disk'])) {
+            $disk = $data['disk'];
+            $values[] = self::reading('Storage '.round(100 * $disk['free'] / $disk['total']).'% free', $levels['disk'], $online, true);
+        }
+        return ($online ? '' : '<small>Last reported</small>')
+            . '<div class="signageHealth">'.implode('', $values).'</div>';
+    }
+
     public static function deviceMetrics(array $report, bool $online): string
     {
         $data = DeviceMetrics::validated($report);
-        $levels = $online ? DeviceMetrics::levels($data) : [];
-        $value = static function (string $text, ?string $level): string {
-            if (!$level) return $text;
-            [$icon, $label] = match ($level) {
-                'error' => ['circle-exclamation', ' · Critical'],
-                'warning' => ['triangle-exclamation', ' · Warning'],
-                default => ['circle-check', ''],
-            };
-            return '<span class="signageReading is-'.$level.'"><i class="cmsIcon cmsIcon-'.$icon.'" aria-hidden="true"></i>'
-                . '<span>'.$text.$label.'</span></span>';
-        };
+        $levels = DeviceMetrics::levels($data);
         $integrity = match ($data['integrity'] ?? null) {
             'changed' => '<strong>Change detected</strong>',
             'unchanged' => 'Matches installation',
@@ -152,20 +178,20 @@ final class Field
         $gib = static fn(int $bytes): string => number_format($bytes / 1073741824, 1) . '&nbsp;GiB';
         $storage = $disk ? sprintf('%s of %s used (%d%%) · %s&nbsp;free', $gib($disk['used']), $gib($disk['total']),
             round(100 * $disk['used'] / $disk['total']), $gib($disk['free'])) : 'Unavailable';
-        $temp = $value($temp, $levels['temperatureC'] ?? null);
-        $storage = $value($storage, $levels['disk'] ?? null);
+        $temp = self::reading($temp, $levels['temperatureC'] ?? null, $online);
+        $storage = self::reading($storage, $levels['disk'] ?? null, $online);
         if ($online && isset($data['integrity'])) {
-            $integrity = $value($integrity, match ($data['integrity']) {
+            $integrity = self::reading($integrity, match ($data['integrity']) {
                 'changed' => 'error', 'unchanged' => 'success', default => null,
-            });
+            }, true);
         }
         $tempLabel = !$online && isset($data['temperatureC']) ? 'Last reported CPU temperature' : 'CPU temperature';
         $diskLabel = !$online && $disk ? 'Last reported storage' : 'Storage';
         $extra = '';
         foreach (['uptime' => 'Uptime', 'memory' => 'RAM available / total', 'usb' => 'USB devices'] as $key => $label) {
             if (isset($data['overview'][$key])) {
-                $extra .= '<div class="field is-wide"><span>' . ($online ? '' : 'Last reported ') . $label
-                    . '</span><div>' . $value(self::e($data['overview'][$key]), $levels[$key] ?? null) . '</div></div>';
+                $extra .= '<div class="field is-wide"><span>' . ($online ? $label : 'Last reported ' . ($key === 'uptime' ? 'uptime' : $label))
+                    . '</span><div>' . self::reading(self::e($data['overview'][$key]), $levels[$key] ?? null, $online) . '</div></div>';
             }
         }
         return '<div class="fieldGrid signageMetrics">'

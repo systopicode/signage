@@ -58,14 +58,14 @@ try {
     await p.evaluate(w=>document.documentElement.dataset.mode=w===820?'dark':'light',width);
     for(const device of ['server','locked']){
         await render(device);
-        const metrics=root.locator('.signageReading');
+        const metrics=root.locator('.signageMetrics .signageReading');
         assert.equal(await metrics.count(),4);
         const versions=await root.locator('.signageMetrics').innerText();
         assert(versions.includes('Software version'));
         assert(versions.includes(device==='server'?'0.1.72':'0.1.21 · DEB'));
         if(device==='server')assert((await root.locator('table').allTextContents()).some(t=>t.includes('0.1.21 · DEB')));
-        assert.equal(await root.locator('.signageReading.is-error').count(),2);
-        assert.equal(await root.locator('.signageReading.is-warning').count(),1);
+        assert.equal(await root.locator('.signageMetrics .signageReading.is-error').count(),2);
+        assert.equal(await root.locator('.signageMetrics .signageReading.is-warning').count(),1);
         assert.equal(new Set(await metrics.evaluateAll(els=>els.map(e=>getComputedStyle(e).color))).size,3);
         const widget=metrics.first().locator('xpath=ancestor::section[1]');
         await widget.screenshot({path:out+'/metrics-'+device+width+'.png'});
@@ -79,9 +79,29 @@ try {
                 assert(await row.locator('td[data-label="Software version"]').isVisible());
                 await list.screenshot({path:out+'/expanded'+width+'.png'});
             }
+            const health=row.locator('.signageHealth');
+            assert.equal(await health.locator('.is-error').count(),2);
+            assert.equal(await health.locator('.is-warning').count(),1);
+            assert((await health.innerText()).includes('CPU 82 °C'));
+            assert((await health.innerText()).includes('RAM 9% free'));
+            assert(await health.evaluate(el=>el.scrollWidth<=el.clientWidth));
         }
         assert(await widget.evaluate(el=>el.scrollWidth<=el.clientWidth));
     }
+    await render('healthyPlayer');
+    const healthy=root.locator('.signageMetrics');
+    assert.equal(await healthy.locator('.signageReading.is-success').count(),4);
+    assert.equal(await healthy.locator('.cmsIcon-clock').count(),0);
+    assert((await healthy.innerText()).includes('40 °C'));
+    await healthy.locator('xpath=ancestor::section[1]').screenshot({path:out+'/healthy-player'+width+'.png'});
+    await render('offlineList');
+    assert.equal(await root.locator('.signageHealth .cmsIcon-clock').count(),3);
+    await render('offlinePlayer');
+    const history=root.locator('.signageMetrics');
+    assert.equal(await history.locator('.cmsIcon-clock').count(),3);
+    assert.equal(await history.locator('.is-error').count(),2);
+    assert((await history.innerText()).includes('Last reported CPU temperature'));
+    await history.locator('xpath=ancestor::section[1]').screenshot({path:out+'/offline-player'+width+'.png'});
     await render('locked');
     assert.equal(await root.locator('details details').count(),0);
     assert.deepEqual(await root.locator('details > summary h2').allTextContents(),['PLAYER settings','Display and interaction','Manual kiosk setup']);

@@ -73,8 +73,13 @@ verschiedene Aufgaben. [SERVER-Kopplung und Testablauf](../server/CMS-AGENT.md)
 ## Temperatur und Speicher
 
 Unter **Signage → Devices** stehen die Messwerte für den SERVER in **SERVER status**
-und für jeden PLAYER in **Screen**. Offline zeigt das CMS die zuletzt gemeldeten
-Werte mit dem Zeitpunkt des letzten Kontakts. Die Meldung erfolgt unabhängig
+und für jeden PLAYER in **Screen**. Die Spalte **Device health** in der PLAYER-Liste
+zeigt CPU-Temperatur sowie den freien Anteil von RAM und Speicher. Auf schmalen
+Bildschirmen die Zeile aufklappen. Gelb gilt ab 70 °C oder höchstens 15 % frei,
+Rot ab 80 °C oder höchstens 5 % frei. Die übrigen gültigen Werte sind grün.
+Bei Offline-Geräten kennzeichnen Uhr und **Last reported** den letzten Stand.
+Die Farben beziehen sich dann auf diesen Zeitpunkt und lösen keine neuen
+Warnungen aus. Der nächste Bericht ersetzt die alten Werte. Die Meldung erfolgt unabhängig
 von einer Veröffentlichung. Lokal stehen die Werte in **SERVER Config → SERVER
 and diagnostics**, **PLAYER Config → Playback** und auf Android unter
 **Maintenance → Device details**.

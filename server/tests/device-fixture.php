@@ -53,6 +53,16 @@ $update = static function($grant) use($server,$report) {
 };
 $update(null);
 $views=['locked'=>$panel->render('player'),'server'=>$panel->render('server')];
+$lastSeen = $player->lastSeen;
+$player->lastSeen = new DateTimeImmutable('-5 minutes');
+$views['offlinePlayer'] = $panel->render('player');
+$views['offlineList'] = $panel->render('server');
+$player->lastSeen = $lastSeen;
+$lastReport = $player->report;
+$player->report = new Text(json_encode(['temperatureC'=>40, 'overview'=>['memory'=>'3206 / 3911 MiB'],
+    'disk'=>['total'=>30406438912, 'used'=>3331956736, 'free'=>26728275968]] + $player->reported));
+$views['healthyPlayer'] = $panel->render('player');
+$player->report = $lastReport;
 $panel->maintenanceKey=Maintenance::setup($server);
 $views['key']=$panel->render('player');
 $panel->maintenanceKey=null;
