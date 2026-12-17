@@ -589,7 +589,13 @@ def write_device_status(_args):
     except (OSError, ValueError, subprocess.SubprocessError):
         logging.exception("Could not refresh device internet access")
         devices = player_admin.lan_devices(site, now, [])
+    from . import assignment
     verified = player_admin.players(site, with_fingerprints=True)
+    try:
+        if assignment.rediscover(site, devices, verified, now):
+            verified = player_admin.players(site, with_fingerprints=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        logging.warning("PLAYER address check deferred")
     ids = [player["id"] for player, _ in verified]
     routes = {}
     for player, fingerprint in verified:
@@ -599,7 +605,6 @@ def write_device_status(_args):
                          "prefix": player.pop("prefix", "")}
     atomic_write(host.PLAYER_SETTINGS_ROUTES, json.dumps({"updated_at": now, "routes": routes,
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
-    from . import assignment
     if assignment.enabled():
         report["factory_assigned"] = True
     report.update(device_id=site.device_id, wireguard=diagnostics.wireguard_state(site, now),

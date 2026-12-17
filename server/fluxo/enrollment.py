@@ -95,7 +95,7 @@ def proof(token, code):
     return hashlib.sha256((token + ":" + code).encode()).hexdigest()
 
 
-def process(site, request, *, cms=False):
+def process(site, request, *, cms=False, local_status=False):
     if site.mode != "isoliert" or not isinstance(request, dict):
         raise ValueError()
     device = request.get("device")
@@ -103,6 +103,10 @@ def process(site, request, *, cms=False):
         raise ValueError()
     with locked(STATE.with_suffix(".lock")):
         from . import assignment
+        if request.get("screen") == "relocate":
+            if not local_status or cms or not assignment.enabled():
+                raise ValueError("Local status service required.")
+            return assignment.claim(site, request, relocate=True)
         if assignment.enabled():
             if not cms and request.get("screen") == "poll":
                 return assignment.claim(site, request)
@@ -177,7 +181,8 @@ if __name__ == "__main__":
         with socket.fromfd(0, socket.AF_UNIX, socket.SOCK_STREAM) as peer:
             _, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
         payload = json.loads(sys.stdin.buffer.readline(512))
-        result = process(host.load_site(), payload, cms=uid == pwd.getpwnam("fluxo-cms").pw_uid)
+        result = process(host.load_site(), payload, cms=uid == pwd.getpwnam("fluxo-cms").pw_uid,
+                         local_status=uid == 0)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         result = {"ok": False}
     print(json.dumps(result))

@@ -1,6 +1,8 @@
 """Factory authority for a logical screen. The management key stays off the SERVER."""
 import hashlib
 import json
+import logging
+import os
 import re
 import ssl
 import subprocess
@@ -114,16 +116,78 @@ def install(args):
     return 0
 
 
-def claim(site, request):
+def rediscover(site, devices, verified, now):
+    """The read-only status service can suggest a lease, never authorize one."""
+    from . import enrollment
+    if site.mode != "isoliert" or not devices or not enabled():
+        return False
+    online = {player["id"] for player, _ in verified}
+    missing = {key for key, row in records().items() if not row.get("retired")} - online
+    if not missing:
+        return False
+    candidates = {}
+    for entry in devices:
+        if entry.get("dhcp") is not True:
+            continue
+        label = entry.get("label", "")
+        if not re.fullmatch(r"fluxo-[0-9]{4}", label) or label[6:] not in missing:
+            continue
+        address = player_admin.lan_address(site, entry["address"])
+        if not os.path.lexists(player_admin.REGISTRY / address):
+            candidates.setdefault(label[6:], set()).add(address)
+    # Bound work per status tick, even with many offline screens or spoofed names.
+    choices = sorted((device, next(iter(ips))) for device, ips in candidates.items() if len(ips) == 1)
+    if not choices:
+        return False
+    device, address = choices[(now // 30) % len(choices)]
+    return enrollment.call(dict(device=device, address=address, screen="relocate")).get("assigned") is True
+
+
+def _relocate(site, device, address, pin, *, poll):
+    """Called under the enrollment lock. Never move an occupied address or change a pin."""
+    from . import lan_access
+    registry = player_admin.REGISTRY
+    target = registry / address
+    with locked(registry / ".lock"):
+        matches = [p for p in registry.glob("[0-9]*") if read_regular(p, 256).decode().strip() == pin]
+        if not matches and poll:
+            return False
+        if len(matches) != 1 or os.path.lexists(target):
+            raise ValueError("Ambiguous PLAYER registration.")
+        previous = matches[0]
+        if player_admin.probe(player_admin.lan_address(site, previous.name), pin):
+            raise ValueError("Previous PLAYER address is still active.")
+        # A poll already proved possession during mutual TLS. An already paired
+        # PLAYER no longer polls, so verify its pinned health endpoint instead.
+        if not poll:
+            player = player_admin.probe(address, pin)
+            if not player or player.get("id") != device or not player.get("managed_key"):
+                raise ValueError("PLAYER identity not confirmed.")
+        previous.rename(target)
+        try:
+            lan_access.withdraw_for_player(site, address)
+        except Exception:
+            target.rename(previous)
+            raise
+        logging.info("Verified PLAYER %s moved from %s to %s", device, previous.name, address)
+        return True
+
+
+def claim(site, request, *, relocate=False):
     device = request["device"]
     row = records().get(device)
-    pin = request.get("fingerprint")
-    if not row or row.get("retired") or row["server"] != site.device_id or row["ca"] != root_pin() or pin != row["pin"]:
+    if not row or row.get("retired") or row["server"] != site.device_id or row["ca"] != root_pin():
+        raise ValueError("Unassigned PLAYER.")
+    pin = row["pin"]
+    if not re.fullmatch(r"[a-f0-9]{64}", pin) or (not relocate and request.get("fingerprint") != pin):
         raise ValueError("Unassigned PLAYER.")
     address = player_admin.lan_address(site, request["address"])
     target = player_admin.REGISTRY / address
-    if not target.exists():
-        player_admin.register(site, address, pin, new_only=True)
+    if relocate:
+        _relocate(site, device, address, pin, poll=False)
+    elif not target.exists():
+        if not _relocate(site, device, address, pin, poll=True):
+            player_admin.register(site, address, pin, new_only=True)
         subprocess.run(["systemctl", "start", "--no-block", "fluxo-status.service"], check=False)
     elif read_regular(target, 256).decode().strip() != pin:
         raise ValueError("Address already assigned.")

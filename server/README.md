@@ -2,6 +2,12 @@
 
 [Einrichtung, Werksfreigabe und Übergabe](../EINRICHTUNG.md)
 
+**Wechsel der PLAYER-Adresse ab SERVER 0.1.68**
+
+Im isolierten LAN bleibt die Werksfreigabe nach einem DHCP-Wechsel erhalten. Der SERVER prüft die alte Adresse und ordnet die neue erst nach Prüfung der Geräte-ID und des Zertifikats zu. Bei einem bereits gekoppelten PLAYER dient der DHCP-Name nur als Hinweis. Bei einer erneuten Anmeldung prüft der SERVER das Clientzertifikat. Ein belegtes Ziel oder ein noch erreichbarer identischer PLAYER an der bisherigen Adresse stoppt den Wechsel. Eine Internetfreigabe wird nicht übertragen.
+
+Bei „Unverified“ zunächst den nächsten Statusbericht abwarten und im CMS **Check for players** wählen. Bleibt die Anzeige bestehen, Strom, LAN, doppelte Geräte-IDs und Werkszuordnung prüfen. Ein erneutes Koppeln des SERVER mit dem CMS ist dafür nicht nötig.
+
 Ab SERVER 0.1.66 vor der ersten CMS-Wartung [Projektfreigabe und Schlüsselzuordnung](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) durchführen. Die Erstfreigabe erfolgt im CMS-Profil. Der SERVER erhält nur den öffentlichen Schlüssel.
 
 Der Installationsassistent richtet einen **SERVER mit Debian 13 Core

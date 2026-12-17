@@ -168,6 +168,72 @@ class Factory(unittest.TestCase):
         with patch.object(player_admin,"probe",return_value=dict(id="1002",managed_key=key)):
             self.assertEqual(player_admin.players(SITE),[])
 
+    def test_move_after_dhcp_change(self):
+        assignment.install(self.issue(self.first))
+        self.assertTrue(self.claim())
+        old, new = self.request["address"], "172.27.73.77"
+        lease = dict(dhcp=True, address=new, label="fluxo-1002")
+        managed = dict(address=new, id="1002", managed_key="fx-"+"a"*28)
+        def local(request):
+            return enrollment.process(SITE,request,local_status=True)
+        def health(address,pin):
+            self.assertEqual(pin,self.first["pin"])
+            return managed if address==new else None
+        with patch.object(enrollment,"call",side_effect=local) as call, \
+                patch.object(player_admin,"probe",side_effect=health), \
+                patch("fluxo.lan_access.withdraw_for_player") as withdraw:
+            self.assertFalse(assignment.rediscover(SITE,[lease],[(managed,self.first["pin"])],30))
+            self.assertFalse(assignment.rediscover(SITE,[lease,lease|dict(address="172.27.73.78")],[],30))
+            self.assertFalse(assignment.rediscover(SITE,[lease|dict(dhcp=False)],[],30))
+            call.assert_not_called()
+            self.assertTrue(assignment.rediscover(SITE,[lease,lease|dict(address=old)],[],30))
+            withdraw.assert_called_once_with(SITE,new)
+            verified = player_admin.players(SITE)
+            self.assertEqual(verified,[managed])
+            report = dict(player_admin=verified,lan_mode="isoliert",device_id="1001",lan_devices=[lease])
+            self.assertFalse(Agent.player_hints(report))
+            self.assertIn(managed["managed_key"],Agent.managed_players(report,{})[0])
+        self.assertFalse((player_admin.REGISTRY/old).exists())
+        self.assertEqual((player_admin.REGISTRY/new).read_text().strip(),self.first["pin"])
+        self.assertEqual(assignment.records()["1002"],self.first)
+
+    def test_relocation_requires_verified_identity_and_free_address(self):
+        assignment.install(self.issue(self.first))
+        new = "172.27.73.77"
+        req = dict(device="1002",address=new,screen="relocate")
+        def move():
+            return enrollment.process(SITE,req,local_status=True)
+        self.assertRaises(ValueError,move)  # discovery cannot create a registration
+        self.assertTrue(self.claim())
+        self.assertRaises(ValueError,enrollment.process,SITE,req)
+        self.assertRaises(ValueError,enrollment.process,SITE,req,cms=True)
+        current = player_admin.REGISTRY/self.request["address"]
+        target = player_admin.REGISTRY/new
+        valid = dict(id="1002",managed_key="fx-"+"a"*28)
+        for previous, candidate in [(valid,valid),(None,None),(None,dict(id="1002")),
+                                    (None,valid|dict(id="1003"))]:
+            with patch.object(player_admin,"probe",side_effect=[previous,candidate]):
+                self.assertRaises(ValueError,move)
+        with patch.object(player_admin,"probe",side_effect=[None,valid]), \
+                patch("fluxo.lan_access.withdraw_for_player",side_effect=OSError):
+            self.assertRaises(OSError,move)
+        self.assertFalse(target.exists())
+        target.write_text("b"*64)
+        self.assertRaises(ValueError,move)
+        self.assertEqual(target.read_text(),"b"*64)
+        self.assertEqual(current.read_text().strip(),self.first["pin"])
+
+    def test_returning_player_poll_after_change(self):
+        assignment.install(self.issue(self.first))
+        self.assertTrue(self.claim())
+        new = "172.27.73.77"
+        with patch.object(player_admin,"probe",return_value=None):
+            self.assertRaises(ValueError,self.claim,address=new,fingerprint="b"*64)
+            self.assertTrue(self.claim(address=new))
+            self.assertTrue(self.claim(address=new))
+        self.assertFalse((player_admin.REGISTRY/self.request["address"]).exists())
+        self.assertEqual((player_admin.REGISTRY/new).read_text().strip(),self.first["pin"])
+
     def test_existing_site(self):
         assignment.authority().unlink()
         player_admin.REGISTRY.mkdir(exist_ok=True)
