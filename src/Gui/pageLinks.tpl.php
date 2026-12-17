@@ -13,7 +13,7 @@ use Systopic\Signage\Gui\ServerState;
         $state = new ServerState($server);
         ?>
         <section>
-            <strong><i class="cmsIcon cmsIcon-broadcast" aria-hidden="true"></i> <?= $e($server->name) ?></strong>
+            <strong><i class="cmsIcon cmsIcon-cube" aria-hidden="true"></i> <?= $e($server->name) ?></strong>
             <?php if ($state->plays() !== '—') { ?><small>Active version · <?= $e($state->plays()) ?></small><?php } ?>
             <?php if ($state->wanted() !== '—') { ?><small>Pending · <?= $e($state->wanted()) ?></small><?php } ?>
             <?php foreach ($players as $player) { ?>

@@ -34,7 +34,7 @@ use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 class Panel extends CmsPanel
 {
     public $showSubnavi = false;
-    public $icon = 'cmsIcon cmsIcon-broadcast';
+    public $icon = 'cmsIcon cmsIcon-cube';
     public bool $pylonBranch = true;
     public ?string $pairingCode = null;
     public ?string $pairingLink = null;
