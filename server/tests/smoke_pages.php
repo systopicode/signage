@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use Systopic\Signage\Gui\PageLinks;
+use Systopic\Signage\Queries\PageChoice\PageChoice;
+use Systopic\Cms\Pages\FieldVersion;
 use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -66,3 +68,37 @@ $one->report = new \Systopic\Db\Type\Text('{"error":"unavailable"}');
 if (!str_contains(PageLinks::header($groups[9]), '0/4 playing')) throw new RuntimeException('Mixed header count');
 if (!str_contains(PageLinks::header($groups[9]), 'data-tone="error"')) throw new RuntimeException('Missing warning');
 echo "PASS Pages marker, grouping, admin and read-only views, escaping and server-wide notice\n";
+
+// Use the publication query itself. An unassigned website, a trashed page
+// and another translation must not win against a nested chapter.
+class SinglePageResult extends PDOStatement {
+    public function nextRowset(): bool { return false; } // SQLite only supports one result set.
+}
+$pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_STATEMENT_CLASS => [SinglePageResult::class]]);
+$pdo->exec("CREATE TABLE cms_nodes(node_id INT, node_parent_node_id INT,node_ordering INT,node_type TEXT,node_is_trashed INT);
+    CREATE TABLE cms_pages(page_node_id INT,page_language_iso TEXT,page_label TEXT,page_modified_date TEXT);
+    INSERT INTO cms_nodes VALUES (9,0,1,'page',0),(10,9,1,'page',0),(11,10,1,'page',0),
+        (12,9,2,'page',0),(13,9,3,'page',1),(14,0,2,'page',0);
+    INSERT INTO cms_pages VALUES (9,'de','Island','2026-12-02 10:32:00'),(10,'de','Chapter',NULL),
+        (11,'de','Text','2026-12-17 14:31:00'),(11,'en','English','2026-12-18 00:00:00'),
+        (12,'de','Sibling','2026-12-13 12:00:00'),(13,'de','Trash','2026-12-21 00:00:00'),
+        (14,'de','Website','2026-12-22 00:00:00')");
+$scope = new \Systopic\Db\Scope(new \Systopic\Db\Connection($pdo));
+$scope->objectFor(PageLinks::class, 'pages', static fn() => $groups);
+$choice = PageChoice::of($scope);
+if (PageLinks::latestEdit($scope,9) !== 11 || PageLinks::latestEdit($scope,10) !== null
+    || $choice->pages[9]['modified'] !== '2026-12-17 14:31:00' || $choice->pages[12]['modifiedNode'] !== 12
+    || $choice->pages[14]['modifiedNode'] !== 14) throw new RuntimeException('Unexpected branch date');
+$make = static fn($id,$date) => (object)['id'=>$id,'language'=>'de','row'=>(object)[
+    'id'=>$id+100, 'modifiedDate'=>new DateTimeImmutable($date), 'modifiedUser'=>null]];
+$editor = new class($scope, $make(9,'2026-12-02 10:32:00'), $make(11,'2026-12-17 14:31:00')) {
+    public function __construct(public $scope, public $page, public $chapter) {}
+    public function pageFor($id) { return $id === $this->chapter->id ? $this->chapter : null; }
+};
+$stamp = FieldVersion::editorModified($editor);
+if ($stamp['id'] !== 109 || $stamp['at'] !== $editor->chapter->row->modifiedDate->getTimestamp()
+    || $stamp !== FieldVersion::editorModified($editor, $editor->chapter)
+    || FieldVersion::editorModified($editor,$make(12,'2026-12-13')) !== null) throw new RuntimeException('Editor branch date');
+PageSession::$editor = false;
+if (FieldVersion::editorModified($editor) !== FieldVersion::modified($editor->page->row)) throw new RuntimeException('Unexpected access');
+echo "PASS Signage branch dates, editor refresh, translation, trash and access boundaries\n";

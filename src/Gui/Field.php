@@ -55,14 +55,19 @@ final class Field
         return self::publication($steps, false, $action);
     }
 
+    public static function lastSaved(array $page): string
+    {
+        $child = isset($page['modifiedNode']) && $page['modifiedNode'] !== $page['node'];
+        return ($child ? 'Last saved in a subpage' : 'Last saved') . ' · ' . Activity::reported($page['modified'] ?? null);
+    }
+
     public static function selectedPage(array $page): string
     {
         $node = (int) $page['node'];
         $preview = \http::$siteRoot . '?id=' . $node . '&lang=' . rawurlencode(\Systopic\Cms\Tables\Pages\Languages::default()) . '&preview';
         $edit = \http::$root . 'admin/pages/?id=' . $node;
-        $saved = Activity::reported($page['modified']);
         return '<input type="hidden" name="value" value="'.$node.'">'
-            .'<small class="tagsHint">Last saved · '.self::e($saved).'</small>'
+            .'<small class="tagsHint" data-saved-node="'.$node.'">'.self::e(self::lastSaved($page)).'</small>'
             .'<div class="cmsBoxActions is-start">'
             .'<a class="button" target="_blank" rel="noopener" href="'.self::e($preview).'"><i class="cmsIcon cmsIcon-eye" aria-hidden="true"></i><span>Preview</span></a>'
             .'<a class="button ajax" href="'.self::e($edit).'"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i><span>Edit page</span></a></div>';

@@ -15,7 +15,7 @@ use Systopic\Db\Scope;
  */
 final class PageChoice
 {
-    /** @var array<int, array{node: int, parent: int, label: string, depth: int, modified: ?string}> in tree order */
+    /** @var array<int, array{node: int, parent: int, label: string, depth: int, modified: ?string, modifiedNode: int}> in tree order */
     public array $pages = [];
 
     public static function of(Scope $scope): self
@@ -23,6 +23,8 @@ final class PageChoice
         return $scope->objectFor(self::class, 'all', static fn() => self::build($scope));
     }
 
+    /** The export includes every descendant of the assigned page. Keep the
+     * latest save in that branch without rewriting the parent page's history. */
     private static function build(Scope $scope): self
     {
         $byParent = [];
@@ -42,8 +44,14 @@ final class PageChoice
             foreach ($children as $row) {
                 $node = (int) $row['node'];
                 $label = trim((string) $row['label']);
-                $choice->pages[$node] = ['node' => $node, 'parent' => $parent, 'label' => $label !== '' ? $label : '#' . $node, 'depth' => $depth, 'modified' => $row['modified']];
+                $choice->pages[$node] = ['node' => $node, 'parent' => $parent, 'label' => $label !== '' ? $label : '#' . $node,
+                    'depth' => $depth, 'modified' => $row['modified'], 'modifiedNode' => $node];
                 $walk($node, $depth + 1);
+                $branch = $choice->pages[$node];
+                if ($parent && $branch['modified'] > $choice->pages[$parent]['modified']) {
+                    $choice->pages[$parent]['modified'] = $branch['modified'];
+                    $choice->pages[$parent]['modifiedNode'] = $branch['modifiedNode'];
+                }
             }
         };
         $walk(0, 0);

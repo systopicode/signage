@@ -264,7 +264,7 @@ class Panel extends CmsPanel
             $node = $player->relationId('node');
             $published = $server->activeVersion ? ($this->publishedPlayers($server, $server->activeVersion)[(string)$player->key] ?? null) : null;
             $page = ['file', 'CMS · Assigned page', $this->pages->label($node) ?: 'Choose a page',
-                $node ? 'Last edited · '.Activity::reported($this->pages->pages[$node]['modified'] ?? null) : '',
+                $node ? Field::lastSaved($this->pages->pages[$node] ?? []) : '',
                 $node ? 'done' : 'idle'];
             [$class,$label] = Signage::playbackStatus($player, isset($published['node']) ? (int)$published['node'] : null);
             $confirmed = Intake::confirms($player, $active);

@@ -304,6 +304,11 @@ switch ($this->action) {
             }
         }
         \client::replaceInner("#publication-$kind-$id > [role=status]", $this->publicationStatus($server, $kind === 'player' ? $object : null));
+        if ($kind === 'player' && ($node = (int) $object->relationId('node'))) {
+            // A new selection in the form may differ from the saved assignment.
+            $saved = \Systopic\Signage\Gui\Field::lastSaved($this->pages->pages[$node] ?? []);
+            \client::replaceInner(".signageAssignment [data-selection] [data-saved-node=\"$node\"]", htmlspecialchars($saved, ENT_QUOTES));
+        }
         break;
 
     case 'checkStatus':

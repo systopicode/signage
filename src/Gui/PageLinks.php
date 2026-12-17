@@ -6,6 +6,7 @@ namespace Systopic\Signage\Gui;
 use Systopic\Db\Scope;
 use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Queries\Devices\Devices;
+use Systopic\Signage\Queries\PageChoice\PageChoice;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\System\Auth\Session;
 
@@ -17,6 +18,13 @@ final class PageLinks
     {
         if (!Session::hasOneRole('cmsAdmin', 'cmsEditor')) return [];
         return $scope->objectFor(self::class, 'pages', static fn() => self::group(Devices::of($scope)));
+    }
+
+    /** The source of the last edit within a directly assigned screen. */
+    public static function latestEdit(Scope $scope, int $node): ?int
+    {
+        if (empty(self::index($scope)[$node])) return null;
+        return PageChoice::of($scope)->pages[$node]['modifiedNode'] ?? null;
     }
 
     public static function group(Devices $devices): array

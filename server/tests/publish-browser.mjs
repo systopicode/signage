@@ -112,6 +112,9 @@ try {
     await p.evaluate(()=>{sys.core.server.showBusy=()=>window.busy++;window.tick()});
     const preview=p.getByRole('link',{name:'Preview'}),publish=p.getByRole('button',{name:'Publish all on this SERVER',exact:true});
     assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
+    assert.match(await p.locator('[data-saved-node="3"]').innerText(),/Last saved in a subpage · 17.12.2026/);
+    assert.equal(await p.locator('.signageFlow li:first-child small').textContent(),await p.locator('[data-saved-node="3"]').textContent());
+    await p.screenshot({path:out+'/branch'+width+'.png'});
     await p.context().route('https://fixture.invalid/preview/**',r=>r.fulfill({contentType:'text/html',body:'Preview fixture'}));
     const [tab]=await Promise.all([p.waitForEvent('popup'),preview.click()]);
     await tab.waitForLoadState();assert.match(tab.url(),/preview.*id=3/);await tab.close();
@@ -125,6 +128,7 @@ try {
     assert.match(await preview.getAttribute('href'),/id=2&lang=de&preview/);
     assert.match(await p.getByText('Edit page').locator('..').getAttribute('href'),/pages.*id=2/);
     assert.match(await p.locator('[data-selection]').innerText(),/10.12.2026/);
+    assert.equal(await p.locator('[data-selection] [data-saved-node="3"]').count(),0);
     await publish.click();
     assert.equal(await p.evaluate(()=>window.chosen),'2');
     assert.equal(calls.length,0);

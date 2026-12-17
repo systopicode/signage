@@ -109,7 +109,9 @@ $busy = $progress(['transfer'=>['version'=>9,'files'=>12,'filesDone'=>4,'bytes'=
 checkPublication(!$busy['retry'] && $busy['tone']==='busy','transfer');
 $done = $progress(['active'=>9]);
 checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
-$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
+$pages->pages[3]['modifiedNode'] = 11;
+$pages->pages[3]['modified'] = '2026-12-17 14:31:00';
+$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02',Field::lastSaved($pages->pages[3]),'done'],
     ['monitor-play','PLAYER · Insel 02','Playing v'.$s['active'],'fluxo-1002','done'],$may,1);
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
 checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Reuses the saved build'), 'saved version retry');
