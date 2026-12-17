@@ -110,7 +110,8 @@ def configure(player):
     run("systemctl", "enable", "usbguard.service")
     run("systemctl", "restart", "usbguard.service")
     print(run(GUARD, "list-devices"))
-    if input("Enable signed CMS permissions for individual USB input devices? Type ENABLE: ") == "ENABLE":
+    controls = "CMS" if player else "SERVER Config and CMS"
+    if input(f"Enable {controls} control for individual USB input devices? Type ENABLE: ") == "ENABLE":
         if __package__:
             from . import usb_controls
         else:

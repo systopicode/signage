@@ -184,7 +184,17 @@ SSH sign-in uses an SSH key. Each **PLAYER PIN** has 6–10 digits and
 unlocks that PLAYER’s Config in the browser or at the display. **Back to
 playback** locks the local Android Config again.
 
-SERVER and PLAYER browser sessions expire after 15 minutes. **Sign out**
+**Device settings → USB input** lists eligible keyboards and mice when
+USBGuard and the input service have been configured during installation.
+Confirm each change with the SERVER Config password. A grant ends when the
+device is unplugged or blocked. The CMS uses its existing signed passkey
+approval for the same devices.
+
+**CMS maintenance** shows whether trusted operators can control playback.
+Extended maintenance is limited to one selected PLAYER for ten minutes.
+It does not sign you in to PLAYER Config.
+
+SERVER and proxied PLAYER browser sessions expire after ten minutes. **Sign out**
 ends the respective session. Config changes require a same-origin HTTPS
 POST with a valid session for the corresponding interface. GET requests
 read data or redirect to Config. The authenticated SERVER Config session
@@ -211,7 +221,7 @@ The SERVER verifies the registered PLAYER certificate before forwarding
 settings requests. Choose **Open PLAYER Config** in SERVER Config from
 WireGuard or the isolated PLAYER LAN. The link opens a new tab and uses the
 same SERVER name. The entry at
-`https://fluxo-1001.local/config/1002/` redirects to the HTTPS login on
+`https://fluxo-1001.local/1002/config/` redirects to the HTTPS login on
 port 8443. The LAN alias
 also works. Use the site CA and sign in with the PLAYER setup code or PIN.
 The settings port is limited to the PLAYER LAN and the approved WireGuard

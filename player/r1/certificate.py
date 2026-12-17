@@ -419,6 +419,9 @@ class Config(BaseHTTPRequestHandler):
         data = self.rfile.read(int(length))
         if len(data) != int(length):
             return self.reply(400, "Incomplete upload.")
+        return self.apply_action(data)
+
+    def apply_action(self, data):
         if self.path == "/login":
             return self.login(data)
         if time.monotonic() >= self.server.deadline:

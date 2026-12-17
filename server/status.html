@@ -24,7 +24,14 @@
     .contacts > li { overflow-wrap: anywhere; padding: .65rem 0; }
     .contact-name { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
     #player-contacts { display: grid; gap: .75rem; }
-    #player-contacts > li { padding: .85rem 1rem; border: 1px solid #c6d0d4; border-radius: .5rem; background: white; }
+    #player-contacts > li { padding: .85rem 1rem; border: 1px solid #c6d0d4; border-radius: .5rem; background: var(--background); }
+    section details, details details, .detail-body > section { background: var(--background); border: 1px solid #d5dee1; box-shadow: none; }
+    .detail-body > section { padding: 1rem; margin: 1rem 0 0; border-radius: .5rem; }
+    .detail-body > section h3 { margin: 0; }
+    .detail-body > section p { margin: .55rem 0; }
+    #usb-form select { width: 100%; }
+    #usb-status { overflow-wrap: anywhere; }
+    #usb-status:empty { display: none; }
     .player-header { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: .55rem; }
     .player-header p { margin: .2rem 0 0; }
     #lan-devices li + li { border-top: 1px solid #c6d0d4; }
@@ -79,32 +86,48 @@
     <details id="cms-maintenance">
       <summary>CMS maintenance</summary>
       <div class="detail-body">
-        <p>Trusted CMS operators can capture playback, rotate a screen, change scrolling, toggle the Linux mouse pointer and run the demo on connected PLAYERS.</p>
-        <form id="remote-control">
+        <p id="control-state" role="status">Checking remote control …</p>
+        <p class="note">Trusted CMS users can take screenshots, rotate screens, run the demo and change scrolling or the Linux pointer on connected PLAYERS. Access stays on until you turn it off.</p>
+        <button id="control-change" type="button" hidden>Disable remote control</button>
+        <form id="remote-control" method="post" hidden>
           <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
           <button type="submit" disabled>Checking remote control …</button>
         </form>
-        <p id="control-state" role="status"></p>
-        <h3>Extended maintenance</h3>
-        <p>Allow output changes, renaming, reloading and resuming playback for one PLAYER for ten minutes.</p>
+        <section>
+        <h3>Extended maintenance · 10 minutes</h3>
+        <p class="note">Only needed to change the display output or name, reload or resume playback. Choose one PLAYER and confirm with your SERVER password.</p>
         <form id="cms-maintenance-form" method="post" hidden>
           <label>PLAYER<select name="player" required></select></label>
           <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
-          <button class="primary" disabled>Open maintenance</button>
+          <button class="primary" disabled>Open for 10 minutes</button>
         </form>
         <p id="cms-maintenance-status" role="status">Checking maintenance …</p>
         <button id="cms-maintenance-close" type="button" hidden>End maintenance</button>
+        </section>
       </div>
     </details>
-    <details>
+    <details id="device-settings">
       <summary>Device settings</summary>
       <div class="detail-body">
         <form id="device-name-form" method="post" action="./device-name">
           <label>Device name<input name="name" maxlength="80" placeholder="fluxo-$device_id" disabled></label>
-          <p class="note">Device ID <strong>fluxo-$device_id</strong> determines the host name and maintenance access.</p>
+          <p class="note">Device ID <strong>fluxo-$device_id</strong> is fixed. Changing the name keeps the same address and connection.</p>
           <button class="primary" disabled>Save device name</button>
           <p role="status" hidden></p>
         </form>
+        <section>
+          <div class="player-header">
+            <h3>USB input</h3>
+            <button type="button" id="usb-refresh">Refresh devices</button>
+          </div>
+          <p class="note">Connect a keyboard or mouse to this SERVER. Access ends when you block it or unplug the device.</p>
+          <p id="usb-status" role="status" class="note"></p>
+          <form id="usb-form" method="post" hidden>
+            <label>Input device<select name="instance" required></select></label>
+            <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+            <button class="primary" type="submit">Allow USB input</button>
+          </form>
+        </section>
       </div>
     </details>
     <section aria-labelledby="players">
@@ -397,6 +420,12 @@
     const maintenanceClose = document.getElementById('cms-maintenance-close');
     const controls = document.getElementById('remote-control');
     const controlButton = controls.querySelector('button');
+    const controlChange = document.getElementById('control-change');
+    controlChange.addEventListener('click', () => {
+      controlChange.hidden = true;
+      controls.hidden = false;
+      controls.elements.password.focus();
+    });
     controls.addEventListener('submit', event => {
       event.preventDefault();
       if (!controlButton.disabled) cmsMaintenance(controlButton.value);
@@ -418,13 +447,18 @@
         if (!response.ok) throw new Error(result.error);
         const enabled = result.remoteControl === true;
         controlButton.disabled = false;
+        controls.hidden = enabled;
+        controlChange.hidden = !enabled;
         controlButton.value = enabled ? 'control-off' : 'control-on';
-        controlButton.textContent = enabled ? 'Disable remote control and close maintenance' : 'Enable remote control';
+        controlButton.textContent = enabled ? 'Confirm and close maintenance' : 'Enable remote control';
         controlButton.classList.toggle('primary', !enabled);
-        document.getElementById('control-state').textContent = enabled ? 'Remote control is on.' : 'Remote control is off.';
+        const controlState = document.getElementById('control-state');
+        controlState.className = enabled ? 'status-good' : 'status-warning';
+        controlState.textContent = enabled ? 'Remote control is on.' : 'Remote control is off.';
         const grant = result.grant;
         maintenanceForm.hidden = !enabled || Boolean(grant);
         maintenanceClose.hidden = !grant;
+        maintenanceStatus.hidden = !grant && enabled;
         maintenanceStatus.className = grant ? 'status-good' : 'note';
         maintenanceStatus.textContent = grant
           ? 'PLAYER fluxo-' + grant.player + ' can be maintained until ' + new Date(grant.until * 1000).toLocaleString() + '.'
@@ -432,6 +466,7 @@
         clearTimeout(maintenanceTimer);
         if (grant) maintenanceTimer = setTimeout(() => cmsMaintenance(), Math.max(1000, grant.until * 1000 - Date.now()));
       } catch (error) {
+        maintenanceStatus.hidden = false;
         maintenanceStatus.className = 'status-error';
         maintenanceStatus.textContent = error instanceof SyntaxError ? 'Could not read the maintenance status.' : error.message;
       } finally {
@@ -442,6 +477,65 @@
     maintenanceForm.addEventListener('submit', event => { event.preventDefault(); cmsMaintenance('maintenance-on'); });
     maintenanceClose.addEventListener('click', () => cmsMaintenance('maintenance-off'));
     cmsMaintenance();
+
+    const usbForm = document.getElementById('usb-form');
+    const usbRefresh = document.getElementById('usb-refresh');
+    const usbStatus = document.getElementById('usb-status');
+    const usbSelect = usbForm.elements.instance;
+    const usbSubmit = usbForm.querySelector('button');
+    function selectInput() {
+      usbForm.elements.password.value = '';
+      usbSubmit.textContent = usbSelect.selectedOptions[0]?.dataset.operation || 'Allow USB input';
+    }
+    async function usbDevices(change = false) {
+      if (usbRefresh.disabled) return;
+      const selected = usbSelect.value;
+      const options = {cache: 'no-store', signal: AbortSignal.timeout(8000)};
+      if (change) {
+        options.method = 'POST';
+        options.headers = {'Content-Type': 'application/json'};
+        options.body = JSON.stringify({instance: selected, operation: usbSelect.selectedOptions[0].dataset.operation, password: usbForm.elements.password.value});
+      }
+      usbForm.elements.password.value = '';
+      usbRefresh.disabled = usbSubmit.disabled = usbSelect.disabled = true;
+      usbStatus.className = 'note';
+      usbStatus.textContent = change ? 'Applying change …' : 'Checking devices …';
+      try {
+        const response = await fetch('./usb', options);
+        if (response.status === 401) return window.location.replace('./');
+        const result = await response.json();
+        if (!response.ok) {
+          usbForm.hidden = ![403, 429].includes(response.status);
+          usbStatus.className = 'status-error';
+          usbStatus.textContent = result.error;
+          return;
+        }
+        usbSelect.replaceChildren(...result.devices.map(device => {
+          const state = device.operation === 'Allow USB input' ? 'Blocked' : 'Allowed';
+          const option = new Option('Port ' + device.port + ' · ' + device.model + ' · ' + state, device.instance);
+          option.dataset.operation = device.operation;
+          option.selected = selected === device.instance;
+          return option;
+        }));
+        usbForm.hidden = !usbSelect.length;
+        selectInput();
+        usbStatus.textContent = !usbSelect.length ? 'No eligible USB input devices connected.' : change ? 'USB input updated.' : '';
+        if (change && usbSelect.length) usbStatus.className = 'status-good';
+      } catch {
+        usbForm.hidden = true;
+        usbStatus.className = 'status-error';
+        usbStatus.textContent = 'USB status unavailable. Refresh the device list.';
+      } finally {
+        usbRefresh.disabled = usbSubmit.disabled = usbSelect.disabled = false;
+      }
+    }
+    usbSelect.addEventListener('change', selectInput);
+    usbRefresh.addEventListener('click', () => usbDevices());
+    usbForm.addEventListener('submit', event => { event.preventDefault(); usbDevices(true); });
+    document.getElementById('device-settings').addEventListener('toggle', event => {
+      if (event.target.open) usbDevices();
+      else usbForm.elements.password.value = '';
+    });
 
     function badge(text, state) {
       const label = document.createElement('span');
@@ -572,7 +666,7 @@
           (/^[0-9]{4}$$/.test(settingsId) || settingsId === address);
         row.link.hidden = !reachable || !hasRoute;
         if (!row.link.hidden) {
-          row.link.href = './' + settingsId + '/';
+          row.link.href = '/' + settingsId + '/config/';
           row.link.setAttribute('aria-label', 'Open PLAYER Config for ' + label + ' at ' + address + ' (new tab)');
         }
         const rule = networkRules.players?.[id];

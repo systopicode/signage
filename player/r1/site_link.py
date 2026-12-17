@@ -12,6 +12,7 @@ import socket
 import ssl
 import subprocess
 import threading
+from types import SimpleNamespace
 import time
 
 import certificate
@@ -147,6 +148,38 @@ def apply_order(player, order, device):
     return b""
 
 
+CONFIG_ACTIONS = {"login", "unlock", "logout", "play", "demo", "reload", "cursor",
+                  "scroll", "status", "save", "output", "keep", "restore", "screenshot"}
+
+
+class SiteConfig(certificate.Config):
+    """Run the same PIN, admin password and action checks on the controller thread."""
+    def __init__(self, action, session, data):
+        self.path = "/" + action
+        self.session = session
+        self.data = data
+
+    def reply(self, status, message, mime="text/plain"):
+        self.result = (status, message if isinstance(message, bytes) else message.encode(), mime)
+
+    def process(self, link, player):
+        if player.local or player.pairing:
+            return 409, b"Close settings or pairing on the PLAYER first.", "text/plain"
+        if self.path == "/login":
+            self.server = SimpleNamespace(player=player, local=False, session=None, admin_until=0,
+                                          deadline=time.monotonic() + 600)
+        else:
+            state = link.config_session
+            if (not state or not state.session or state.player is not player
+                    or time.monotonic() >= state.deadline or not secrets.compare_digest(state.session, self.session)):
+                return 403, b"Sign in to PLAYER Config again.", "text/plain"
+            self.server = state
+        self.apply_action(self.data)
+        if self.path == "/login" and self.result[0] == 200:
+            link.config_session = self.server
+        return self.result
+
+
 class Link(HTTPServer):
     allow_reuse_address=True
 
@@ -156,6 +189,7 @@ class Link(HTTPServer):
         super().__init__(address, Handler)
         self.reader,self.writer=socket.socketpair()
         self.pending=queue.Queue(1)
+        self.config_session = None
 
     def get_request(self):
         client, addr=self.socket.accept()
@@ -169,7 +203,10 @@ class Link(HTTPServer):
         self.reader.recv(1)
         order,reply=self.pending.get_nowait()
         try:
-            result = health(player,self.device,self.key) if order is None else apply_order(player,order,self.device)
+            if isinstance(order, SiteConfig):
+                result = order.process(self, player)
+            else:
+                result = health(player,self.device,self.key) if order is None else apply_order(player,order,self.device)
             reply.put(result)
         except (ValueError,TypeError,KeyError,OSError,subprocess.SubprocessError,RuntimeError):
             reply.put(None)
@@ -208,6 +245,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/config/" and not getattr(self.server, "pairing", False):
+            return self.respond(200, b'{"config":"fluxo-r1"}', "application/json")
         if self.path!="/health":
             return self.send_error(404)
         if getattr(self.server, "pairing", False):
@@ -224,6 +263,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if getattr(self.server, "pairing", False):
             return self.send_error(403)
+        if self.path.startswith("/config/device-"):
+            action = self.path.removeprefix("/config/device-")
+            session = self.headers.get("X-Fluxo-Session", "")
+            size = self.headers.get("Content-Length", "")
+            if (action not in CONFIG_ACTIONS or self.headers.get("X-Fluxo-Config") != "1"
+                    or "Origin" in self.headers or "Transfer-Encoding" in self.headers
+                    or self.headers.get_content_type() != "application/octet-stream"
+                    or not re.fullmatch("[1-9][0-9]{0,3}", size) or int(size) > 4096
+                    or (action != "login" and not re.fullmatch("[A-Za-z0-9_-]{43}", session))):
+                return self.respond(403, b"Invalid PLAYER request.", "text/plain")
+            data = self.rfile.read(int(size))
+            if len(data) != int(size):
+                return self.respond(400, b"Incomplete PLAYER request.", "text/plain")
+            return self.request_player(SiteConfig(action, session, data))
         try:
             if (self.path!="/config/site-maintenance" or self.headers.get("X-Fluxo-Maintenance")!="1"
                     or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length")!="71"):
@@ -250,7 +303,12 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(data,dict):
             data=json.dumps(data).encode()
             kind="application/json"
-        self.send_response(200 if data else 204)
+        if isinstance(order, SiteConfig):
+            return self.respond(*data)
+        self.respond(200 if data else 204, data, kind)
+
+    def respond(self, status, data, kind):
+        self.send_response(status)
         if data:
             self.send_header("Content-Type",kind)
             self.send_header("Content-Length",str(len(data)))

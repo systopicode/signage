@@ -170,7 +170,7 @@ def verify_settings(status_url, tls, address, report=None):
     if not isinstance(route, str) or not (re.fullmatch(r"[0-9]{4}", route)
                                          or route == str(ipaddress.IPv4Address(player["address"]))):
         raise ValueError("The site returned an invalid PLAYER route.")
-    entry_path = f"/config/{route}"
+    entry_path = f"/{route}/config"
     status_host = urlsplit(status_url).hostname
     settings_url = origin + entry_path + "/"
     try:
@@ -178,7 +178,8 @@ def verify_settings(status_url, tls, address, report=None):
         if redirect.get("Location") != settings_url:
             raise OSError("The status link did not preserve the SERVER name.")
         _, page = request_site(settings_url, tls)
-        if not re.search(rb'<form\b[^>]*action="(?:\./|/)login"', page):
+        if not (re.search(rb'<form\b[^>]*action="(?:\./|/)login"', page)
+                or (b"<body data-site>" in page and b'<form id="login">' in page)):
             raise OSError("The response did not contain the PLAYER login.")
         request_site(settings_url + "player-ui.css", tls)
     except (OSError, http.client.HTTPException) as error:

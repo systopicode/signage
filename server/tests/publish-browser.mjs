@@ -24,13 +24,13 @@ try {
     p.setDefaultTimeout(4000);
     p.on('pageerror',err=>problems.push(err.message));
     p.on('console',m=>{if(m.type()==='error')problems.push(m.text())});
-    let remote=false;
+    let remote=false, usbAllowed=false;
     await p.route('**/*',async r=>{
         const url=new URL(r.request().url()), path=url.pathname;
         if(path==='/config/')return r.fulfill({contentType:'text/html',body:server});
         if(path==='/config/inter.woff2')return r.fulfill({path:'player/app/src/main/assets/inter.woff2'});
         if(path==='/config/player-ui.js')return r.fulfill({path:'player/app/src/main/assets/player-ui.js'});
-        if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',label:'Insel 02',site_maintenance:true}]}});
+        if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',address:'172.27.73.194',label:'Insel 02',site_maintenance:true}]}});
         if(path==='/config/cms')return r.fulfill({json:{connected:r.request().method()==='POST',projectFingerprint:'missing'}});
         if(path==='/config/cms-maintenance'){
             const data=r.request().postDataJSON()||{};
@@ -40,6 +40,14 @@ try {
             }
             if(data.operation==='maintenance-on')assert(!data.key && remote);
             return r.fulfill({json:{remoteControl:remote,grant:data.operation==='maintenance-on'?{player:'1002',until:Date.now()/1000+600}:null}});
+        }
+        if(path==='/config/usb'){
+            const instance='f'.repeat(64), operation=usbAllowed?'Block USB input':'Allow USB input';
+            if(r.request().method()==='POST'){
+                assert.deepEqual(r.request().postDataJSON(), {instance,operation,password:'test'});
+                usbAllowed=!usbAllowed;
+            }
+            return r.fulfill({json:{devices:[{port:'1-2',model:'abcd:1234',instance,operation:usbAllowed?'Block USB input':'Allow USB input'}]}});
         }
         if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
@@ -66,13 +74,29 @@ try {
     await p.getByText('Remote control is on.').waitFor();
     assert(await form.locator('[name=key]').isHidden());
     assert.equal(await controls.locator('[name=password]').inputValue(),'');
-    await p.screenshot({path:out+'/remote'+width+'.png'});
+    await p.locator('#cms-maintenance').screenshot({path:out+'/remote'+width+'.png'});
+    const settings=p.locator('#device-settings');
+    await settings.locator('summary').click();
+    const usb=settings.locator('#usb-form');
+    await usb.waitFor();
+    assert.equal(await p.locator('#player-contacts a[href="/1002/config/"]').count(),1);
+    assert(await usb.locator('[name=password]').evaluate(el=>!el.checkValidity()));
+    await settings.screenshot({path:out+'/usb'+width+'.png'});
+    for(const action of ['Allow USB input','Block USB input']){
+        await usb.locator('[name=password]').fill('test');
+        await usb.getByRole('button',{name:action}).click();
+        await usb.getByRole('button',{name:action==='Allow USB input'?'Block USB input':'Allow USB input'}).waitFor();
+        assert.equal(await usb.locator('[name=password]').inputValue(),'');
+    }
+    await settings.locator('#usb-refresh').click();
+    await settings.locator('summary').click();
 
     await form.locator('select').selectOption('1002');
     await form.locator('[name=password]').fill('test');
     await form.locator('button').click();
     await p.getByText(/can be maintained/).waitFor();
     assert.equal(await form.locator('[name=password]').inputValue(),'');
+    await p.locator('#control-change').click();
     await controls.locator('[name=password]').fill('test');
     await controls.locator('button').click();
     await p.getByText('Remote control is off.').waitFor();

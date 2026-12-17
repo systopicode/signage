@@ -1,10 +1,13 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let key = location.hash.slice(1), image, poll, modes, trial;
-history.replaceState(null, "", "/");
+const viaServer = document.body.hasAttribute("data-site");
+history.replaceState(null, "", location.pathname);
+if(viaServer) $("certificate").hidden=true;
 const local = location.port !== "18765" && location.search === "" && document.body.hasAttribute("data-local");
 async function post(action, body="1") {
-  const r = await fetch("/"+action, {method:"POST", headers:{Authorization:"Bearer "+key,
+  const r = await fetch((viaServer?"./device-":"/")+action, {method:"POST", headers:{
+    ...(viaServer ? {} : {Authorization:"Bearer "+key}),
     "Content-Type":"application/octet-stream"}, body, cache:"no-store", redirect:"error", signal:AbortSignal.timeout(12000)});
   if (!r.ok) throw Error(await r.text());
   if (action==="screenshot") return r.blob();
@@ -18,8 +21,11 @@ function message(node,text,error=false) {
 function clearImage(){
   if (image) URL.revokeObjectURL(image);
   image=null;
-  $("screenshot-image").removeAttribute("src");
-  $("screenshot-image").hidden=true;
+  const preview=$("screenshot-image");
+  if(preview){
+    preview.removeAttribute("src");
+    preview.hidden=true;
+  }
 }
 function end(){
   clearInterval(poll);
@@ -28,7 +34,7 @@ function end(){
   key="";
   document.activeElement?.blur();
   $("config")?.remove();
-  message($("notice"),local?"Returning to playback…":"Signed out. Reopen PLAYER Config on your Mac to sign in.");
+  message($("notice"),local?"Returning to playback…":"Signed out. Reopen PLAYER Config to sign in.");
 }
 window.addEventListener("pagehide", clearImage);
 function rates(selected){
@@ -111,14 +117,14 @@ bind($("login"),async()=>{
   const code=$("code").value;
   $("code").value="";
   const data=await post("login",code);
-  key=data.session;
+  key=viaServer?"open":data.session;
   $("login").hidden=true;
   $("config").hidden=false;
   $("scroll").checked=data.scroll!==false;
   $("cursor").disabled=data.cursor===null;
   $("cursor").checked=data.cursor===true;
   if(data.cursor===null) $("feedback").textContent="Mouse pointer control unavailable.";
-  if(data.host){
+  if(data.host && !viaServer){
     for(const id of ["host","digest","filename","state"]) $(id).textContent=data[id];
     $("upload").hidden=false;$("missing").hidden=true;
   }
@@ -134,7 +140,7 @@ bind($("unlock"),async()=>{
   const password=$("admin-password").value;
   $("admin-password").value="";
   const data=await post("unlock",password);
-  key=data.session;
+  key=viaServer?"open":data.session;
   $("admin-access").hidden=true;
   $("restricted").hidden=false;
   $("pair-player").hidden=!data.host || !!data.managed;

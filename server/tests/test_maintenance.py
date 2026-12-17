@@ -102,7 +102,7 @@ class MaintenanceTest(unittest.TestCase):
         for name in ("fluxo-1001.local", "dekarium.local"):
             with self.subTest(name=name):
                 status_url = f"https://{name}/config/"
-                expected = f"https://{name}:8443/config/1002/"
+                expected = f"https://{name}:8443/1002/config/"
                 with patch.object(setup, "request_site", side_effect=[
                     ({"Location": expected}, b""),
                     ({}, b'<form method="post" action="./login">'),
@@ -111,10 +111,10 @@ class MaintenanceTest(unittest.TestCase):
                     url = setup.verify_settings(status_url, None, "172.27.73.194", report)
                 self.assertEqual(url, expected)
                 self.assertEqual([call.args[0] for call in requests.call_args_list],
-                                 [f"https://{name}/config/1002",
+                                 [f"https://{name}/1002/config",
                                   expected, expected + "player-ui.css"])
         with patch.object(setup, "request_site", side_effect=[
-            ({"Location": "https://fluxo-1001.local:8443/config/1002/"}, b""),
+            ({"Location": "https://fluxo-1001.local:8443/1002/config/"}, b""),
             ({}, b"Something other than the Player login"),
         ]):
             with self.assertRaisesRegex(ValueError, "--verify-only"):

@@ -103,6 +103,10 @@ class ServerConfig:
             if not signed_in:
                 return request.reply(401, b"Sign in to SERVER Config.", HEADERS)
             return self.network_settings(request)
+        if action == "usb":
+            if not signed_in:
+                return json_reply(request, 401, {"error": "Sign in to SERVER Config."})
+            return self.usb(request)
         if action == "device-name" and self.name_file is not None:
             if not signed_in:
                 return request.reply(401, b"Sign in to SERVER Config.", HEADERS)
@@ -158,6 +162,29 @@ class ServerConfig:
             return 403
         result = self.authenticate(password.encode())
         return 403 if result == 401 else result
+
+    def usb(self, request):
+        from . import usb_controls
+        if request.command == "POST":
+            try:
+                payload = json_input(request)
+                if (not isinstance(payload, dict) or set(payload) != {"operation", "instance", "password"}
+                        or payload["operation"] not in (usb_controls.ALLOW, usb_controls.BLOCK)
+                        or not re.fullmatch("[0-9a-f]{64}", payload["instance"])):
+                    raise ValueError
+            except (TypeError, ValueError, RecursionError):
+                return json_reply(request, 400, {"error": "Invalid USB selection."})
+            status = self.confirm_access(payload)
+            if status != 200:
+                return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Check your SERVER password."})
+            if usb_controls.request(payload, address=usb_controls.CONFIG_SOCKET) is not True:
+                return json_reply(request, 409, {"error": "Change not confirmed. Refresh the device list."})
+        elif request.command != "GET":
+            return json_reply(request, 405, {"error": "Unsupported method."})
+        rows = usb_controls.request(address=usb_controls.CONFIG_SOCKET)
+        if not isinstance(rows, list):
+            return json_reply(request, 503, {"error": "USB control is unavailable. Check USBGuard and the USB input service on this SERVER."})
+        return json_reply(request, 200, {"devices": rows})
 
     def cms_connection(self, request):
         if request.command == "GET":

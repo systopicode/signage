@@ -14,6 +14,7 @@ PAGES = {
 # Group the UI attributes by their CMS action. Local exceptions are documented in EINRICHTUNG.
 COVERAGE = {
     "SERVER": {
+        "Allow USB input": "usb-refresh usb-form instance",
         "Save SERVER name": "device-name-form ./device-name name",
         "Save feed": "feed enabled interval url",
         "Set PLAYER website": "player hosts",
@@ -21,7 +22,7 @@ COVERAGE = {
         "startPlayer": "enroll device start-pair",
         "confirmPlayer": "code",
         "End extended maintenance": "cms-maintenance-close",
-        "Disable remote control": "remote-control",
+        "Disable remote control": "remote-control control-change",
         "local": "./logout cms-disconnect-confirm cms-pairing accessCode link password cms-disconnect cms-pairing-retry cms-maintenance-form",
     },
     "Linux": {

@@ -144,6 +144,20 @@ def main(lan_client=False):
                 assert "303" in entered.stdout.splitlines()[0] and "HttpOnly" in entered.stdout
                 assert request(name, "/config/", *sign_out, target_port=admin_port).stdout == device_page.read_text(), name
                 assert request(name, "/config/status.json", *sign_out, target_port=admin_port).stdout == device_status.read_text()
+                from fluxo import usb_controls
+                def usb(*args):
+                    return request(name, "/config/usb", *args, "-w", "%{http_code}", target_port=admin_port).stdout
+                row = {"operation": usb_controls.ALLOW, "instance": "1"*64}
+                def change(value):
+                    return ("-H", "Content-Type: application/json", "--data", json.dumps(dict(row, password=value)))
+                with patch.object(usb_controls, "request", side_effect=[[row], True, [], None]) as helper:
+                    assert usb() == "401"
+                    assert usb(*sign_out, *change(password)) == "403"
+                    assert row["instance"] in usb(*sign_out)
+                    assert usb(*sign_out, *origin, *change("")) == "403"
+                    assert usb(*sign_out, *origin, *change(password)).endswith("200")
+                    assert helper.call_args_list[1].args == (row,)
+                    assert usb(*sign_out, *origin, *change(password)) == "409"
                 name_url = "/config/device-name"
                 assert request(name, name_url, *sign_out, target_port=admin_port).returncode == 0
                 update = ("-H", "Content-Type: application/json", "--data", '{"name":"Foyer & Halle"}')

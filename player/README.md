@@ -247,7 +247,7 @@ unter **Device settings** erwartet die vier Ziffern.
 
 Im PLAYER-LAN und über WireGuard öffnet **Open PLAYER Config** die Box
 über den SERVER in einem neuen Tab. Der Link verwendet denselben SERVER-Namen wie die
-SERVER-Config und einen Pfad wie `/config/1002/`. Von dort geht es
+SERVER-Config und einen Pfad wie `/1002/config/`. Von dort geht es
 zur HTTPS-Anmeldung auf Port 8443. Das funktioniert auch bei abgezogenem
 HDMI-Kabel. Der Einrichtungsrechner benötigt das Standortzertifikat einmal
 pro SERVER. Auf dem Mac den

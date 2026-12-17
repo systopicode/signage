@@ -168,14 +168,19 @@ try {
         assert.equal(await remote.locator('h2').innerText(),'PLAYER controls');
         assert.equal(await remote.locator('a[href*="cms-maintenance"],[data-on_click=revokeMaintenance]').count(),0);
         assert(!/On site or via the tunnel|local PLAYER link|open Screenshot locally/.test(await remote.innerText()));
-        assert.equal(await remote.locator('a[href*="/config/1003/"]').count(),0);
+        assert.equal(await remote.locator('a[href*="/1003/config/"]').count(),0);
     };
     await checkPlayerLinks();
-    assert.equal(await root.locator('.signageHead a[href*="/config/1003/"]').count(),0);
+    assert.equal(await root.locator('.signageHead a[href*="/1003/config/"]').count(),0);
     await shot('locked');
+    await render('previousServer');
+    assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/config/1003/'));
+    await render('linuxConfig');
+    await checkPlayerLinks();
+    assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/1003/config/'));
     await render('androidPlayer');
     await checkPlayerLinks();
-    assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/config/1003/'));
+    assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/1003/config/'));
     await toggle('player-settings');await toggle('player-display');
     // A real in-place update retains the focused ancestor chain and replaces siblings.
     const morph=async (view,selector)=>{

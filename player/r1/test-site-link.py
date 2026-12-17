@@ -44,6 +44,34 @@ class Pairing(unittest.TestCase):
         self.player.browser.capture.return_value=b"\xff\xd8image\xff\xd9"
         self.order=dict(id="a"*32,device="1002",expires=int(time.time())+30,action="screenshot",parameters={})
 
+    def test_config_session(self):
+        link = Mock(config_session=None)
+        auth = site_link.certificate
+        player = self.player
+        player.failures = player.retry_at = 0
+        player.record = auth.pin_record(b"123456")
+        password = b"fixture-pass-phrase"
+        player.web_record = auth.web_record(password)
+        player.status.return_value = {"managed": True}
+        player.action.return_value = {}
+        self.enterContext(patch.object(auth, "config_status", return_value={}))
+        def send(action, session="", data=b"1"):
+            return site_link.SiteConfig(action, session, data).process(link, player)[0]
+        self.assertEqual(send("login", data=b"654321"), 403)
+        self.assertEqual(send("login", data=b"123456"), 200)
+        token = link.config_session.session
+        self.assertEqual(send("demo", "wrong"), 403)
+        self.assertEqual(send("demo", token), 200)
+        self.assertEqual(send("save", token), 403)
+        self.assertEqual(send("unlock", token, password), 200)
+        self.assertEqual(send("save", token), 403)
+        self.assertEqual(send("save", link.config_session.session), 200)
+        self.assertEqual(send("login", data=b"123456"), 200)
+        token = link.config_session.session
+        self.assertEqual(send("save", token), 403)
+        link.config_session.deadline = 0
+        self.assertEqual(send("demo", token), 403)
+
     def test_pending_blocks_remote_screenshot(self):
         self.player.pairing=object()
         with self.assertRaises(ValueError):
@@ -151,6 +179,10 @@ class Pairing(unittest.TestCase):
         response=connection.getresponse()
         self.assertEqual(response.status,200)
         self.assertEqual(response.read(),self.player.browser.capture.return_value)
+        connection.request("GET", "/config/")
+        self.assertEqual(connection.getresponse().read(), b'{"config":"fluxo-r1"}')
+        connection.request("POST", "/config/device-login", b"123456")
+        self.assertEqual(connection.getresponse().status, 403)
         worker.join(3)
         self.assertFalse(worker.is_alive())
 

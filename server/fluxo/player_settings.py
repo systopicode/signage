@@ -22,11 +22,16 @@ from .server_config import ServerConfig
 from .theme import config_template, player_config_assets
 
 ASSETS = {"/inter.woff2": "font/woff2", "/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
+ASSETS.update({"/config.js": "application/javascript", "/config.css": "text/css", "/fluxo-logo.svg": "image/svg+xml"})
+LINUX_ACTIONS = {"/device-" + name for name in (
+    "login", "unlock", "logout", "play", "demo", "reload", "cursor", "scroll", "status",
+    "save", "output", "keep", "restore", "screenshot")}
+LINUX_COOKIE = "__Secure-fluxo-linux"
 ACTIONS = {"/certificate", "/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
 SCREENSHOT = "/screenshot"
 PLAYBACK_STATUS = "/playback-status"
-PATH = re.compile(r"(/config/([0-9.]{4,15}))(/[^/]*)?")
+PATH = re.compile(r"(/([0-9.]{4,15})/config)(/[^/]*)?")
 ATTR = re.compile(rb'\b(href|src|action|formaction)="(/[a-z.-]+)"')
 NOTICE = re.compile(r"notice=[a-zA-Z0-9_-]{22}")
 SESSION = re.compile(r"[a-zA-Z0-9_-]{43}")
@@ -165,6 +170,9 @@ class SettingsHandler(BaseHTTPRequestHandler):
                 pass
             return json_reply(self, 403, {"error": "Pairing unavailable."})
         if not match:
+            old = re.fullmatch(r"/config/([0-9]{4}|[0-9]{1,3}(?:[.][0-9]{1,3}){3})/?", self.path)
+            if old and self.command == "GET":
+                return self.reply(302, b"", {"Location": f"/{old[1]}/config/"})
             if self.command == "GET" and self.path == host.CONFIG_URL_PATH + "inter.woff2" and self.server.config is not None:
                 font = self.server.assets.get("inter.woff2")
                 if not font:
@@ -190,6 +198,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return self.reply(308, b"", {"Location": prefix + "/"})
         if self.command == "GET" and path in ACTIONS and not url.query:
             return self.reply(303, b"", {"Location": prefix + "/"})
+        linux = path in LINUX_ACTIONS
         body = None
         headers = {"Connection": "close"}
         if self.command == "POST":
@@ -198,9 +207,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
             length = self.headers.get("Content-Length", "")
             media_type = self.headers.get_content_type()
             if (self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[1-9][0-9]{0,3}", length)
-                    or int(length) > (8192 if path == "/certificate" else MAX_FORM) or media_type != "application/x-www-form-urlencoded"):
+                    or int(length) > (8192 if path == "/certificate" else MAX_FORM) or media_type != (
+                        "application/octet-stream" if linux else "application/x-www-form-urlencoded")):
                 return self.reply(400, b"Invalid form data.")
-            if (path not in ACTIONS and path != SCREENSHOT) or url.query:
+            if (not linux and path not in ACTIONS and path != SCREENSHOT) or url.query:
                 return self.reply(404, b"Unknown PLAYER action.")
             body = self.rfile.read(int(length))
             if len(body) != int(length):
@@ -218,11 +228,18 @@ class SettingsHandler(BaseHTTPRequestHandler):
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
         except CookieError:
             return self.reply(400, b"Invalid session data.")
-        if COOKIE in cookies and SESSION.fullmatch(cookies[COOKIE].value):
+        if linux:
+            headers.pop("Origin")
+            headers["X-Fluxo-Config"] = "1"
+            if path != "/device-login":
+                if LINUX_COOKIE not in cookies or not SESSION.fullmatch(cookies[LINUX_COOKIE].value):
+                    return self.reply(401, b"Sign in to PLAYER Config again.")
+                headers["X-Fluxo-Session"] = cookies[LINUX_COOKIE].value
+        elif COOKIE in cookies and SESSION.fullmatch(cookies[COOKIE].value):
             headers["Cookie"] = f"{PLAYER_COOKIE}={cookies[COOKIE].value}"
         if path in {SCREENSHOT, PLAYBACK_STATUS} and "Cookie" not in headers:
             return self.reply(401, b"Sign in to PLAYER Config.")
-        if self.command == "POST" and path != "/login" and "Cookie" not in headers:
+        if self.command == "POST" and not linux and path != "/login" and "Cookie" not in headers:
             return self.reply(303, b"", {"Location": prefix + "/"})
         upstream = player_admin.pinned_connection(route["address"], timeout=32 if body is not None else 4)
         try:
@@ -232,7 +249,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             upstream.request(self.command, upstream_prefix + path + (f"?{url.query}" if url.query else ""),
                              body=body, headers=headers)
             response = upstream.getresponse()
-            screenshot = path == SCREENSHOT and response.status == 200
+            screenshot = path in (SCREENSHOT, "/device-screenshot") and response.status == 200
             limit = MAX_SCREENSHOT if screenshot else MAX_BODY
             content = response.read(limit + 1)
             if len(content) > limit:
@@ -240,11 +257,43 @@ class SettingsHandler(BaseHTTPRequestHandler):
             if screenshot and (response.headers.get_content_type() != "image/jpeg" or
                                not content.startswith(b"\xff\xd8") or not content.endswith(b"\xff\xd9")):
                 return self.reply(502, b"The PLAYER returned an invalid screenshot.")
+            if linux:
+                return self.linux_reply(response, content, prefix, path)
+            if path == "/" and response.status in (404, 501):
+                return self.reply(502, b"PLAYER Config is unavailable. Check the PLAYER software version and update the PLAYER.")
+            if (path == "/" and response.status == 200 and response.headers.get_content_type() == "application/json"
+                    and content == b'{"config":"fluxo-r1"}'):
+                page = self.server.assets.get("r1.html")
+                if not page:
+                    return self.reply(503, b"Missing PLAYER Config files on this SERVER.")
+                return self.reply(200, page, kind="text/html", player_prefix=prefix, linux=True)
             return self.from_player(response, content, prefix, upstream_prefix, path)
         except (OSError, http.client.HTTPException):
             return self.reply(502, b"The PLAYER settings could not be reached.")
         finally:
             upstream.close()
+
+    def linux_reply(self, response, content, prefix, path):
+        kind = response.headers.get_content_type()
+        if response.status in (400, 403, 409, 429, 503) and kind == "text/plain":
+            return self.reply(response.status, content)
+        if response.status == 200 and path == "/device-screenshot":
+            return self.reply(200, content, kind="image/jpeg")
+        if response.status != 200 or kind != "application/json":
+            return self.reply(502, b"Could not confirm the PLAYER action.")
+        headers = {}
+        try:
+            result = json.loads(content)
+            if path in ("/device-login", "/device-unlock", "/device-logout"):
+                token = "" if path == "/device-logout" else result.pop("session")
+                if path != "/device-logout" and not SESSION.fullmatch(token):
+                    raise ValueError
+                headers["Set-Cookie"] = (f"{LINUX_COOKIE}={token}; Path={prefix}/; Secure; HttpOnly; "
+                                         f"SameSite=Strict; Max-Age={600 if token else 0}")
+                content = json.dumps(result).encode()
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            return self.reply(502, b"Invalid PLAYER settings response.")
+        return self.reply(200, content, headers, kind)
 
     def network_resource(self, path):
         prefix, _, name = path.rpartition("/")
@@ -288,7 +337,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
             content = ATTR.sub(relative, content)
         return self.reply(response.status, content, headers, kind, player_prefix=prefix)
 
-    def reply(self, status, content, headers=None, kind="text/plain", *, server_page=False, player_prefix=None):
+    def reply(self, status, content, headers=None, kind="text/plain", *, server_page=False, player_prefix=None, linux=False):
         # Android reports an unsuccessful login with a redirect but no new session.
         failed_login = (status == 303 and self.command == "POST" and self.path.endswith("/login")
                         and not (headers or {}).get("Set-Cookie", "").endswith("Max-Age=600"))
@@ -309,6 +358,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
             scope = f"https://{self.headers['Host']}{player_prefix}/"
             resources = (f"style-src {scope}player-ui.css; script-src {scope}player-ui.js; "
                          f"font-src {scope}inter.woff2; img-src blob: data:; connect-src {scope}; form-action {scope}")
+            if linux:
+                resources = (f"style-src {scope}player-ui.css {scope}config.css; script-src {scope}config.js; "
+                             f"font-src {scope}inter.woff2; img-src blob: data: {scope}fluxo-logo.svg; "
+                             f"connect-src {scope}; form-action 'none'")
         self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
                          + resources)
         for name, value in (headers or {}).items():

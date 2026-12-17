@@ -71,6 +71,8 @@ def install_runtime(site):
     active_playback = (host.CMS_SITE / "current.json").is_file()
     if pairing and host.service_active(host.CMS_UNIT):
         units += (host.CMS_UNIT,)
+    if (host.SYSTEMD / "fluxo-usb-input.service").is_file() and host.service_active("fluxo-usb-input.service"):
+        units += ("fluxo-usb-input.service",)
     caddy = host.CONFIG / "Caddyfile"
     relay_config = host.CONFIG / "relay.json"
     relay_settings = json.loads(relay_config.read_text())

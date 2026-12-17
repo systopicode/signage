@@ -69,6 +69,64 @@ class FixturePlayerServer(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
+def linux_config(folder, routes, registered, settings_hosts, request, name, port, tls, prefix):
+    """Use the production Linux TLS handler, replacing only the physical screen."""
+    from unittest.mock import Mock
+    sys.path.extend([str(Path(__file__).resolve().parents[2]/"player/r1"),
+                     str(Path(__file__).resolve().parents[1]/"fluxo")])
+    import site_link
+    from types import SimpleNamespace
+    import select
+    auth = site_link.certificate
+    fixture = SimpleNamespace(local=None, pairing=None, failures=0, retry_at=0,
+                              record=auth.pin_record(b"123456"), web_record=auth.web_record(b"fixture-pin-1234"))
+    fixture.status = lambda: dict(managed=True, label="Insel 02", good=True, playback="Playback running",
+                                  scroll=True, url="https://fixture.invalid/player/", display=None)
+    fixture.action = Mock(return_value={})
+    with site_link.Link(("127.0.0.1",0),"127.0.0.1","fixture","1002","unused",tls,None) as link, \
+         patch.object(player_admin,"PORT",link.server_port), \
+         patch.object(auth,"config_status",side_effect=lambda: dict(player="fluxo-1002",cursor=False)):
+        routes.write_text(json.dumps({"updated_at":time.time(), "hosts":settings_hosts,
+                                      "routes":{"1002":registered | {"prefix":"/config"}}}))
+        stop = threading.Event()
+        def run():
+            while not stop.is_set():
+                if select.select([link.reader],[],[],0.1)[0]:
+                    link.dispatch(fixture)
+        controller = threading.Thread(target=run, daemon=True)
+        controller.start()
+        threading.Thread(target=link.serve_forever,daemon=True).start()
+        try:
+            page = request(name, prefix)
+            assert "<body data-site>" in page and "keyboard.js" not in page, page[:200]
+            assert "config.js;" in page and 'src="./config.js"' in page
+            cookie = str(folder / "fixture-cookie")
+            origin = f"https://{name}:{port}"
+            def post(action, data="1", source=origin):
+                return request(name, prefix+"device-"+action, "-H", "Origin: "+source, "--cookie", cookie,
+                               "--cookie-jar", cookie, "-H", "Content-Type: application/octet-stream", "-d", data)
+            assert "403" in post("login","123456","https://other.invalid").splitlines()[0]
+            assert "401" in post("demo").splitlines()[0]
+            assert "403" in post("login","999999").splitlines()[0]
+            login = post("login","123456")
+            assert "HttpOnly" in login and "Path="+prefix in login and "session" not in login.splitlines()[-1], login[:120]
+            assert "403" in post("save").splitlines()[0]
+            assert "200" in post("unlock","fixture-pin-1234").splitlines()[0]
+            assert "200" in post("save","{}").splitlines()[0]
+            assert fixture.action.call_args.args[1] == "/save"
+            assert "Max-Age=0" in post("logout")
+            assert "401" in post("demo").splitlines()[0]
+            if os.environ.get("FLUXO_CONFIG_BROWSER"):
+                subprocess.run(["node", str(Path(__file__).with_name("config-browser.mjs")),
+                                origin + prefix, os.environ["FLUXO_CONFIG_BROWSER"]], check=True, timeout=60)
+        finally:
+            stop.set()
+            link.shutdown()
+            controller.join(2)
+            link.reader.close()
+            link.writer.close()
+
+
 def main():
     site = Site("1001", "Fixture", "dekarium", "eth0", "eth1", "isoliert", "127.0.0.1/24")
     names = site.mdns_names
@@ -124,7 +182,7 @@ def main():
                                      env=os.environ | {"XDG_DATA_HOME": str(folder), "XDG_CONFIG_HOME": str(folder)},
                                      stdout=log, stderr=log)
         playback_route = "/players/1002/settings/"
-        entry = "/config/1002"
+        entry = "/1002/config"
         prefix = entry + "/"
         try:
             for _ in range(60):
@@ -197,6 +255,8 @@ def main():
                     assert f"location: https://{name}:{settings_port}{prefix}" in link.lower(), link
                     assert "action=" not in link
                     assert "ok" in request(name, "/.well-known/fluxo-player-settings-health")
+                    assert "location: /1002/config/" in request(name, "/config/1002/").lower()
+                    assert prefix in request(name, "/config/1002/", port=content_port).lower()
                     page = request(name, prefix)
                     assert "access-control-allow-origin" not in page.lower()
                     assert "referrer-policy: same-origin" in page.lower(), page
@@ -273,8 +333,9 @@ def main():
                         upload = request(name, prefix + "certificate", *same_origin, "-d", "certificate=" + "a"*length,
                                          "--cookie", session)
                         assert upload.startswith(("HTTP/2 " + str(expected), "HTTP/1.1 " + str(expected))), upload
-                    not_registered = request(name, "/config/9999/")
+                    not_registered = request(name, "/9999/config/")
                     assert re.match(r"HTTP/[\d.]+ 404\b", not_registered), not_registered
+                linux_config(folder, routes, registered, settings_hosts, request, name, settings_port, peer, prefix)
                 assert len(player.received) == 10  # includes both legacy and current logins on both names
                 assert all(origin == f"https://127.0.0.1:{player.server_port}" for _, origin in player.received)
                 routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,

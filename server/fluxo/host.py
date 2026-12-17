@@ -589,7 +589,15 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	}}
 	handle @player_config_entry {{
 		header Cache-Control "no-store"
-		redir https://{{http.request.host}}:{settings_https_port}/config/{{re.config_entry.1}}/ 302
+		redir https://{{http.request.host}}:{settings_https_port}/{{re.config_entry.1}}/config/ 302
+	}}
+	@player_device_entry {{
+		method GET HEAD
+		path_regexp device_entry ^/([0-9]{{4}}|[0-9]{{1,3}}(?:[.][0-9]{{1,3}}){{3}})/config/?$
+	}}
+	handle @player_device_entry {{
+		header Cache-Control "no-store"
+		redir https://{{http.request.host}}:{settings_https_port}/{{re.device_entry.1}}/config/ 302
 	}}
 	handle /config/* {{
 		respond 404
@@ -650,7 +658,8 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
 	{public_certificate}
 	respond /favicon.ico 204
 	respond /.well-known/fluxo-player-settings-health "ok" 200
-	handle {CONFIG_URL_PATH}* {{
+	@settings path {CONFIG_URL_PATH}* /*/config /*/config/*
+	handle @settings {{
 		reverse_proxy 127.0.0.1:{settings_port} {{
 			header_up X-Fluxo-LAN-Peer {{http.request.remote.host}}
 		}}

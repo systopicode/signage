@@ -36,7 +36,18 @@ final class ScreenshotRoutes
         }
         $routes = self::validate($server->reported['screenshotRoutes'] ?? null);
         $number = $routes['players'][hash('sha256', (string) $player->key)] ?? null;
-        return $number === null ? null : "https://fluxo-{$routes['server']}.local/config/$number/#screenshot";
+        if ($number === null) {
+            return null;
+        }
+        $version = $server->reported['softwareVersion'] ?? null;
+        $legacy = is_string($version) && version_compare($version, '0.1.80', '<');
+        if (($player->reported['softwarePackage'] ?? null) === 'DEB'
+            && ($legacy || version_compare((string) ($player->reported['softwareVersion'] ?? '0'), '0.1.25', '<'))) {
+            return null;
+        }
+        // Keep Android links working while the site is still awaiting its SERVER update.
+        $path = $legacy ? "/config/$number/" : "/$number/config/";
+        return "https://fluxo-{$routes['server']}.local{$path}#screenshot";
     }
 
     public static function applianceOrigin(?Server $server): ?string

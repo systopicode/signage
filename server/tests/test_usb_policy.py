@@ -27,6 +27,26 @@ class UsbPolicy(unittest.TestCase):
                 return self.inventory
         self.enterContext(patch.object(policy, "run", side_effect=fake))
 
+    def test_local_usb_attachment(self):
+        controls = usb_controls.Controls(policy, Mock(), "SERVER", "1001")
+        self.inventory += device(4, "03:01:01") + device(5, "{ 03:01:01 08:06:50 }")
+        row, = controls.local(None)
+        order = dict(operation=usb_controls.ALLOW, instance=row["instance"])
+        with self.assertRaises(ValueError):
+            controls.local(dict(order, port="2-1.3"))
+        self.assertTrue(controls.local(order))
+        self.assertEqual(self.calls[-1], (policy.GUARD, "allow-device", "4"))
+        self.inventory = device(4, "03:01:01", "allow")
+        with self.assertRaises(ValueError):
+            controls.local(order)
+        self.assertTrue(controls.local(dict(order, operation=usb_controls.BLOCK)))
+        self.assertEqual(self.calls[-1], (policy.GUARD, "block-device", "4"))
+        self.inventory = device(6, "03:01:01")
+        with self.assertRaises(ValueError):
+            controls.local(order)
+        with self.assertRaises(ValueError):
+            usb_controls.Controls(policy, Mock(), "PLAYER", "1002").local(order)
+
     def test_signed_usb_attachment(self):
         authority = Mock()
         controls = usb_controls.Controls(policy, authority, "PLAYER", "1003")

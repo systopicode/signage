@@ -1,4 +1,7 @@
 """Opt-in, per-attachment USB input permissions. No policy edits or raw device paths."""
+import grp
+import selectors
+import struct
 import hashlib
 import json
 import os
@@ -12,18 +15,19 @@ import sys
 import time
 
 SOCKET = "/run/fluxo-usb/input.sock"
+CONFIG_SOCKET = "/run/fluxo-usb/config.sock"
 ALLOW = "Allow USB input"
 BLOCK = "Block USB input"
 
 
-def request(envelope=None):
+def request(envelope=None, *, address=SOCKET):
     """Unprivileged clients can read the choices or forward a signed decision."""
-    if not Path(SOCKET).is_socket():
+    if not Path(address).is_socket():
         return None
     try:
         with socket.socket(socket.AF_UNIX) as client:
             client.settimeout(3)
-            client.connect(SOCKET)
+            client.connect(address)
             client.sendall(json.dumps(envelope).encode() + b"\n")
             with client.makefile("rb") as stream:
                 return json.loads(stream.readline(8192))
@@ -77,15 +81,28 @@ class Controls:
             if row != order.get("parameters") or order["expires"] <= time.time():
                 continue
             self.spent[uid] = order["expires"]
-            allow = row["operation"] == ALLOW
-            self.policy.run(self.policy.GUARD, "allow-device" if allow else "block-device", number)
-            if allow:
-                self.open.add(row["instance"])
-            else:
-                self.open.discard(row["instance"])
-            print(row["operation"], self.role, self.device, row["port"], uid, flush=True)
-            return True
+            return self.change(number, row, uid)
         raise ValueError("USB attachment changed")
+
+    def local(self, decision):
+        if self.role != "SERVER":
+            raise ValueError("SERVER required")
+        if decision is None:
+            return self.handle(None)
+        for number, row in self.choices().items():
+            if decision == {"operation": row["operation"], "instance": row["instance"]}:
+                return self.change(number, row, "SERVER-Config")
+        raise ValueError("USB attachment changed")
+
+    def change(self, number, row, uid):
+        allow = row["operation"] == ALLOW
+        self.policy.run(self.policy.GUARD, "allow-device" if allow else "block-device", number)
+        if allow:
+            self.open.add(row["instance"])
+        else:
+            self.open.discard(row["instance"])
+        print(row["operation"], self.role, self.device, row["port"], uid, flush=True)
+        return True
 
 
 def install(player):
@@ -132,7 +149,15 @@ if __name__ == "__main__":
         def handle(self):
             self.connection.settimeout(3)
             try:
-                result = controls.handle(json.loads(self.rfile.readline(4096)))
+                handler = controls.handle
+                if self.server.server_address == CONFIG_SOCKET:
+                    # Only SERVER Config owns this systemd runtime directory.
+                    peer = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                    uid = struct.unpack("3i", peer)[1]
+                    if not uid or uid != Path("/run/fluxo-network").stat().st_uid:
+                        return
+                    handler = controls.local
+                result = handler(json.loads(self.rfile.readline(4096)))
             except (ValueError, KeyError, IndexError, TypeError, RecursionError, OSError, subprocess.SubprocessError):
                 result = None
             self.wfile.write(json.dumps(result).encode() + b"\n")
@@ -140,4 +165,16 @@ if __name__ == "__main__":
     Path(SOCKET).unlink(missing_ok=True)
     with socketserver.UnixStreamServer(SOCKET, Handler) as service:
         os.chmod(SOCKET, 0o660)
-        service.serve_forever()
+        if role == "PLAYER":
+            service.serve_forever()
+        else:
+            Path(CONFIG_SOCKET).unlink(missing_ok=True)
+            with socketserver.UnixStreamServer(CONFIG_SOCKET, Handler) as config, selectors.DefaultSelector() as ready:
+                os.chown(CONFIG_SOCKET, -1, grp.getgrnam("fluxo-pairing").gr_gid)
+                os.chmod(CONFIG_SOCKET, 0o660)
+                os.chmod(Path(SOCKET).parent, 0o711)
+                for listener in (service, config):
+                    ready.register(listener, selectors.EVENT_READ)
+                while True:
+                    for key, _ in ready.select():
+                        key.fileobj.handle_request()

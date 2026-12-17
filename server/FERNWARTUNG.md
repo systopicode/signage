@@ -8,7 +8,7 @@ only the ports that the maintenance role needs.
 | --- | --- |
 | `10.213.67.1:21001` | `fluxo-1001` at `10.213.67.2:22` |
 | `https://fluxo-1001.local/config/` | `fluxo-1001` at `10.213.67.2:443`, then port 8443 |
-| `https://fluxo-1001.local:8443/config/1002/` | PLAYER settings on `fluxo-1001` at `10.213.67.2:8443` |
+| `https://fluxo-1001.local:8443/1002/config/` | PLAYER settings on `fluxo-1001` at `10.213.67.2:8443` |
 
 The SSH client authenticates to the box itself. The hub forwards encrypted
 SSH and HTTPS. It keeps IPv4 and IPv6 forwarding disabled in the WireGuard
@@ -116,7 +116,7 @@ To update a registered PLAYER in the same run, add
 `--player-apk fluxo-player.apk --player-id 1002`. The updater checks the
 APK signer and version against the installed app first. It installs the
 PLAYER only after the signed SERVER update and its health checks succeed.
-The new paths are `/config/` on the SERVER and `/config/1002/` for that
+The new paths are `/config/` on the SERVER and `/1002/config/` for that
 PLAYER. Use the Android SDK tools required by the PLAYER updater.
 
 With a dedicated SSH profile, append
@@ -287,7 +287,7 @@ installed version in the PLAYER's settings.
 
 Choose **Open PLAYER Config** in SERVER Config. The link opens a new tab and keeps the
 SERVER name used to open that page and starts at a path such as
-`/config/1002/`. That path redirects to the HTTPS login on port 8443.
+`/1002/config/`. That path redirects to the HTTPS login on port 8443.
 The playback origin uses port 443. In the isolated PLAYER LAN, use the device name or its configured .local alias.
 Through WireGuard, use the device name configured on the maintenance
 computer. The macOS helper configures hostname-scoped SSL trust. Use
