@@ -62,7 +62,7 @@ $settingButton = static function (string $label, string $icon = 'check', bool $p
             <p class="tagsHint"><?= $control && !$disabled
                 ? 'Disabling remote control also ends extended maintenance. The SERVER stays connected and playback continues.'
                 : 'Enable remote control in SERVER Config with the SERVER password.' ?>
-                Extended maintenance requires a separate 10-minute approval for one PLAYER.</p>
+                Extended maintenance is for one PLAYER for 10 minutes. SERVER settings and USB input use passkey approval without this extra step.</p>
         <?php } ?>
     </main>
     <?php if ($remoteOrigin !== null || ($approvals && !empty($control['canRevoke']) && !$disabled)) { ?>

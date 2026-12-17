@@ -99,6 +99,13 @@ $progress = static function(array $report, int $age=0) use ($server,$state) {
     Intake::take($server,$report+['active'=>8,'contentOnly'=>true],static fn(int $n)=>null,[],[],$time);
     return $state->progress();
 };
+$server->activateVersion = null;
+$ready = $progress(['versions'=>[8,9]]);
+checkPublication($ready['canActivate'] && $ready['tone']==='warning' && $ready['active']===8 && $ready['next']===9,'verified and waiting');
+checkPublication(!$progress(['versions'=>[8]])['canActivate'], 'unverified version');
+checkPublication(!$progress(['versions'=>[8,9]],3600)['canActivate'], 'offline version');
+$server->activateVersion = $version;
+checkPublication(!$progress(['versions'=>[8,9]])['canActivate'], 'activation already requested');
 $missing = $progress(['projectFingerprint'=>'missing']);
 checkPublication(!$missing['retry'] && $missing['tone']==='error', 'missing SERVER key');
 $wrong = $progress(['projectFingerprint'=>str_repeat('f',64)]);
@@ -132,6 +139,7 @@ checkPublication(!str_contains(Field::lastSaved($pages->pages[3]), 'subpage'),'c
 $render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02',Field::lastSaved($pages->pages[3]),$s['tone']==='done'?'done':'warning'],
     ['monitor-play','PLAYER · Insel 02','Playing v'.$s['active'],'Insel 02','done'],$may,1,
     $may && isset($argv[2]) ? Field::publishActions($server,$player,3) : '');
+checkPublication(!str_contains($render($ready,false),'activatePublication'),'no activation for visitors');
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
 checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Reuses the saved build'), 'saved version retry');
 $cancelled = array_replace($expired, ['status'=>'cancelled','label'=>'Publication cancelled','note'=>'v9 not published. v8 remains active.']);
@@ -159,7 +167,7 @@ if (isset($argv[2])) {
         checkPublication(\Systopic\Signage\Gui\Publication::buttonAction($server, $action) === 'data-on_click="'.$action.'"', 'direct publish');
     }
     $states = ['assignment'=>$assignment, 'choice'=>Field::pageChoice($pages->pages[2], '/nord/'), 'updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
-    foreach (compact('missing','wrong','expired','cancelled','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
+    foreach (compact('ready','missing','wrong','expired','cancelled','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
     $states['serverFlow'] = Field::progress($expired,'fluxo-1001',
         ['file','CMS','Unpublished changes','2 of 2 PLAYERS assigned','warning'],
         ['monitor-play','PLAYER playback','2 of 2 confirmed','On v8','done'], true,1,Field::publishActions($server,null,null));

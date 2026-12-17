@@ -248,6 +248,8 @@ class Agent:
             if batch:
                 body['denials'] = {key: batch[key] for key in ('id', 'rows')}
             local = self.local_status()
+            if local and isinstance(local.get('vpn_address'), str):
+                body['vpnAddress'] = local['vpn_address']
             if local and local.get('integrity') in ('unchanged', 'changed', 'unverified'):
                 body['integrity'] = local['integrity']
             if local and isinstance(local.get('overview'), dict):

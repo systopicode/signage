@@ -70,13 +70,16 @@ final class ServerState
     {
         $server = $this->server;
         $active = (int) ($server->reported['active'] ?? 0);
-        $next = (int) $server->activateVersion?->number;
+        $manual = $server->activateVersion === null && $server->deliverVersion !== null;
+        $next = (int) ($server->activateVersion ?? $server->deliverVersion)?->number;
         $pending = $next > 0 && $next !== $active;
         $online = empty($server->reported['stopped'])
             && ($server->lastSeen?->getTimestamp() ?? 0) >= time() - Intake::ONLINE_SECONDS;
         $transfer = $this->transfer();
         $issue = PublicationApproval::keyIssue($server);
-        $status = $pending && !$issue && !$transfer ? PublicationApproval::status($server) : '';
+        $ready = $manual && $pending && in_array($next, $this->heldKnown(), true);
+        $status = $ready ? 'ready' : ($pending && !$issue && !$transfer ? PublicationApproval::status($server) : '');
+        $canActivate = $ready && $online && !$issue && !$transfer && $this->error() === '';
         $retry = $online && in_array($status, ['expired','declined','cancelled'], true);
         $detail = $active ? ($online ? 'Active' : 'Last seen') . " · v$active" : 'No active version reported';
         [$tone, $label, $note] = match (true) {
@@ -89,11 +92,13 @@ final class ServerState
             $status === 'unavailable' => ['error', 'Cannot check approval', 'Check Sign-in & Security. '.$detail],
             $status === 'pending' => ['warning', "v$next awaiting passkey", $detail],
             $this->error() !== '' => ['error', 'Delivery failed', $this->error()],
+            $ready => ['warning', "v$next ready to activate", "Verified · ".$detail],
+            $pending && $manual => ['queued', "v$next queued for delivery", $detail],
             $pending => ['queued', "v$next queued", ($status === 'approved' ? 'Approved · ' : '').$detail],
             $active > 0 => ['done', "v$active active", 'SERVER confirmed this version'],
             default => ['idle', 'Ready to publish', $detail],
         };
-        return compact('tone','label','note','pending','next','active','retry','online','status');
+        return compact('tone','label','note','pending','next','active','retry','online','status','manual','canActivate');
     }
 
     public function error(): string

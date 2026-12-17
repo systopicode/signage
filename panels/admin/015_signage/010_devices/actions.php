@@ -315,23 +315,35 @@ switch ($this->action) {
         break;
 
     case 'publicationStatus':
+    case 'activatePublication':
     case 'retryPublication':
         $server = $kind === 'player' ? $object?->server : ($kind === 'server' ? $object : null);
         if (!$server || !$object || $this->kind !== $kind || (int)$this->state->id !== $id) break;
-        if ($this->action === 'retryPublication') {
-            $version = $server->activateVersion;
+        if ($this->action !== 'publicationStatus') {
+            $state = (new \Systopic\Signage\Gui\ServerState($server))->progress();
+            $activate = $this->action === 'activatePublication';
+            $version = $state['manual'] ? $server->deliverVersion : $server->activateVersion;
             if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || !$version
                 || (int)$server->id !== (int)\http::dataset('server_id',0)
                 || (int)$version->number !== (int)\http::dataset('number',0)
-                || !(new \Systopic\Signage\Gui\ServerState($server))->progress()['retry']) {
+                || !($activate ? $state['canActivate'] : $state['retry'])) {
                 \message::error('This publication has changed or cannot be approved. Refresh its status.');
-            } elseif ($problem = ServerOperator::activate($server, $version)) {
-                \message::error(htmlspecialchars($problem, ENT_QUOTES));
             } else {
-                Activity::prepare($this->scope);
-                $event = EventOperator::create('activate', 'Requested approval for v'.(int)$version->number, $server, null, Signage::userId());
-                $this->scope->save($server, $event);
-                \message::info('Confirm the request with your passkey within two minutes.');
+                // A retry preserves the original decision even if the default changed.
+                $stageOnly = !$activate && $state['manual'];
+                $problem = $stageOnly ? ServerOperator::deliver($server, $version, stageOnly: true)
+                    : ServerOperator::activate($server, $version);
+                if ($problem !== null) {
+                    \message::error(htmlspecialchars($problem, ENT_QUOTES));
+                } else {
+                    Activity::prepare($this->scope);
+                    $event = EventOperator::create($stageOnly ? 'deliver' : 'activate',
+                        'Requested '.($stageOnly ? 'delivery' : 'activation').' of v'.(int)$version->number, $server, null, Signage::userId());
+                    $this->scope->save($server, $event);
+                    Push::poke($server);
+                    \message::info(\Systopic\Signage\Hub\PublicationApproval::required($server)
+                        ? 'Confirm the request with your passkey within two minutes.' : 'Activation queued.');
+                }
             }
         }
         \client::replaceInner("#publication-$kind-$id > [role=status]", $this->publicationStatus($server, $kind === 'player' ? $object : null));

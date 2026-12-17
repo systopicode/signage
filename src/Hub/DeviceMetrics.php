@@ -7,6 +7,15 @@ namespace Systopic\Signage\Hub;
 /** Optional status fields shared by servers and verified players. All sizes are bytes. */
 final class DeviceMetrics
 {
+    /** An absent report is different from a SERVER with no tunnel configured. */
+    public static function vpnAddress(array $report): string
+    {
+        $ip = $report['vpnAddress'] ?? null;
+        if (($report['contentOnly'] ?? false) !== true || !is_string($ip)) return 'Not reported';
+        if ($ip === '') return 'Not configured';
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: 'Not reported';
+    }
+
     /** Display only. Never infer a device number from its editable name or CMS row ID. */
     public static function deviceId(array $report, ?string $playerKey = null): ?string
     {

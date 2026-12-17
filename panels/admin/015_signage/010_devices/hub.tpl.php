@@ -2,6 +2,7 @@
 /** @var \Systopic\Signage\Panels\Root\Admin\Signage\Devices\Panel $this */
 
 use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Hub\DeviceMetrics;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Tables\Hubs\Model as Hub;
 
@@ -45,7 +46,7 @@ $servers = $this->devices->serversOf($hub);
                     <tr>
                         <td class="signageDotCell"><?= Signage::serverDot($server) ?></td>
                         <td data-table-subject><a class="ajax" href="<?= $e($this->link('server', (int) $server->id)) ?>" data-focus-id="hub-server-<?= (int) $server->id ?>"><?= $e($server->name) ?></a></td>
-                        <td><?= $e($server->vpnAddress ?: '—') ?></td>
+                        <td><?= $e(DeviceMetrics::vpnAddress($server->reported)) ?></td>
                         <td><?= $server->activeVersion !== null ? 'v' . (int) $server->activeVersion->number : '—' ?></td>
                         <td><?= count($this->devices->playersOf($server)) ?></td>
                     </tr>

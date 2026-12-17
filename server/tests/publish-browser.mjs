@@ -233,11 +233,22 @@ try {
     await p.evaluate(()=>window.scrollTo(0,0));
     const retry = p.getByRole('button',{name:'Retry saved v9'});
     assert.deepEqual(await retry.evaluate(el=>[el.dataset.on_click,el.dataset.number,el.dataset.server_id]),['retryPublication','9','1']);
-    for(const state of ['expired','cancelled','pending','busy','updating','queued','done','missing']){
+    for(const state of ['ready','expired','cancelled','pending','busy','updating','queued','done','missing']){
         await p.evaluate(dark=>document.documentElement.dataset.mode=dark?'dark':'light',state==='updating');
         await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states[state]);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await p.waitForTimeout(360);
+        const activate=p.locator('.signageFlow li:nth-child(2) [data-on_click=activatePublication]');
+        assert.equal(await activate.count(),state==='ready'?1:0);
+        if(state==='ready'){
+            assert.equal(await activate.innerText(),'Activate v9');
+            assert.equal(await activate.evaluate(b=>b.closest('li').dataset.state),'warning');
+            await activate.evaluate(b=>b.onclick=()=>window.activated=[b.dataset.number,b.dataset.server_id]);
+            if(width<1000) await activate.tap(); else await activate.click();
+            assert.deepEqual(await p.evaluate(()=>window.activated),['9','1']);
+            await p.mouse.move(1,1);
+            assert.equal(await p.getByRole('button',{name:'Publish all on this SERVER'}).count(),1);
+        }
         if(state==='cancelled'){
             assert.equal(await p.locator('[data-awaiting-approval]').count(),0);
             await retry.scrollIntoViewIfNeeded();

@@ -29,16 +29,16 @@ final class Operator
     }
 
     /** The server is to fetch `$version`; with auto-activate it plays it as soon as it is checked. */
-    public static function deliver(Model $server, Version $version): ?string
+    public static function deliver(Model $server, Version $version, bool $stageOnly = false): ?string
     {
         if ($version->relationId('server') !== (int) $server->id) {
             return 'This version is not one of this SERVER.';
         }
-        if ($error = PublicationApproval::request($server,$version,(bool)$server->autoActivate)) return $error;
+        $play = !$stageOnly && $server->autoActivate;
+        if ($error = PublicationApproval::request($server, $version, $play)) return $error;
         $server->deliverVersion = $version;
-        if ($server->autoActivate) {
-            $server->activateVersion = $version;
-        }
+        // A delivery must never inherit an earlier request to start playback.
+        $server->activateVersion = $play ? $version : null;
         return null;
     }
 
@@ -114,12 +114,6 @@ final class Operator
                 return null;
             case 'autoActivate':
                 $server->autoActivate = $value === '1';
-                return null;
-            case 'vpnAddress':
-                if ($value !== '' && filter_var($value, FILTER_VALIDATE_IP) === false) {
-                    return 'The VPN address must be an IP address, e.g. 10.8.0.12.';
-                }
-                $server->vpnAddress = $value;
                 return null;
             case 'notes':
                 $server->notes = new Text($value);

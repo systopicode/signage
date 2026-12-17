@@ -268,26 +268,45 @@ if ($mayOperate && $server->contentOnly && !$canPair) {
 } ?>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
     <summary><h2>SERVER settings</h2></summary>
-    <main class="fieldGrid is-stack">
-        <div class="cmsBoxSplit">
-        <?php if (!$canPair) { ?><?= Field::text('SERVER name', 'name', $server->name) ?><?php } ?>
-        <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
-        <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
-        </div>
-        <?php if ($server->contentOnly) { ?>
-            <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove from CMS deletes this entry.</p>
-        <?php } ?>
-        <?= Field::textarea('Notes', 'notes', $server->notes, 'signageNotes') ?>
-        <?php if ($settings) { ?>
-            <form class="fieldGrid is-stack" method="put" action="configureServer" data-signal>
-                <?php $settingFields('Save SERVER name'); ?>
-                <label class="field"><span>Device name in SERVER Config</span>
-                    <input name="name" maxlength="80" value="<?= $e($settings['name']) ?>">
-                </label>
-                <div class="cmsBoxActions is-start"><?php $settingButton('Save device name'); ?></div>
-            </form>
-        <?php } ?>
-        <?php if ($mayOperate && $server->contentOnly && !$canPair) include __DIR__.'/usb.tpl.php'; ?>
+    <main class="cmsBoxSplit">
+        <section class="widget">
+            <header><h3>CMS settings</h3></header>
+            <main class="fieldGrid is-stack">
+                <?php if (!$canPair) { ?>
+                    <?= Field::text('Display name in CMS', 'name', $server->name) ?>
+                <?php } ?>
+                <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
+            </main>
+        </section>
+        <section class="widget">
+            <header><h3>Device settings</h3></header>
+            <main class="fieldGrid is-stack">
+                <?php $deviceId = DeviceMetrics::deviceId($report); ?>
+                <div class="cmsBoxSplit">
+                    <?= Field::readonly('Device ID', $deviceId ? 'fluxo-'.$deviceId : 'Not reported') ?>
+                    <?= Field::readonly('VPN address', DeviceMetrics::vpnAddress($report)) ?>
+                </div>
+                <?php if ($settings) { ?>
+                    <form class="fieldGrid is-stack" method="put" action="configureServer" data-signal>
+                        <?php $settingFields('Save SERVER name'); ?>
+                        <label class="field"><span>Device name</span>
+                            <input name="name" maxlength="80" value="<?= $e($settings['name']) ?>">
+                            <?php if ($deviceId) { ?><small>Renaming keeps the address fluxo-<?= $e($deviceId) ?>.local.</small><?php } ?>
+                        </label>
+                        <div class="cmsBoxActions is-start"><?php $settingButton('Save device name'); ?></div>
+                    </form>
+                <?php } elseif ($server->contentOnly) { ?>
+                    <?= Field::readonly('Device name', $report['remoteControl']['settings']['name'] ?? 'Not reported') ?>
+                    <?php if ($mayOperate && !$canPair) { ?>
+                        <small class="tagsHint"><?= !$online ? 'Connect the SERVER to change device settings.'
+                            : (!$control || $disabled ? 'Enable remote control in SERVER Config to manage device settings.'
+                            : (!$approvals ? 'Set up approvals in Sign-in &amp; Security to change device settings.'
+                            : 'This SERVER has not reported its device settings yet.')) ?></small>
+                    <?php } ?>
+                <?php } ?>
+                <?php if ($mayOperate && $server->contentOnly && !$canPair) include __DIR__.'/usb.tpl.php'; ?>
+            </main>
+        </section>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"
@@ -299,9 +318,9 @@ if ($mayOperate && $server->contentOnly && !$canPair) {
     <summary><h2>Versions</h2></summary>
     <main class="fieldGrid is-stack">
         <?php if ($mayOperate) { ?>
-            <?= Field::select('Playback after Deliver', 'autoActivate', $server->autoActivate ? '1' : '0',
+            <?= Field::select('Playback after verification', 'autoActivate', $server->autoActivate ? '1' : '0',
                 ['0' => 'Wait for Activate', '1' => 'Play after verification'], '',
-                'Applies only to Deliver. Publish all always starts playback after verification.') ?>
+                'Applies to Publish all and Deliver. With Wait for Activate, the current version keeps playing until you select Activate in the SERVER step.') ?>
         <?php } ?>
         <?php if ($server->contentOnly) { ?>
             <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the SERVER downloads and checks the files it needs.</p>

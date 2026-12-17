@@ -44,7 +44,7 @@ $server->name='Museum';
 $server->key='fixture-key';
 $readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'380 / 4096 MiB','uptime'=>'0 d 4 h 27 min','usb'=>'Hub, Input'],
     'disk'=>['total'=>32<<30,'used'=>30<<30,'free'=>1<<30]];
-$report += ['softwareVersion'=>'0.1.72','active'=>10] + $readings;
+$report += ['softwareVersion'=>'0.1.72','active'=>10,'vpnAddress'=>'10.26.5.12'] + $readings;
 $readings += ['softwareVersion'=>'0.1.21','softwarePackage'=>'DEB'];
 $player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,'pointer_visible'=>false,
     'display_modes'=>array_merge($modes, [

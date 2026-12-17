@@ -12,6 +12,7 @@ from fluxo.server_config import ServerConfig
 
 def main():
     with tempfile.TemporaryDirectory() as work:
+        subprocess.check_call(["php", str(Path(__file__).with_suffix(".php")), sys.argv[1], str(Path(work) / "rollout"), "rollout"])
         grant, orders, public = json.loads(subprocess.check_output(
             ["php", str(Path(__file__).with_suffix(".php")), sys.argv[1], str(Path(work) / "cms"), "usb"]))
         approval.PUBLIC = Path(work)/"approval.pub"

@@ -241,6 +241,10 @@ final class Endpoint
         if (($fields['contentOnly'] ?? false) && isset($report['usbInputs'])) {
             $fields['usbInputs'] = Maintenance::usbInputs($report['usbInputs'], 'SERVER');
         }
+        if (($fields['contentOnly'] ?? false) && is_string($report['vpnAddress'] ?? null)
+            && ($report['vpnAddress'] === '' || filter_var($report['vpnAddress'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4))) {
+            $fields['vpnAddress'] = $report['vpnAddress'];
+        }
         $fields += DeviceMetrics::validated($report);
         if (is_array($report['transfer'] ?? null)) {
             $fields['transfer'] = array_filter($report['transfer'], 'is_int');

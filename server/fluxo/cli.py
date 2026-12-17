@@ -644,6 +644,7 @@ def write_device_status(_args):
     if assignment.enabled():
         report["factory_assigned"] = True
     report.update(device_id=site.device_id, player_lan=site.lan, player_network=site.lan_address,
+                  vpn_address=site.vpn_address if site.vpn_enabled else "",
                   wireguard=diagnostics.wireguard_state(site, now),
                   integrity=release.boot_integrity(),
                   overview=device_metrics.overview(), temperatureC=device_metrics.temperature_c(), storage=device_metrics.storage(host.DATA),

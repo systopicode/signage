@@ -74,7 +74,6 @@ final class PublicationApproval
         try {
             $body = self::current($server);
             if (!$body) return 'expired';
-            if (json_decode($body,true,8,JSON_THROW_ON_ERROR)['action']==='deliver') return 'delivery';
             return Approval::decision($body);
         } catch (\RuntimeException|\JsonException) {
             return 'unavailable';

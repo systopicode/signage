@@ -163,13 +163,14 @@ def main():
                 instance = agent.Agent(config)
                 batch = {'id': 'a'*64, 'rows': [[int(time.time()*1e6), 'ssh', '192.0.2.1']],
                          'next': 123, 'paired': 456}
-                local = {'integrity': 'changed', 'lan_mode': 'kundennetz'}
+                local = {'integrity': 'changed', 'lan_mode': 'kundennetz', 'vpn_address':'10.26.5.12'}
                 with (patch.object(instance.security_log, 'pending', return_value=batch),
                       patch.object(instance.security_log, 'ACK', path/'receipt'),
                       patch.object(instance, 'local_status', return_value=local)):
                     instance.report()
                     assert reports[-1]['projectFingerprint'] == hashlib.sha256(public[-32:]).hexdigest()
                     assert reports[-1]['integrity'] == 'changed'
+                    assert reports[-1]['vpnAddress'] == '10.26.5.12'
                     assert reports[-1]['denials'] == {'id': batch['id'], 'rows': batch['rows']}
                     assert not (path/'receipt').exists()
                     instructions['denialsAck'] = batch['id']

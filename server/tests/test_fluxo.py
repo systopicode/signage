@@ -319,7 +319,7 @@ class WireGuardSetupTest(unittest.TestCase):
         ])
 
     def test_device_status_requires_recent_handshake_and_wan_route(self):
-        site = replace(SITE, vpn_public_key="fixture")
+        site = replace(SITE, vpn_public_key="fixture", vpn_address="10.26.5.12")
         for route, link, handshake, expected in (
             ("eth0", "LOWER_UP", 990, "connected"), ("eth0", "LOWER_UP", 800, "disconnected"),
             ("eth1", "LOWER_UP", 990, "disconnected"), ("eth0", "NO-CARRIER", 990, "disconnected"),
@@ -342,7 +342,7 @@ class WireGuardSetupTest(unittest.TestCase):
                 cli.write_device_status(None)
                 self.assertEqual(json.loads(write.call_args.args[1]),
                     {"device_id": SITE.device_id, "player_lan": SITE.lan, "player_network": SITE.lan_address,
-                     "wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
+                     "vpn_address": "10.26.5.12", "wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
                                   "integrity": "unchanged", "temperatureC": 47, "overview": {"usb": "Input"}, "storage": {"total": 1024, "used": 480, "free": 512},
                                   "player_contacts": [], "player_admin": [], "lan_devices": [],
                                   "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})

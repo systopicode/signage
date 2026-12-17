@@ -114,22 +114,27 @@ final class Publication
                 \message::info("The current content is already active on the SERVER (v$number).");
                 return;
             }
-            if ($requested === $number && !\Systopic\Signage\Hub\PublicationApproval::required($server)) {
+            if ($server->autoActivate && $requested === $number && !\Systopic\Signage\Hub\PublicationApproval::required($server)) {
                 \message::info("v$number is already queued. The SERVER checks and activates it when ready.");
                 return;
             }
-            $problem = ServerOperator::activate($server, $version);
+            $problem = ServerOperator::deliver($server, $version);
             if ($problem !== null) {
                 throw new \RuntimeException($problem);
             }
             Activity::prepare($scope);
-            $event = EventOperator::create('activate', "Requested activation of v$number", $server, null, $actor);
+            $play = $server->autoActivate;
+            $event = EventOperator::create($play ? 'activate' : 'deliver',
+                $play ? "Requested activation of v$number" : "Requested delivery of v$number for manual activation",
+                $server, null, $actor);
             $scope->save($server, $event);
             if (\Systopic\Signage\Hub\PublicationApproval::required($server)) {
-                \message::info("Confirm v$number with your passkey within two minutes to publish to all assigned screens.");
+                \message::info($play ? "Confirm v$number with your passkey within two minutes to publish to all assigned screens."
+                    : "Confirm delivery of v$number with your passkey. Select Activate after the SERVER verifies it.");
                 return;
             }
-            \message::info("v$number is queued. The SERVER checks and activates it when ready.");
+            \message::info($play ? "v$number is queued. The SERVER checks and activates it when ready."
+                : "v$number is queued. Select Activate after the SERVER verifies it.");
         } : null;
         $builder = Builder::forProject($scope, (string) \http::$siteUrl);
         $notesOf = static fn(Builder $b): string => implode('<br>', array_map(static fn(string $n): string => htmlspecialchars($n, ENT_QUOTES), $b->notes));

@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+use Systopic\Signage\Gui\ServerState;
+use Systopic\Signage\Hub\Endpoint;
+use Systopic\Signage\Tables\Servers\Operator;
+use Systopic\Signage\Tables\Versions\Model as Version;
 use Systopic\Signage\Hub\Intake;
 use Systopic\System\Auth\ApprovalPolicy;
 use Systopic\Signage\Hub\Maintenance;
@@ -38,7 +42,8 @@ $public=bin2hex(sodium_crypto_sign_publickey($pair));
 file_put_contents($dir.'/sign.key',sodium_crypto_sign_secretkey($pair));
 file_put_contents($dir.'/public.key',$public);
 file_put_contents($dir.'/url','https://fixture.invalid/fluxo-approvals/');
-file_put_contents($dir.'/rights.json',json_encode([5=>array_merge(Maintenance::ACTIONS, ['signage.manage'])]));
+file_put_contents($dir.'/rights.json',json_encode([5=>($argv[3] ?? '') === 'rollout'
+    ? ['deliver','publish'] : array_merge(Maintenance::ACTIONS, ['signage.manage'])]));
 $store=new \Systopic\System\Approvals\Authority($dir);
 $store->initializeTrust();
 $device=$store->enroll(5,'test','test','test','test');
@@ -60,6 +65,46 @@ if (ApprovalPolicy::browserOnly($turn,null) || ApprovalPolicy::browserOnly($turn
     throw new RuntimeException('Browser-only scope widened');
 }
 $server = Server::withId(7);
+if (($argv[3] ?? '') === 'rollout') {
+    $server->key = Operator::newKey();
+    $server->name = 'Test SERVER';
+    $state = new ServerState($server);
+    $report = static function (array $held, int $active) use ($server): void {
+        Intake::take($server, ['contentOnly'=>true, 'versions'=>$held, 'active'=>$active],
+            static fn(int $v) => null, [], [], new DateTimeImmutable);
+    };
+    $report([8], 8);
+    $version = Version::withId(9);
+    $version->server = $server;
+    $version->number = 9;
+    $version->manifestHash = hash('sha256','test');
+    $confirm = static function (?string $error, bool $play) use ($server,$store,$device,$state): void {
+        if ($error !== null) throw new RuntimeException($error);
+        $before = Endpoint::instructions($server);
+        $pending = $store->listFor(5,$device)['requests'];
+        if ($before['deliver'] || $before['activate'] || count($pending)!==1 || $state->progress()['status']!=='pending')
+            throw new RuntimeException('Expected a pending request and no unsigned instructions.');
+        $store->decide(5,$device,'sign',$pending[0]['id']);
+        $after = Endpoint::instructions($server);
+        if (!$after['publicationApproval'] || $after['deliver']['version'] !== 9 || $after['activate'] !== ($play ? 9 : null))
+            throw new RuntimeException('Incorrect signed delivery or activation.');
+    };
+    Operator::assign($server, 'autoActivate', '0', []);
+    $server->activateVersion = Version::withId(8);
+    $confirm(Operator::deliver($server,$version), false);
+    Operator::assign($server, 'autoActivate', '1', []);
+    $confirm(Operator::deliver($server,$version,stageOnly:true), false);
+    $report([8,9], 8);
+    if (!$state->progress()['canActivate'] || Endpoint::instructions($server)['activate'] !== null)
+        throw new RuntimeException('Expected verified version on hold.');
+    $confirm(Operator::activate($server,$version), true);
+    $report([9], 9);
+    if ($state->progress()['pending']) throw new RuntimeException('Activation not reflected.');
+    $report([8], 8);
+    $confirm(Operator::deliver($server,$version), true);
+    echo "PASS signed manual delivery, retry after policy change, activation and automatic playback\n";
+    exit;
+}
 $player = Player::withId(8);
 $player->server = $server;
 $player->key = 'island3';

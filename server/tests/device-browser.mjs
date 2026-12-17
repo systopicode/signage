@@ -409,6 +409,12 @@ try {
     const settings=root.locator('[data-advanced_group=server-settings]');
     assert.equal(await settings.locator('[data-field=autoActivate]').count(),0);
     assert(!/Content delivery/.test(await settings.innerText()));
+    assert.deepEqual(await settings.locator('section.widget > header h3').allTextContents(),['CMS settings','Device settings']);
+    assert.equal(await settings.locator('textarea,[data-field=vpnAddress]').count(),0);
+    assert.equal(await settings.locator('[data-field=name]').inputValue(),'Museum');
+    assert(await settings.locator('[data-field=hub]').isVisible());
+    assert(await settings.locator('input[readonly][value="10.26.5.12"]').isVisible());
+    assert(await settings.locator('input[readonly][value="fluxo-1001"]').isVisible());
     await settings.screenshot({path:out+'/serverSettings'+width+'.png'});
     const versions=root.locator('[data-advanced_group=versions]');
     const policy=versions.locator('select[data-field=autoActivate]');
@@ -417,7 +423,7 @@ try {
     await policy.selectOption('1');
     assert.equal(await policy.inputValue(),'1');
     await versions.screenshot({path:out+'/versionsPolicy'+width+'.png'});
-    await morph('server','[data-advanced_group=server-settings] textarea');
+    await morph('server','[data-advanced_group=server-settings] [data-field=name]');
     assert.deepEqual(await states(),['server-settings','versions','server-terminal','activity']);
     await render('several');
     const connection=root.locator('.signageRemote');
@@ -452,7 +458,9 @@ try {
         for(const [key,value] of Object.entries(data))assert.equal(actual[key],value);
     };
     await configOrder('End extended maintenance',{});
+    await settings.screenshot({path:out+'/deviceSettings'+width+'.png'});
     await configOrder('Save SERVER name',{name:'Test SERVER'});
+    assert.equal(await settings.locator('[data-field=name]').inputValue(),'Museum');
     await toggle('server-network');
     const network=root.locator('[data-advanced_group=server-network]');
     await configOrder('Save feed',{name:'news',url:'https://news.example.org/feed.json',minutes:'15'});

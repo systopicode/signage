@@ -22,7 +22,10 @@ if ($usbRows !== null) { ?>
         <?php } ?>
     </div>
 <?php } elseif (!$remotePlayer || ($seen['softwarePackage'] ?? null) === 'DEB') { ?>
-    <small class="tagsHint">USB input permissions unavailable. Check USBGuard and remote USB setup on this <?= $remotePlayer ? 'PLAYER' : 'SERVER' ?>.</small>
+    <div class="field"><span>USB input devices</span>
+        <div>Unavailable</div>
+        <small>Check USBGuard and the USB input service on this <?= $remotePlayer ? 'PLAYER' : 'SERVER' ?>.</small>
+    </div>
 <?php } ?>
 <?php if ($usbResult) { ?>
     <?php if ($usbResult['state'] === 'pending') { ?>

@@ -40,7 +40,13 @@ final class Field
     {
         $steps = [$page, ['cube', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
         $action = '';
-        if ($state['retry'] && $mayOperate) {
+        if (!empty($state['canActivate']) && $mayOperate) {
+            $number = (int) $state['next'];
+            $action = '<div class="signageRetry"><button type="button" class="button submit" data-cms-action'
+                .' data-on_click="activatePublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'
+                .'<i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v'.$number.'</span></button>'
+                .'<small>Starts playback on all assigned PLAYERS.</small></div>';
+        } elseif ($state['retry'] && $mayOperate) {
             $number = (int) $state['next'];
             $action = '<div class="signageRetry"><button type="button" class="button submit" data-cms-action'
                 .' data-on_click="retryPublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'

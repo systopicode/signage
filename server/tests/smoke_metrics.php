@@ -20,6 +20,15 @@ $filter = new ReflectionMethod(Endpoint::class, 'reportFields');
 $take = static fn(array $report) => Intake::take(
     $server, $filter->invoke(null, $report), static fn(int $version) => null, [$player], [], new DateTimeImmutable
 );
+foreach (['10.26.5.12'=>'10.26.5.12', ''=>'Not configured', 'tunnel.example'=>'Not reported',
+          '10.26.5.12/32'=>'Not reported', '256.0.0.1'=>'Not reported'] as $address=>$expected) {
+    $take(['contentOnly'=>true,'vpnAddress'=>$address]);
+    if (DeviceMetrics::vpnAddress($server->reported) !== $expected) throw new RuntimeException('VPN address');
+}
+$take(['vpnAddress'=>'10.26.5.12']);
+if (isset($server->reported['vpnAddress'])) throw new RuntimeException('Unexpected VPN source');
+if (\Systopic\Signage\Tables\Servers\Operator::assign($server, 'vpnAddress','10.26.5.13',[])===null)
+    throw new RuntimeException('VPN address must be read only');
 $discovery = ['contentOnly' => true, 'managedPlayers' => [],
     'playerHints' => ['fluxo-1002', 'fluxo-1002', '<script>', '172.27.73.76', ['key' => 'fake']]];
 $take($discovery + ['factoryAssigned' => true]);
