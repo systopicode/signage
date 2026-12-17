@@ -71,6 +71,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <section class="widget">
     <header><h2>SERVER status</h2></header>
     <main class="fieldGrid is-stack">
+        <?= Field::connection($statusClass, $status) ?>
         <?= Field::deviceMetrics($server->reported, $statusClass === 'is-online') ?>
         <?php if ($server->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($server->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($server->lastSeen)) ?></time></div>

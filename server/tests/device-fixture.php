@@ -57,7 +57,15 @@ $lastSeen = $player->lastSeen;
 $player->lastSeen = new DateTimeImmutable('-5 minutes');
 $views['offlinePlayer'] = $panel->render('player');
 $views['offlineList'] = $panel->render('server');
+$player->lastSeen = null;
+$views['unseenPlayer'] = $panel->render('player');
 $player->lastSeen = $lastSeen;
+$serverLastSeen = $server->lastSeen;
+$server->lastSeen = new DateTimeImmutable('-5 minutes');
+$views['offlineServer'] = $panel->render('server');
+$server->lastSeen = null;
+$views['unseenServer'] = $panel->render('server');
+$server->lastSeen = $serverLastSeen;
 $lastReport = $player->report;
 $player->report = new Text(json_encode(['temperatureC'=>40, 'overview'=>['memory'=>'3206 / 3911 MiB'],
     'disk'=>['total'=>30406438912, 'used'=>3331956736, 'free'=>26728275968]] + $player->reported));

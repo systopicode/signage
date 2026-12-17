@@ -55,9 +55,20 @@ try {
         await p.waitForTimeout(60);
     };
     const states=()=>p.locator('details[data-advanced_group][open]').evaluateAll(els=>els.map(el=>el.dataset.advanced_group));
+    const checkConnection=async (tone,icon,label)=>{
+        const summary=root.locator('.signageMetrics').locator('xpath=ancestor::section[1]');
+        const field=summary.getByText('Connection',{exact:true}).locator('..');
+        const reading=field.locator('.signageReading.is-'+tone);
+        assert.equal(await reading.count(),1);
+        assert.match(await reading.innerText(),label);
+        assert(await reading.locator('.cmsIcon-'+icon).isVisible());
+        assert.equal(await field.locator('.signageDot').count(),0);
+        assert.equal(await root.locator('.signageState .signageDot').first().getAttribute('aria-label'),await reading.innerText());
+    };
     await p.evaluate(w=>document.documentElement.dataset.mode=w===820?'dark':'light',width);
     for(const device of ['server','locked']){
         await render(device);
+        await checkConnection('success','circle-check',/^Online$/);
         const metrics=root.locator('.signageMetrics .signageReading');
         assert.equal(await metrics.count(),4);
         const versions=await root.locator('.signageMetrics').innerText();
@@ -96,7 +107,14 @@ try {
     await healthy.locator('xpath=ancestor::section[1]').screenshot({path:out+'/healthy-player'+width+'.png'});
     await render('offlineList');
     assert.equal(await root.locator('.signageHealth .cmsIcon-clock').count(),3);
+    await render('offlineServer');
+    await checkConnection('error','circle-exclamation',/^Offline since .+/);
+    for(const device of ['unseenPlayer','unseenServer']){
+        await render(device);
+        await checkConnection('warning','clock',/^Never seen$/);
+    }
     await render('offlinePlayer');
+    await checkConnection('error','circle-exclamation',/^Offline since .+/);
     const history=root.locator('.signageMetrics');
     assert.equal(await history.locator('.cmsIcon-clock').count(),3);
     assert.equal(await history.locator('.is-error').count(),2);

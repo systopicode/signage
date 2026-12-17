@@ -131,6 +131,17 @@ final class Field
         return self::e($data['softwareVersion'] . (isset($data['softwarePackage']) ? ' · ' . $data['softwarePackage'] : ''));
     }
 
+    public static function connection(string $statusClass, string $status): string
+    {
+        [$level, $icon] = match ($statusClass) {
+            'is-online' => ['success', 'circle-check'],
+            'is-offline' => ['error', 'circle-exclamation'],
+            default => ['warning', 'clock'],
+        };
+        return '<div class="field"><span>Connection</span><div>'
+            . self::indicator(self::e($status), $level, $icon) . '</div></div>';
+    }
+
     private static function reading(string $text, ?string $level, bool $online, bool $compact = false): string
     {
         if (!$level) return $text;
@@ -140,8 +151,13 @@ final class Field
             default => ['circle-check', ''],
         };
         if (!$online) $icon = 'clock';
-        $hint = $label && $compact ? ' title="'.$label.'" aria-label="'.$label.'"' : ' aria-hidden="true"';
         if ($label && !$compact) $text .= ' · '.$label;
+        return self::indicator($text, $level, $icon, $compact ? $label : '');
+    }
+
+    private static function indicator(string $text, string $level, string $icon, string $label = ''): string
+    {
+        $hint = $label ? ' title="'.$label.'" aria-label="'.$label.'"' : ' aria-hidden="true"';
         return '<span class="signageReading is-'.$level.'"><i class="cmsIcon cmsIcon-'.$icon.'"'.$hint.'></i>'
             . '<span>'.$text.'</span></span>';
     }

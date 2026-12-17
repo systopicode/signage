@@ -90,7 +90,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     </header>
     <main class="fieldGrid is-stack">
         <p class="cmsHint" role="status"><?= Signage::playbackIcon($playbackClass) ?><strong><?= $e($playbackLabel) ?></strong></p>
-        <div class="field"><span>Connection</span><div><?= Signage::playerDot($player) ?> <?= $e($status) ?></div></div>
+        <?= Field::connection($statusClass, $status) ?>
         <div class="field"><span>Active on SERVER</span><div><?= $serverVersion !== '—' ? $e($serverVersion) : 'Nothing published yet' ?></div></div>
         <div class="field"><span><?= $playbackClass === 'playing' ? 'On screen' : 'Last reported on screen' ?></span>
             <div><?= $e($reportedPage ?? 'No playback reported') ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
