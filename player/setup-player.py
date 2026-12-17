@@ -413,6 +413,28 @@ def check_site_import(apk, host, digest, button, project_key):
         raise ValueError("Invalid Player APK.") from exc
 
 
+def check_installed_site(adb, host, digest, project_key):
+    """Apply the same project and HTTPS checks when resuming managed setup."""
+    packages = run(*adb, "shell", "pm", "list", "packages", PACKAGE).decode().splitlines()
+    if any(not line.startswith("package:") for line in packages):
+        raise ValueError("Android did not confirm the installed packages. Check the device connection.")
+    if "package:" + PACKAGE not in packages:
+        return
+    paths = run(*adb, "shell", "pm", "path", PACKAGE).decode().splitlines()
+    if len(paths) != 1 or not paths[0].startswith("package:/"):
+        raise ValueError("Cannot verify the installed PLAYER. Check the existing installation first.")
+    with tempfile.TemporaryDirectory(prefix="fluxo-installed-") as work:
+        installed = Path(work) / "installed.apk"
+        run(*adb, "pull", paths[0][len("package:"):], str(installed))
+        if hashlib.sha256(installed.read_bytes()).hexdigest() == RELEASE_HASHES[UNIVERSAL]:
+            return
+        try:
+            check_site_import(installed, host, digest, False, project_key)
+        except ValueError as exc:
+            raise ValueError("The installed PLAYER does not match this project and SERVER. "
+                             "Check the device assignment before continuing. Nothing was installed.") from exc
+
+
 def find_adb():
     if sys.platform == "win32":
         default = Path(os.environ["LOCALAPPDATA"]) / "Android" / "Sdk"
@@ -619,7 +641,9 @@ def main():
             return choose("Approved SHA-256 for the new APK")
     adb = (args.adb, "-s", serial)
     with verified_apk(apk, expected_sha256, reapprove=reapprove) as (snapshot, expected_sha256):
-        check_site_import(snapshot, urlsplit(status_url).hostname, ca_hash, args.r1_cert_button, project_key)
+        site_host = urlsplit(status_url).hostname
+        check_site_import(snapshot, site_host, ca_hash, args.r1_cert_button, project_key)
+        check_installed_site(adb, site_host, ca_hash, project_key)
         save_preferences(preferences, {"server": server, "ssh_config": config, "status_url": status_url,
                                        "apk": apk_path, "apk_sha256": expected_sha256})
         print(f"Verified and installing {apk.name} on {serial}.", flush=True)

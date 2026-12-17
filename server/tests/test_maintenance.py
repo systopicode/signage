@@ -151,6 +151,32 @@ class MaintenanceTest(unittest.TestCase):
             setup.verify_handover(status_url, None, address)
             verify.assert_called_once_with(status_url, None, address, report)
 
+    def test_repeated_android_setup_checks_the_installed_project_before_install(self):
+        setup = load("setup_player", PLAYER / "setup-player.py")
+        host, digest, key = "fluxo-1001.local", "a"*64, "b"*64
+        adb = ("adb", "-s", "fixture")
+        for old_host, old_digest, old_key in [(host, digest, key), (host, digest, "c"*64),
+                                               (host, "c"*64, key), ("fluxo-1003.local", digest, key)]:
+            def read(*cmd):
+                if "list" in cmd:
+                    return ("package:" + setup.PACKAGE).encode()
+                if "path" in cmd:
+                    return b"package:/data/app/base.apk"
+                self.assertIn("pull", cmd)
+                with zipfile.ZipFile(cmd[-1], "w") as archive:
+                    archive.writestr("assets/approval-key.txt", old_key)
+                    archive.writestr("assets/site-import.txt", old_host + " " + old_digest)
+            with self.subTest(old_host=old_host, old_key=old_key, old_digest=old_digest), \
+                    patch.object(setup, "run", side_effect=read):
+                if (old_host, old_digest, old_key) == (host, digest, key):
+                    setup.check_installed_site(adb, host, digest, key)
+                else:
+                    with self.assertRaisesRegex(ValueError, "Nothing was installed"):
+                        setup.check_installed_site(adb, host, digest, key)
+        for replies in ([b"Error"], [("package:" + setup.PACKAGE).encode(), b""]):
+            with patch.object(setup, "run", side_effect=replies), self.assertRaises(ValueError):
+                setup.check_installed_site(adb, host, digest, key)
+
     def test_second_player_reuses_the_approved_apk_and_registers_in_one_ssh_call(self):
         setup = load("setup_player", PLAYER / "setup-player.py")
         with tempfile.TemporaryDirectory() as work:
@@ -178,7 +204,8 @@ class MaintenanceTest(unittest.TestCase):
                     patch.object(setup, "office_ca", return_value=(None, None)), \
                     patch.object(setup, "profile", return_value=("profile", "a" * 64, "fixture-code")) as profile, \
                     patch.object(setup, "install_profile"), patch.object(setup, "subprocess") as transport, \
-                    patch.object(setup, "run", return_value=b"systems.fluxo.player/admin DeviceOwner") as adb, \
+                    patch.object(setup, "run", side_effect=lambda *cmd: b"" if "packages" in cmd else
+                                 b"systems.fluxo.player/admin DeviceOwner") as adb, \
                     patch.object(setup, "wait_for_player_report"), patch.object(setup, "verify_settings") as verify, \
                     patch.object(setup, "open_status") as browser, patch.object(setup, "choose") as ask:
                 with patch.object(setup, "read_remote", side_effect=['{"lan_mode":"isoliert","player_settings_port":8443}', "a"*64]):
@@ -191,7 +218,8 @@ class MaintenanceTest(unittest.TestCase):
                     setup.main()
             ask.assert_not_called()
             self.assertEqual(profile.call_args.args[-4:], ("fluxo-1001", hashlib.sha256(b"fixture certificate").hexdigest(), False, b"fixture certificate"))
-            self.assertIn("install", adb.call_args_list[0].args)
+            self.assertIn("packages", adb.call_args_list[0].args)
+            self.assertIn("install", adb.call_args_list[1].args)
             transport.run.assert_called_once()
             self.assertIn("register-player 172.27.73.195", transport.run.call_args.args[0][-1])
             self.assertIn("systemctl start fluxo-status.service", transport.run.call_args.args[0][-1])

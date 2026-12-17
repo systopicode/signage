@@ -110,6 +110,8 @@ das lokale Serverpaket übertragen und den Fluxo-Assistenten starten.
 Die IP des SERVER einsetzen. Für Windows ist auch der OpenSSH-Client
 erforderlich.
 
+Unter Windows auf frischem Debian mit `server\setup.cmd install NANOPI_IP` fortsetzen, unter macOS und Ubuntu mit `sh server/setup.sh install NANOPI_IP`. Beide Einstiege prüfen denselben Projektschlüssel.
+
 Mit diesem Befehl kannst du nach einem Verbindungsfehler an der
 Einrichtung weiterarbeiten. Das bereits geschriebene Debian bleibt auf dem Gerät.
 

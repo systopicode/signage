@@ -44,9 +44,9 @@ echo https://apps.microsoft.com/detail/9nblggh4nns1
 exit /b 1
 
 :run_launcher
-py -3 "%~dp0setup-host.py" setup %*
+py -3 "%~dp0setup-host.py" --guided %*
 exit /b %errorlevel%
 
 :run_python
-"%FLUXO_PYTHON%" "%~dp0setup-host.py" setup %*
+"%FLUXO_PYTHON%" "%~dp0setup-host.py" --guided %*
 exit /b %errorlevel%

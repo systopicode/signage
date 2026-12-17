@@ -16,6 +16,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Entry(unittest.TestCase):
+    def test_guided_launchers_share_resume_and_flash_dispatch(self):
+        for launcher in ("setup.sh", "setup.cmd"):
+            invocations = [line for line in (ROOT / "server" / launcher).read_text().splitlines()
+                           if "setup-host.py" in line]
+            self.assertTrue(invocations)
+            self.assertTrue(all("--guided" in line for line in invocations))
+        for args in ([], ["install"], ["install", "192.0.2.3"]):
+            with patch.object(setup.sys, "argv", ["setup-host.py", "--guided", *args]), \
+                    patch.object(setup, "install") as resume, patch.object(setup, "setup") as flash:
+                setup.main()
+                if args:
+                    flash.assert_not_called()
+                    resume.assert_called_once()
+                    self.assertEqual(resume.call_args.args[0].address, args[1] if len(args)>1 else None)
+                else:
+                    resume.assert_not_called()
+                    flash.assert_called_once()
+
     def test_project_before_flash_and_no_second_prompt(self):
         with tempfile.TemporaryDirectory() as work, patch.object(setup, "download_firmware") as download, \
                 patch.object(setup, "extract_firmware"), patch.object(setup, "rockchip_tool"), \

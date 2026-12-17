@@ -651,7 +651,12 @@ def main():
     trust.add_argument("--ssh-config", type=Path)
     packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")
     packaging.add_argument("archive", type=Path)
-    args = parser.parse_args()
+    argv = sys.argv[1:]
+    if argv[:1] == ["--guided"]:
+        argv = argv[1:]
+        if argv[:1] != ["install"]:
+            argv.insert(0, "setup")
+    args = parser.parse_args(argv)
     if args.command == "update":
         if bool(args.player_apk) != bool(args.player_id):
             upgrade.error("provide both --player-apk and --player-id for a combined update")

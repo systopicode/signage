@@ -8,6 +8,8 @@
 - **Android mit SERVER** – Zuerst den SERVER einrichten. Ab SERVER 0.1.70 hinterlegt der Assistent dabei den geprüften öffentlichen Projektschlüssel. Eine dafür gebaute und signierte Standort-APK auswählen. Ab 0.1.78 prüft das Setup vor der Installation den Projektschlüssel, den Wiedergabenamen und den Fingerabdruck der HTTPS-Stamm-CA. Alte Standort-APKs ohne diese Angaben neu bauen. Beim Aufruf mit `--apk` die freigegebene SHA-256-Prüfsumme bereithalten. Für den Import per CERT die Importvariante verwenden.
 - **Linux** – Der [PLAYER-Assistent](r1/EINRICHTUNG.md) verwendet die signierte DEB für das unterstützte ARM64-Gerät. Die [CMS-Anbindung](CMS-INTEGRATION.md) setzt eine passende Standortkonfiguration voraus.
 
+Bei erneuter Android-Einrichtung prüft der Assistent auch die installierte Standort-APK gegen Projekt, SERVER-Name und HTTPS-Zertifikat. Bei Abweichung die Zuordnung prüfen. Ein Wechsel von der mitgelieferten Universal-APK ist mit dem bestätigten SERVER möglich.
+
 Bei Updates vorhandene Standortbindung und Signatur beibehalten. Über den SERVER prüft `update-player.py --via` den neuen Projektschlüssel auch gegen den SERVER. Für einen Wechsel von der Universal- zur Standort-APK zuerst den SERVER vorbereiten und den Updateassistenten mit `--via` verwenden. Bei abweichendem Schlüssel die Gerätezuordnung prüfen. Ein Überschreiben des Schlüssels ist im normalen Update nicht vorgesehen.
 
 Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID, die Zugänge in Passbolt und die Prüfung vor der Übergabe. Für die [Einrichtung des PLAYER](r1/EINRICHTUNG.md) mit bereits installiertem Ubuntu im gemeinsamen Menü **1 → 3** wählen.
