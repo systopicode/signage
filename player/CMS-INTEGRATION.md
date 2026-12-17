@@ -108,6 +108,7 @@ gerenderte App-Ausgabe. Das tatsächliche HDMI-Signal wird am Display geprüft.
 Im CMS unter **Remote control** sind **Take screenshot**, **Start demo** und
 **End demo** sichtbar. Die Tasten werden im [freigegebenen Wartungsfenster](../server/REMOTE-MAINTENANCE-SECURITY.md) aktiv.
 Unter **Show CMS maintenance key** den Schlüssel anzeigen und in **Server Config → CMS maintenance** einfügen. Den PLAYER auswählen, mit dem SERVER-Passwort bestätigen und im CMS **Check access** wählen.
+Im integrierten Standardbetrieb signiert der freigegebene Browser Screenshots und Drehungen bei unverändertem **Output mode** direkt. Alle weiteren Aufträge erfordern einen Passkey. Der strenge Modus und externe Freigaben verlangen ihn auch für Screenshot und Drehung.
 Das Ergebnis sieht der anfordernde Administrator direkt im CMS. Die gemeldete Adresse steht unter **Screen**. Mit der neuen
 APK und dem neuen Agenten kommen **Resume playback** und **Reload** hinzu.
 **Player settings → Send saved name to player** überträgt den

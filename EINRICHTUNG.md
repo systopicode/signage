@@ -148,7 +148,7 @@ Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zei
 
 1. Im CMS unter **Signage → Devices** den PLAYER öffnen und unter **Remote control** auf **Show CMS maintenance key** klicken. Alternativ am SERVER unter **CMS maintenance** den gleichen Schlüssel abrufen. Mit Passkey bestätigen und den vollständigen Wert kopieren.
 2. **Server Config** im Standortnetz oder über den Wartungstunnel öffnen. Unter **CMS maintenance** den Schlüssel einfügen, den PLAYER auswählen und mit dem SERVER-Passwort für zehn Minuten freigeben.
-3. Zurück im CMS **Check access** wählen. Unter **Remote control** stehen Screenshot und Demo sowie je nach Gerät Wiedergabe und Neuladen bereit. **Display and interaction** enthält die unterstützten Anzeige- und Scrolloptionen. Jeden Auftrag innerhalb von 40 Sekunden mit Passkey bestätigen.
+3. Zurück im CMS **Check access** wählen. Unter **Remote control** stehen Screenshot und Demo sowie je nach Gerät Wiedergabe und Neuladen bereit. **Display and interaction** enthält die unterstützten Anzeige- und Scrolloptionen. Im integrierten CMS reicht für Screenshots und reine Drehung der freigegebene Browser mit den jeweiligen Rechten. Für die Drehung **Output mode** unverändert lassen. Andere Aufträge innerhalb von 40 Sekunden per Passkey bestätigen. Bei strenger oder externer Freigabe gilt das für jeden Auftrag.
 4. Unter **Server Config → End maintenance** den Zugriff vorzeitig schließen. Für PIN, Zertifikate, Netzwerk und andere lokale Einstellungen weiterhin die jeweilige Geräteoberfläche verwenden.
 
 ## Freigaben und Wartung

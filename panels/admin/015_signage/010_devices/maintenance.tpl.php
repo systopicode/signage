@@ -5,6 +5,7 @@ use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Hub\ScreenshotRoutes;
 use Systopic\System\Auth\Approval;
+use Systopic\System\Auth\ApprovalPolicy;
 
 $remoteOrigin = ScreenshotRoutes::applianceOrigin($server);
 $window = Maintenance::grant($server->reported['maintenanceGrant'] ?? null);
@@ -65,7 +66,15 @@ if (!$remotePlayer && $window && $approvals) {
         <?php if ($remotePlayer) { ?>
             <div data-kind="player" data-object_id="<?= (int)$remotePlayer->id ?>">
                 <?php if ($enabled) { ?>
-                    <p class="tagsHint">Confirm each action with your passkey within 40 seconds. End access in Server Config.</p>
+                    <p class="tagsHint">
+                        <?php if (ApprovalPolicy::allowsBrowserProof()) { ?>
+                            A trusted browser can take screenshots<?= isset($seen['display_rotation']) && $displayModes ? ' and rotate the screen without changing the output mode' : '' ?> directly.
+                            Other actions require a passkey.
+                        <?php } else { ?>
+                            Confirm each action with your passkey.
+                        <?php } ?>
+                        Requests expire after 40 seconds. End access in Server Config.
+                    </p>
                 <?php } ?>
                 <div class="cmsBoxActions is-start">
                     <?php
@@ -77,7 +86,7 @@ if (!$remotePlayer && $window && $approvals) {
                 </div>
                 <?php if ($maintenance !== null) { ?>
                     <p role="status" class="tagsHint"><?= $e(match ($maintenance['state']) {
-                        'pending' => 'Waiting for passkey approval or a response from the PLAYER.',
+                        'pending' => 'Waiting for approval or a response from the PLAYER.',
                         'applied' => isset($maintenance['image']) ? 'Screenshot captured.' : 'The PLAYER applied the change.',
                         'expired' => 'The PLAYER did not confirm the action in time.',
                         default => 'The PLAYER could not apply the change. Check Player Config.',

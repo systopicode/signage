@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Systopic\Signage\Hub\Intake;
+use Systopic\System\Auth\ApprovalPolicy;
 use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Tables\Players\Model as Player;
 use Systopic\Signage\Tables\Servers\Model as Server;
@@ -43,6 +44,21 @@ $store->initializeTrust();
 $device=$store->enroll(5,'test','test','test','test');
 $store->decide(5,'office','approve',$device);
 \Systopic\System\Auth\LocalApprovals::boot(fs::$projectRoot);
+$shot = ['purpose'=>'signage.maintenance','action'=>'screenshot','parameters'=>[]];
+$turn = ['purpose'=>'signage.maintenance','action'=>'display','parameters'=>['mode'=>'auto','rotation'=>'1']];
+foreach (['FLUXO_APPROVAL_STRICT','FLUXO_APPROVAL_ORIGIN'] as $setting) {
+    $old = getenv($setting);
+    putenv($setting.'=1');
+    if (ApprovalPolicy::browserOnly($shot,null) || ApprovalPolicy::browserOnly($turn,'auto')) {
+        throw new RuntimeException('Strict or external approval skipped');
+    }
+    putenv($old===false ? $setting : $setting.'='.$old);
+}
+if (ApprovalPolicy::browserOnly($turn,null) || ApprovalPolicy::browserOnly($turn,'1920x1080:60000')
+    || ApprovalPolicy::browserOnly(['parameters'=>['url'=>'https://example.invalid/']]+$shot,null)
+    || ApprovalPolicy::browserOnly(['purpose'=>'system.action']+$shot,null)) {
+    throw new RuntimeException('Browser-only scope widened');
+}
 $server = Server::withId(7);
 $player = Player::withId(8);
 $player->server = $server;

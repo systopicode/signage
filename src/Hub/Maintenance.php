@@ -107,7 +107,10 @@ final class Maintenance
             $payload = json_encode(['purpose' => 'signage.maintenance', 'actor' => $actor, 'id' => $id, 'server' => (int) $server->id, 'device' => $grant['player'],
                 'target' => hash('sha256', (string) $player->key), 'grant' => $grant['id'], 'action' => $action,
                 'parameters' => (object) $parameters, 'issued' => $now, 'expires' => $expires], JSON_THROW_ON_ERROR);
-            Approval::submit($payload);
+            $reported = $player->reported;
+            $currentMode = $action === 'display' && isset($reported['display_rotation']) && !empty($reported['display_modes'])
+                ? ($reported['preferred_display_mode'] ?? 'auto') : null;
+            Approval::submit($payload, $currentMode);
             self::save($dir, ['id' => $id, 'player' => (int) $player->id, 'actor' => $actor, 'action' => $action,
                 'grant' => $grant['id'], 'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,
                 'order' => ['payload' => base64_encode($payload), 'signature' => bin2hex(sodium_crypto_sign_detached($payload, $secret))]]);
