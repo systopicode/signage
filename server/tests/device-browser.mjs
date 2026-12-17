@@ -127,8 +127,17 @@ try {
     assert(await root.locator('input[value="/insel_03/"]').isVisible());
     assert.equal(await root.locator('[data-operation]:enabled').count(),0);
     assert.equal(await root.locator('[data-on_click=maintenanceKey]').evaluate(b=>b.closest('[data-kind]').dataset.object_id),'7');
-    assert((await p.getByText('open Screenshot locally').getAttribute('href')).endsWith('/config/1003/#screenshot'));
+    const checkPlayerLinks=async ()=>{
+        const remote=root.locator('.signageRemote');
+        assert(!/On site or via the tunnel|local PLAYER link|open Screenshot locally/.test(await remote.innerText()));
+        assert.equal(await remote.locator('a[href*="/config/1003/"]').count(),0);
+    };
+    await checkPlayerLinks();
+    assert.equal(await root.locator('.signageHead a[href*="/config/1003/"]').count(),0);
     await shot('locked');
+    await render('androidPlayer');
+    await checkPlayerLinks();
+    assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/config/1003/'));
     await toggle('player-settings');await toggle('player-display');
     await render('key');
     assert.deepEqual(await states(),['player-settings','player-display']);
@@ -150,6 +159,7 @@ try {
     await root.locator('select[name=rotation]').selectOption('1');
     await shot('routine');
     await render('active');
+    await checkPlayerLinks();
     assert.deepEqual(await states(),['player-display']);
     assert.equal(await root.locator('[data-operation]:enabled').count(),7);
     assert(await root.locator('form[action=maintenanceDisplay] button').isEnabled());
@@ -225,6 +235,7 @@ try {
     assert.deepEqual(await states(),[]);
     assert.equal(await root.locator('details details').count(),0);
     await shot('server');
+    assert(await root.getByText('Use SERVER Config on the local network',{exact:false}).isVisible());
     for(const group of ['server-settings','versions','server-manual','server-terminal','activity'])await toggle(group);
     await render('activeServer');
     assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);

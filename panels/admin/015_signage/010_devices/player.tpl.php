@@ -26,7 +26,8 @@ $published = $active !== null ? ($this->publishedPlayers($server, $active)[(stri
 $publishedNode = $published['node'] ?? null;
 $reportedPage = $this->reportedPage($player, $published);
 [$playbackClass, $playbackLabel] = Signage::playbackStatus($player, isset($publishedNode) ? (int) $publishedNode : null);
-$screenshot = ScreenshotRoutes::forPlayer($player);
+// The DEB serves PLAYER Config only in a local or SSH-forwarded session.
+$screenshot = ($seen['softwarePackage'] ?? null) === 'DEB' ? null : ScreenshotRoutes::forPlayer($player);
 $playerConfig = $screenshot === null ? null : substr($screenshot, 0, -strlen('#screenshot'));
 $origin = ScreenshotRoutes::applianceOrigin($server);
 $actor = Signage::mayOperateDevices() ? Signage::userId() : null;

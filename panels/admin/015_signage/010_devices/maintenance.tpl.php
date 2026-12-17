@@ -143,15 +143,8 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 <?php } ?>
             </div>
         <?php } ?>
-        <p class="tagsHint">
-            <?php if ($remotePlayer && $playerConfig !== null) { ?>
-                On site or via the tunnel, use <a href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener noreferrer">PLAYER Config</a> for all settings or
-                <a href="<?= $e($screenshot) ?>" target="_blank" rel="noopener noreferrer">open Screenshot locally</a>.
-            <?php } elseif ($remotePlayer) { ?>
-                The local PLAYER link appears when the SERVER reports a verified route for the active version.
-            <?php } else { ?>
-                Use SERVER Config on the local network or through the maintenance tunnel for network and security settings.
-            <?php } ?>
-        </p>
+        <?php if (!$remotePlayer) { ?>
+            <p class="tagsHint">Use SERVER Config on the local network or through the maintenance tunnel for network and security settings.</p>
+        <?php } ?>
     </main>
 </section>

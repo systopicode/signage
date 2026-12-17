@@ -53,6 +53,10 @@ $update = static function($grant) use($server,$report) {
 };
 $update(null);
 $views=['locked'=>$panel->render('player'),'server'=>$panel->render('server')];
+$debReport = $player->report;
+$player->report = new Text(json_encode(['softwarePackage'=>'APK'] + $player->reported));
+$views['androidPlayer'] = $panel->render('player');
+$player->report = $debReport;
 $lastSeen = $player->lastSeen;
 $player->lastSeen = new DateTimeImmutable('-5 minutes');
 $views['offlinePlayer'] = $panel->render('player');
