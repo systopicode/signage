@@ -29,7 +29,9 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
     <main class="fieldGrid is-stack">
         <?php if ($enabled) { ?>
             <cms-maintenance-window hidden <?php if (!isset($enabled['routine'])) { ?>data-seconds="<?= max(1,$enabled['until']-time()) ?>"<?php } ?>
-                <?php if ($remotePlayer && ($maintenance['state'] ?? '') === 'pending') { ?>data-pending="<?= max(1,$maintenance['expires']-time()) ?>" data-player="<?= (int)$remotePlayer->id ?>"<?php } ?>
+                <?php if ($remotePlayer) { ?>data-player="<?= (int)$remotePlayer->id ?>"<?php } ?>
+                <?php if ($remotePlayer && ($maintenance['state'] ?? '') === 'pending') { ?>data-pending="<?= max(1,$maintenance['expires']-time()) ?>"<?php } ?>
+                <?= ($this->screenshotOrder ?? null) === 'rejected' ? 'data-capture-error' : '' ?>
                 <?php if ($remotePlayer && isset($maintenance['image'])) { ?>data-image="<?= max(1,$maintenance['keep']-time()) ?>"<?php } ?>></cms-maintenance-window>
             <p class="cmsHint" role="status">
                 <i class="cmsIcon cmsIcon-lock-open" aria-hidden="true"></i>
@@ -100,14 +102,10 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                     <p role="status" class="tagsHint" data-maintenance-status><?= $e($message) ?>
                         <?php if ($pending) { ?><a href="<?= $e($approvals) ?>" target="_blank" rel="noopener noreferrer">Open approvals</a><?php } ?>
                     </p>
-                    <?php if ($capture) { ?>
-                        <?php if ($hasImage || $pending) { ?>
-                            <div class="cmsBoxActions is-start" data-show-screenshot>
-                                <button type="button" class="button" data-feedback="none"><i class="cmsIcon cmsIcon-eye" aria-hidden="true"></i><?= $pending ? 'View progress' : 'View screenshot' ?></button>
-                            </div>
-                        <?php } ?>
-                        <dialog hidden class="cms signageScreenshot" data-size="<?= $hasImage ? '2' : 'compact' ?>" data-feedback="none"
-                            data-screenshot="<?= $e($maintenance['id']) ?>"<?= ($this->screenshotOrder ?? null) === $maintenance['id'] ? ' data-capture-start' : '' ?>
+                <?php } ?>
+                <?php if ($enabled) { ?>
+                    <template data-capture>
+                        <dialog class="cms cmslightbox signageScreenshot" data-size="compact" data-feedback="none" data-screenshot=""
                             aria-label="Screenshot · <?= $e($remotePlayer->name) ?>">
                             <section class="widget">
                                 <header>
@@ -116,23 +114,27 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                                 </header>
                                 <main class="fieldGrid is-stack">
                                     <p class="cmsHint"><i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i> <?= $e($remotePlayer->name) ?> · fluxo-<?= $e($enabled['player']) ?></p>
-                                    <?php if ($hasImage) { ?>
-                                        <img src="data:image/jpeg;base64,<?= $e($maintenance['image']) ?>" alt="Current PLAYER output">
-                                        <p class="tagsHint">Temporary preview. Download the image to keep a copy on this device.</p>
-                                    <?php } else { ?>
-                                        <p role="status"><?php if ($pending) { ?><span class="spinner" aria-hidden="true"></span><?php } ?><?= $e($message) ?></p>
-                                        <?php if ($pending) { ?>
-                                            <p class="tagsHint">This can take up to 40 seconds. <a href="<?= $e($approvals) ?>" target="_blank" rel="noopener noreferrer">Open approvals</a></p>
-                                        <?php } ?>
-                                    <?php } ?>
+                                    <p role="status"><span class="spinner" aria-hidden="true"></span>Requesting screenshot…</p>
                                 </main>
-                                <?php if ($hasImage) { ?>
-                                    <footer>
-                                        <a class="button submit" download="fluxo-<?= $e($enabled['player']) ?>-<?= gmdate('Ymd-His', $maintenance['keep'] - Maintenance::RESULT_SECONDS) ?>Z.jpg" hidden><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i>Download JPG</a>
-                                    </footer>
-                                <?php } ?>
                             </section>
                         </dialog>
+                    </template>
+                    <?php if ($capture) { ?>
+                        <template data-response="<?= $e($maintenance['id']) ?>" data-state="<?= $e($maintenance['state']) ?>"
+                            <?= ($this->screenshotOrder ?? null) === $maintenance['id'] ? 'data-capture-start' : '' ?>>
+                            <?php if ($hasImage) { ?>
+                                <img src="data:image/jpeg;base64,<?= $e($maintenance['image']) ?>" alt="Current PLAYER output">
+                                <p class="tagsHint">Download the image before closing this preview.</p>
+                                <footer>
+                                    <a class="button submit" download="fluxo-<?= $e($enabled['player']) ?>-<?= gmdate('Ymd-His', $maintenance['keep'] - Maintenance::RESULT_SECONDS) ?>Z.jpg" hidden><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i>Download JPG</a>
+                                </footer>
+                            <?php } else { ?>
+                                <p role="status"><?php if ($pending) { ?><span class="spinner" aria-hidden="true"></span><?php } ?><?= $e($message) ?></p>
+                                <?php if ($pending) { ?>
+                                    <p class="tagsHint">This can take up to 40 seconds. <a href="<?= $e($approvals) ?>" target="_blank" rel="noopener noreferrer">Open approvals</a></p>
+                                <?php } ?>
+                            <?php } ?>
+                        </template>
                     <?php } ?>
                 <?php } ?>
             </div>

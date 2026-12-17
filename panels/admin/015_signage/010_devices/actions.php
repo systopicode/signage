@@ -112,6 +112,7 @@ switch ($this->action) {
             $id = Maintenance::queue($object, $actor, $action, $parameters);
             if ($action === 'screenshot') $this->screenshotOrder = $id;
         } catch (\RuntimeException $error) {
+            if ($action === 'screenshot') $this->screenshotOrder = 'rejected';
             \message::error($error->getMessage());
             $this->redraw();
             break;

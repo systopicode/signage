@@ -33,6 +33,7 @@ try {
         }}}};
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
     });
+    await p.addScriptTag({path:'../system/public/js/core/focus.js'});
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
     await p.addScriptTag({path:'../system/public/js/gui/tableFit.js'});
     const root=p.locator('.pylonSheetDetail');
@@ -171,6 +172,26 @@ try {
     await checkPlayerLinks();
     assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/config/1003/'));
     await toggle('player-settings');await toggle('player-display');
+    // A real in-place update retains the focused ancestor chain and replaces siblings.
+    const morph=async (view,selector)=>{
+        await root.evaluate((el,{html,selector})=>{
+            const field=el.querySelector(selector);
+            field.focus();
+            if(field.tagName==='TEXTAREA')field.value='Editing';
+            const host=document.createElement('div');
+            host.innerHTML=html;
+            const old=[...el.childNodes];
+            const keep=focusPath.keep(field,old,host);
+            if(!keep)throw Error('Focus was lost');
+            for(const node of old)if(!keep.chain.includes(node))node.remove();
+            if(field!==document.activeElement || field.tagName==='TEXTAREA'&&field.value!=='Editing')throw Error('Editing interrupted');
+        },{html:views[view],selector});
+        await p.waitForTimeout(100);
+    };
+    await morph('androidPlayer','[data-advanced_group=player-settings] textarea');
+    assert.deepEqual(await states(),['player-settings','player-display']);
+    await morph('androidPlayer','[data-advanced_group=player-display] summary');
+    assert.deepEqual(await states(),['player-settings','player-display']);
     await render('missingProject');
     assert.deepEqual(await states(),['player-settings','player-display']);
     assert((await root.locator('.signageRemote').innerText()).includes('Install the public project key on the PLAYER'));
@@ -213,14 +234,19 @@ try {
     assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
     const operate=async target=>width<1000 ? target.tap() : target.click();
     const capture=root.getByRole('button',{name:'Take screenshot'});
-    const preview=root.locator('dialog[data-screenshot]');
-    // Substitute the action response, keeping the real CMS templates and signed mailbox.
-    await capture.evaluate((button,pending)=>button.addEventListener('click',()=>{
-        if (button.dataset.operation==='screenshot' && button.dataset.on_click==='maintenanceOrder')
-            button.closest('.pylonSheetDetail').innerHTML=pending;
-    }),views.pending);
+    const preview=p.locator('dialog[data-screenshot]');
+    // Delay the signed response. The dialog must already be visible before it arrives.
     await operate(capture);
     await preview.locator('.spinner').waitFor();
+    await root.evaluate((el,html)=>{el.innerHTML=html},views.active.replace('<cms-maintenance-window ', '<cms-maintenance-window data-capture-error '));
+    await preview.waitFor({state:'detached'});
+    await operate(capture);
+    await preview.locator('.spinner').waitFor();
+    assert.equal(await root.locator('[data-show-screenshot]').count(),0);
+    await render('pending');
+    await preview.locator('.spinner').waitFor();
+    await render('pending');
+    assert.equal(await preview.count(),1);
     await p.evaluate(()=>{
         const header=document.createElement('div');
         header.className='cmsMobileHeader';
@@ -247,26 +273,27 @@ try {
     await render('result');
     assert(await preview.isHidden());
     assert.equal(await root.locator('.cmslightbox').count(),0);
-    await operate(root.getByRole('button',{name:'View screenshot'}));
-    await preview.waitFor();
+    await operate(capture);
+    await preview.locator('.spinner').waitFor();
+    assert.equal(await preview.locator('img,[download]').count(),0);
     await p.keyboard.press('Escape');
-    await preview.waitFor({state:'hidden'});
+    await preview.waitFor({state:'detached'});
     await render('pending');
-    await operate(preview.getByRole('button',{name:'Close'}));
-    await p.waitForTimeout(70);
     await render('result');
     assert(await preview.isHidden(),'result must not reopen a dismissed preview');
+    await operate(capture);
     await render('failing');
     await render('failed');
     await preview.getByText(/Capture failed/).waitFor();
     assert.equal(await preview.locator('img,[download]').count(),0);
     await operate(preview.getByRole('button',{name:'Close'}));
     await p.waitForTimeout(70);
+    await operate(capture);
+    await render('pending');
     await root.evaluate((el,html)=>{el.innerHTML=html},views.result.replace(/data-image="\d+"/,'data-image="1"'));
-    await operate(root.getByRole('button',{name:'View screenshot'}));
-    await preview.waitFor();
+    await preview.locator('[download]:visible').waitFor();
     await root.getByText(/Screenshot no longer available/).waitFor();
-    assert.equal(await root.locator('dialog[data-screenshot], [data-show-screenshot], [download]').count(),0);
+    assert.equal(await p.locator('dialog[data-screenshot], [data-show-screenshot], [download]').count(),0);
     assert.deepEqual(await states(),['player-display']);
     const shortened=views.result.replace(/data-seconds="\d+"/,'data-seconds="1"');
     await root.evaluate((el,html)=>{el.innerHTML=html},shortened);
@@ -280,6 +307,8 @@ try {
     await shot('server');
     assert(await root.getByText('Use SERVER Config on the local network',{exact:false}).isVisible());
     for(const group of ['server-settings','versions','server-manual','server-terminal','activity'])await toggle(group);
+    await morph('server','[data-advanced_group=server-settings] textarea');
+    assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
     await render('activeServer');
     assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
     assert((await p.getByText('Control Insel 03').locator('..').getAttribute('href')).endsWith('?player=8'));
