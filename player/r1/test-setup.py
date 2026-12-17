@@ -348,7 +348,7 @@ function test_sshd {
             params = (self.root / "boot/armbianEnv.txt").read_text()
             self.assertEqual(params.count("panthor-gpu"), 1)
             self.assertEqual(params.count("quiet"), 1)
-            self.assertIn("extraargs=cma=256M quiet systemd.show_status=error vt.global_cursor_default=0", params)
+            self.assertIn("extraargs=cma=256M quiet systemd.show_status=false vt.global_cursor_default=0", params)
             self.assertNotIn("quiet", (self.root / "boot/armbianEnv.txt.before-fluxo").read_text())
             self.assertIn("xwallpaper --zoom", (self.root / "etc/X11/Xsession.d/45fluxo-background").read_text())
 
@@ -398,6 +398,28 @@ function test_sshd {
         self.assertNotIn(" splash",params)
         self.assertIn("cma=256M quiet",params)
         self.assertEqual(next(boot.glob("fluxo-start.*/armbianEnv.txt")).read_text(),"bootlogo=false\nextraargs=cma=256M\n")
+
+    def test_existing_theme_migrates_boot_status_without_rebuilding(self):
+        boot = self.native_boot()
+        (self.root/"etc/fluxo-r1-pin").touch()
+        dropin = self.root/"etc/systemd/system/fluxo-r1.service.d"
+        dropin.mkdir()
+        (dropin/"emmc.conf").touch()
+        theme = self.root/"plymouth/themes/fluxo"
+        theme.mkdir(parents=True)
+        (theme/"fluxo.png").write_bytes(DEB)
+        (theme/"fluxo.plymouth").touch()
+        (theme.parent/"default.plymouth").symlink_to(theme/"fluxo.plymouth")
+        old = ("console=both\nbootlogo=true\noverlays=panthor-gpu\n"
+               "extraargs=cma=256M quiet systemd.show_status=error vt.global_cursor_default=0\n")
+        env = boot/"armbianEnv.txt"
+        env.write_text(old)
+        result = self.running_update(VERIFY="1", UBUNTU="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(env.read_text(),old.replace("=error","=false"))
+        self.assertEqual((boot/"armbianEnv.txt.before-fluxo").read_text(),old)
+        self.assertEqual((boot/"uInitrd").read_bytes(),b"headerold")
+        self.assertNotIn("--set default.plymouth", self.log.read_text())
 
     def test_incomplete_boot_logo_restores_images(self):
         boot = self.native_boot()

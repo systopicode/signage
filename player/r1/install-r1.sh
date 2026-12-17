@@ -217,7 +217,9 @@ setup_logo() (
         [[ "$disk" =~ ^mmcblk[0-9]+$ ]] && [ "$(cat "/sys/block/$disk/device/type")" = MMC ] || return 0
         if grep -qx 'bootlogo=true' "$boot" &&
            cmp -s "$work/reference/usr/lib/$unit/fluxo.png" /usr/share/plymouth/themes/fluxo/fluxo.png &&
-           [ "$(readlink -f /usr/share/plymouth/themes/default.plymouth)" = /usr/share/plymouth/themes/fluxo/fluxo.plymouth ]; then
+           [ /usr/share/plymouth/themes/default.plymouth -ef /usr/share/plymouth/themes/fluxo/fluxo.plymouth ]; then
+            splash=yes
+            configure_boot_options
             return 0
         fi
     fi
@@ -288,10 +290,26 @@ SCRIPT
     else
         echo 'Ohne Plymouth erscheint das Fluxo-Logo beim Grafikstart.'
     fi
-    # Keep console recovery and any existing board options. Replace atomically.
+    configure_boot_options
+)
+
+configure_boot_options() {
+    local next
+    # Keep console recovery and existing board options. Apply the same status
+    # policy on upgrades where the image already contains the Fluxo theme.
     [ -e "$boot.before-fluxo" ] || cp -p "$boot" "$boot.before-fluxo"
     next=$(mktemp "$boot.XXXXXXXX")
     awk -v splash="$splash" -v native="$native" '
+        function options(args) {
+            # Pad the list so a match can only replace an entire kernel option.
+            args = args == "" ? " " : " " args " "
+            sub(/ systemd[.]show_status=error /, " systemd.show_status=false ", args)
+            if (args !~ / quiet /) args = args "quiet "
+            if (splash=="yes" && native!="yes" && args !~ / splash /) args = args "splash "
+            if (args !~ / systemd[.]show_status=/) args = args "systemd.show_status=false "
+            if (args !~ / vt[.]global_cursor_default=/) args = args "vt.global_cursor_default=0 "
+            return "extraargs=" substr(args, 2, length(args)-2)
+        }
         /^bootlogo=/ {
             if (++logos > 1) exit 1
             if (native=="yes" && splash=="yes") $0="bootlogo=true"
@@ -302,22 +320,22 @@ SCRIPT
         }
         /^extraargs=/ {
             if (++args > 1) exit 1
-            if ($0 !~ /[= ]quiet( |$)/) $0 = $0 " quiet"
-            if (splash=="yes" && native!="yes" && $0 !~ /[= ]splash( |$)/) $0 = $0 " splash"
-            if ($0 !~ /[= ]systemd[.]show_status=/) $0 = $0 " systemd.show_status=error"
-            if ($0 !~ /[= ]vt[.]global_cursor_default=/) $0 = $0 " vt.global_cursor_default=0"
+            sub(/^extraargs=/, "")
+            $0 = options($0)
         }
         { print }
         END {
             if (!logos && native=="yes" && splash=="yes") print "bootlogo=true"
             if (!overlays) print "overlays=panthor-gpu"
-            if (!args) print "extraargs=quiet" (splash=="yes" && native!="yes" ? " splash" : "") " systemd.show_status=error vt.global_cursor_default=0"
+            if (!args) print options("quiet")
         }
     ' "$boot" > "$next" || { unlink "$next"; fail 'Doppelte oder ungültige Startparameter.'; }
+    if cmp -s "$boot" "$next"; then unlink "$next"; return 0; fi
     chmod 644 "$next"
     mv "$next" "$boot"
     if [ "$splash" = yes ]; then echo 'Fluxo-Startlogo eingerichtet. Ab dem nächsten Start sichtbar.'; fi
-)
+}
+
 if [ "$mode" = emmc ] || [ "$mode" = update ]; then setup_logo; fi
 cache=/var/cache/fluxo-r1
 install -d -m 700 "$cache"

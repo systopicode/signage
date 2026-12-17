@@ -13,8 +13,33 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Entry(unittest.TestCase):
+    def test_project_pin_touch(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run") as run, \
+                patch.object(setup.sys, "platform", "darwin"), patch.object(setup.sys.stdin, "isatty", return_value=True), \
+                patch("runpy.run_path") as loader:
+            key = Path(work) / "public.key"
+            key.write_text("a" * 64)
+            args = Namespace(target="fluxo-1001", public_key=key, expected="b" * 64, ssh_config=None)
+            with self.assertRaises(ValueError):
+                setup.trust_project(args)
+            loader.assert_not_called()
+            args.expected = "a" * 64
+            touch = loader.return_value["maintenance"]
+            touch.return_value = True
+            setup.trust_project(args)
+            options, target, command = touch.call_args.args
+            self.assertIn("StrictHostKeyChecking=yes", options)
+            self.assertEqual(target, args.target)
+            self.assertIn("/etc/fluxo-approval.pub", command)
+            self.assertTrue(command.startswith("sudo "))
+            run.assert_not_called()
+            touch.side_effect = ValueError("cancelled")
+            with self.assertRaises(ValueError):
+                setup.trust_project(args)
+            run.assert_not_called()
+
     def test_project_pin(self):
-        with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run") as run:
+        with tempfile.TemporaryDirectory() as work, patch.object(subprocess, "run") as run, patch.object(setup.sys.stdin, "isatty", return_value=False):
             path = Path(work) / "public.key"
             args = Namespace(target="fluxo-1002", public_key=path, expected="a"*64, ssh_config=None)
             for value in ("b"*64, "0"*64, "not a key"):

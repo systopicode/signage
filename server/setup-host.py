@@ -510,7 +510,13 @@ chmod 644 "$temp"
 ln "$temp" "$file"
 """
     command = shlex.join(["sudo", "/bin/sh", "-c", script, "fluxo", key])
-    subprocess.run(["ssh", *ssh, "-t", args.target, command], check=True)
+    helper = ROOT.parent / "macos" / "fluxo_touch.py"
+    completed = False
+    if sys.platform == "darwin" and sys.stdin.isatty() and helper.is_file():
+        import runpy
+        completed = runpy.run_path(str(helper))["maintenance"](["ssh", *ssh], args.target, command)
+    if not completed:
+        subprocess.run(["ssh", *ssh, "-t", args.target, command], check=True)
     print("Project public key verified on", args.target)
 
 
