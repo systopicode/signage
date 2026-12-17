@@ -67,7 +67,7 @@ $player->name = 'Insel 03';
 $window = json_decode(Maintenance::setup($server), true) + ['id' => bin2hex(random_bytes(16)), 'until' => time()+120, 'player' => '1003'];
 $report = ['contentOnly' => true, 'maintenanceGrant' => $window,
     'screenshotRoutes' => ['server' => '1001', 'players' => [hash('sha256', $player->key) => '1003']],
-    'players' => ['island3' => ['online' => true, 'playback_controls' => true]]];
+    'players' => ['island3' => ['online' => true, 'playback_controls' => true, 'pointer_visible' => false]]];
 Intake::take($server, $report, static fn(int $v) => null, [$player], [], new DateTimeImmutable);
 $endpoint = new ReflectionClass(\Systopic\Signage\Hub\Endpoint::class);
 $keyMethod = $endpoint->getMethod('includeControlKey');
@@ -85,7 +85,7 @@ $key = Maintenance::matchMode($modes, '1920', '1080', '60,000');
 if ($key !== $modes[0]['key'] || Maintenance::matchMode($modes, '1920', '1080', '59.94') !== ''
     || Maintenance::matchMode($modes, '0', '1080', '60') !== '') throw new RuntimeException('Unexpected mode.');
 $orders = [];
-foreach (['scrollOn', 'scrollOff', 'reload', 'play', 'label', 'display', 'startDemo', 'endDemo'] as $action) {
+foreach (['scrollOn', 'scrollOff', 'pointerOn', 'pointerOff', 'reload', 'play', 'label', 'display', 'startDemo', 'endDemo'] as $action) {
     $id = Maintenance::queue($player, 5, $action, $action === 'display' ? ['mode' => $key] : []);
     if (Maintenance::order($server)!==null) throw new RuntimeException('An unsigned order was delivered.');
     $pending=$store->listFor(5,$device)['requests'];

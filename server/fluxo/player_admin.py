@@ -88,6 +88,8 @@ def probe(address, fingerprint):
                     player[key] = value
             if state.get("playbackControls") is True:
                 player["playback_controls"] = True
+            if isinstance(state.get("pointerVisible"), bool):
+                player["pointer_visible"] = state["pointerVisible"]
             if isinstance(state.get("pageScrolling"), bool):
                 player["page_scrolling"] = state["pageScrolling"]
             if state.get("integrity") in ("unchanged", "changed", "unverified"):

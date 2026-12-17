@@ -17,7 +17,7 @@ from .media import atomic_write
 
 MAX_IMAGE = 768 * 1024
 GRANT_SECONDS = 600
-ACTIONS = {"signage.manage", "screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "reload", "play", "label"}
+ACTIONS = {"signage.manage", "screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "pointerOn", "pointerOff", "reload", "play", "label"}
 
 
 def read(path, limit=65536):
@@ -59,7 +59,7 @@ def routine(command, state):
     if command["action"] == "display":
         return (set(params) == {"rotation", "mode"}
                 and params["mode"] == (state.get("preferredDisplayMode") or "auto"))
-    return not params and command["action"] in {"screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff"}
+    return not params and command["action"] in {"screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff", "pointerOn", "pointerOff"}
 
 
 def grant():
@@ -104,6 +104,8 @@ def supported(state, action, parameters):
     if action == "signage.manage":
         return (parameters.get("role") == "PLAYER" and isinstance(state.get("usbInputs"), list)
                 and parameters in state["usbInputs"])
+    if action in ("pointerOn", "pointerOff"):
+        return not parameters and state.get("playbackControls") is True and isinstance(state.get("pointerVisible"), bool)
     if action == "label":
         name = parameters.get("name")
         return (state.get("playbackControls") is True and set(parameters) == {"name"}

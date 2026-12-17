@@ -46,7 +46,7 @@ $readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'3
     'disk'=>['total'=>32<<30,'used'=>30<<30,'free'=>1<<30]];
 $report += ['softwareVersion'=>'0.1.72','active'=>10] + $readings;
 $readings += ['softwareVersion'=>'0.1.21','softwarePackage'=>'DEB'];
-$player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,
+$player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,'pointer_visible'=>false,
     'display_modes'=>$modes,'display'=>'1920 × 1080','display_rotation'=>0,'rotation'=>'Normal'])));
 $update = static function($grant) use($server,$report) {
     $server->report=new Text(json_encode(['maintenanceGrant'=>$grant]+$report, JSON_THROW_ON_ERROR));
@@ -122,6 +122,20 @@ $views['usbServer']=$panel->render('server');
 $player->report=$savedPlayer;
 $server->report=$savedServer;
 $views['routine']=$panel->render('player');
+$second = \Systopic\Signage\Tables\Players\Model::withId(9);
+$second->server=$server;
+$second->name='Insel 04';
+$second->key='island4';
+$second->lastSeen=$player->lastSeen;
+$second->report=$player->report;
+$many=$server->reported;
+$many['screenshotRoutes']['players'][hash('sha256','island4')]='1004';
+$server->report=new Text(json_encode($many));
+$property=new ReflectionProperty(Devices::class,'players');
+$property->setValue($panel->devices,[7=>[$player,$second]]);
+$views['several']=$panel->render('server');
+$property->setValue($panel->devices,[7=>[$player]]);
+$server->report=$savedServer;
 $update($window);
 $views['active']=$panel->render('player');
 $views['activeServer']=$panel->render('server');

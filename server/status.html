@@ -60,7 +60,7 @@
     <section>
       <h2>CMS connection</h2>
       <form id="cms-pairing" method="post" hidden>
-        <p class="note">In Signage, select this SERVER. Paste its connection link or enter the CMS address and one-time code. Connecting enables screenshots, rotation, page scrolling and demo controls for trusted operators. You can turn these off under CMS maintenance.</p>
+        <p class="note">In Signage, select this SERVER. Paste its connection link or enter the CMS address and one-time code. Connecting enables screenshots, rotation, page scrolling, mouse pointer and demo controls for trusted operators. You can turn these off under CMS maintenance.</p>
         <label>Connection link or CMS address<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link or CMS hub address"></label>
         <label>One-time code (for CMS address only)<input name="accessCode" maxlength="23" autocomplete="off" placeholder="ID-123456789012"></label>
         <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
@@ -79,7 +79,7 @@
     <details id="cms-maintenance">
       <summary>CMS maintenance</summary>
       <div class="detail-body">
-        <p>Trusted CMS operators can capture playback, rotate a screen, change scrolling and run the demo on connected PLAYERS.</p>
+        <p>Trusted CMS operators can capture playback, rotate a screen, change scrolling, toggle the Linux mouse pointer and run the demo on connected PLAYERS.</p>
         <form id="remote-control">
           <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
           <button type="submit" disabled>Checking remote control …</button>
@@ -357,7 +357,13 @@
         pairingStatus.hidden = !result.connected && !disconnecting;
         pairingStatus.textContent = result.connected ? 'Connected. Return to the CMS to add your PLAYERS.' :
           disconnecting ? 'Disconnected. Reload Signage and get a new link for this SERVER.' : '';
-        document.getElementById('cms-maintenance').hidden = !result.connected;
+        const maintenanceSection = document.getElementById('cms-maintenance');
+        maintenanceSection.hidden = !result.connected;
+        if (result.connected && location.hash === '#cms-maintenance' && !maintenanceSection.dataset.visited) {
+          maintenanceSection.dataset.visited = '1';
+          maintenanceSection.open = true;
+          maintenanceSection.scrollIntoView();
+        }
         if (disconnecting) {
           document.getElementById('cms-maintenance').open = false;
           maintenanceForm.reset();
@@ -519,7 +525,7 @@
       const selected = maintenancePlayers.value;
       const choices = verified.filter(player => player.site_maintenance && player.settings_id === player.id);
       maintenancePlayers.replaceChildren(new Option('Choose a PLAYER', '', false, !selected),
-        ...choices.map(player => new Option(player.label || 'fluxo-' + player.id, player.id, false, selected === player.id)));
+        ...choices.map(player => new Option((player.label ? player.label + ' · ' : '') + 'fluxo-' + player.id, player.id, false, selected === player.id)));
       maintenanceForm.querySelector('button').disabled = choices.length === 0;
       document.getElementById('player-summary').textContent = !status ? 'PLAYER information is unavailable.'
         : verified.length ? verified.length + (verified.length === 1 ? ' verified PLAYER' : ' verified PLAYERS')

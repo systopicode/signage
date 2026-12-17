@@ -27,6 +27,15 @@ class Controls(unittest.TestCase):
         self.assertTrue(maintenance.supported(modes, "display", dict(request, rotation="1")))
         self.assertFalse(maintenance.supported(modes, "display", dict(request, rotation="8")))
 
+    def test_pointer_requires_reported_control(self):
+        for action in ("pointerOn", "pointerOff"):
+            state = {"playbackControls": True}
+            self.assertFalse(maintenance.supported(state, action, {}))
+            state["pointerVisible"] = False
+            self.assertTrue(maintenance.supported(state, action, {}))
+            self.assertFalse(maintenance.supported(state, action, {"mode": "auto"}))
+            self.assertTrue(maintenance.routine(dict(action=action, parameters={}), state))
+
     def test_routine_scope(self):
         for action in ("screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff"):
             self.assertTrue(maintenance.routine(dict(action=action, parameters={}), {}))

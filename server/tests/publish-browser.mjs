@@ -49,7 +49,7 @@ try {
         if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
         return r.fulfill({status:200,body:''});
     });
-    await p.goto('https://fixture.invalid/config/');
+    await p.goto('https://fixture.invalid/config/#cms-maintenance');
     const pairing=p.locator('#cms-pairing');
     await pairing.locator('[name=link]').fill('https://example.invalid/#fixture');
     assert(await pairing.locator('[name=password]').evaluate(el=>!el.checkValidity()));
@@ -57,7 +57,7 @@ try {
     await pairing.locator('button').click();
     await p.getByText(/Publishing is blocked/).waitFor();
     assert.equal(await pairing.locator('[name=password]').inputValue(),'');
-    await p.locator('#cms-maintenance summary').click();
+    assert(await p.locator('#cms-maintenance').evaluate(el=>el.open));
     await p.screenshot({path:out+'/access'+width+'.png'});
     const form=p.locator('#cms-maintenance-form');
     const controls=p.locator('#remote-control');

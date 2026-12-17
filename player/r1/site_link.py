@@ -52,6 +52,10 @@ def health(player, device, key):
                  integrity="unchanged" if player.integrity=="Package verified at startup" else "changed")
     if ready:
         state["usbInputs"] = usb_controls.request()
+        try:
+            state["pointerVisible"] = certificate.cursor()
+        except OSError:
+            pass
     if SOFTWARE_VERSION:
         state.update(softwareVersion=SOFTWARE_VERSION, softwarePackage="DEB")
     if not player.local and not player.demo and player.retry_page is None and player.link:
@@ -123,6 +127,10 @@ def apply_order(player, order, device):
         except Exception:
             player.revert()
             raise
+    elif action in ("pointerOn","pointerOff"):
+        if player.pairing is not None:
+            raise ValueError("Pointer changes disabled during pairing.")
+        certificate.set_cursor(player, b"1" if action=="pointerOn" else b"0")
     elif action in ("scrollOn","scrollOff"):
         player.write(scroll=action=="scrollOn")
         player.play()

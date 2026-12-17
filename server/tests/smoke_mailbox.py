@@ -28,7 +28,7 @@ def main():
             assert maintenance.supported({"usbInputs":[cmd["parameters"]]},cmd["action"],cmd["parameters"]) == (role=="PLAYER")
         orders = orders[:-2]
         maintenance.control_path().unlink()
-        state = {"displayModes": [{"key": "1920x1080:1114636288"}], "playbackControls": True}
+        state = {"displayModes": [{"key": "1920x1080:1114636288"}], "playbackControls": True, "pointerVisible": False}
         for order in orders:
             command = maintenance.verified(order, 7, grant)
             assert command and maintenance.supported(state, command["action"], command["parameters"])
@@ -43,7 +43,7 @@ def main():
         for order in orders:
             command = maintenance.verified(order, 7, {})
             assert command
-            assert maintenance.routine(command, state) == (command["action"] in {"scrollOn", "scrollOff", "startDemo", "endDemo"})
+            assert maintenance.routine(command, state) == (command["action"] in {"scrollOn", "scrollOff", "pointerOn", "pointerOff", "startDemo", "endDemo"})
         maintenance.control_path().unlink()
         assert not maintenance.verified(orders[0], 7, {})
     print(f"PASS {len(orders)} signed CMS orders + 2 USB passkey orders, acknowledgement, actor, target and signature checks")

@@ -264,6 +264,17 @@ def cursor(command=b"?"):
         return state == b"1"
 
 
+def set_cursor(player, data):
+    if data not in (b"0", b"1"):
+        raise ValueError("Invalid pointer setting.")
+    visible = cursor(data)
+    if player:
+        player.browser.set_cursor(visible)
+        if not visible and os.environ.get("WAYLAND_DISPLAY"):
+            cursor(b"!")
+    return visible
+
+
 def config_status():
     data = {"player": socket.gethostname(), "cursor": None}
     url_file = Path("/etc/fluxo-r1-start-url")
@@ -445,11 +456,7 @@ class Config(BaseHTTPRequestHandler):
             if data not in (b"0", b"1"):
                 return self.reply(400, "Invalid pointer setting.")
             try:
-                visible = cursor(data)
-                if self.server.player:
-                    self.server.player.browser.set_cursor(visible)
-                    if not visible and os.environ.get("WAYLAND_DISPLAY"):
-                        cursor(b"!")
+                visible = set_cursor(self.server.player, data)
             except (OSError, ValueError):
                 return self.reply(503, "Reconnect when the PLAYER is running.")
             return self.reply(200, json.dumps(visible), "application/json")

@@ -164,6 +164,7 @@ final class Intake
                 'screen' => in_array($info['screen'] ?? null, ['on', 'off'], true) ? $info['screen'] : null,
                 'display' => self::text($info['display'] ?? null, 80),
                 'rotation' => self::text($info['rotation'] ?? null, 80),
+                'pointer_visible' => is_bool($info['pointer_visible'] ?? null) ? $info['pointer_visible'] : null,
                 'page_scrolling' => is_bool($info['page_scrolling'] ?? null) ? $info['page_scrolling'] : null,
             ] + self::displayReport($info) + $metrics;
             if (($info['integrity'] ?? null) === 'changed' && ($old['integrity'] ?? null) !== 'changed') {
@@ -176,7 +177,7 @@ final class Intake
             }
             $old = ['online' => !empty($old['online']), 'url' => $old['url'] ?? null, 'version' => $old['version'] ?? null,
                 'error' => $old['error'] ?? null, 'screen' => $old['screen'] ?? null, 'display' => $old['display'] ?? null,
-                'rotation' => $old['rotation'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null]
+                'rotation' => $old['rotation'] ?? null, 'pointer_visible' => $old['pointer_visible'] ?? null, 'page_scrolling' => $old['page_scrolling'] ?? null]
                 + self::displayReport($old) + DeviceMetrics::validated($old);
             if ($since !== null) {
                 $old['playingSince'] = $since;

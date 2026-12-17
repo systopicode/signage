@@ -212,9 +212,16 @@ try {
         await shot(view);
     }
     await render('routine');
-    assert.equal(await root.locator('[data-operation]:enabled').count(),4);
+    assert.equal(await root.locator('[data-operation]:enabled').count(),5);
     assert.equal(await root.locator('select[name=mode]').count(),0);
-    const scrolling=root.locator('input[data-on_change=maintenanceOrder]');
+    for (const action of ['play','reload','label']) assert(await root.locator('[data-operation='+action+']').isDisabled());
+    assert(await root.getByLabel('Output mode').isDisabled());
+    const pointer=root.locator('input[name=pointer]');
+    assert.equal(await pointer.getAttribute('data-operation'),'pointerOn');
+    const pointerToggle=pointer.locator('..').locator(':scope > div');
+    if(width<1000) await pointerToggle.tap(); else await pointerToggle.click();
+    assert(await pointer.isChecked());
+    const scrolling=root.locator('input[name=scrolling]');
     assert(await scrolling.isChecked());
     assert.equal(await scrolling.getAttribute('data-operation'),'scrollOff');
     const toggleScroll=scrolling.locator('..').locator(':scope > div');
@@ -222,10 +229,12 @@ try {
     assert(!(await scrolling.isChecked()));
     await root.locator('select[name=rotation]').selectOption('1');
     await shot('routine');
+    await root.locator('.signageRemote').screenshot({path:out+'/control'+width+'.png'});
+    await root.locator('[data-advanced_group=player-display]').screenshot({path:out+'/switches'+width+'.png'});
     await render('active');
     await checkPlayerLinks();
     assert.deepEqual(await states(),['player-display']);
-    assert.equal(await root.locator('[data-operation]:enabled').count(),7);
+    assert.equal(await root.locator('[data-operation]:enabled').count(),8);
     assert(await root.locator('form[action=maintenanceDisplay] button').isEnabled());
     await root.locator('select[name=rotation]').selectOption('1');
     await shot('active');
@@ -309,6 +318,11 @@ try {
     for(const group of ['server-settings','versions','server-manual','server-terminal','activity'])await toggle(group);
     await morph('server','[data-advanced_group=server-settings] textarea');
     assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
+    await render('several');
+    const links=root.locator('.signageRemote a.ajax');
+    assert.equal(await links.count(),2);
+    assert.deepEqual(await links.evaluateAll(list=>list.map(a=>[a.search,a.querySelector('small').textContent])),[['?player=8','fluxo-1003'],['?player=9','fluxo-1004']]);
+    await root.locator('.signageRemote').screenshot({path:out+'/targets'+width+'.png'});
     await render('activeServer');
     assert.deepEqual(await states(),['server-settings','versions','server-manual','server-terminal','activity']);
     assert((await p.getByText('Control Insel 03').locator('..').getAttribute('href')).endsWith('?player=8'));

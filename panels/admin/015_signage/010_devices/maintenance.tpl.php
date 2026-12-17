@@ -12,11 +12,11 @@ $window = Maintenance::grant($server->reported['maintenanceGrant'] ?? null);
 $enabled = $remotePlayer ? $grant : null;
 $capture = $remotePlayer && ($maintenance['action'] ?? '') === 'screenshot';
 $approvals = Approval::reviewUrl();
+$targets = [];
 if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteControl']))) {
     foreach ($players as $candidate) {
-        if ($enabled = Maintenance::target($candidate)) {
-            $activePlayer = $candidate;
-            break;
+        if ($target = Maintenance::target($candidate)) {
+            $targets[] = [$candidate, $target];
         }
     }
 }
@@ -27,7 +27,13 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
         <button type="button" class="button" aria-label="Check access" data-on_click="checkStatus" data-feedback="none"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check access</span></button>
     </header>
     <main class="fieldGrid is-stack">
-        <?php if ($enabled) { ?>
+        <?php if ($targets) { ?>
+            <div class="cmsBoxActions is-start">
+                <?php foreach ($targets as [$activePlayer, $access]) { ?>
+                    <a class="button ajax" href="<?= $e($this->link('player', (int)$activePlayer->id)) ?>"><i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i><span>Control <?= $e($activePlayer->name) ?></span><small>fluxo-<?= $e($access['player']) ?></small></a>
+                <?php } ?>
+            </div>
+        <?php } elseif ($enabled) { ?>
             <cms-maintenance-window hidden <?php if (!isset($enabled['routine'])) { ?>data-seconds="<?= max(1,$enabled['until']-time()) ?>"<?php } ?>
                 <?php if ($remotePlayer) { ?>data-player="<?= (int)$remotePlayer->id ?>"<?php } ?>
                 <?php if ($remotePlayer && ($maintenance['state'] ?? '') === 'pending') { ?>data-pending="<?= max(1,$maintenance['expires']-time()) ?>"<?php } ?>
@@ -37,19 +43,6 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 <i class="cmsIcon cmsIcon-lock-open" aria-hidden="true"></i>
                 <strong>fluxo-<?= $e($enabled['player']) ?> · <?= isset($enabled['routine']) ? 'Remote control on' : 'Extended access until '.$e(Activity::when(new DateTimeImmutable('@'.$enabled['until']))) ?></strong>
             </p>
-            <?php if (isset($enabled['routine'])) { ?>
-                <?php if ($remoteOrigin !== null) { ?>
-                    <div class="cmsBoxActions is-start">
-                        <a class="button" href="<?= $e($remoteOrigin.'/config/#cms-maintenance') ?>" target="_blank" rel="noopener noreferrer"><i class="cmsIcon cmsIcon-lock-open" aria-hidden="true"></i><span>Open extended maintenance</span></a>
-                        <small class="tagsHint">Unlock output settings, name and playback controls on the SERVER.</small>
-                    </div>
-                <?php } ?>
-            <?php } ?>
-            <?php if (!$remotePlayer) { ?>
-                <div class="cmsBoxActions is-start">
-                    <a class="button submit ajax" href="<?= $e($this->link('player', (int)$activePlayer->id)) ?>"><i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i><span>Control <?= $e($activePlayer->name) ?></span></a>
-                </div>
-            <?php } ?>
         <?php } elseif (!$approvals) { ?>
             <p class="cmsHint">Set up approvals in Profile → Sign-in &amp; Security before using remote control.</p>
         <?php } else { ?>
@@ -72,8 +65,7 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 <?php if ($enabled) { ?>
                     <p class="tagsHint">
                         <?php if (ApprovalPolicy::allowsBrowserProof()) { ?>
-                            A trusted browser can take screenshots, control the demo and change scrolling<?= isset($seen['display_rotation']) && $displayModes ? ' and rotate the screen without changing the output mode' : '' ?> directly.
-                            Other actions require a passkey.
+                            This browser can operate the screen directly. Extended controls and USB changes require a passkey.
                         <?php } else { ?>
                             Confirm each action with your passkey.
                         <?php } ?>
@@ -83,11 +75,20 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 <div class="cmsBoxActions is-start">
                     <?php
                     $operations = ['screenshot'=>['camera','Take screenshot'], 'startDemo'=>['play','Start demo'], 'endDemo'=>['stop','End demo']];
-                    if ($controls && !$routine) $operations += ['play'=>['play','Resume playback'], 'reload'=>['arrows-rotate','Reload']];
-                    foreach ($operations as $operation => [$icon,$label]) { ?>
-                        <button type="button" class="button<?= $operation==='screenshot' ? ' submit' : '' ?>" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
+                    if ($controls) $operations += ['play'=>['play','Resume playback'], 'reload'=>['arrows-rotate','Reload']];
+                    foreach ($operations as $operation => [$icon,$label]) {
+                        $locked = $routine && in_array($operation, ['play','reload'], true); ?>
+                        <button type="button" class="button<?= $operation==='screenshot' ? ' submit' : '' ?>" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy || $locked ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $locked ? 'lock' : $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
                     <?php } ?>
                 </div>
+                <?php if ($routine && ($controls || $displayModes)) { ?>
+                    <div class="cmsBoxActions is-start">
+                        <?php if ($remoteOrigin !== null) { ?>
+                            <a class="button" href="<?= $e($remoteOrigin.'/config/#cms-maintenance') ?>" target="_blank" rel="noopener noreferrer"><i class="cmsIcon cmsIcon-lock-open" aria-hidden="true"></i><span>Open extended maintenance</span></a>
+                        <?php } ?>
+                        <small class="tagsHint">Select fluxo-<?= $e($enabled['player']) ?> in SERVER Config → CMS maintenance, confirm the SERVER password, then choose Check access here.</small>
+                    </div>
+                <?php } ?>
                 <?php if ($maintenance !== null) { ?>
                     <?php
                     $pending = $maintenance['state'] === 'pending';

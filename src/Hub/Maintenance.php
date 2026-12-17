@@ -17,7 +17,7 @@ final class Maintenance
     public const MAX_IMAGE = 768 * 1024;
     private const ORDER_SECONDS = 40;
     public const RESULT_SECONDS = 300;
-    public const ACTIONS = ['screenshot', 'startDemo', 'endDemo', 'display', 'scrollOn', 'scrollOff', 'reload', 'play', 'label'];
+    public const ACTIONS = ['screenshot', 'startDemo', 'endDemo', 'display', 'scrollOn', 'scrollOff', 'pointerOn', 'pointerOff', 'reload', 'play', 'label'];
 
     public static function matchMode(array $modes, string $width, string $height, string $hz): string
     {
@@ -143,7 +143,10 @@ final class Maintenance
     {
         $server = $player->server;
         $grant = self::target($player);
-        if (in_array($action, ['scrollOn', 'scrollOff', 'reload', 'play', 'label'], true)
+        if (in_array($action, ['pointerOn','pointerOff'], true) && !is_bool($player->reported['pointer_visible'] ?? null)) {
+            throw new RuntimeException('This PLAYER has not reported mouse pointer control.');
+        }
+        if (in_array($action, ['scrollOn', 'scrollOff', 'pointerOn', 'pointerOff', 'reload', 'play', 'label'], true)
             && ($player->reported['playback_controls'] ?? false) !== true) {
             throw new RuntimeException('This PLAYER has not reported playback controls.');
         }

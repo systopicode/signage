@@ -78,6 +78,20 @@ class Pairing(unittest.TestCase):
                 self.assertRegex((folder/"enabled").read_text(), "fx-[a-f0-9]{28}")
                 self.assertEqual((folder/"ca.der").read_bytes(),der)
 
+    def test_pointer_orders(self):
+        from unittest.mock import patch
+        with patch.object(site_link.certificate, "cursor", side_effect=lambda data: data == b"1") as cursor:
+            for i, action in enumerate(("pointerOn", "pointerOff")):
+                order = self.order | dict(action=action, id=f"{i:032x}")
+                site_link.apply_order(self.player, order, "1002")
+                self.player.browser.set_cursor.assert_called_with(i == 0)
+                with self.assertRaises(ValueError):
+                    site_link.apply_order(self.player, order, "1002")
+            self.player.pairing = object()
+            with self.assertRaises(ValueError):
+                site_link.apply_order(self.player, self.order | dict(action="pointerOn"), "1002")
+            self.assertEqual(self.player.browser.set_cursor.call_count, 2)
+
     def test_orders(self):
         for changes in ({"expires":0},{"device":"1003"},{"action":"unknown"},{"expires":time.time()+300}):
             self.player.settings.clear()

@@ -115,10 +115,10 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <?= Field::text('PLAYER name', 'name', $player->name) ?>
             <?= Field::select('SERVER', 'server', $player->relationId('server'), $servers) ?>
         </div>
-        <?php if ($controls && !$routine && $grant) { ?>
+        <?php if ($controls && $grant) { ?>
             <div class="field"><span>Reported device name</span><div><?= $e($seen['label'] ?? '—') ?></div></div>
             <div class="cmsBoxActions is-start">
-                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Send saved name to PLAYER</span></button>
+                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy || $routine ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $routine ? 'lock' : 'paper-plane' ?>" aria-hidden="true"></i><span>Send saved name to PLAYER</span></button>
             </div>
         <?php } ?>
         <?= Field::textarea('Notes', 'notes', $player->notes, 'signageNotes') ?>
@@ -150,14 +150,14 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                     <?php } ?>
                 </div>
             <?php } ?>
-            <?php if ($grant && $displayModes !== [] && (!$routine || isset($seen['display_rotation']))) { ?>
+            <?php if ($grant && $displayModes !== []) { ?>
                 <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
                     <div class="cmsBoxSplit">
                         <?php if ($routine) { ?>
                             <input type="hidden" name="mode" value="<?= $e($seen['preferred_display_mode'] ?? 'auto') ?>">
-                        <?php } else { ?>
-                        <label class="field"><span>Output mode</span>
-                            <select name="mode" required<?= $busy ? ' disabled' : '' ?>>
+                        <?php } ?>
+                        <label class="field"><span><?php if ($routine) { ?><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> <?php } ?>Output mode</span>
+                            <select<?= $routine ? ' disabled' : ' name="mode" required'.($busy ? ' disabled' : '') ?>>
                                 <option value="auto">Automatic</option>
                                 <?php foreach ($displayModes as $mode) { ?>
                                     <option value="<?= $e($mode['key']) ?>"<?= ($seen['preferred_display_mode'] ?? null) === $mode['key'] ? ' selected' : '' ?>><?= (int) $mode['width'] ?> × <?= (int) $mode['height'] ?> · <?= $e(rtrim(rtrim(number_format($mode['millihertz'] / 1000, 3, '.', ''), '0'), '.')) ?> Hz</option>
@@ -165,7 +165,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                                 <option value="custom">Custom…</option>
                             </select>
                         </label>
-                        <?php } if (isset($seen['display_rotation'])) { ?>
+                        <?php if (isset($seen['display_rotation'])) { ?>
                             <label class="field"><span>Rotate screen</span>
                                 <select name="rotation"<?= $routine ? ' required' : '' ?><?= $busy ? ' disabled' : '' ?>>
                                     <option value=""><?= $routine ? 'Choose rotation' : 'Keep current rotation' ?></option>
@@ -176,6 +176,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                             </label>
                         <?php } ?>
                     </div>
+                    <?php if (!$routine) { ?>
                     <div class="signal-fields">
                         <div class="cmsBoxSplit">
                             <label class="field"><span>Width (px)</span><input name="width" type="number" min="1" max="16384"></label>
@@ -184,17 +185,23 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                         </div>
                         <p class="tagsHint">Enter a signal reported by this PLAYER. Android cannot create additional HDMI modes.</p>
                     </div>
+                    <?php } ?>
+                    <?php if (!$routine || isset($seen['display_rotation'])) { ?>
                     <div class="cmsBoxActions is-start">
                         <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Apply to PLAYER</span></button>
                     </div>
+                    <?php } ?>
                 </form>
             <?php } ?>
-            <?php if ($controls && isset($seen['page_scrolling'])) { ?>
+            <?php if ($controls) { ?>
                 <div class="cmsBoxActions is-start">
-                    <label class="checkbox"><span>Allow page scrolling</span>
-                        <input type="checkbox" name="scrolling" class="switch tinyswitch" data-on_change="maintenanceOrder"
-                        data-operation="<?= $seen['page_scrolling'] ? 'scrollOff' : 'scrollOn' ?>"<?= $seen['page_scrolling'] ? ' checked' : '' ?><?= $busy ? ' disabled' : '' ?>>
-                        <div><div></div></div></label>
+                    <?php foreach (['page_scrolling'=>['Allow page scrolling','scroll','scrolling'], 'pointer_visible'=>['Show mouse pointer','pointer','pointer']] as $setting=>[$caption,$operation,$name]) {
+                        if (!is_bool($seen[$setting] ?? null)) continue; ?>
+                        <label class="checkbox"><span><?= $caption ?></span>
+                            <input type="checkbox" name="<?= $name ?>" class="switch tinyswitch" data-on_change="maintenanceOrder"
+                                data-operation="<?= $operation.($seen[$setting] ? 'Off' : 'On') ?>"<?= $seen[$setting] ? ' checked' : '' ?><?= $busy ? ' disabled' : '' ?>>
+                            <div><div></div></div></label>
+                    <?php } ?>
                 </div>
             <?php } ?>
             <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>
