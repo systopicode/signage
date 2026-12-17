@@ -41,7 +41,7 @@
    and enter the code at the prompt.
    On the SERVER's CMS page, choose **Add PLAYER** under **Discovered PLAYERS**.
    Choose **Choose a page** next to the newly added PLAYER, select the page
-   under **Screen → Page to display** and click **Save assignment**.
+   under **Screen → Page to display**. Selecting a result saves the assignment automatically.
    In the CMS card under **Publish**, choose **Publish all on this SERVER**. The build includes
    the assigned pages for the whole SERVER. A provisioned PLAYER with no manual
    Start URL uses its CMS assignment automatically. The device tree shows
@@ -90,7 +90,7 @@ is issued before the first report of the new entry.
    after the agent has reported.
 4. Open **Choose a page** on the test PLAYER. Reaching **Page to display** verifies
    the connection and discovery. With a physical test PLAYER, choose a page,
-   click **Save assignment**, publish it, and check the PLAYER card under **Delivery status**.
+   publish it, and check the PLAYER card under **Delivery status**.
 
 Open **Latest events** or the SERVER's **Activity → Events** to
 check the report. Verify a WAN disconnect and return while the PLAYER keeps

@@ -144,7 +144,7 @@ Im PIN-Menü wird die PLAYER-ID angezeigt. Geändert wird sie im Webinterface. L
 Ein für den Standort vorab eingerichteter PLAYER im isolierten PLAYER-LAN
 erscheint im CMS unter **Signage → Devices → SERVER → Discovered PLAYERS**.
 Dort **Add PLAYER** wählen, am PLAYER-Eintrag **Choose a page** öffnen und
-unter **Screen → Page to display** eine Seite auswählen. **Save assignment** drücken und dann unter **Publish**
+unter **Screen → Page to display** eine Seite auswählen. Das CMS speichert die Zuordnung automatisch. Dann unter **Publish**
 **Publish all on this SERVER** wählen. Das CMS zeigt, welche
 Version auf dem SERVER aktiv ist und welche der PLAYER anzeigt. Ohne manuell gespeicherte
 Start-URL startet die App mit der CMS-Zuweisung. Bei einem im Büro eingerichteten

@@ -214,7 +214,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                             <div>For a fluxo PLAYER, use <strong>Check for PLAYERS</strong>. For a separate kiosk browser, follow these steps.</div>
                             <ol class="signageSteps">
                                 <li>Choose <strong>Create PLAYER</strong> and confirm with your passkey.</li>
-                                <li>On the new PLAYER, save a page under <strong>Screen</strong> and publish it.</li>
+                                <li>On the new PLAYER, choose a page under <strong>Screen</strong> and publish it.</li>
                                 <li>Under <strong>Manual kiosk setup</strong>, copy the <strong>Kiosk URL</strong> and set it as the browser’s start page.</li>
                             </ol>
                         </main>

@@ -123,15 +123,8 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     margin-inline-start: 1.25rem;
     border: 0;
 }
-.cms .signageAssignment{
-    display: flex;
-    flex-wrap: wrap;
-    gap: .5rem .75rem;
-    align-items: flex-end;
-    max-width: 36rem;
-}
-.cms .signageAssignment .field{ flex: 1 1 15rem; }
-.cms .signageAssignment :is(.cmsChoices, .tagsHint){ flex-basis: 100%; margin: 0; }
+.cms .signageAssignment{ display: grid; gap: .5rem; min-width: 0; }
+.cms .signageAssignment .tagsHint{ margin: 0; }
 .cms .signageAssignment .cmsChoices:empty{ display: none; }
 .cms .signageChanges ul{ margin: .35rem 0 1rem; padding: 0; max-height: 14rem; overflow: auto; }
 .cms .signageChanges li{

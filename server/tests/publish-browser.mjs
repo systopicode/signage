@@ -45,7 +45,7 @@ try {
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
          <body class="cms"><section class="signage" style="height:100dvh;overflow:auto"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
-         ${states.widget}</main></section><section class="widget"><header><h2>Screen</h2></header><main>${states.assignment}</main></section></section></body>`});
+         ${states.widget}</main></section><section class="widget"><header><h2>Screen</h2></header><main><div class="cmsBoxSplit">${states.assignment}${states.address}</div></main></section></section></body>`});
         if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
         return r.fulfill({status:200,body:''});
     });
@@ -102,8 +102,11 @@ try {
         };
         window.ticks=window.busy=0;
         document.querySelector('cms-live-status > button').onclick=()=>window.ticks++;
-        document.querySelector('form').addEventListener('submit',e=>{
-            e.preventDefault();window.chosen=new FormData(e.target).get('value');
+        window.assignments=[];
+        document.addEventListener('submit',e=>{
+            e.preventDefault();
+            const f=e.target;
+            window.assignments.push([f.getAttribute('action'),f.getAttribute('method'),f.dataset.object_id,new FormData(f).get('value')]);
         });
         window.confirm=()=>{throw Error('Redundant confirmation')};
     });
@@ -121,23 +124,36 @@ try {
     await publish.click({trial:true});
     const links=await first.locator('a').evaluateAll(a=>a.map(el=>el.offsetTop));
     assert.equal(links[0],links[1],'preview and edit stay together');
-    const save=p.getByRole('button',{name:'Save assignment'});
-    assert(await save.isDisabled());
+    assert.equal(await p.getByRole('button',{name:'Save assignment'}).count(),0);
     await p.screenshot({path:out+'/branch'+width+'.png'});
     await p.context().route('https://fixture.invalid/preview/**',r=>r.fulfill({contentType:'text/html',body:'Preview fixture'}));
     const [tab]=await Promise.all([p.waitForEvent('popup'),preview.click()]);
     await tab.waitForLoadState();assert.match(tab.url(),/preview.*id=3/);await tab.close();
     const search=p.locator('input[name=search]');
     await search.fill('Nord');
-    assert(await save.isDisabled());assert.equal(await preview.count(),1);
+    await search.press('Enter');
+    assert.deepEqual(await p.evaluate(()=>assignments),[]);
+    assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
     await p.locator('.cmsChoices').evaluate((el,html)=>el.innerHTML=html,states.choice);
     if(width<1000)await p.locator('.cmsChoice').tap();
     else {await search.press('Enter');await p.keyboard.press('Enter')}
     assert.equal(await search.inputValue(),'Nord & "Süd"');
     assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
-    assert.equal(await save.evaluate(el=>el.form.getAttribute('action')),'saveAssignment');
-    if(width<1000)await save.tap();else await save.click();
-    assert.equal(await p.evaluate(()=>window.chosen),'2');
+    assert.deepEqual(await p.evaluate(()=>assignments),[['saveAssignment','put','3','2']]);
+    assert.equal(await p.locator('.cmsChoice').count(),0);
+    await p.evaluate(({assigned,savedAssignment})=>{
+        document.querySelector('cms-live-status [role=status]').innerHTML=assigned;
+        document.querySelector('.signageAssignment').outerHTML=savedAssignment;
+    },states);
+    assert.match(await first.innerText(),/Nord & "Süd"/);
+    assert.match(await first.innerText(),/10\.12\.2026/);
+    assert.match(await preview.getAttribute('href'),/id=2&lang=de&preview/);
+    assert.match(await p.getByRole('link',{name:'Edit page'}).getAttribute('href'),/pages.*id=2/);
+    assert.equal(await publish.getAttribute('data-node'),'2');
+    assert.match(await p.locator('.signageFlow li:last-child').innerText(),/Playing v8/);
+    assert.equal(await p.getByLabel('Reported address').inputValue(),'/insel_02/');
+    assert(await p.locator('.signageAssignment').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await p.screenshot({path:out+'/assigned'+width+'.png'});
     assert.equal(calls.length,0);
     assert.equal(await p.evaluate(()=>window.ticks),0);
     await p.getByRole('button',{name:'Refresh status'}).click();

@@ -173,6 +173,17 @@ if (isset($argv[2])) {
     checkPublication(Field::changedPages([],8,true)==='', 'no empty list');
     checkPublication(!str_contains(Field::changedPages($changed,8,false),'<a '), 'no edit links in read-only view');
     $states['empty'] = Field::publishActions($server,$player,null);
+    $activeBefore = $server->activeVersion;
+    checkPublication(\Systopic\Signage\Tables\Players\Operator::assign($player,'node','2',[], $pages) === null, 'assign the selected page');
+    $node = $player->relationId('node');
+    checkPublication($node === 2 && $server->activeVersion === $activeBefore, 'assignment does not switch playback');
+    $states['assigned'] = Field::progress($expired, 'fluxo-1001',
+        ['file','CMS · Assigned page',$pages->pages[$node]['label'],Field::lastSaved($pages->pages[$node]),'warning'],
+        ['monitor-play','PLAYER · Insel 02','Playing v8','Insel 02','done'],true,1,Field::publishActions($server,$player,$node));
+    $states['address'] = Field::readonly('Reported address','/insel_02/');
+    ob_start();
+    include __DIR__.'/../../panels/admin/015_signage/010_devices/assignment.tpl.php';
+    $states['savedAssignment'] = ob_get_clean();
     file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
 }
 echo "PASS server publication scope, observation times, controls and escaping\n";

@@ -27,7 +27,8 @@ $publishedNode = $published['node'] ?? null;
 $screenshot = ($seen['softwarePackage'] ?? null) === 'DEB' ? null : ScreenshotRoutes::forPlayer($player);
 $playerConfig = $screenshot === null ? null : substr($screenshot, 0, -strlen('#screenshot'));
 $origin = ScreenshotRoutes::applianceOrigin($server);
-$actor = Signage::mayOperateDevices() ? Signage::userId() : null;
+$mayOperate = Signage::mayOperateDevices();
+$actor = $mayOperate ? Signage::userId() : null;
 $approvalLink = $actor === null ? null : \Systopic\System\Auth\Approval::reviewUrl();
 $grant = $approvalLink === null ? null : Maintenance::target($player);
 $routine = isset($grant['routine']);
@@ -81,7 +82,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <?php if ($node !== null) { ?>
             <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check playback</span></button>
         <?php } ?>
-        <?php if ($server !== null && !$server->contentOnly && Signage::mayOperateDevices()) { ?>
+        <?php if ($server !== null && !$server->contentOnly && $mayOperate) { ?>
             <?= $commandButton('identify', 'Identify') ?>
             <?= $commandButton('reload', 'Reload') ?>
             <?= ($seen['screen'] ?? '') === 'off'
@@ -101,12 +102,16 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <?php if ($player->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
         <?php } ?>
-        <?php if (!empty($seen['url'])) { ?><?= Field::readonly('Reported address', $seen['url']) ?><?php } ?>
         <?php if (!empty($seen['error'])) { ?><?= Field::readonly('Playback error', $seen['error']) ?><?php } ?>
-        <?php if (Signage::mayOperateDevices()) {
-            $searchUrl = $this->href . 'searchAssignmentPages';
-            include __DIR__ . '/assignment.tpl.php';
-        } ?>
+        <?php if ($mayOperate || !empty($seen['url'])) { ?>
+            <div class="cmsBoxSplit">
+                <?php if ($mayOperate) {
+                    $searchUrl = $this->href . 'searchAssignmentPages';
+                    include __DIR__ . '/assignment.tpl.php';
+                } ?>
+                <?php if (!empty($seen['url'])) { ?><?= Field::readonly('Reported address', $seen['url']) ?><?php } ?>
+            </div>
+        <?php } ?>
     </main>
     <?php if ($dev !== null) { ?>
         <footer>

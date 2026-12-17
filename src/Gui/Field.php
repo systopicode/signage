@@ -107,7 +107,7 @@ final class Field
         $label = self::e($page['label']);
         return '<button type="button" class="cmsChoice" data-node="'.(int)$page['node'].'" data-page-label="'.$label.'"'
             . ' onclick="const f=this.form;f.elements.value.value=this.dataset.node;'
-            . 'f.querySelector(&quot;[type=submit]&quot;).disabled=false;f.elements.search.value=this.dataset.pageLabel;f.elements.search.focus();this.parentElement.replaceChildren()">'
+            . 'f.elements.search.value=this.dataset.pageLabel;this.parentElement.replaceChildren();f.requestSubmit()">'
             . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>'.$label.'</b><small>'.self::e($path).'</small></span></button>';
     }
 

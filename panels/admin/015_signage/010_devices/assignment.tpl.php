@@ -6,11 +6,10 @@
             placeholder="Search pages by title" data-on_input="<?= $e($searchUrl) ?>" data-feedback="none"
             data-kind="player" data-object_id="<?= (int) $player->id ?>"
             aria-controls="assignment-pages-<?= (int) $player->id ?>" aria-autocomplete="list"
-            oninput="this.form.elements.value.value='';this.form.querySelector('[type=submit]').disabled=true;document.getElementById(this.getAttribute('aria-controls')).replaceChildren()"
-            onkeydown="if(event.key==='Enter'){event.preventDefault();this.form.querySelector('.cmsChoice')?.focus()}" required>
+            oninput="this.form.elements.value.value='';document.getElementById(this.getAttribute('aria-controls')).replaceChildren()"
+            onkeydown="if(event.key==='Enter' &amp;&amp; !event.isComposing){event.preventDefault();this.form.querySelector('.cmsChoice')?.focus()}" required>
     </label>
     <input type="hidden" name="value" value="">
-    <button class="button" type="submit" disabled><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Save assignment</span></button>
     <div class="cmsChoices" id="assignment-pages-<?= (int) $player->id ?>" aria-live="polite"></div>
-    <small class="tagsHint">Save the assignment, then publish to update the screen.</small>
+    <small class="tagsHint">Selecting a page saves it automatically. Publish to update the screen.</small>
 </form>
