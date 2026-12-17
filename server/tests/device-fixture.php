@@ -53,6 +53,10 @@ $update = static function($grant) use($server,$report) {
 };
 $update(null);
 $views=['locked'=>$panel->render('player'),'server'=>$panel->render('server')];
+$player->node=\Systopic\System\Tables\Nodes\Model::withId(3);
+$panel->pages->pages[3]=['node'=>3, 'label'=>'Insel 03', 'parent'=>0, 'depth'=>0];
+$views['assignedServer']=$panel->render('server');
+$player->node=null;
 $player->server = null;
 $views['standalone'] = $panel->render('player');
 $player->server = $server;

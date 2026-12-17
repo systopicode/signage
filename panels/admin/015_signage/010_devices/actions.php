@@ -304,11 +304,6 @@ switch ($this->action) {
             }
         }
         \client::replaceInner("#publication-$kind-$id > [role=status]", $this->publicationStatus($server, $kind === 'player' ? $object : null));
-        if ($kind === 'player' && ($node = (int) $object->relationId('node'))) {
-            // A new selection in the form may differ from the saved assignment.
-            $saved = \Systopic\Signage\Gui\Field::lastSaved($this->pages->pages[$node] ?? []);
-            \client::replaceInner(".signageAssignment [data-selection] [data-saved-node=\"$node\"]", htmlspecialchars($saved, ENT_QUOTES));
-        }
         break;
 
     case 'checkStatus':
@@ -371,30 +366,37 @@ switch ($this->action) {
         $this->redraw();
         break;
 
-    case 'publishAssignment':
+    case 'saveAssignment':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $kind !== 'player' || !$object) break;
+        $node = (string) \http::posted('value', '');
+        if ($node === '' || (string) (int) $node !== $node || !isset($this->pages->pages[(int) $node])) {
+            \message::error('Choose a page from the search results.');
+            break;
+        }
+        $problem = PlayerOperator::assign($object, 'node', $node, $this->serversById(), $this->pages);
+        if ($problem !== null) {
+            \message::error($problem);
+            break;
+        }
+        $this->scope->save($object);
+        $this->redraw();
+        \message::info('Page assigned. Publish to update the screen.');
+        break;
+
     case 'publish':
     case 'build':
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) break;
-        $fromPlayer = $this->action === 'publishAssignment';
-        $server = $fromPlayer ? ($kind === 'player' ? $object?->server : null) : ($kind === 'server' ? $object : null);
-        if ($server === null) {
-            break;
-        }
-        if ($fromPlayer) {
-            $node = (string) \http::posted('value', '');
-            if ($node === '' || !isset($this->pages->pages[(int) $node]) || (string) (int) $node !== $node) {
-                \message::error('Choose a page to publish.');
+        $server = $kind === 'server' ? $object : null;
+        if ($kind === 'player' && $this->action === 'publish') {
+            $server = $object?->server;
+            $node = $object?->relationId('node');
+            if (!$server || (int)$server->id !== (int)\http::dataset('server_id', 0)
+                || !$node || $node !== (int)\http::dataset('node', 0) || !isset($this->pages->pages[$node])) {
+                \message::error('The assignment changed. Refresh the PLAYER and check its page before publishing.');
                 break;
             }
-            if ($object->relationId('node') !== (int) $node) {
-                $problem = PlayerOperator::assign($object, 'node', $node, $this->serversById(), $this->pages);
-                if ($problem !== null) {
-                    \message::error($problem);
-                    break;
-                }
-                $this->scope->save($object);
-            }
         }
+        if ($server === null) break;
         Publication::run($this->scope, $server, $this->action !== 'build');
         $this->redraw();
         break;

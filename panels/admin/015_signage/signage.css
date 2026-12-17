@@ -124,30 +124,27 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     border: 0;
 }
 .cms .signageAssignment{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-    gap: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem .75rem;
+    align-items: flex-end;
+    max-width: 36rem;
+}
+.cms .signageAssignment .field{ flex: 1 1 15rem; }
+.cms .signageAssignment :is(.cmsChoices, .tagsHint){ flex-basis: 100%; margin: 0; }
+.cms .signageAssignment .cmsChoices:empty{ display: none; }
+.cms .signageChanges ul{ margin: .4rem 0 1rem; padding: 0; max-height: 14rem; overflow: auto; }
+.cms .signageChanges li{
+    display: flex;
+    align-items: baseline;
+    gap: .25rem 1rem;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding-block: .4rem;
+    border-bottom: 1px solid var(--cmsLine);
     overflow-wrap: anywhere;
 }
-.cms .signageAssignment > div{
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: .75rem;
-    min-width: 0;
-}
-.cms .signageAssignment :is(.field, .cmsChoices, [data-selection]){ width: 100%; }
-.cms .signageAssignment :is(.cmsChoices, [data-selection]):empty{ display: none; }
-.cms .signageAssignment .tagsHint{ margin: 0; }
-.cms .signageAssignment [data-selection]{
-    display: flex;
-    align-items: center;
-    gap: .6rem 1rem;
-    flex-wrap: wrap;
-    margin-block-start: auto;
-}
-.cms .signageAssignment .cmsBoxActions{ margin: 0; }
-.cms .signageAssignment .submit{ margin-block-start: auto; }
+.cms .signageChanges small{ color: var(--cmsSubText); }
 .cms .signageRemote p{ margin: 0; }
 .cms .signageRemote .cmsBoxActions + [role=status]{ margin-block-start: .75rem; }
 .cms .signageScreenshot main{ overflow-wrap: anywhere; min-width: 0; }
@@ -168,9 +165,6 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     align-items: center;
     gap: .75rem;
     container-type: inline-size;
-    border-block-start: 1px solid var(--cmsLine);
-    margin-block-start: 1rem;
-    padding-block-start: .75rem;
 }
 .cms .signage cms-live-status > button.transparent{ color: var(--cmsTextColor); }
 .cms .signage cms-live-status > [role=status]{ grid-column: 1 / -1; }
@@ -181,6 +175,10 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     gap: .5rem .75rem;
     margin-block-start: .35rem;
 }
+.cms .signageFlow li:first-child .signageRetry,
+.cms .signageFlow .signageRetry > span{ display: flex; gap: .3rem; }
+.cms .signageFlow li:first-child .button.submit{ padding-inline: .65rem; }
+.cms .signageFlow .button.submit{ max-width:100%; height:auto; min-height:2rem; white-space:normal; }
 .cms .signageRetry small{ flex: 1 1 11rem; }
 .cms .signageFlow{
     --route-gap: clamp(4rem, 8cqi, 8rem);

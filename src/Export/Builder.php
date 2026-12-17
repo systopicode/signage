@@ -534,7 +534,8 @@ final class Builder
             }
         }
         $structure = &$source['structure'];
-        $structure['pages'][$node] = ['url' => $url, 'title' => $layer->title, 'parent' => $pages->pages[$node]['parent'] ?: null];
+        $structure['pages'][$node] = ['url' => $url, 'title' => $layer->title, 'parent' => $pages->pages[$node]['parent'] ?: null,
+            'saved' => $pages->pages[$node]['saved'] ?? null];
         $structure['urls'][$url] = $node;
         $structure['start'] ??= $url;
         foreach (['css', 'js', 'meta'] as $kind) {

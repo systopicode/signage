@@ -260,12 +260,19 @@ class Panel extends CmsPanel
         $state = (new ServerState($server))->progress();
         $active = $state['active'];
         $updating = static fn(Player $p): bool => $state['tone'] === 'done' && Intake::catchingUp($p, $active);
+        $version = $server->activeVersion;
+        $structure = $version ? Publication::structure($server, $version) : [];
+        $targets = $player ? [$player] : $this->devices->playersOf($server);
+        $changes = Publication::changedPages($targets, $this->pages, $structure, $version?->created);
+        $tone = $changes ? 'warning' : 'done';
+        $node = null;
         if ($player) {
             $node = $player->relationId('node');
-            $published = $server->activeVersion ? ($this->publishedPlayers($server, $server->activeVersion)[(string)$player->key] ?? null) : null;
-            $page = ['file', 'CMS · Assigned page', $this->pages->label($node) ?: 'Choose a page',
-                $node ? Field::lastSaved($this->pages->pages[$node] ?? []) : '',
-                $node ? 'done' : 'idle'];
+            $selected = $this->pages->pages[$node] ?? null;
+            if (!$selected) $node = null;
+            $published = $structure['players'][(string)$player->key] ?? null;
+            $page = ['file', 'CMS · Assigned page', $selected['label'] ?? 'No page assigned',
+                $selected ? Field::lastSaved($selected) : '', $selected ? $tone : 'idle'];
             [$class,$label] = Signage::playbackStatus($player, isset($published['node']) ? (int)$published['node'] : null);
             $confirmed = Intake::confirms($player, $active);
             $screen = ['monitor-play', 'PLAYER · '.$player->name, $confirmed ? "Playing v$active" : $label,
@@ -276,14 +283,16 @@ class Panel extends CmsPanel
             $total = count($assigned);
             $playing = count(array_filter($assigned, static fn($p) => Intake::confirms($p, $active)));
             $waiting = count(array_filter($assigned, $updating));
-            $page = ['file', 'CMS', $total.' of '.count($this->devices->playersOf($server)).' PLAYERS assigned',
-                'All assigned pages in one version', $total ? 'done' : 'idle'];
+            $page = ['file', 'CMS', $changes ? 'Unpublished changes' : 'No pending changes',
+                $total.' of '.count($targets).' PLAYERS assigned', $total ? $tone : 'idle'];
             $screen = ['monitor-play', 'PLAYER playback', "$playing of $total confirmed",
                 $waiting ? "$waiting updating to v$active" : ($active ? "On v$active" : 'No confirmed playback'),
                 $waiting ? 'busy' : ($total && $playing === $total ? 'done' : 'idle')];
         }
-        return Field::progress($state,(string)$server->name,$page,$screen,
-            Publication::allowed(),(int)$server->id);
+        $mayOperate = Publication::allowed();
+        $actions = $mayOperate ? Field::publishActions($server, $player, $node) : '';
+        return ($player ? '' : Field::changedPages($changes, $active))
+            . Field::progress($state, (string)$server->name, $page, $screen, $mayOperate, (int)$server->id, $actions);
     }
 
     /** Redraw what shows devices: main, and the tree in the pylon. */

@@ -69,6 +69,8 @@ try {
     const statusValue=label=>summary
         .getByText(label,{exact:true}).locator('..').locator(':scope > div').innerText();
     await p.evaluate(w=>document.documentElement.dataset.mode=w===820?'dark':'light',width);
+    await render('assignedServer');
+    assert.deepEqual((await root.locator('.widget h2').allTextContents()).slice(0,3),['Publish','SERVER status','PLAYERS']);
     for(const device of ['server','locked']){
         await render(device);
         await checkConnection('success','circle-check',/^Online$/);

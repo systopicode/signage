@@ -8,6 +8,7 @@ use Systopic\Db\Scope;
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Queries\Activity\Activity;
 use Systopic\Signage\Queries\Devices\Devices;
+use Systopic\Signage\Queries\PageChoice\PageChoice;
 use Systopic\Signage\Tables\Events\Operator as EventOperator;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
@@ -36,10 +37,56 @@ final class Publication
 
     public static function players(Server $server, Version $version): array
     {
+        return (array) (self::structure($server, $version)['players'] ?? []);
+    }
+
+    public static function structure(Server $server, Version $version): array
+    {
         $manifest = Builder::manifestOf($server, (int) $version->number);
         $file = $manifest === null ? null : Builder::fileOf($server, $manifest, 'structure.json');
         $structure = $file !== null && is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-        return (array) ($structure['players'] ?? []);
+        return is_array($structure) ? $structure : [];
+    }
+
+    /** Compare against the version the SERVER actually activated. A pending build is not a baseline.
+     * @param list<\Systopic\Signage\Tables\Players\Model> $players
+     * @return array<int,array> changed pages keyed by node, including shared pages only once */
+    public static function changedPages(array $players, PageChoice $pages, array $active, ?\DateTimeImmutable $built): array
+    {
+        $changed = $current = $previous = [];
+        foreach ($players as $player) {
+            $root = (int) $player->relationId('node');
+            $old = $active['players'][(string)$player->key] ?? [];
+            $same = $root === (int) ($old['node'] ?? 0);
+            if ($root && !$same && isset($pages->pages[$root])) {
+                $changed[$root] = $pages->pages[$root] + ['reason'=>'New assignment'];
+            }
+            if ($root) {
+                foreach ($pages->pages as $id => $page) {
+                    if ($pages->isWithin($id, $root)) $current[$id] = true;
+                }
+            }
+            foreach ($old['pages'] ?? [] as $id) {
+                $previous[$id] = true;
+                if ($same && $player->reach === $player::REACH_LINKS && isset($pages->pages[$id])) $current[$id] = true;
+            }
+        }
+        $cutoff = $built?->format('Y-m-d H:i:s');
+        foreach ($current as $id => $_) {
+            $page = $pages->pages[$id];
+            $old = $active['pages'][$id] ?? null;
+            $saved = $page['saved'] ?? null;
+            // Releases built before per-page dates were stored have only the build date.
+            if (!$old || (int)($old['parent'] ?? 0) !== $page['parent']
+                || (array_key_exists('saved', $old) ? $old['saved'] !== $saved : $saved > $cutoff)) {
+                $changed[$id] ??= $page + ['reason' => $old ? 'Edited' : 'New page'];
+            }
+        }
+        foreach (array_diff_key($previous, $current) as $id => $_) {
+            $old = $active['pages'][$id] ?? [];
+            $changed[$id] = ['label'=>($old['title'] ?? '') ?: ($old['url'] ?? '#'.$id), 'reason'=>'Removed'];
+        }
+        return $changed;
     }
 
     public static function run(Scope $scope, Server $server, bool $publish): void

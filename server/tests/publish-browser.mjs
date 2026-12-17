@@ -45,8 +45,7 @@ try {
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
          <body class="cms"><section class="signage" style="height:100dvh;overflow:auto"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
-         ${states.assignment}
-         ${states.widget}</main></section></section></body>`});
+         ${states.widget}</main></section><section class="widget"><header><h2>Screen</h2></header><main>${states.assignment}</main></section></section></body>`});
         if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
         return r.fulfill({status:200,body:''});
     });
@@ -112,24 +111,31 @@ try {
     await p.evaluate(()=>{sys.core.server.showBusy=()=>window.busy++;window.tick()});
     const preview=p.getByRole('link',{name:'Preview'}),publish=p.getByRole('button',{name:'Publish all on this SERVER',exact:true});
     assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
-    assert.match(await p.locator('[data-saved-node="3"]').innerText(),/Last saved in a subpage · 17.12.2026/);
-    assert.equal(await p.locator('.signageFlow li:first-child small').textContent(),await p.locator('[data-saved-node="3"]').textContent());
+    const first=p.locator('.signageFlow li:first-child');
+    assert.match(await first.locator('small').innerText(),/^Last saved · 17.12.2026/);
+    assert.equal(await first.getAttribute('data-state'),'warning');
+    assert.equal(await first.locator('button[data-on_click=publish]').count(),1);
+    assert.deepEqual(await publish.evaluate(el=>[el.dataset.node,el.dataset.server_id,el.form]),['3','1',null]);
+    assert.match(await p.getByRole('link',{name:'Edit page'}).getAttribute('href'),/pages.*id=3/);
+    await publish.click({trial:true});
+    const links=await first.locator('a').evaluateAll(a=>a.map(el=>el.offsetTop));
+    assert.equal(links[0],links[1],'preview and edit stay together');
+    const save=p.getByRole('button',{name:'Save assignment'});
+    assert(await save.isDisabled());
     await p.screenshot({path:out+'/branch'+width+'.png'});
     await p.context().route('https://fixture.invalid/preview/**',r=>r.fulfill({contentType:'text/html',body:'Preview fixture'}));
     const [tab]=await Promise.all([p.waitForEvent('popup'),preview.click()]);
     await tab.waitForLoadState();assert.match(tab.url(),/preview.*id=3/);await tab.close();
     const search=p.locator('input[name=search]');
     await search.fill('Nord');
-    assert(await publish.isDisabled());assert.equal(await preview.count(),0);
+    assert(await save.isDisabled());assert.equal(await preview.count(),1);
     await p.locator('.cmsChoices').evaluate((el,html)=>el.innerHTML=html,states.choice);
     if(width<1000)await p.locator('.cmsChoice').tap();
     else {await search.press('Enter');await p.keyboard.press('Enter')}
     assert.equal(await search.inputValue(),'Nord & "Süd"');
-    assert.match(await preview.getAttribute('href'),/id=2&lang=de&preview/);
-    assert.match(await p.getByText('Edit page').locator('..').getAttribute('href'),/pages.*id=2/);
-    assert.match(await p.locator('[data-selection]').innerText(),/10.12.2026/);
-    assert.equal(await p.locator('[data-selection] [data-saved-node="3"]').count(),0);
-    await publish.click();
+    assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
+    assert.equal(await save.evaluate(el=>el.form.getAttribute('action')),'saveAssignment');
+    if(width<1000)await save.tap();else await save.click();
     assert.equal(await p.evaluate(()=>window.chosen),'2');
     assert.equal(calls.length,0);
     assert.equal(await p.evaluate(()=>window.ticks),0);
@@ -150,6 +156,17 @@ try {
     assert.equal(calls.length,3,'refresh after review even with Relay and no timer');
     assert.equal(await p.evaluate(()=>window.busy),0);
     assert.equal(await search.inputValue(),'Nord & "Süd"');
+    await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states.empty);
+    await p.getByRole('button',{name:'Choose a page'}).click();
+    assert(await search.evaluate(el=>document.activeElement===el));
+    await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states.server);
+    assert.equal(await p.locator('.signageChanges li').count(),1);
+    assert.match(await p.locator('.signageChanges').innerText(),/Detail & text/);
+    assert.equal(await first.getAttribute('data-state'),'warning');
+    assert.equal(await first.locator('a').count(),0);
+    assert.equal(await first.locator('button[data-on_click=publish]').count(),1);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await p.screenshot({path:out+'/serverChanges'+width+'.png'});
     await p.reload();
     await p.evaluate(()=>window.scrollTo(0,0));
     const retry = p.getByRole('button',{name:'Retry saved v9'});

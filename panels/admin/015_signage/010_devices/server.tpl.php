@@ -69,6 +69,14 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <a class="button" href="<?= $e($siteOrigin . '/config/') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open SERVER Config</span></a>
     <?php } ?>
 </header>
+<?php if ($hasAssignments && !$canPair) { ?>
+<section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
+    <header><h2>Publish</h2></header>
+    <main>
+        <?= Field::livePublication('server-'.(int)$server->id, $this->publicationStatus($server, null)) ?>
+    </main>
+</section>
+<?php } ?>
 <?php if (!$canPair) {
     $connected = $statusClass === 'is-online';
     $delivery = $connected ? $state->progress() : null;
@@ -127,7 +135,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                         </td>
                         <td <?= $node === null ? 'data-table-inline' : 'data-table-summary data-table-preview-only' ?>>
                             <?php if ($node === null) { ?>
-                                <a class="button submit ajax" href="<?= $e($playerLink) ?>" data-focus-id="choose-page-<?= (int) $player->id ?>" aria-label="Choose a page for <?= $e($player->name) ?>"><i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span>Choose a page</span></a>
+                                <a class="button submit ajax" href="<?= $e($playerLink) ?>" data-focus-id="assignment-<?= (int) $player->id ?>" aria-label="Choose a page for <?= $e($player->name) ?>"><i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span>Choose a page</span></a>
                             <?php } else { ?>
                                 <?= Signage::playbackIcon($playbackClass) ?> <strong><?= $e($playbackLabel) ?></strong>
                                 <?php if ($reportedPage !== null) { ?>
@@ -222,18 +230,6 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             </table>
         </div>
     </section>
-<?php } ?>
-<?php if ($hasAssignments) { ?>
-<section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
-    <header>
-        <h2>Publish</h2>
-        <button type="button" data-cms-action class="button submit" <?= \Systopic\Signage\Gui\Publication::buttonAction($server, 'publish') ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this SERVER</span></button>
-    </header>
-    <main class="fieldGrid is-stack">
-        <p class="tagsHint"><?= \Systopic\Signage\Gui\Publication::NOTICE ?></p>
-        <?= Field::livePublication('server-'.(int)$server->id, $this->publicationStatus($server, null)) ?>
-    </main>
-</section>
 <?php } ?>
 <?php if ($mayOperate && $server->contentOnly && !$canPair) {
     $remotePlayer = null;

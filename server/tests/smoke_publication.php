@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Gui\Publication;
 use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Hub\Intake;
 use Systopic\Signage\Queries\Devices\Devices;
@@ -11,6 +12,7 @@ use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\System\Tables\Nodes\Model as Node;
 
 require $argv[1];
+if (isset($argv[2])) { class http { public static string $root = '/test/', $siteRoot = '/preview/'; } }
 
 function checkPublication(bool $result, string $test): void
 {
@@ -111,8 +113,25 @@ $done = $progress(['active'=>9]);
 checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
 $pages->pages[3]['modifiedNode'] = 11;
 $pages->pages[3]['modified'] = '2026-12-17 14:31:00';
-$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02',Field::lastSaved($pages->pages[3]),'done'],
-    ['monitor-play','PLAYER · Insel 02','Playing v'.$s['active'],'fluxo-1002','done'],$may,1);
+$pages->pages[3]['saved'] = '2026-12-10 09:00:00';
+$pages->pages[11] = ['node'=>11, 'parent'=>3, 'label'=>'Detail & text', 'saved'=>$pages->pages[3]['modified']];
+$active = ['players'=>['island3'=>['node'=>3, 'pages'=>[3,11]]],
+    'pages'=>[3=>['parent'=>null,'saved'=>$pages->pages[3]['saved']],11=>['parent'=>3,'saved'=>'2026-12-16 12:00:00']]];
+$changed = Publication::changedPages([$player],$pages,$active,null);
+checkPublication(array_keys($changed)===[11], 'only the actual child changed');
+$active['pages'][11]['saved']=$pages->pages[11]['saved'];
+checkPublication(!Publication::changedPages([$player],$pages,$active,null),'matching confirmed snapshot');
+unset($active['pages'][11]['saved']);
+checkPublication(array_keys(Publication::changedPages([$player],$pages,$active,new DateTimeImmutable('2026-12-16'))) === [11], 'older release');
+$active['players']['island2']=$active['players']['island3'];
+$list[2]->node=Node::withId(3);
+checkPublication(count(Publication::changedPages([$player,$list[2]],$pages,$active,new DateTimeImmutable('2026-12-16')))===1,'shared page only once');
+$list[2]->node=Node::withId(2);
+checkPublication(isset(Publication::changedPages([$list[2]],$pages,$active,null)[2]), 'new assignment');
+checkPublication(!str_contains(Field::lastSaved($pages->pages[3]), 'subpage'),'compact save date');
+$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02',Field::lastSaved($pages->pages[3]),$s['tone']==='done'?'done':'warning'],
+    ['monitor-play','PLAYER · Insel 02','Playing v'.$s['active'],'Insel 02','done'],$may,1,
+    $may && isset($argv[2]) ? Field::publishActions($server,$player,3) : '');
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
 checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Reuses the saved build'), 'saved version retry');
 $cancelled = array_replace($expired, ['status'=>'cancelled','label'=>'Publication cancelled','note'=>'v9 not published. v8 remains active.']);
@@ -123,7 +142,7 @@ $queued = array_replace($busy, ['tone'=>'queued','label'=>'v9 queued','note'=>'A
 $updating = Field::progress($done,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
     ['monitor-play','PLAYER · Insel 02','Player is updating','fluxo-1002','busy'],true,1);
 if (isset($argv[2])) {
-    class http { public static string $root = '/test/', $siteRoot = '/preview/'; }
+
     $server->name = 'fluxo-1001';
     $player->name = 'Insel 02';
     $node = 3;
@@ -141,6 +160,10 @@ if (isset($argv[2])) {
     }
     $states = ['assignment'=>$assignment, 'choice'=>Field::pageChoice($pages->pages[2], '/nord/'), 'updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
     foreach (compact('missing','wrong','expired','cancelled','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
+    $states['server'] = Field::changedPages($changed,8).Field::progress($expired,'fluxo-1001',
+        ['file','CMS','Unpublished changes','2 of 2 PLAYERS assigned','warning'],
+        ['monitor-play','PLAYER playback','2 of 2 confirmed','On v8','done'], true,1,Field::publishActions($server,null,null));
+    $states['empty'] = Field::publishActions($server,$player,null);
     file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
 }
 echo "PASS server publication scope, observation times, controls and escaping\n";

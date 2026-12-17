@@ -56,22 +56,14 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <a class="button" href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open PLAYER Config</span></a>
     <?php } ?>
 </header>
+<?php if ($server !== null) { ?>
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
     <header><h2>Publish</h2></header>
     <main>
-        <?php if ($server === null) { ?>
-            <form class="fieldGrid is-stack" action="publishAssignment" method="put">
-                <?= Field::select('Page to display', 'node', $node ?? '', Field::pageOptions($pages->pages, null, '— none —')) ?>
-            </form>
-        <?php } else { ?>
-            <?php
-            $searchUrl = $this->href . 'searchAssignmentPages';
-            include __DIR__ . '/assignment.tpl.php';
-            ?>
-            <?= Field::livePublication('player-'.(int)$player->id, $this->publicationStatus($server, $player)) ?>
-        <?php } ?>
+        <?= Field::livePublication('player-'.(int)$player->id, $this->publicationStatus($server, $player)) ?>
     </main>
 </section>
+<?php } ?>
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
     <header>
         <h2>Screen</h2>
@@ -100,6 +92,10 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <?php } ?>
         <?php if (!empty($seen['url'])) { ?><?= Field::readonly('Reported address', $seen['url']) ?><?php } ?>
         <?php if (!empty($seen['error'])) { ?><?= Field::readonly('Playback error', $seen['error']) ?><?php } ?>
+        <?php if (Signage::mayOperateDevices()) {
+            $searchUrl = $this->href . 'searchAssignmentPages';
+            include __DIR__ . '/assignment.tpl.php';
+        } ?>
     </main>
     <?php if ($dev !== null) { ?>
         <footer>

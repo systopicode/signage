@@ -208,7 +208,7 @@ das Office-Profil des Standorts und eine leere manuelle Start-URL.
 3. Der Code gilt zwei Minuten, einmalig und für höchstens fünf Fehlversuche.
    Bei Fehlern die Geräte-ID und den Standort prüfen. Der PLAYER verbindet sich automatisch und schließt die Codeanzeige nach der Rückmeldung.
    Im CMS hat der SERVER 40 Sekunden zum Abholen der Anfrage. SERVER Config wartet nach der Codeannahme bis zu 60 Sekunden auf die Rückmeldung des PLAYER. Bleibt sie aus, Netzwerk und Gerätestatus prüfen.
-4. Im CMS **Add PLAYER** wählen, Seite zuweisen und **Publish all on this SERVER**
+4. Im CMS **Add PLAYER** wählen, Seite mit **Save assignment** zuweisen und **Publish all on this SERVER**
    wählen. Das veröffentlicht alle zugewiesenen Seiten dieses SERVERS.
 
 ## Wenn die Seite nicht erreichbar ist

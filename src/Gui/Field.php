@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Systopic\Signage\Gui;
 
 use Systopic\Signage\Hub\DeviceMetrics;
+use Systopic\Signage\Tables\Players\Model as Player;
+use Systopic\Signage\Tables\Servers\Model as Server;
 
 /**
  * The fields of the signage editors: a label over an input that saves on
@@ -19,7 +21,7 @@ final class Field
     }
 
     /** @param list<array{string,string,string,string,4?:string}> $steps */
-    public static function publication(array $steps, bool $transferring, string $serverAction = ''): string
+    public static function publication(array $steps, bool $transferring, string $serverAction = '', string $pageAction = ''): string
     {
         $html = '<ol aria-label="Publication status" class="signageFlow">';
         foreach ($steps as $i => $step) {
@@ -29,12 +31,12 @@ final class Field
                 . ($i ? '<i class="signageRoute" aria-hidden="true"></i>' : '')
                 . '<span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
                 . self::e($label) . '</span><strong>' . self::e($value) . '</strong><small>' . self::e($detail) . '</small>'
-                . ($i === 1 ? $serverAction : '') . '</li>';
+                . ([$pageAction, $serverAction][$i] ?? '') . '</li>';
         }
         return $html . '</ol>';
     }
 
-    public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId): string
+    public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId, string $pageAction = ''): string
     {
         $steps = [$page, ['cube', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
         $action = '';
@@ -52,35 +54,54 @@ final class Field
                     .'<small>Confirm this version with your passkey within two minutes.</small>'
                     : '<small>Review requests under Profile → Sign-in &amp; Security.</small>').'</div>';
         }
-        return self::publication($steps, false, $action);
+        return self::publication($steps, false, $action, $pageAction);
     }
 
     public static function lastSaved(array $page): string
     {
-        $child = isset($page['modifiedNode']) && $page['modifiedNode'] !== $page['node'];
-        return ($child ? 'Last saved in a subpage' : 'Last saved') . ' · ' . Activity::reported($page['modified'] ?? null);
+        return 'Last saved · ' . Activity::reported($page['modified'] ?? null);
     }
 
-    public static function selectedPage(array $page): string
+    private static function pageLinks(int $node): string
     {
-        $node = (int) $page['node'];
         $preview = \http::$siteRoot . '?id=' . $node . '&lang=' . rawurlencode(\Systopic\Cms\Tables\Pages\Languages::default()) . '&preview';
         $edit = \http::$root . 'admin/pages/?id=' . $node;
-        return '<input type="hidden" name="value" value="'.$node.'">'
-            .'<small class="tagsHint" data-saved-node="'.$node.'">'.self::e(self::lastSaved($page)).'</small>'
-            .'<div class="cmsBoxActions is-start">'
-            .'<a class="button" target="_blank" rel="noopener" href="'.self::e($preview).'"><i class="cmsIcon cmsIcon-eye" aria-hidden="true"></i><span>Preview</span></a>'
-            .'<a class="button ajax" href="'.self::e($edit).'"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i><span>Edit page</span></a></div>';
+        return '<a class="button icononly" target="_blank" rel="noopener" href="'.self::e($preview).'" title="Preview" aria-label="Preview"><i class="cmsIcon cmsIcon-eye" aria-hidden="true"></i></a>'
+            .'<a class="button icononly ajax" href="'.self::e($edit).'" title="Edit page" aria-label="Edit page"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i></a>';
+    }
+
+    public static function publishActions(Server $server, ?Player $player, ?int $node): string
+    {
+        if ($player && !$node) {
+            return '<button type="button" class="button" onclick="document.getElementById(&quot;assignment-'.(int)$player->id.'&quot;)?.focus()">'
+                .'<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i>Choose a page</button>';
+        }
+        return '<div class="signageRetry"><button class="button submit" type="button" data-cms-action '
+            .Publication::buttonAction($server, 'publish').' data-server_id="'.(int)$server->id.'"'
+            .($player ? ' data-node="'.$node.'"' : '').'><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i>'
+            .'<span>Publish all on this SERVER</span></button>'
+            .($node ? '<span>'.self::pageLinks($node).'</span>' : '').'</div>';
+    }
+
+    public static function changedPages(array $changes, int $active): string
+    {
+        if (!$changes) return '';
+        $html = '<div class="signageChanges"><strong>'.($active ? 'Changes since v'.$active : 'Pages to publish').'</strong><ul>';
+        foreach ($changes as $page) {
+            $date = $page['saved'] ?? null;
+            $html .= '<li><span>'.self::e($page['label']).'</span><small>'.self::e($page['reason'])
+                .($date ? ' · '.self::e(Activity::reported($date)) : '').'</small></li>';
+        }
+        return $html.'</ul></div>';
     }
 
     public static function pageChoice(array $page, ?string $path): string
     {
         $label = self::e($page['label']);
         return '<button type="button" class="cmsChoice" data-node="'.(int)$page['node'].'" data-page-label="'.$label.'"'
-            . ' onclick="const f=this.form;f.querySelector(&quot;[data-selection]&quot;).replaceChildren(this.nextElementSibling.content.cloneNode(true));'
+            . ' onclick="const f=this.form;f.elements.value.value=this.dataset.node;'
             . 'f.querySelector(&quot;[type=submit]&quot;).disabled=false;f.elements.search.value=this.dataset.pageLabel;f.elements.search.focus();this.parentElement.replaceChildren()">'
-            . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>'.$label.'</b><small>'.self::e($path).'</small></span></button>'
-            . '<template>'.self::selectedPage($page).'</template>';
+            . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>'.$label.'</b><small>'.self::e($path).'</small></span></button>';
     }
 
     public static function livePublication(string $id, string $progress): string
