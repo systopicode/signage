@@ -50,7 +50,8 @@ final class Maintenance
     {
         if (!is_array($value) || !is_string($value['id'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $value['id'])
             || !is_string($value['key'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $value['key'])) return null;
-        return ['id'=>$value['id'], 'key'=>$value['key']] + (($value['canRevoke'] ?? false) === true ? ['canRevoke'=>true] : []);
+        $settings = self::settings($value['settings'] ?? null);
+        return ['id'=>$value['id'], 'key'=>$value['key']] + ($settings === null ? [] : ['settings'=>$settings]) + (($value['canRevoke'] ?? false) === true ? ['canRevoke'=>true] : []);
     }
 
     /** Diagnostic only. Neither reported fingerprint is a source of trust. */
@@ -122,6 +123,85 @@ final class Maintenance
         if (!$server->contentOnly || !$control || !$number || !$server->lastSeen
             || time()-$server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS) return null;
         return $control + ['player'=>$number, 'until'=>PHP_INT_MAX];
+    }
+
+    private static function settings(mixed $data): ?array
+    {
+        if (!is_array($data) || !is_string($data['name'] ?? null) || strlen($data['name'])>320) return null;
+        $result = ['name'=>$data['name']];
+        foreach (['feeds'=>8,'websites'=>32,'verified'=>32,'internet'=>256] as $key=>$limit) {
+            if (!is_array($data[$key] ?? null) || count($data[$key])>$limit) return null;
+            $result[$key] = [];
+            foreach ($data[$key] as $row) {
+                if ($key==='verified') {
+                    if (!is_array($row) || !is_string($row['player'] ?? null) || !preg_match('/^[0-9]{4}$/D',$row['player'])
+                        || !is_string($row['fingerprint'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$row['fingerprint'])) return null;
+                    $result[$key][] = ['player'=>$row['player'],'fingerprint'=>$row['fingerprint']];
+                    continue;
+                }
+                if (!is_array($row)) return null;
+                if ($key==='internet') {
+                    if (!is_string($row['instance'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$row['instance'])
+                        || !is_string($row['address'] ?? null) || !filter_var($row['address'],FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)) return null;
+                    $result[$key][] = ['instance'=>$row['instance'],'address'=>$row['address']];
+                    continue;
+                }
+                if (!is_string($row['host'] ?? null) || !preg_match('/^[a-z0-9.-]{1,253}$/Di',$row['host'])) return null;
+                if ($key==='feeds') {
+                    if (!is_string($row['name'] ?? null) || !preg_match('/^[a-z][a-z0-9-]{0,31}$/D',$row['name'])
+                        || !is_int($row['minutes'] ?? null)) return null;
+                    $result[$key][] = ['host'=>$row['host'],'name'=>$row['name'],'minutes'=>$row['minutes'],'failed'=>($row['failed'] ?? false)===true];
+                } else {
+                    if (!is_string($row['player'] ?? null) || !preg_match('/^[0-9]{4}$/D',$row['player'])) return null;
+                    $result[$key][] = ['host'=>$row['host'],'player'=>$row['player'],'stale'=>($row['stale'] ?? false)===true];
+                }
+            }
+        }
+        return $result;
+    }
+
+    public static function configure(Server $server, int $actor, string $binding, string $operation, array $input): string
+    {
+        $control = self::serverControl($server);
+        $settings = $control['settings'] ?? null;
+        if (!$settings || $control['id'] !== $binding) throw new RuntimeException('Refresh the SERVER connection.');
+        $fields = match ($operation) {
+            'Save SERVER name', 'Remove feed' => ['name'],
+            'Save feed' => ['name','url','minutes'],
+            'Set PLAYER website' => ['player','url','hosts','fingerprint'],
+            'Remove PLAYER website' => ['player'],
+            'Revoke internet access' => ['instance','address'],
+            'End extended maintenance' => ['player','window'],
+            default => throw new RuntimeException('Unknown SERVER setting.'),
+        };
+        $params = ['role'=>'SERVER','operation'=>$operation];
+        foreach ($fields as $field) {
+            if (!is_string($input[$field] ?? null)) throw new RuntimeException('Check the SERVER settings.');
+            $params[$field] = trim($input[$field]);
+        }
+        if (isset($params['minutes'])) {
+            $params['minutes'] = filter_var($params['minutes'],FILTER_VALIDATE_INT);
+            if ($params['minutes'] < 5 || $params['minutes'] > 1440) throw new RuntimeException('Enter 5 to 1440 minutes.');
+        }
+        if (isset($params['url'])) {
+            $url = parse_url($params['url']);
+            if (($url['scheme']??'')!=='https' || empty($url['host']) || isset($url['user']) || isset($url['fragment'])
+                || ($url['port']??443)!==443 || filter_var($url['host'], FILTER_VALIDATE_IP)
+                || !filter_var($params['url'],FILTER_VALIDATE_URL)) throw new RuntimeException('Enter a public HTTPS URL without credentials.');
+        }
+        if (isset($params['hosts'])) {
+            $params['hosts'] = preg_replace('/\s+/', ' ', $params['hosts']);
+            if (!in_array(['player'=>$params['player'],'fingerprint'=>$params['fingerprint']],$settings['verified'],true)) throw new RuntimeException('Refresh the list of verified PLAYERS.');
+        }
+        if (isset($params['window'])) {
+            $window = self::grant($server->reported['maintenanceGrant'] ?? null);
+            if (!$window || $window['id']!==$params['window'] || $window['player']!==$params['player']) throw new RuntimeException('The maintenance window changed.');
+        }
+        if (isset($params['instance']) && !in_array(['instance'=>$params['instance'],'address'=>$params['address']],$settings['internet'],true)) {
+            throw new RuntimeException('Refresh the device list.');
+        }
+        if (strlen(json_encode($params, JSON_THROW_ON_ERROR)) > 1080) throw new RuntimeException('Shorten the URL or host list.');
+        return self::enqueue($server, null, $control, $actor, 'signage.manage', $params);
     }
 
     public const REVOKE = 'Disable remote control';

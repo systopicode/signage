@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import approval, host, player_admin, usb_controls
+from . import approval, config_orders, host, player_admin, usb_controls
 from .media import atomic_write
 
 MAX_IMAGE = 768 * 1024
@@ -60,7 +60,7 @@ def disable_control():
     control_path().unlink(missing_ok=True)
 
 
-def revoke(command):
+def server_setting(command):
     from . import cms
     try:
         with cms.pairing_lock():
@@ -70,13 +70,21 @@ def revoke(command):
             key = read(config).get("key") if config else None
             if (not key or not isinstance(key, str) or binding.get("id") != command["grant"]
                     or binding.get("server") != command["server"] or status.get("device_id") != command["device"]
-                    or command["parameters"] != {"role": "SERVER", "operation": "Disable remote control"}
                     or approval.verify(command["envelope"], command["device"], key) !=
                        {k: v for k, v in command.items() if k != "envelope"}):
                 return False
-            disable_control()
-            return True
-    except (OSError, ValueError, subprocess.SubprocessError):
+            values = command["parameters"]
+            if values == {"role": "SERVER", "operation": "Disable remote control"}:
+                disable_control()
+                return True
+            if values["operation"] == "End extended maintenance":
+                window = grant()
+                if not window or window["id"] != values.get("window") or window["player"] != values.get("player"):
+                    return False
+                grant_path().unlink(missing_ok=True)
+                return True
+            return values["operation"] in config_orders.OPERATIONS and config_orders.exchange(command["envelope"]) is True
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return False
 
 
@@ -209,8 +217,8 @@ def execute(data, command):
     if command["action"] == "signage.manage" and command["parameters"].get("role") == "SERVER":
         if control().get("id") != command["grant"] or time.time() >= command["expires"]:
             return False, b""
-        if command["parameters"].get("operation") == "Disable remote control":
-            return revoke(command), b""
+        if command["parameters"].get("operation") not in ("Allow USB input", "Block USB input"):
+            return server_setting(command), b""
         return usb_controls.request(command["envelope"]) is True, b""
     # Resolve the address only from the fresh, locally verified device registry.
     row = routes().get(command["device"])

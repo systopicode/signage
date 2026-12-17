@@ -429,6 +429,42 @@ try {
     await operate(disable);
     assert.equal(await p.evaluate(()=>window.revocation),await disable.getAttribute('data-binding'));
     await connection.screenshot({path:out+'/targets'+width+'.png'});
+    const configOrder=async (name, data)=>{
+        const form=root.locator('form[action=configureServer]').filter({has:p.locator('input[name=operation][value="'+name+'"]')});
+        assert(await form.isVisible(),name);
+        for(const [key,value] of Object.entries(data)){
+            const field=form.locator('[name="'+key+'"]');
+            if(key==='player') await field.selectOption(value);
+            else await field.fill(value);
+        }
+        await form.evaluate(el=>el.addEventListener('submit',e=>{
+            e.preventDefault(); window.submitted=Object.fromEntries(new FormData(el));
+        },{once:true}));
+        await operate(form.locator('button'));
+        const actual=await p.evaluate(()=>window.submitted);
+        assert.equal(actual.operation,name);
+        assert.equal(actual.binding,await disable.getAttribute('data-binding'));
+        for(const [key,value] of Object.entries(data))assert.equal(actual[key],value);
+    };
+    await configOrder('End extended maintenance',{});
+    await configOrder('Save SERVER name',{name:'Test SERVER'});
+    await toggle('server-network');
+    const network=root.locator('[data-advanced_group=server-network]');
+    await configOrder('Save feed',{name:'news',url:'https://news.example.org/feed.json',minutes:'15'});
+    await configOrder('Remove feed',{});
+    await configOrder('Set PLAYER website',{player:'1004:'+'b'.repeat(64),url:'https://gallery.example.org/',hosts:'images.example.org'});
+    await configOrder('Remove PLAYER website',{});
+    await configOrder('Revoke internet access',{});
+    assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await network.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await p.waitForTimeout(300);
+    await network.screenshot({path:out+'/network'+width+'.png'});
+    await p.setViewportSize({width,height:1700});
+    await network.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await p.waitForTimeout(300);
+    await network.screenshot({path:out+'/networkFull'+width+'.png'});
+    await p.setViewportSize({width,height:930});
+    await toggle('server-network');
     await render('revokePending');
     assert(await disable.isDisabled());
     assert(await connection.getByText(/Waiting for passkey/).isVisible());

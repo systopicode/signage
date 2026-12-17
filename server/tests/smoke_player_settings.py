@@ -205,7 +205,7 @@ def main():
                     assert "x-content-type-options: nosniff" in page.lower()
                     assert 'action="./login"' in page and 'href="./player-ui.css"' in page, page
                     player.page_type = "application/javascript"
-                    assert "Unexpected Player response type" in request(name, prefix)
+                    assert "Unexpected PLAYER response type" in request(name, prefix)
                     player.page_type = "text/html"
                     posts = len(player.received)
                     commands = ("save", "demo", "play", "reload", "display-output", "display-rotation",
@@ -249,7 +249,7 @@ def main():
                     assert "Player settings authenticated" in request(name, prefix, "--cookie", session)
                     assert '"label":"Current"' in request(name, prefix + "playback-status", "--cookie", session)
                     player.status_type = "text/html"
-                    assert "Unexpected Player response type" in request(name, prefix + "playback-status", "--cookie", session)
+                    assert "Unexpected PLAYER response type" in request(name, prefix + "playback-status", "--cookie", session)
                     player.status_type = "application/json"
                     screenshot = prefix + "screenshot"
                     same_origin = ("-H", f"Origin: https://{name}:{settings_port}")

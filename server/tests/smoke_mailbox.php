@@ -126,6 +126,29 @@ if (($argv[3] ?? '') === 'usb') {
     } catch (RuntimeException $error) {
         if (!str_contains($error->getMessage(), 'current maintenance')) throw $error;
     }
+    $settings=['name'=>'Gallery','verified'=>[['player'=>'1003','fingerprint'=>str_repeat('b',64)]],'feeds'=>[],'websites'=>[],
+        'internet'=>[['instance'=>str_repeat('e',64),'address'=>'192.168.10.5']]];
+    $grantId = str_repeat('a',32);
+    $server->report=new \Systopic\Db\Type\Text(json_encode(['maintenanceGrant'=>['id'=>$grantId]+$window,
+        'remoteControl'=>['settings'=>$settings]+$server->reported['remoteControl']]+$server->reported));
+    foreach ([
+        'Save SERVER name'=>['name'=>'Gallery SERVER'],
+        'Save feed'=>['name'=>'news','url'=>'https://news.example.org/news.json','minutes'=>'15'],
+        'Set PLAYER website'=>['player'=>'1003','url'=>'https://gallery.example.org/','hosts'=>'images.example.org','fingerprint'=>str_repeat('b',64)],
+        'Remove PLAYER website'=>['player'=>'1003'],
+        'Remove feed'=>['name'=>'news'],
+        'Revoke internet access'=>$settings['internet'][0],
+        'End extended maintenance'=>['player'=>'1003','window'=>$grantId],
+    ] as $op=>$input) {
+        $id=Maintenance::configure($server,5,$window['id'],$op,$input);
+        $pending=$store->listFor(5,$device)['requests'];
+        if(count($pending)!==1 || Maintenance::order($server)!==null) throw new RuntimeException('Missing passkey gate');
+        $store->decide(5,$device,'sign',$pending[0]['id']);
+        $order=Maintenance::order($server);
+        if (!$order || ApprovalPolicy::browserOnly(json_decode(base64_decode($order['payload']),true),null)
+            || !Maintenance::complete($server,$id,true,'')) throw new RuntimeException('Unexpected configuration result');
+        $orders[]=$order;
+    }
     $id=Maintenance::revoke($server,5,$window['id']);
     $pending=$store->listFor(5,$device)['requests'];
     if (count($pending)!==1 || Maintenance::order($server)!==null) throw new RuntimeException('Expected revoke approval');

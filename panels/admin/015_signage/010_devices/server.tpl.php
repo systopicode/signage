@@ -261,7 +261,8 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         </div>
     </section>
 <?php } ?>
-<?php if ($mayOperate && $server->contentOnly && !$canPair) {
+<?php $settings = null;
+if ($mayOperate && $server->contentOnly && !$canPair) {
     $remotePlayer = null;
     include __DIR__ . '/server-maintenance.tpl.php';
 } ?>
@@ -277,6 +278,15 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove from CMS deletes this entry.</p>
         <?php } ?>
         <?= Field::textarea('Notes', 'notes', $server->notes, 'signageNotes') ?>
+        <?php if ($settings) { ?>
+            <form class="fieldGrid is-stack" method="put" action="configureServer" data-signal>
+                <?php $settingFields('Save SERVER name'); ?>
+                <label class="field"><span>Device name in SERVER Config</span>
+                    <input name="name" maxlength="80" value="<?= $e($settings['name']) ?>">
+                </label>
+                <div class="cmsBoxActions is-start"><?php $settingButton('Save device name'); ?></div>
+            </form>
+        <?php } ?>
         <?php if ($mayOperate && $server->contentOnly && !$canPair) include __DIR__.'/usb.tpl.php'; ?>
     </main>
     <footer>
@@ -284,6 +294,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             <?= $players !== [] ? 'disabled title="Remove its PLAYERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this SERVER?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove from CMS</span></button>
     </footer>
 </details>
+<?php if ($settings) include __DIR__.'/network.tpl.php'; ?>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
     <summary><h2>Versions</h2></summary>
     <main class="fieldGrid is-stack">

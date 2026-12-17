@@ -327,8 +327,10 @@ if __name__ == "__main__":
     if policy.isolated:
         egress = EgressServer((site.lan_ip, host.PLAYER_EGRESS_PORT), policy)
         threading.Thread(target=egress.serve_forever, daemon=True).start()
+    config = ServerConfig(password, policy, display_name=site.label, name_file=policy.directory / "device-name")
+    if policy.isolated:
+        from . import config_orders
+        threading.Thread(target=config_orders.serve, args=(config, site.device_id), daemon=True).start()
     with SettingsServer(("127.0.0.1", host.PLAYER_SETTINGS_PORT), SettingsHandler,
-                        ServerConfig(password, policy, display_name=site.label,
-                                     name_file=policy.directory / "device-name"), policy,
-                        assets=player_config_assets()) as server:
+                        config, policy, assets=player_config_assets()) as server:
         server.serve_forever()

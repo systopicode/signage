@@ -25,6 +25,16 @@ class NetworkPolicyTest(unittest.TestCase):
             "1003": {"address": "172.27.73.195", "fingerprint": "b" * 64},
         }}))
 
+    def test_cms_binding_and_reserved_feed(self):
+        self.write_players("a")
+        with self.assertRaises(ValueError):
+            self.policy.update("player",dict(name="1002",enabled=True,url="https://site.example.org",expected="b"*64))
+        self.assertEqual(self.policy.policy()["players"],{})
+        with self.assertRaises(ValueError):
+            self.policy.update("feed",dict(name="policy",enabled=True,url="https://site.example.org"))
+        with self.assertRaises(ValueError):
+            self.policy.cache_path("policy")
+
     def test_explicit_website_scope_and_revocation(self):
         self.assertFalse(self.policy.allows("172.27.73.194", "site.example.org"))
         self.policy.update("player", {"name": "1002", "enabled": True,

@@ -5,7 +5,9 @@ import subprocess
 import sys
 import tempfile
 
-from fluxo import approval, maintenance
+from unittest.mock import patch
+from fluxo import approval, maintenance, config_orders, network_policy
+from fluxo.server_config import ServerConfig
 
 
 def main():
@@ -35,6 +37,40 @@ def main():
         maintenance.host.CMS_PAIRED_CONFIG.write_text(json.dumps({"key":"other"}))
         assert not maintenance.execute(work,cmd)[0]
         maintenance.host.CMS_PAIRED_CONFIG.write_text(json.dumps({"key":"test-server"}))
+        policy = network_policy.NetworkPolicy(work, "192.168.10.1", True)
+        config = ServerConfig("fixture", policy, display_name="Test", name_file=Path(work)/"name")
+        def apply(envelope):
+            return config_orders.apply(config, "1001", envelope)
+        settings = orders[-7:]
+        del orders[-7:]
+        with (patch.object(config_orders, "exchange", side_effect=apply),
+              patch.object(policy, "players", return_value={"1003": ("192.168.10.3","b"*64)}),
+              patch.object(network_policy.lan_access, "snapshot", return_value={"grants":{"e"*64:"192.168.10.5"}}),
+              patch.object(network_policy.lan_access, "request_change") as access):
+            for index, order in enumerate(settings):
+                change = maintenance.verified(order, 7, {})
+                assert change and not maintenance.routine(change,{})
+                assert not maintenance.verified(dict(order, approval=None),7,{})
+                assert maintenance.result(work,change)["ok"], change["parameters"]["operation"]
+                maintenance.clear_result(work)
+                assert not maintenance.result(work,change)["ok"]
+                if index==0:
+                    assert config.saved_name()=="Gallery SERVER"
+                    try:
+                        apply(change["envelope"])
+                        raise AssertionError("Replayed settings change")
+                    except ValueError:
+                        pass
+                if index==1:
+                    assert policy.policy()["feeds"]["news"]["interval"]==900
+                    assert "news.json" not in json.dumps(config_orders.snapshot(config))
+                if index==2:
+                    assert policy.player_policy("1003","192.168.10.3")["hosts"]==["gallery.example.org","images.example.org"]
+            access.assert_called_once_with("e"*64,False)
+            assert policy.policy()=={"feeds":{},"players":{}}
+            assert maintenance.control() and not maintenance.grant()
+        print("PASS signed device name, feeds, website, LAN removal, window closure and replay protection")
+        maintenance.grant_path().write_text(json.dumps(dict(grant, id="a"*32)))
         assert maintenance.control() and maintenance.grant()
         assert maintenance.result(work,cmd)["ok"]
         assert not maintenance.control() and not maintenance.grant()

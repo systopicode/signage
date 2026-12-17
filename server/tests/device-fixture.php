@@ -134,6 +134,11 @@ $second->lastSeen=$player->lastSeen;
 $second->report=$player->report;
 $many=$server->reported;
 $many['remoteControl']['canRevoke']=true;
+$many['remoteControl']['settings']=['name'=>'Gallery SERVER','verified'=>[['player'=>'1003','fingerprint'=>str_repeat('a',64)],['player'=>'1004','fingerprint'=>str_repeat('b',64)]],
+    'feeds'=>[['name'=>'weather','host'=>'weather.example.org','minutes'=>15,'failed'=>false]],
+    'websites'=>[['player'=>'1003','host'=>'gallery.example.org','stale'=>false]],
+    'internet'=>[['instance'=>str_repeat('c',64),'address'=>'192.168.10.5']]];
+$many['maintenanceGrant']=$window;
 $many['screenshotRoutes']['players'][hash('sha256','island4')]='1004';
 $server->report=new Text(json_encode($many));
 $property=new ReflectionProperty(Devices::class,'players');

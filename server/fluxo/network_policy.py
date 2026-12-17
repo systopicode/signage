@@ -142,7 +142,7 @@ class NetworkPolicy:
                 return lan_access.request_change(name, supplied.get("enabled"))
             policy = self.policy()
             if operation == "feed":
-                if not FEED_NAME.fullmatch(name):
+                if name == "policy" or not FEED_NAME.fullmatch(name):
                     raise ValueError("Feed names use letters, numbers and hyphens.")
                 feeds = policy["feeds"]
                 if supplied.get("enabled") is False:
@@ -167,7 +167,7 @@ class NetworkPolicy:
                     policy["players"].pop(name, None)
                 else:
                     player = self.players().get(name)
-                    if player is None:
+                    if player is None or ("expected" in supplied and supplied["expected"] != player[1]):
                         raise ValueError("Select a currently verified PLAYER.")
                     if not self.isolated:
                         raise ValueError("External PLAYER playback requires the isolated PLAYER LAN.")
@@ -208,6 +208,8 @@ class NetworkPolicy:
         return False
 
     def cache_path(self, name):
+        if name == "policy":
+            raise ValueError("Reserved feed name.")
         return self.directory / (name + ".json")
 
     def snapshot(self):

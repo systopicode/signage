@@ -35,6 +35,14 @@ content delivery and device reports.
    of content publishing. Site credentials, pairing, network policy and arbitrary
    start addresses remain under local administration.
 
+## SERVER settings from the CMS
+
+SERVER 0.1.79 accepts specific settings through the signed maintenance mailbox. A server-side CMS administrator check, the current binding, the site approval for `signage.manage` and the target device are required. The Config service accepts local Unix socket requests from the CMS service account and verifies the project signature again. It uses its own replay ledger and the same writers as SERVER Config. Existing feed and website URLs are reduced to host names for status reports. Never put secrets in new URLs. New website rules are bound to the verified PLAYER certificate fingerprint. A new PLAYER with the same number needs a fresh review.
+
+The CMS can end a specific temporary grant, revoke internet access, edit the device name and manage public feeds and website rules. It cannot grant unrestricted internet access, accept a new project key, reset a local password, change the pairing or switch on its own maintenance rights. The website rule configures the SERVER proxy. Custom standalone URLs and unverified display timings remain local.
+
+Run `python3 -B server/tests/test_config_parity.py` when changing the web controls, alongside the device browser, passkey and signed mailbox tests.
+
 ## Security controls
 
 - **Site approval.** The site administrator can revoke routine and extended access together in SERVER Config. On SERVER 0.1.78 and later, an authorized CMS administrator can also choose **SERVER → CMS maintenance → Disable remote control** and confirm with a passkey. The SERVER checks the signed request against its own identity and current connection when it collects the order. Check for confirmation before assuming access has ended. The order expires after 40 seconds. This preserves pairing, publishing and playback. Restoring access requires the SERVER password in SERVER Config. Ending only the temporary window leaves routine controls available if enabled. Disconnecting clears both. Access requires the CMS role and the appropriate approval permissions. The SERVER checks the local grant again before handing over the signed command.

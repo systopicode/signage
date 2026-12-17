@@ -4,7 +4,7 @@ use Systopic\Signage\Hub\Maintenance;
 
 $usbDevice = $remotePlayer ?: $server;
 $usbRows = Maintenance::usbInputs($usbDevice->reported['usbInputs'] ?? null, $remotePlayer ? 'PLAYER' : 'SERVER');
-$usbResult = !$remotePlayer && ($serverResult['action'] ?? '') !== Maintenance::REVOKE ? $serverResult : null;
+$usbResult = !$remotePlayer && in_array($serverResult['action'] ?? '', ['Allow USB input','Block USB input'],true) ? $serverResult : null;
 $usbAccess = $approvals && ($remotePlayer ? !$busy : $control && ($serverResult['state'] ?? null) !== 'pending');
 if ($usbRows !== null) { ?>
     <div class="fieldGrid is-stack" data-kind="<?= $remotePlayer ? 'player' : 'server' ?>" data-object_id="<?= (int)$usbDevice->id ?>">

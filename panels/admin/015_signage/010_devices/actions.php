@@ -70,13 +70,25 @@ if (isset($changes[$this->action])) {
 }
 
 switch ($this->action) {
+    case 'configureServer':
     case 'revokeMaintenance':
     case 'usbInput':
         $actor = Signage::userId();
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
             || !in_array($kind, ['player','server'], true) || !$object) break;
         try {
-            if ($this->action === 'revokeMaintenance') {
+            if ($this->action === 'configureServer') {
+                if ($kind !== 'server' || $this->kind !== 'server' || (int)$this->state->id !== $id) break;
+                $operation = (string) \http::posted('operation','');
+                $input = [];
+                foreach (['name','url','minutes','player','hosts','instance','address','window'] as $field) {
+                    $input[$field] = \http::posted($field, '');
+                }
+                if ($operation === 'Set PLAYER website' && is_string($input['player'])) {
+                    [$input['player'], $input['fingerprint']] = array_pad(explode(':',$input['player'],2),2,'');
+                }
+                $order = Maintenance::configure($object, $actor, (string) \http::posted('binding',''), $operation, $input);
+            } elseif ($this->action === 'revokeMaintenance') {
                 if ($kind !== 'server') break;
                 $operation = Maintenance::REVOKE;
                 $order = Maintenance::revoke($object, $actor, (string) \http::dataset('binding', ''));

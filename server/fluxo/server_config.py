@@ -223,12 +223,23 @@ class ServerConfig:
             result["projectFingerprint"] = approval.project_fingerprint()
         return json_reply(request, 400 if "error" in result else 200, result)
 
+    def saved_name(self):
+        try:
+            return self.name_file.read_text()
+        except FileNotFoundError:
+            return self.display_name
+
+    def save_name(self, name):
+        if not isinstance(name, str) or len(name) > 80 or (name and not name.isprintable()):
+            raise ValueError("Use up to 80 printable characters.")
+        name = name.strip()
+        atomic_write(self.name_file, name)
+        return name
+
     def device_name(self, request):
         if request.command == "GET":
             try:
-                name = self.name_file.read_text()
-            except FileNotFoundError:
-                name = self.display_name
+                name = self.saved_name()
             except (OSError, UnicodeError):
                 return json_reply(request, 503, {"error": "Device name is unavailable."})
             return json_reply(request, 200, {"name": name})
@@ -239,12 +250,10 @@ class ServerConfig:
         except (ValueError, RecursionError):
             return json_reply(request, 400, {"error": "Invalid request data."})
         name = values.get("name") if isinstance(values, dict) else None
-        if (not isinstance(name, str) or len(name) > 80
-                or (name and not name.isprintable())):
-            return json_reply(request, 400, {"error": "Use up to 80 printable characters."})
-        name = name.strip()
         try:
-            atomic_write(self.name_file, name)
+            name = self.save_name(name)
+        except ValueError as error:
+            return json_reply(request, 400, {"error": str(error)})
         except OSError:
             return json_reply(request, 503, {"error": "Could not save the device name."})
         return json_reply(request, 200, {"name": name})

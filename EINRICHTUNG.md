@@ -65,6 +65,22 @@ Ab SERVER 0.1.62, Ubuntu PLAYER 0.1.9 und Android 0.1.70. fluxo bereitet die Ger
 
 **Standalone mit DEB oder APK** verwendet eine externe HTTPS-Adresse. Ohne SERVER fehlen die signierte Standortkopplung, die Netztrennung, die Gateway-Regeln und das verwaltete VPN. Eine externe URL richtet keine CMS-Geräteverwaltung ein. Lokale Verwaltung nur im vertrauenswürdigen Netz betreiben. Die Signatur der Software bleibt unabhängig davon erforderlich.
 
+### Geräteeinstellungen aus dem CMS
+
+Am verbundenen SERVER ab 0.1.79 im isolierten PLAYER-Netz unter **Signage → Devices** die folgenden Einstellungen mit Passkey bestätigen. Der SERVER muss online sein und die Fernsteuerung erlauben. Die Bestätigung im CMS abwarten. Bei einem abgelaufenen Auftrag zuerst den Status aktualisieren.
+
+| Ort | Einstellung |
+| --- | --- |
+| SERVER → SERVER settings | Gerätename in SERVER Config. Der CMS-Anzeigename bleibt separat. |
+| SERVER → Live data and website access | Öffentlichen JSON-Feed anlegen, unter gleichem Namen ersetzen oder entfernen. Intervall 5 bis 1440 Minuten. |
+| SERVER → Live data and website access | Eine öffentliche HTTPS-Website und zusätzliche Hostnamen für einen verifizierten PLAYER festlegen oder die Regel entfernen. Bei einem Gerätewechsel die Zuordnung erneut prüfen. |
+| SERVER → Live data and website access | Bestehende Internetfreigabe für ein anderes LAN-Gerät entziehen. |
+| SERVER → CMS maintenance | Die erweiterte Wartung für den gewählten PLAYER beenden oder die gesamte Fernsteuerung aufheben. |
+
+Nur öffentliche URLs ohne Zugangsdaten verwenden. Die Freigabe zeigt die Ziel-URL. Der laufende Status enthält nur den Hostnamen. Die Website-Regel steuert den SERVER-Proxy. Android kann diese Regel zur Wiedergabe nutzen. Ein verwalteter Linux-PLAYER bezieht seine Startseite aus der CMS-Zuordnung. Die Website-Regel überschreibt sie nicht.
+
+**Lokale Sicherheitsgrenzen** – Eine Kopplung herstellen oder trennen, die Fernsteuerung einschalten, die erweiterte Wartung öffnen und beliebigen Geräten Internetzugang erteilen erfordert die lokale Bestätigung in SERVER Config. PINs, Admin-Passwörter, Geräteschlüssel, Zertifikatsimport und die physische Geräteidentität bleiben am Gerät. Ein manueller Start mit eigener URL kann den verwalteten Betrieb verlassen. Das Umschalten in den Standalone-Betrieb bleibt deshalb lokal. Für Bildsignale bietet das CMS die gemeldeten Modi an. Freie, unbestätigte HDMI-Timings und deren Sichtprüfung mit Behalten oder Zurücksetzen erfordern die lokale Anzeige.
+
 ### Bestandsstandorte ohne Werksfreigabe per Code koppeln
 
 1. Nach dem Zertifikatsimport den PLAYER am LAN des SERVER anschließen. Strom und Bildschirm angeschlossen lassen.
