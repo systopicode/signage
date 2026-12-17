@@ -25,9 +25,8 @@ class CertificateLifecycle(unittest.TestCase):
                         "-keyout", str(self.folder / "root.key"), "-out", str(self.ca)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.enterContext(patch.object(host, "CA", self.ca))
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.load_verify_locations(cafile=str(self.ca))
-        root, = context.get_ca_certs()
+        # Decode the fixture itself, independently of locally preloaded roots.
+        root = ssl._ssl._test_decode_cert(str(self.ca))
         self.start = ssl.cert_time_to_seconds(root["notBefore"])
         self.end = ssl.cert_time_to_seconds(root["notAfter"])
 
@@ -59,6 +58,13 @@ class CertificateLifecycle(unittest.TestCase):
             self.assertEqual(host.ca_validity()["state"], "unavailable")
         self.ca.unlink()
         self.ca.symlink_to(self.folder / "root.key")
+        self.assertEqual(host.ca_validity()["state"], "unavailable")
+
+    def test_leaf_certificate_is_not_a_healthy_root(self):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "400",
+                        "-subj", "/CN=Fluxo disposable leaf", "-addext", "basicConstraints=critical,CA:FALSE",
+                        "-keyout", str(self.folder / "leaf.key"), "-out", str(self.ca)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.assertEqual(host.ca_validity()["state"], "unavailable")
 
 

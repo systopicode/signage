@@ -280,18 +280,25 @@ def ca_fingerprint():
 def ca_validity(now=None):
     """Public CA expiry for handover and monitoring; never reads a private key."""
     try:
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.load_verify_locations(cadata=public_ca().decode("ascii"))
-        root, = context.get_ca_certs()
-        start = ssl.cert_time_to_seconds(root["notBefore"])
-        end = ssl.cert_time_to_seconds(root["notAfter"])
+        # Inspect this public certificate only. Some OpenSSL builds preload
+        # additional trust anchors even on a newly constructed SSLContext.
+        dates = subprocess.run(
+            ["openssl", "x509", "-noout", "-startdate", "-enddate", "-ext", "basicConstraints"],
+            input=public_ca(), capture_output=True, check=True, timeout=5,
+        ).stdout.decode("ascii")
+        if not re.search(r"\bCA:TRUE\b", dates):
+            raise ValueError("The public certificate is not a CA.")
+        fields = dict(line.split("=", 1) for line in dates.splitlines()
+                      if line.startswith(("notBefore=", "notAfter=")))
+        start = ssl.cert_time_to_seconds(fields["notBefore"])
+        end = ssl.cert_time_to_seconds(fields["notAfter"])
         current = time.time() if now is None else now
         state = ("not_yet_valid" if current < start else "expired" if current > end
                  else "renewal_due" if end - current <= 365 * 86400 else "ok")
         return {"state": state, "not_before": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(start)),
                 "not_after": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(end)),
                 "days_remaining": int((end - current) // 86400)}
-    except (OSError, ValueError, KeyError, ssl.SSLError):
+    except (OSError, ValueError, KeyError, ssl.SSLError, subprocess.SubprocessError):
         return {"state": "unavailable", "not_before": None, "not_after": None, "days_remaining": None}
 
 
