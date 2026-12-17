@@ -72,6 +72,9 @@ try {
     await p.evaluate(w=>document.documentElement.dataset.mode=w===820?'dark':'light',width);
     await render('assignedServer');
     assert.deepEqual((await root.locator('.widget h2').allTextContents()).slice(0,3),['Publish','SERVER status','PLAYERS']);
+    const publishWidget=root.locator('.widget').first();
+    assert.equal(await publishWidget.locator('header [data-on_click=publicationStatus]').count(),1);
+    assert.equal(await publishWidget.locator('cms-live-status > button').count(),0);
     for(const device of ['server','locked']){
         await render(device);
         await checkConnection('success','circle-check',/^Online$/);

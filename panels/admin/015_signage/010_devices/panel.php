@@ -290,7 +290,7 @@ class Panel extends CmsPanel
         }
         $mayOperate = Publication::allowed();
         $actions = $mayOperate ? Field::publishActions($server, $player, $node) : '';
-        return ($player ? '' : Field::changedPages($changes, $active))
+        return ($player ? '' : Field::changedPages($changes, $active, $mayOperate))
             . Field::progress($state, (string)$server->name, $page, $screen, $mayOperate, (int)$server->id, $actions);
     }
 

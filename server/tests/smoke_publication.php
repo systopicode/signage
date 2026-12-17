@@ -160,9 +160,18 @@ if (isset($argv[2])) {
     }
     $states = ['assignment'=>$assignment, 'choice'=>Field::pageChoice($pages->pages[2], '/nord/'), 'updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
     foreach (compact('missing','wrong','expired','cancelled','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
-    $states['server'] = Field::changedPages($changed,8).Field::progress($expired,'fluxo-1001',
+    $states['serverFlow'] = Field::progress($expired,'fluxo-1001',
         ['file','CMS','Unpublished changes','2 of 2 PLAYERS assigned','warning'],
         ['monitor-play','PLAYER playback','2 of 2 confirmed','On v8','done'], true,1,Field::publishActions($server,null,null));
+    $states['server'] = '<header><h2>Publish</h2>'.Field::publicationRefresh().'</header><main>'
+        .Field::livePublication('server-1', Field::changedPages($changed,8,true).$states['serverFlow'], refreshInHeader:true).'</main>';
+    $states['many'] = Field::changedPages([
+        ['label'=>'WIRTSCHAFTS- UND FINANZMARKTKRISE','reason'=>'Edited','saved'=>'2026-12-17 18:59:36','node'=>11],
+        ['label'=>'Insel 02','reason'=>'New assignment','node'=>3],
+        ['label'=>'Archive','reason'=>'Removed'],
+    ],8,true);
+    checkPublication(Field::changedPages([],8,true)==='', 'no empty list');
+    checkPublication(!str_contains(Field::changedPages($changed,8,false),'<a '), 'no edit links in read-only view');
     $states['empty'] = Field::publishActions($server,$player,null);
     file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
 }

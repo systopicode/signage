@@ -83,14 +83,21 @@ final class Field
             .($node ? '<span>'.self::pageLinks($node).'</span>' : '').'</div>';
     }
 
-    public static function changedPages(array $changes, int $active): string
+    public static function changedPages(array $changes, int $active, bool $showLinks = false): string
     {
-        if (!$changes) return '';
-        $html = '<div class="signageChanges"><strong>'.($active ? 'Changes since v'.$active : 'Pages to publish').'</strong><ul>';
+        $count = count($changes);
+        if (!$count) return '';
+        $summary = $active
+            ? $count.($count === 1 ? ' change' : ' changes').' since v'.$active
+            : $count.($count === 1 ? ' page' : ' pages').' to publish';
+        $html = '<div class="signageChanges"><strong>'.$summary.'</strong><ul>';
         foreach ($changes as $page) {
             $date = $page['saved'] ?? null;
-            $html .= '<li><span>'.self::e($page['label']).'</span><small>'.self::e($page['reason'])
-                .($date ? ' · '.self::e(Activity::reported($date)) : '').'</small></li>';
+            $node = (int)($page['node'] ?? 0);
+            $html .= '<li><i class="cmsIcon cmsIcon-file" aria-hidden="true"></i>'
+                .'<div><span>'.self::e($page['label']).'</span><small>'.self::e($page['reason'])
+                .($date ? ' · '.self::e(Activity::reported($date)) : '').'</small></div>'
+                .($showLinks && $node ? '<div class="cmsBoxActions">'.self::pageLinks($node).'</div>' : '').'</li>';
         }
         return $html.'</ul></div>';
     }
@@ -104,11 +111,16 @@ final class Field
             . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>'.$label.'</b><small>'.self::e($path).'</small></span></button>';
     }
 
-    public static function livePublication(string $id, string $progress): string
+    public static function publicationRefresh(): string
     {
-        return '<cms-live-status id="publication-'.self::e($id).'"><strong>Delivery status</strong>'
-            .'<button type="button" data-cms-action aria-label="Refresh status" data-on_click="publicationStatus" data-feedback="none" class="button transparent">'
-            .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Refresh status</span></button>'
+        return '<button type="button" data-cms-action aria-label="Refresh status" data-on_click="publicationStatus" data-feedback="none" class="button transparent">'
+            .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Refresh status</span></button>';
+    }
+
+    public static function livePublication(string $id, string $progress, bool $refreshInHeader = false): string
+    {
+        return '<cms-live-status id="publication-'.self::e($id).'">'
+            .($refreshInHeader ? '' : '<strong>Delivery status</strong>'.self::publicationRefresh())
             .'<div role="status">'.$progress.'</div></cms-live-status>';
     }
 

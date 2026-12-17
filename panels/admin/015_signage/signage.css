@@ -133,18 +133,19 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 .cms .signageAssignment .field{ flex: 1 1 15rem; }
 .cms .signageAssignment :is(.cmsChoices, .tagsHint){ flex-basis: 100%; margin: 0; }
 .cms .signageAssignment .cmsChoices:empty{ display: none; }
-.cms .signageChanges ul{ margin: .4rem 0 1rem; padding: 0; max-height: 14rem; overflow: auto; }
+.cms .signageChanges ul{ margin: .35rem 0 1rem; padding: 0; max-height: 14rem; overflow: auto; }
 .cms .signageChanges li{
-    display: flex;
-    align-items: baseline;
-    gap: .25rem 1rem;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    padding-block: .4rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .65rem;
+    padding-block: .5rem;
     border-bottom: 1px solid var(--cmsLine);
     overflow-wrap: anywhere;
 }
-.cms .signageChanges small{ color: var(--cmsSubText); }
+.cms .signageChanges li > div:first-of-type{ display: grid; gap: .125rem; }
+.cms .signageChanges :is(li > i, small){ color: var(--cmsSubText); }
+.cms .signageChanges .cmsBoxActions{ margin: 0; gap: .25rem; flex-wrap: nowrap; }
 .cms .signageNotes textarea{ min-height: 4.5rem; height: 4.5rem; resize: vertical; }
 .cms .signageRemote p{ margin: 0; }
 .cms .signageRemote .cmsBoxActions + [role=status]{ margin-block-start: .75rem; }
@@ -157,7 +158,7 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 }
 .cms .signageScreenshot [hidden]{ display:none !important; }
 @media (max-width: 520px){
-    .cms .signageRemote header button span{ display: none; }
+    .cms .signageRemote header button span, .cms .signage header button[data-on_click="publicationStatus"] span{ display: none; }
 }
 .cms .signage cms-live-status{
     display: grid;
