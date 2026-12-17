@@ -10,7 +10,9 @@
     main { width: min(100%, 720px); }
     dl { margin: 0.4rem 0 0; }
     dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid #c6d0d4; }
-    dt { font-weight: 650; }
+    dt { font-size: .875rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+    dl div { align-items: baseline; }
+    dd { font-size: .9375rem; font-variant-numeric: tabular-nums; }
     dd { margin: 0; overflow-wrap: anywhere; }
     .note { font-size: .875rem; }
     #updated:not(.status-error) { padding: 0; border: 0; background: transparent; }
@@ -25,8 +27,6 @@
     .contact-name { display: block; margin: 0; font-size: 1rem; font-weight: 650; }
     #player-contacts { display: grid; gap: .75rem; }
     #player-contacts > li { padding: .85rem 1rem; border: 1px solid #c6d0d4; border-radius: .5rem; background: var(--background); }
-    section details, details details, .detail-body > section { background: var(--background); border: 1px solid #d5dee1; box-shadow: none; }
-    .detail-body > section { padding: 1rem; margin: 1rem 0 0; border-radius: .5rem; }
     .detail-body > section h3 { margin: 0; }
     .detail-body > section p { margin: .55rem 0; }
     #usb-form select { width: 100%; }
@@ -36,9 +36,9 @@
     .player-header p { margin: .2rem 0 0; }
     #lan-devices li + li { border-top: 1px solid #c6d0d4; }
     #lan-devices .check { margin: 0; cursor: pointer; }
-    #internet-confirm { width: min(28rem, 92vw); border: 1px solid #c6d0d4; border-radius: .6rem; color: inherit; }
-    #internet-confirm::backdrop { background: rgb(10 31 40 / 48%); }
-    #internet-confirm h2 { overflow-wrap: anywhere; }
+    #server-confirm { width: min(28rem, 92vw); border: 1px solid #c6d0d4; border-radius: .6rem; color: inherit; }
+    #server-confirm::backdrop { background: rgb(10 31 40 / 48%); }
+    #server-confirm h2 { overflow-wrap: anywhere; }
     .action { display: inline-flex; align-items: center; text-decoration: none; min-height: 48px; padding: .55rem .9rem; border: 1px solid #c6d0d4; border-radius: .4rem; background: white; color: var(--petrol); font-weight: 650; cursor: pointer; }
     .action.primary { background: var(--mango); border-color: var(--mango); color: var(--ink); }
     .action:hover { border-color: var(--petrol); }
@@ -70,17 +70,10 @@
         <p class="note">In Signage, select this SERVER. Paste its connection link or enter the CMS address and one-time code. Connecting enables screenshots, rotation, page scrolling, mouse pointer and demo controls for trusted operators. You can turn these off under CMS maintenance.</p>
         <label>Connection link or CMS address<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link or CMS hub address"></label>
         <label>One-time code (for CMS address only)<input name="accessCode" maxlength="23" autocomplete="off" placeholder="ID-123456789012"></label>
-        <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
         <button class="primary">Connect to CMS</button>
       </form>
       <p id="cms-pairing-status" role="status">Checking CMS connection…</p>
       <button id="cms-disconnect" type="button" hidden>Disconnect from CMS</button>
-      <form id="cms-disconnect-confirm" method="post" hidden>
-        <p>Disconnect this SERVER and revoke its CMS access? Playback and PLAYER assignments stay in place. To reconnect, get a new link from the same SERVER entry in Signage.</p>
-        <label>SERVER password<input name="password" type="password" required autocomplete="current-password"></label>
-        <button class="primary">Confirm disconnect</button>
-        <button type="button">Cancel</button>
-      </form>
       <button class="primary" id="cms-pairing-retry" type="button" hidden>Try again</button>
     </section>
     <details id="cms-maintenance">
@@ -88,17 +81,12 @@
       <div class="detail-body">
         <p id="control-state" role="status">Checking remote control …</p>
         <p class="note">Trusted CMS users can take screenshots, rotate screens, run the demo and change scrolling or the Linux pointer on connected PLAYERS. Access stays on until you turn it off.</p>
-        <button id="control-change" type="button" hidden>Disable remote control</button>
-        <form id="remote-control" method="post" hidden>
-          <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
-          <button type="submit" disabled>Checking remote control …</button>
-        </form>
+        <button id="remote-control" type="button" hidden>Enable remote control</button>
         <section>
         <h3>Extended maintenance · 10 minutes</h3>
         <p class="note">Only needed to change the display output or name, reload or resume playback. Choose one PLAYER and confirm with your SERVER password.</p>
         <form id="cms-maintenance-form" method="post" hidden>
           <label>PLAYER<select name="player" required></select></label>
-          <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
           <button class="primary" disabled>Open for 10 minutes</button>
         </form>
         <p id="cms-maintenance-status" role="status">Checking maintenance …</p>
@@ -124,7 +112,6 @@
           <p id="usb-status" role="status" class="note"></p>
           <form id="usb-form" method="post" hidden>
             <label>Input device<select name="instance" required></select></label>
-            <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
             <button class="primary" type="submit">Allow USB input</button>
           </form>
         </section>
@@ -161,18 +148,6 @@
         <div class="detail-body">
           <p class="note" id="lan-summary">Loading network information …</p>
           <ul class="contacts" id="lan-devices"></ul>
-          <dialog id="internet-confirm" aria-labelledby="internet-title">
-            <form method="dialog">
-              <h2 id="internet-title"></h2>
-              <p>Allow all outgoing connections to the public IPv4 internet. The permission stays active after a restart.</p>
-              <p class="note">DHCP uses public DNS SERVERS 1.1.1.1 and 9.9.9.9. Check your site's network policy first.</p>
-              <label>SERVER password<input type="password" maxlength="128" required autocomplete="current-password"></label>
-              <div class="actions">
-                <button class="primary" type="submit">Allow internet</button>
-                <button type="button">Cancel</button>
-              </div>
-            </form>
-          </dialog>
           <p id="internet-result" role="status" hidden></p>
         </div>
       </details>
@@ -241,6 +216,17 @@
       </form>
     </template>
   </main>
+  <dialog id="server-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-note">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p class="note" id="confirm-note"></p>
+      <label>SERVER password<input name="password" type="password" maxlength="128" required autocomplete="current-password"></label>
+      <div class="actions">
+        <button type="button">Cancel</button>
+        <button class="primary" type="submit">Confirm</button>
+      </div>
+    </form>
+  </dialog>
   <footer>© 2026 systopic GmbH · <a href="https://fluxo.systems/fluxo-signage/">fluxo.systems</a> · $software_version</footer>
   <script>
     function validIPv4(address) {
@@ -321,35 +307,42 @@
       }
     };
     const pairing = document.getElementById('cms-pairing');
+    const dialog = document.getElementById('server-confirm');
+    function confirmAction(title, note, action, apply) {
+      if (dialog.open) return;
+      const form = dialog.querySelector('form');
+      const field = form.elements.password;
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-note').textContent = note;
+      form.querySelector('button[type=submit]').textContent = action;
+      form.querySelector('button[type=button]').onclick = () => dialog.close();
+      dialog.onclose = () => {
+        field.value = '';
+        form.onsubmit = null;
+      };
+      form.onsubmit = event => {
+        event.preventDefault();
+        const password = field.value;
+        field.value = '';
+        dialog.close();
+        apply(password);
+      };
+      dialog.showModal();
+      field.focus();
+    }
     const pairingStatus = document.getElementById('cms-pairing-status');
     const pairingRetry = document.getElementById('cms-pairing-retry');
     const disconnectButton = document.getElementById('cms-disconnect');
-    const disconnectForm = document.getElementById('cms-disconnect-confirm');
     let connection;
-    disconnectButton.onclick = () => {
-      disconnectButton.hidden = true;
-      pairingStatus.hidden = true;
-      disconnectForm.hidden = false;
-      disconnectForm.elements.password.focus();
-    };
-    disconnectForm.querySelector('button[type=button]').onclick = () => {
-      disconnectForm.reset();
-      disconnectForm.hidden = true;
-      disconnectButton.hidden = false;
-      pairingStatus.hidden = false;
-      disconnectButton.focus();
-    };
-    disconnectForm.onsubmit = event => {
-      event.preventDefault();
-      cmsConnection('POST', true);
-    };
-    async function cmsConnection(method = 'GET', disconnecting = false) {
+    disconnectButton.onclick = () => confirmAction('Disconnect from CMS?',
+      'Playback and PLAYER assignments stay in place. Reconnecting requires a new link from the same SERVER entry.',
+      'Disconnect', password => cmsConnection('POST', true, password));
+    async function cmsConnection(method = 'GET', disconnecting = false, password) {
       const field = pairing.elements.link;
       const button = pairing.querySelector('button');
       field.disabled = button.disabled = true;
       pairingRetry.hidden = true;
       disconnectButton.hidden = true;
-      disconnectForm.hidden = true;
       pairingStatus.className = 'note';
       pairingStatus.hidden = false;
       pairingStatus.textContent = disconnecting ? 'Disconnecting from CMS…' : method === 'POST' ? 'Connecting to the CMS…' : 'Checking CMS connection…';
@@ -357,13 +350,12 @@
         const options = {method, cache: 'no-store', signal: AbortSignal.timeout(disconnecting ? 48000 : 28000)};
         if (disconnecting) {
           options.headers = {'Content-Type': 'application/json'};
-          options.body = JSON.stringify({operation: 'disconnect', connection, password: disconnectForm.elements.password.value});
-          disconnectForm.reset();
+          options.body = JSON.stringify({operation: 'disconnect', connection, password});
         } else if (method === 'POST') {
           options.headers = {'Content-Type': 'application/json'};
           const code = pairing.elements.accessCode.value.trim();
           if (code && (field.value.includes('#') || !/^[1-9][0-9]{0,9}-[0-9]{12}$$/.test(code))) throw Error('Enter the CMS address and code, or paste just the full link.');
-          options.body = JSON.stringify({password: pairing.elements.password.value, link: field.value.trim() + (code ? '#' + code : '')});
+          options.body = JSON.stringify({password, link: field.value.trim() + (code ? '#' + code : '')});
           pairing.elements.accessCode.value = '';
         }
         const response = await fetch('./cms', options);
@@ -404,13 +396,13 @@
           : error instanceof TypeError || error.name === 'TimeoutError' ? 'The connection stopped responding. Try again.' : error.message;
         pairingRetry.hidden = false;
       } finally {
-        if (method === 'POST') pairing.elements.password.value = '';
         field.disabled = button.disabled = false;
       }
     }
     pairing.addEventListener('submit', event => {
       event.preventDefault();
-      cmsConnection('POST');
+      confirmAction('Connect to CMS?', 'Trusted operators will be able to control connected PLAYERS.',
+        'Connect', password => cmsConnection('POST', false, password));
     });
     pairingRetry.addEventListener('click', () => cmsConnection());
     cmsConnection();
@@ -418,28 +410,24 @@
     const maintenanceForm = document.getElementById('cms-maintenance-form');
     const maintenanceStatus = document.getElementById('cms-maintenance-status');
     const maintenanceClose = document.getElementById('cms-maintenance-close');
-    const controls = document.getElementById('remote-control');
-    const controlButton = controls.querySelector('button');
-    const controlChange = document.getElementById('control-change');
-    controlChange.addEventListener('click', () => {
-      controlChange.hidden = true;
-      controls.hidden = false;
-      controls.elements.password.focus();
-    });
-    controls.addEventListener('submit', event => {
-      event.preventDefault();
-      if (!controlButton.disabled) cmsMaintenance(controlButton.value);
-    });
+    const controlButton = document.getElementById('remote-control');
+    controlButton.onclick = () => {
+      const operation = controlButton.value;
+      confirmAction(controlButton.textContent + '?', operation === 'control-off'
+        ? 'Extended maintenance will also end. Playback continues.'
+        : 'Trusted operators can control connected PLAYERS until you turn this off.',
+        controlButton.textContent, password => cmsMaintenance(operation, password));
+    };
     let maintenanceTimer;
-    async function cmsMaintenance(operation) {
+    async function cmsMaintenance(operation, password) {
       try {
         const options = {cache: 'no-store', signal: AbortSignal.timeout(6000)};
         if (operation) {
           options.method = 'POST';
           options.headers = {'Content-Type': 'application/json'};
           options.body = JSON.stringify(operation === 'maintenance-on'
-            ? {player: maintenanceForm.elements.player.value, password: maintenanceForm.elements.password.value, operation}
-            : operation.startsWith('control-') ? {operation, password: controls.elements.password.value} : {operation});
+            ? {player: maintenanceForm.elements.player.value, password, operation}
+            : operation.startsWith('control-') ? {operation, password} : {operation});
         }
         const response = await fetch('./cms-maintenance', options);
         if (response.status === 401) return window.location.replace('./');
@@ -447,10 +435,9 @@
         if (!response.ok) throw new Error(result.error);
         const enabled = result.remoteControl === true;
         controlButton.disabled = false;
-        controls.hidden = enabled;
-        controlChange.hidden = !enabled;
+        controlButton.hidden = false;
         controlButton.value = enabled ? 'control-off' : 'control-on';
-        controlButton.textContent = enabled ? 'Confirm and close maintenance' : 'Enable remote control';
+        controlButton.textContent = enabled ? 'Disable remote control' : 'Enable remote control';
         controlButton.classList.toggle('primary', !enabled);
         const controlState = document.getElementById('control-state');
         controlState.className = enabled ? 'status-good' : 'status-warning';
@@ -469,12 +456,13 @@
         maintenanceStatus.hidden = false;
         maintenanceStatus.className = 'status-error';
         maintenanceStatus.textContent = error instanceof SyntaxError ? 'Could not read the maintenance status.' : error.message;
-      } finally {
-        if (operation === 'maintenance-on') maintenanceForm.elements.password.value = '';
-        if (operation?.startsWith('control-')) controls.elements.password.value = '';
       }
     }
-    maintenanceForm.addEventListener('submit', event => { event.preventDefault(); cmsMaintenance('maintenance-on'); });
+    maintenanceForm.addEventListener('submit', event => {
+      event.preventDefault();
+      confirmAction('Extended maintenance', 'Allow access to PLAYER fluxo-' + maintenanceForm.elements.player.value + ' for 10 minutes.',
+        'Open for 10 minutes', password => cmsMaintenance('maintenance-on', password));
+    });
     maintenanceClose.addEventListener('click', () => cmsMaintenance('maintenance-off'));
     cmsMaintenance();
 
@@ -484,19 +472,18 @@
     const usbSelect = usbForm.elements.instance;
     const usbSubmit = usbForm.querySelector('button');
     function selectInput() {
-      usbForm.elements.password.value = '';
       usbSubmit.textContent = usbSelect.selectedOptions[0]?.dataset.operation || 'Allow USB input';
     }
-    async function usbDevices(change = false) {
+    async function usbDevices(password) {
+      const change = Boolean(password);
       if (usbRefresh.disabled) return;
       const selected = usbSelect.value;
       const options = {cache: 'no-store', signal: AbortSignal.timeout(8000)};
       if (change) {
         options.method = 'POST';
         options.headers = {'Content-Type': 'application/json'};
-        options.body = JSON.stringify({instance: selected, operation: usbSelect.selectedOptions[0].dataset.operation, password: usbForm.elements.password.value});
+        options.body = JSON.stringify({instance: selected, operation: usbSelect.selectedOptions[0].dataset.operation, password});
       }
-      usbForm.elements.password.value = '';
       usbRefresh.disabled = usbSubmit.disabled = usbSelect.disabled = true;
       usbStatus.className = 'note';
       usbStatus.textContent = change ? 'Applying change …' : 'Checking devices …';
@@ -524,17 +511,21 @@
       } catch {
         usbForm.hidden = true;
         usbStatus.className = 'status-error';
-        usbStatus.textContent = 'USB status unavailable. Refresh the device list.';
+        usbStatus.textContent = 'USB status unavailable. Check USBGuard and the USB input service, then refresh.';
       } finally {
         usbRefresh.disabled = usbSubmit.disabled = usbSelect.disabled = false;
       }
     }
     usbSelect.addEventListener('change', selectInput);
     usbRefresh.addEventListener('click', () => usbDevices());
-    usbForm.addEventListener('submit', event => { event.preventDefault(); usbDevices(true); });
+    usbForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const option = usbSelect.selectedOptions[0];
+      confirmAction(option.dataset.operation + '?', option.textContent, option.dataset.operation,
+        password => usbDevices(password));
+    });
     document.getElementById('device-settings').addEventListener('toggle', event => {
       if (event.target.open) usbDevices();
-      else usbForm.elements.password.value = '';
     });
 
     function badge(text, state) {
@@ -813,27 +804,12 @@
     bindNetworkForm(feedForm);
     let savingInternet = false;
     let internetRevision = 0;
-    const confirmInternet = document.getElementById('internet-confirm');
-    const confirmation = confirmInternet.querySelector('input');
-    confirmInternet.querySelector('button[type=button]').onclick = () => confirmInternet.close();
-    confirmInternet.onclose = () => {
-      confirmation.value = '';
-      confirmInternet.querySelector('form').onsubmit = null;
-    };
     function selectInternet(key, device, box) {
       if (!box.checked) return changeInternet(key, device, false);
       box.checked = false;
-      document.getElementById('internet-title').textContent = 'Allow internet for ' +
-        (device.label ? device.label + ' (' + device.address + ')' : device.address) + '?';
-      confirmInternet.querySelector('form').onsubmit = event => {
-        event.preventDefault();
-        const password = confirmation.value;
-        confirmation.value = '';
-        confirmInternet.close();
-        changeInternet(key, device, true, password);
-      };
-      confirmInternet.showModal();
-      confirmation.focus();
+      confirmAction('Allow internet for ' + (device.label ? device.label + ' (' + device.address + ')' : device.address) + '?',
+        'Allow all outgoing connections to the public IPv4 internet, including after a restart. DHCP uses public DNS SERVERS 1.1.1.1 and 9.9.9.9. Check your site’s network policy first.',
+        'Allow internet', password => changeInternet(key, device, true, password));
     }
     async function changeInternet(key, device, enabled, password) {
       const {address, dhcp} = device;

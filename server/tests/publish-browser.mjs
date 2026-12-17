@@ -31,7 +31,12 @@ try {
         if(path==='/config/inter.woff2')return r.fulfill({path:'player/app/src/main/assets/inter.woff2'});
         if(path==='/config/player-ui.js')return r.fulfill({path:'player/app/src/main/assets/player-ui.js'});
         if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',address:'172.27.73.194',label:'Insel 02',site_maintenance:true}]}});
-        if(path==='/config/cms')return r.fulfill({json:{connected:r.request().method()==='POST',projectFingerprint:'missing'}});
+        if(path==='/config/cms'){
+            const data=r.request().postDataJSON();
+            if(data)assert.equal(data.password,'test');
+            if(data?.operation==='disconnect')assert.equal(data.connection,'fixture');
+            return r.fulfill({json:{connected:!!data && !data.operation,connection:'fixture',projectFingerprint:'missing'}});
+        }
         if(path==='/config/cms-maintenance'){
             const data=r.request().postDataJSON()||{};
             if(data.operation==='control-on'||data.operation==='control-off'){
@@ -50,7 +55,12 @@ try {
             return r.fulfill({json:{devices:[{port:'1-2',model:'abcd:1234',instance,operation:usbAllowed?'Block USB input':'Allow USB input'}]}});
         }
         if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
-        if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
+        if(path==='/config/network'){
+            const data=r.request().postDataJSON(), address='172.27.73.202';
+            if(data)assert.deepEqual(data,{operation:'device',name:'test',enabled:true,password:'test'});
+            return r.fulfill({json:{isolated:true,feeds:{},devices:{},internet:{
+                available:{test:address},devices:[{address}],grants:data?{test:address}:{}}}});
+        }
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
          <body class="cms"><section class="signage" style="height:100dvh;overflow:auto"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
          ${states.widget}</main></section><section class="widget"><header><h2>Screen</h2></header><main><div class="cmsBoxSplit">${states.assignment}${states.address}</div></main></section></section></body>`});
@@ -60,45 +70,50 @@ try {
     await p.goto('https://fixture.invalid/config/#cms-maintenance');
     const pairing=p.locator('#cms-pairing');
     await pairing.locator('[name=link]').fill('https://example.invalid/#fixture');
-    assert(await pairing.locator('[name=password]').evaluate(el=>!el.checkValidity()));
-    await pairing.locator('[name=password]').fill('test');
+    const dialog=p.locator('#server-confirm');
+    const password=dialog.locator('input[type=password]');
+    const confirm=async button=>{
+        await button.click();
+        await dialog.waitFor();
+        assert(await password.evaluate(el=>!el.checkValidity() && document.activeElement===el));
+        await password.fill('test');
+        await dialog.locator('button.primary').click();
+        assert.equal(await password.inputValue(),'');
+    };
     await pairing.locator('button').click();
+    await password.fill('cancelled');
+    await p.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    await confirm(pairing.locator('button'));
     await p.getByText(/Publishing is blocked/).waitFor();
-    assert.equal(await pairing.locator('[name=password]').inputValue(),'');
     assert(await p.locator('#cms-maintenance').evaluate(el=>el.open));
     await p.screenshot({path:out+'/access'+width+'.png'});
     const form=p.locator('#cms-maintenance-form');
     const controls=p.locator('#remote-control');
-    await controls.locator('[name=password]').fill('test');
-    await controls.locator('button').click();
+    await confirm(controls);
     await p.getByText('Remote control is on.').waitFor();
     assert(await form.locator('[name=key]').isHidden());
-    assert.equal(await controls.locator('[name=password]').inputValue(),'');
     await p.locator('#cms-maintenance').screenshot({path:out+'/remote'+width+'.png'});
     const settings=p.locator('#device-settings');
     await settings.locator('summary').click();
     const usb=settings.locator('#usb-form');
     await usb.waitFor();
     assert.equal(await p.locator('#player-contacts a[href="/1002/config/"]').count(),1);
-    assert(await usb.locator('[name=password]').evaluate(el=>!el.checkValidity()));
+    await usb.locator('button').click();
+    await dialog.screenshot({path:out+'/prompt'+width+'.png'});
+    await dialog.getByText('Cancel').click();
     await settings.screenshot({path:out+'/usb'+width+'.png'});
     for(const action of ['Allow USB input','Block USB input']){
-        await usb.locator('[name=password]').fill('test');
-        await usb.getByRole('button',{name:action}).click();
+        await confirm(usb.getByRole('button',{name:action}));
         await usb.getByRole('button',{name:action==='Allow USB input'?'Block USB input':'Allow USB input'}).waitFor();
-        assert.equal(await usb.locator('[name=password]').inputValue(),'');
     }
     await settings.locator('#usb-refresh').click();
     await settings.locator('summary').click();
 
     await form.locator('select').selectOption('1002');
-    await form.locator('[name=password]').fill('test');
-    await form.locator('button').click();
+    await confirm(form.locator('button'));
     await p.getByText(/can be maintained/).waitFor();
-    assert.equal(await form.locator('[name=password]').inputValue(),'');
-    await p.locator('#control-change').click();
-    await controls.locator('[name=password]').fill('test');
-    await controls.locator('button').click();
+    await confirm(controls);
     await p.getByText('Remote control is off.').waitFor();
     assert(await form.isHidden());
     assert.equal(await form.locator('[name=key]').count(),0);
@@ -108,6 +123,15 @@ try {
     assert.equal(await cert.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(252, 182, 12)');
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await p.screenshot({path:out+'/cert'+width+'.png'});
+    await p.getByText('Other devices on the PLAYER LAN').click();
+    await confirm(p.locator('#lan-devices input'));
+    await p.getByText(/Internet allowed/).waitFor();
+    await confirm(p.locator('#cms-disconnect'));
+    await p.getByText(/Disconnected\. Reload/).waitFor();
+    const checks=p.locator('details').filter({has:p.locator('#service-checks')});
+    await checks.locator('summary').click();
+    assert(await checks.locator('h2').evaluate(el=>el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom>=22));
+    await checks.screenshot({path:out+'/checks'+width+'.png'});
     await p.goto('https://fixture.invalid/cms/');
     const calls=[];
     await p.route('https://fixture.invalid/cms/publicationStatus',r=>{

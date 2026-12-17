@@ -65,7 +65,19 @@ footer {
 footer a { color: white; text-decoration: none; }
 footer a:hover { text-decoration: underline; }
 h1 { margin: 0 0 1.25rem; font-size: 1.5625rem; line-height: 1.25; }
-h2 { margin: 0 0 .75rem; font-size: 1.0625rem; }
+h2, h3 { margin: 0 0 .75rem; line-height: 1.35; }
+h2 { font-size: 1.125rem; }
+h3 { font-size: 1rem; }
+dl + h2 { margin-top: 1.5rem; }
+main > details > summary { font-size: 1.0625rem; color: var(--ink); }
+section details, details details, .detail-body > section {
+  background: var(--background);
+  border: 1px solid #d5dee1;
+  box-shadow: none;
+  border-radius: .5rem;
+}
+section details > summary, details details > summary { font-size: .9375rem; }
+.detail-body > section { padding: 1rem; margin-top: 1rem; }
 p { margin: .55rem 0 1rem; color: var(--muted); }
 .config-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
 .config-heading h1 { margin-bottom: 0; }
@@ -143,7 +155,7 @@ section form { scroll-margin-block: 1rem; }
   color: var(--muted);
 }
 .display-signal strong { margin-right: .4rem; color: var(--petrol); }
-label { display: block; margin-bottom: .95rem; font-size: .875rem; font-weight: 650; }
+label { display: block; margin-bottom: .95rem; font-size: .875rem; font-weight: 600; color: var(--muted); }
 
 input:not([type=checkbox],[type=hidden]), select {
   display: block;
