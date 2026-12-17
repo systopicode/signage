@@ -205,6 +205,18 @@ setup_logo() (
     initrd="/boot/initrd.img-$kernel"
     uboot="/boot/uInitrd-$kernel"
     boot=/boot/armbianEnv.txt
+    theme=/usr/share/plymouth/themes/fluxo
+    # Same square artwork and centered cover crop as xwallpaper --zoom.
+    cat > "$work/fluxo.script" <<'SCRIPT'
+Window.SetBackgroundTopColor(0.118, 0.224, 0.267);
+Window.SetBackgroundBottomColor(0.118, 0.224, 0.267);
+size = Window.GetWidth();
+if (Window.GetHeight() > size) size = Window.GetHeight();
+image = Image("fluxo.png");
+logo = Sprite(image.Scale(size, size));
+logo.SetX((Window.GetWidth() - size) / 2);
+logo.SetY((Window.GetHeight() - size) / 2);
+SCRIPT
     if [ -f /boot/boot.cmd ] && grep -q 'plymouth.ignore-serial-consoles' /boot/boot.cmd; then
         native=yes
     fi
@@ -216,6 +228,7 @@ setup_logo() (
         disk=$(lsblk -ndo PKNAME "/dev/block/$root")
         [[ "$disk" =~ ^mmcblk[0-9]+$ ]] && [ "$(cat "/sys/block/$disk/device/type")" = MMC ] || return 0
         if grep -qx 'bootlogo=true' "$boot" &&
+           cmp -s "$work/fluxo.script" "$theme/fluxo.script" &&
            cmp -s "$work/reference/usr/lib/$unit/fluxo.png" /usr/share/plymouth/themes/fluxo/fluxo.png &&
            [ /usr/share/plymouth/themes/default.plymouth -ef /usr/share/plymouth/themes/fluxo/fluxo.plymouth ]; then
             splash=yes
@@ -228,6 +241,7 @@ setup_logo() (
             [ -x /etc/initramfs/post-update.d/99-uboot ] || fail 'Startabbild gehört nicht zum laufenden Kernel. Startlogo nicht geändert.'
         backup=$(mktemp -d /boot/fluxo-start.XXXXXXXX)
         cp -p "$boot" "$initrd" "$uboot" "$backup/"
+        if [ -f "$theme/fluxo.script" ]; then cp -p "$theme/fluxo.script" "$backup/"; fi
         echo "Sicherung der Startdateien: $backup"
         restore_start() {
             if [ "$?" -ne 0 ]; then
@@ -236,6 +250,8 @@ setup_logo() (
                 cp -p "$backup/${uboot##*/}" "$uboot"
                 ln -sfn "${uboot##*/}" /boot/uInitrd
                 cp -p "$backup/armbianEnv.txt" "$boot"
+                # A failed theme migration must rebuild again on the next attempt.
+                if [ -f "$backup/fluxo.script" ]; then cp -p "$backup/fluxo.script" "$theme/"; fi
             fi
         }
         trap restore_start EXIT
@@ -244,7 +260,6 @@ setup_logo() (
         fi
     fi
     if [ -f "$initrd" ] && compgen -G '/usr/lib/*/plymouth/script.so' >/dev/null; then
-        theme=/usr/share/plymouth/themes/fluxo
         install -d -m 755 "$theme"
         install -m 644 "$work/reference/usr/lib/$unit/fluxo.png" "$theme/fluxo.png"
         cat > "$theme/fluxo.plymouth" <<'PLYMOUTH'
@@ -257,16 +272,7 @@ ModuleName=script
 ImageDir=/usr/share/plymouth/themes/fluxo
 ScriptFile=/usr/share/plymouth/themes/fluxo/fluxo.script
 PLYMOUTH
-        cat > "$theme/fluxo.script" <<'SCRIPT'
-Window.SetBackgroundTopColor(0.118, 0.224, 0.267);
-Window.SetBackgroundBottomColor(0.118, 0.224, 0.267);
-size = Window.GetWidth();
-if (Window.GetHeight() < size) size = Window.GetHeight();
-image = Image("fluxo.png");
-logo = Sprite(image.Scale(size, size));
-logo.SetX((Window.GetWidth() - size) / 2);
-logo.SetY((Window.GetHeight() - size) / 2);
-SCRIPT
+        install -m 644 "$work/fluxo.script" "$theme/fluxo.script"
         if command -v plymouth-set-default-theme >/dev/null; then
             plymouth-set-default-theme -R fluxo
         else
@@ -294,12 +300,20 @@ SCRIPT
 )
 
 configure_boot_options() {
-    local next
+    local next serial=no
+    # Keep recovery on the serial console only on boards with the known HDMI + UART layout.
+    if [ "$native" = yes ] && [ "$splash" = yes ] &&
+       ! grep -Eq 'systemd[.]show_status=(true|yes|1|on|auto)( |$)' "$boot" &&
+       grep -Fq 'setenv consoleargs "console=tty1"' /boot/boot.cmd &&
+       grep -F 'test "${console}" = "serial"' /boot/boot.cmd | grep -Fq 'console=${serialcon},' &&
+       grep -Eq '^setenv serialcon "ttyS[0-9]+"' /boot/boot.cmd; then
+        serial=yes
+    fi
     # Keep console recovery and existing board options. Apply the same status
     # policy on upgrades where the image already contains the Fluxo theme.
     [ -e "$boot.before-fluxo" ] || cp -p "$boot" "$boot.before-fluxo"
     next=$(mktemp "$boot.XXXXXXXX")
-    awk -v splash="$splash" -v native="$native" '
+    awk -v splash="$splash" -v native="$native" -v serial="$serial" '
         function options(args) {
             # Pad the list so a match can only replace an entire kernel option.
             args = args == "" ? " " : " " args " "
@@ -309,6 +323,10 @@ configure_boot_options() {
             if (args !~ / systemd[.]show_status=/) args = args "systemd.show_status=false "
             if (args !~ / vt[.]global_cursor_default=/) args = args "vt.global_cursor_default=0 "
             return "extraargs=" substr(args, 2, length(args)-2)
+        }
+        /^console=/ {
+            if (++consoles > 1) exit 1
+            if (serial=="yes" && $0=="console=both") $0="console=serial"
         }
         /^bootlogo=/ {
             if (++logos > 1) exit 1

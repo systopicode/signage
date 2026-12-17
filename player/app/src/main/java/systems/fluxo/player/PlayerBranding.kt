@@ -71,6 +71,15 @@ internal object PlayerBranding {
     fun logoWidth(width: Int, height: Int): Int =
         minOf(maxOf(width, height) / 3, width * 2 / 3, height * 2).coerceAtLeast(1)
 
+    fun drawLogo(canvas: Canvas, logo: android.graphics.drawable.Drawable, width: Int, height: Int) {
+        val w = logoWidth(width, height)
+        val h = (w * logo.intrinsicHeight / logo.intrinsicWidth).coerceAtLeast(1)
+        val left = (width - w) / 2
+        val top = (height - h) / 2
+        logo.setBounds(left, top, left + w, top + h)
+        logo.draw(canvas)
+    }
+
     fun installWallpaper(context: Context, size: Size) {
         val preferences = context.getSharedPreferences("office_branding", Context.MODE_PRIVATE)
         val wallpaper = context.getSystemService(WallpaperManager::class.java) ?: return
@@ -88,12 +97,7 @@ internal object PlayerBranding {
         try {
             val canvas = Canvas(bitmap)
             canvas.drawColor(context.getColor(R.color.fluxo_petrol))
-            val width = logoWidth(size.width, size.height)
-            val height = (width * logo.intrinsicHeight / logo.intrinsicWidth).coerceAtLeast(1)
-            val left = (bitmap.width - width) / 2
-            val top = (bitmap.height - height) / 2
-            logo.setBounds(left, top, left + width, top + height)
-            logo.draw(canvas)
+            drawLogo(canvas, logo, size.width, size.height)
             val id = wallpaper.setBitmap(bitmap, null, false, WallpaperManager.FLAG_SYSTEM)
             if (id != 0) {
                 preferences.edit().putString("wallpaper_geometry", geometry).putInt("wallpaper_id", id).apply()

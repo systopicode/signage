@@ -276,7 +276,8 @@ class PlayerActivity : Activity() {
                 if (kiosk.locked) keepKioskBarsHidden(window, insets)
                 val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
-                panelLayer.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, keyboard))
+                if (panelLayer.getChildAt(0) is PlayerPanels.Splash) panelLayer.setPadding(0, 0, 0, 0)
+                else panelLayer.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, keyboard))
                 insets
             }
         }
@@ -1408,7 +1409,7 @@ class PlayerActivity : Activity() {
 
     private fun updateWindow() {
         val locked = kiosk.locked
-        val immersive = (screen == Screen.Playback || screen == Screen.Demo) && dialog == null
+        val immersive = (screen == Screen.Playback || screen == Screen.Demo || panelLayer.getChildAt(0) is PlayerPanels.Splash) && dialog == null
         updateSystemBars(window, immersive || locked, locked)
         val keepScreenOn = locked || screen == Screen.Playback || screen == Screen.Demo ||
             screen == Screen.Checking || screen == Screen.Error

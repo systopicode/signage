@@ -39,7 +39,9 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
     private val muted = context.getColor(R.color.fluxo_muted)
     private val light = context.getColor(R.color.fluxo_background)
 
-    fun splash(exitDemo: (() -> Unit)? = null): View = FrameLayout(context).apply {
+    class Splash(context: Context) : FrameLayout(context)
+
+    fun splash(exitDemo: (() -> Unit)? = null): View = Splash(context).apply {
         addView(SplashLogo(context), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (exitDemo != null) {
             addView(actionButton(R.string.exit_demo, true, exitDemo),
@@ -48,18 +50,16 @@ internal class PlayerPanels(private val context: Context, private val openWebsit
         }
     }
 
-    private class SplashLogo(context: Context) : ImageView(context) {
+    private class SplashLogo(context: Context) : View(context) {
+        private val logo = requireNotNull(context.getDrawable(R.drawable.fluxo_logo))
+
         init {
             setBackgroundColor(context.getColor(R.color.fluxo_petrol))
-            setImageResource(R.drawable.fluxo_logo)
             contentDescription = context.getString(R.string.state_loading)
-            scaleType = ScaleType.FIT_CENTER
         }
 
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            val inset = (w - PlayerBranding.logoWidth(w, h)).coerceAtLeast(0) / 2
-            setPadding(inset, 0, inset, 0)
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            PlayerBranding.drawLogo(canvas, logo, width, height)
         }
     }
 

@@ -399,14 +399,24 @@ function test_sshd {
         dropin = self.root/"etc/systemd/system/fluxo-r1.service.d"
         dropin.mkdir()
         (dropin/"emmc.conf").touch()
+        (boot/"boot.cmd").write_text(
+            'splash plymouth.ignore-serial-consoles\nsetenv serialcon "ttyS2"\n'
+            'if test "${console}" = "display"; then setenv consoleargs "console=tty1"; fi\n'
+            'if test "${console}" = "serial"; then setenv consoleargs "console=${serialcon},1500000"; fi\n')
+        (boot/"armbianEnv.txt").write_text("console=both\nbootlogo=false\nextraargs=cma=256M\n")
         result = self.running_update(VERIFY="1", UBUNTU="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--set default.plymouth", self.log.read_text())
         params = (boot/"armbianEnv.txt").read_text()
         self.assertEqual(params.count("bootlogo=true"),1)
+        self.assertIn("console=serial\n",params)
+        script = (self.root/"plymouth/themes/fluxo/fluxo.script").read_text()
+        self.assertIn("Window.GetHeight() > size", script)
+        self.assertIn("(Window.GetWidth() - size) / 2", script)
+        self.assertIn("(Window.GetHeight() - size) / 2", script)
         self.assertNotIn(" splash",params)
         self.assertIn("cma=256M quiet",params)
-        self.assertEqual(next(boot.glob("fluxo-start.*/armbianEnv.txt")).read_text(),"bootlogo=false\nextraargs=cma=256M\n")
+        self.assertEqual(next(boot.glob("fluxo-start.*/armbianEnv.txt")).read_text(),"console=both\nbootlogo=false\nextraargs=cma=256M\n")
 
     def test_existing_theme_migrates_boot_status_without_rebuilding(self):
         boot = self.native_boot()
@@ -418,6 +428,8 @@ function test_sshd {
         theme.mkdir(parents=True)
         (theme/"fluxo.png").write_bytes(DEB)
         (theme/"fluxo.plymouth").touch()
+        current=(HERE/"install-r1.sh").read_text().split("<<'SCRIPT'\n",1)[1].split("\nSCRIPT\n",1)[0]
+        (theme/"fluxo.script").write_text(current+"\n")
         (theme.parent/"default.plymouth").symlink_to(theme/"fluxo.plymouth")
         old = ("console=both\nbootlogo=true\noverlays=panthor-gpu\n"
                "extraargs=cma=256M quiet systemd.show_status=error vt.global_cursor_default=0\n")
@@ -434,7 +446,11 @@ function test_sshd {
         boot = self.native_boot()
         (self.root / "home/signage/.Xauthority").unlink()
         (self.root / "home/signage").rmdir()
+        script = self.root/"plymouth/themes/fluxo/fluxo.script"
+        script.parent.mkdir(parents=True)
+        script.write_text("previous logo")
         result = self.simulate("emmc", UBUNTU="1", NO_LOGO="1")
+        self.assertEqual(script.read_text(), "previous logo")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Startlogo fehlt",result.stderr)
         self.assertEqual((boot / "uInitrd").read_bytes(),b"headerold")

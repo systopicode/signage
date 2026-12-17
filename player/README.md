@@ -4,7 +4,7 @@
 
 ## Welcher Assistent passt?
 
-- **Android ohne SERVER** – Im Ordner player unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.78 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
+- **Android ohne SERVER** – Im Ordner player unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.79 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
 - **Android mit SERVER** – Zuerst den öffentlichen Projektschlüssel am SERVER hinterlegen. Eine dafür gebaute und signierte Standort-APK auswählen. Ab 0.1.78 prüft das Setup vor der Installation den Projektschlüssel, den Wiedergabenamen und den Fingerabdruck der HTTPS-Stamm-CA. Alte Standort-APKs ohne diese Angaben neu bauen. Beim Aufruf mit `--apk` die freigegebene SHA-256-Prüfsumme bereithalten. Für den Import per CERT die Importvariante verwenden.
 - **Linux** – Der [PLAYER-Assistent](r1/EINRICHTUNG.md) verwendet die signierte DEB für das unterstützte ARM64-Gerät. Die [CMS-Anbindung](CMS-INTEGRATION.md) setzt eine passende Standortkonfiguration voraus.
 
@@ -23,7 +23,7 @@ Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID
 
 [Projektfreigabe und Wartungszugang](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) vor dem Wechsel prüfen. Die signierte universelle APK ist für den Standalone-Betrieb. Für verwaltete Installationen eine passende Standort-APK mit dem geprüften Projektschlüssel bauen. Ältere Geräte ohne Device Owner vor der Migration einzeln prüfen.
 
-Das Büroprofil setzt auf verwalteten Geräten beim ersten App-Start und nach dem Drehen ein zentriertes Fluxo-Hintergrundbild. Es wird aus dem Vektorlogo für die sichtbare Fläche erzeugt, bei 16:9 mit 3840 × 2160 oder 2160 × 3840 Pixeln. Auf privaten Geräten ohne Geräteverwaltung bleibt der Hintergrund unverändert. Android steuert den ersten System-Splash. Während die Demo oder die konfigurierte Wiedergabe lädt, zeigt der Player das skalierte Logo. Hersteller-Bootlogo und Android-Bootanimation bleiben unverändert.
+Das Büroprofil setzt auf verwalteten Geräten beim ersten App-Start und nach dem Drehen ein zentriertes Fluxo-Hintergrundbild. Es wird aus dem Vektorlogo für die sichtbare Fläche erzeugt, bei 16:9 mit 3840 × 2160 oder 2160 × 3840 Pixeln. Auf privaten Geräten ohne Geräteverwaltung bleibt der Hintergrund unverändert. Beim App-Start erscheint zunächst die petrolfarbene Fläche. Während die Demo oder die konfigurierte Wiedergabe lädt, zeichnet der PLAYER das Logo mit derselben Größe und Zentrierung wie auf dem Hintergrund. Beim Prüfen des Kaltstarts auf einen Größenwechsel achten. Hersteller-Bootlogo und Android-Bootanimation bleiben unverändert.
 
 Für die Grundausspielung genügt der Browser auf dem Player-Gerät. Dort
 die veröffentlichte HTTPS-Kiosk-URL öffnen, etwa
