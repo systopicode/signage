@@ -10,6 +10,7 @@ use Systopic\System\Auth\ApprovalPolicy;
 $remoteOrigin = ScreenshotRoutes::applianceOrigin($server);
 $window = Maintenance::grant($server->reported['maintenanceGrant'] ?? null);
 $enabled = $remotePlayer ? $grant : null;
+$capture = $remotePlayer && ($maintenance['action'] ?? '') === 'screenshot';
 $approvals = Approval::reviewUrl();
 if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteControl']))) {
     foreach ($players as $candidate) {
@@ -92,16 +93,52 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                     <?php } ?>
                 </div>
                 <?php if ($maintenance !== null) { ?>
-                    <p role="status" class="tagsHint"><?= $e(match ($maintenance['state']) {
-                        'pending' => 'Waiting for approval or a response from the PLAYER.',
-                        'applied' => isset($maintenance['image']) ? 'Screenshot captured.' : 'The PLAYER applied the change.',
-                        'expired' => 'The PLAYER did not confirm the action in time.',
-                        default => 'The PLAYER could not apply the change. Check Player Config.',
-                    }) ?>
-                    <?php if ($maintenance['state'] === 'pending') { ?><a href="<?= $e($approvals) ?>" target="_blank" rel="noopener noreferrer">Open approvals</a><?php } ?>
+                    <?php
+                    $pending = $maintenance['state'] === 'pending';
+                    $hasImage = isset($maintenance['image']);
+                    $message = match ($maintenance['state']) {
+                        'pending' => $capture ? 'Waiting for the PLAYER to send the screenshot.' : 'Waiting for approval or a response from the PLAYER.',
+                        'applied' => $hasImage ? 'Screenshot captured.' : 'The PLAYER applied the change.',
+                        'expired' => $capture ? 'Screenshot request expired. Take a new screenshot.' : 'The PLAYER did not confirm the action in time.',
+                        default => $capture ? 'Capture failed. Check Player Config and try again.' : 'The PLAYER could not apply the change. Check Player Config.',
+                    };
+                    ?>
+                    <p role="status" class="tagsHint" data-maintenance-status><?= $e($message) ?>
+                        <?php if ($pending) { ?><a href="<?= $e($approvals) ?>" target="_blank" rel="noopener noreferrer">Open approvals</a><?php } ?>
                     </p>
-                    <?php if (isset($maintenance['image'])) { ?>
-                        <img src="data:image/jpeg;base64,<?= $e($maintenance['image']) ?>" alt="Current PLAYER output">
+                    <?php if ($capture) { ?>
+                        <?php if ($hasImage || $pending) { ?>
+                            <div class="cmsBoxActions is-start" data-show-screenshot>
+                                <button type="button" class="button" data-feedback="none"><i class="cmsIcon cmsIcon-eye" aria-hidden="true"></i><?= $pending ? 'View progress' : 'View screenshot' ?></button>
+                            </div>
+                        <?php } ?>
+                        <dialog hidden class="cms signageScreenshot" data-size="<?= $hasImage ? '2' : 'compact' ?>" data-feedback="none"
+                            data-screenshot="<?= $e($maintenance['id']) ?>"<?= ($this->screenshotOrder ?? null) === $maintenance['id'] ? ' data-capture-start' : '' ?>
+                            aria-label="Screenshot · <?= $e($remotePlayer->name) ?>">
+                            <section class="widget">
+                                <header>
+                                    <h1>Screenshot</h1>
+                                    <ul class="barmenu"><li><button type="button" aria-label="Close" autofocus><i class="cmsIcon cmsIcon-xmark" aria-hidden="true"></i></button></li></ul>
+                                </header>
+                                <main class="fieldGrid is-stack">
+                                    <p class="cmsHint"><i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i> <?= $e($remotePlayer->name) ?> · fluxo-<?= $e($enabled['player']) ?></p>
+                                    <?php if ($hasImage) { ?>
+                                        <img src="data:image/jpeg;base64,<?= $e($maintenance['image']) ?>" alt="Current PLAYER output">
+                                        <p class="tagsHint">Temporary preview. Download the image to keep a copy on this device.</p>
+                                    <?php } else { ?>
+                                        <p role="status"><?php if ($pending) { ?><span class="spinner" aria-hidden="true"></span><?php } ?><?= $e($message) ?></p>
+                                        <?php if ($pending) { ?>
+                                            <p class="tagsHint">This can take up to 40 seconds. <a href="<?= $e($approvals) ?>" target="_blank" rel="noopener noreferrer">Open approvals</a></p>
+                                        <?php } ?>
+                                    <?php } ?>
+                                </main>
+                                <?php if ($hasImage) { ?>
+                                    <footer>
+                                        <a class="button submit" download="fluxo-<?= $e($enabled['player']) ?>-<?= gmdate('Ymd-His', $maintenance['keep'] - Maintenance::RESULT_SECONDS) ?>Z.jpg" hidden><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i>Download JPG</a>
+                                    </footer>
+                                <?php } ?>
+                            </section>
+                        </dialog>
                     <?php } ?>
                 <?php } ?>
             </div>

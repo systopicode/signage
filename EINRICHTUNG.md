@@ -152,6 +152,8 @@ Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zei
 4. Für Ausgabemodus, Gerätenamen, Neuladen oder Fortsetzen in **Server Config → CMS maintenance → Extended maintenance** einen PLAYER wählen und mit SERVER-Passwort für zehn Minuten freigeben. Im CMS mit Passkey bestätigen. **End maintenance** schließt nur das erweiterte Fenster. **Disable remote control and close maintenance** beendet beide Freigaben.
 5. Für ältere SERVER unter **Older SERVER or temporary maintenance only** den Schlüssel anzeigen und in Server Config einfügen. PIN, Vertrauensanker, USB und Netzwerk weiterhin lokal verwalten. Standalone-Installationen ohne SERVER bieten diese CMS-Fernsteuerung nicht.
 
+**Remote control → Take screenshot** öffnet die Vorschau. **Download JPG** speichert das Bild auf dem Gerät mit dem CMS-Browser. Über **View screenshot** lässt sich die Vorschau für höchstens fünf Minuten erneut öffnen. Der nächste Fernsteuerungsauftrag auf demselben SERVER ersetzt das Ergebnis. Es gibt kein Bilderarchiv.
+
 Die Farbanzeige warnt ab 70 °C oder höchstens 15 % freiem Speicherplatz bzw. verfügbarem RAM. Ab 80 °C oder höchstens 5 % wird sie rot. Die Werte dienen zur Orientierung. Es erfolgt keine automatische Abschaltung.
 
 ## Freigaben und Wartung

@@ -16,7 +16,7 @@ final class Maintenance
 {
     public const MAX_IMAGE = 768 * 1024;
     private const ORDER_SECONDS = 40;
-    private const RESULT_SECONDS = 300;
+    public const RESULT_SECONDS = 300;
     public const ACTIONS = ['screenshot', 'startDemo', 'endDemo', 'display', 'scrollOn', 'scrollOff', 'reload', 'play', 'label'];
 
     public static function matchMode(array $modes, string $width, string $height, string $hz): string

@@ -39,6 +39,7 @@ class Panel extends CmsPanel
     public ?string $pairingCode = null;
     public ?string $pairingLink = null;
     public ?string $maintenanceKey = null;
+    public ?string $screenshotOrder = null;
     public string $advancedGroup = '';
 
     public const KINDS = ['hub', 'server', 'player'];
