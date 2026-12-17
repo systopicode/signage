@@ -48,7 +48,7 @@ final class Field
             $url = \Systopic\System\Auth\Approval::reviewUrl();
             $action = '<div class="signageRetry" data-awaiting-approval>'
                 .($url ? '<a class="button" href="'.self::e($url).'" target="_blank" rel="noopener noreferrer">'
-                    .'<i class="cmsIcon cmsIcon-user-viewfinder" aria-hidden="true"></i><span>Open approvals</span></a>'
+                    .'<i class="cmsIcon cmsIcon-user-key" aria-hidden="true"></i><span>Open approvals</span></a>'
                     .'<small>Confirm this version with your passkey within two minutes.</small>'
                     : '<small>Review requests under Profile → Sign-in &amp; Security.</small>').'</div>';
         }
