@@ -3,115 +3,115 @@
 [Werksfreigabe und Gerätetausch](../EINRICHTUNG.md) · Neue isolierte Standorte nutzen die signierte Zuordnung. Ein Ersatzgerät erhält eine eigene ID und eine separate CMS-Zuweisung. Der Einmalcode gilt nur für Bestandsstandorte ohne Werksfreigabe.
 
 
-## Set up a Fluxo appliance before shipping
+## Set up a fluxo appliance before shipping
 
-1. Set up the SERVER. The setup shows the Server Config address and its
-   password. From a computer on the Player LAN, open that HTTPS address,
+1. Set up the SERVER. The setup shows the SERVER Config address and its
+   password. From a computer on the PLAYER LAN, open that HTTPS address,
    for example `https://fluxo-1001.local/config/`, and sign in. The page is
    available before CMS pairing. Use the site CA and verify its fingerprint
    from the setup handover. For remote access, use the site's configured
    [WireGuard maintenance route](FERNWARTUNG.md#open-server-config-over-wireguard).
 2. In your HTTPS CMS, open **Signage → Devices**. To reconnect, reload and
-   select the existing SERVER. For a new installation, choose **Add server** in
-   the overview to use this CMS as the hub, or open a hub and add the server
-   there. Name the server, choose **Get connection link**, then **Copy connection link**.
-3. Sign in to **Server Config** on that appliance. Paste the link under
+   select the existing SERVER. For a new installation, choose **Add SERVER** in
+   the overview to use this CMS as the hub, or open a hub and add the SERVER
+   there. Name the SERVER, choose **Get connection link**, then **Copy connection link**.
+3. Sign in to **SERVER Config** on that appliance. Paste the link under
    **Connect to CMS** and submit it. Alternatively, use the displayed hub
    address and one-time code. Both options redeem the same invitation. The link can be used once within ten
    minutes. Return to the CMS and choose **Check connection** after the
    appliance confirms the connection.
-4. Connect the Android or PLAYER to the isolated Player LAN. Select
+4. Connect the Android or PLAYER to the isolated PLAYER LAN. Select
    **Check for players** to read the latest report. Allow up to a minute
-   for the next network inventory and CMS report. From Server 0.1.53 the
+   for the next network inventory and CMS report. From SERVER 0.1.53 the
    agent also reports up to 32 unverified DHCP names matching `fluxo-####`.
    A lease may remain after unplugging a device. A name alone grants no
-   access. Verify the player certificate and complete registration first.
+   access. Verify the PLAYER certificate and complete registration first.
    Factory-assigned sites verify the prepared PLAYER automatically. Keep the
    assignment when reconnecting the SERVER to its existing CMS entry.
    Only at legacy sites without factory assignment, select
-   **Connect** next to the correct unverified ID in Server Config or CMS → Devices.
-   Alternatively select **Show code on PLAYER** in PIN-protected Player Config. This only requests a code on the physical display.
+   **Connect** next to the correct unverified ID in SERVER Config or CMS → Devices.
+   Alternatively select **Show code on PLAYER** in PIN-protected PLAYER Config. This only requests a code on the physical display.
    Screenshots are disabled while the code is visible. The PLAYER requires the
    approved site CA. Android requires the managed office profile and an
    empty manual Start URL. Match the device ID and enter the eight digits
-   in **Connect player** in Server Config or the CMS. The code expires
+   in **Connect PLAYER** in SERVER Config or the CMS. The code expires
    after two minutes, five wrong entries or one successful use.
-   The SERVER consumes the code before registration. The form closes on success and the device list refreshes automatically. The PLAYER connects automatically and closes the code screen upon confirmation. Allow 40 seconds for the SERVER to collect a CMS request. Server Config waits up to 60 seconds for the PLAYER connection report.
+   The SERVER consumes the code before registration. The form closes on success and the device list refreshes automatically. The PLAYER connects automatically and closes the code screen upon confirmation. Allow 40 seconds for the SERVER to collect a CMS request. SERVER Config waits up to 60 seconds for the PLAYER connection report.
    For terminal access, use e.g. `sudo fluxo-server confirm-player 1002`
    and enter the code at the prompt.
-   On the server's CMS page, choose **Add player** under **Discovered players**.
-   Choose **Choose a page** next to the newly added player, select the page
-   from **Page to display**, and choose **Publish all on this server**. The build includes
-   the assigned pages for the whole server. A provisioned Player with no manual
+   On the SERVER's CMS page, choose **Add PLAYER** under **Discovered PLAYERS**.
+   Choose **Choose a page** next to the newly added PLAYER, select the page
+   from **Page to display**, and choose **Publish all on this SERVER**. The build includes
+   the assigned pages for the whole SERVER. A provisioned PLAYER with no manual
    Start URL uses its CMS assignment automatically. The device tree shows
-   **Hub → Server → Player**. Expand the hub and server to find the assigned
-   player again later. The Player uses its local network connection to the
+   **Hub → SERVER → PLAYER**. Expand the hub and SERVER to find the assigned
+   PLAYER again later. The PLAYER uses its local network connection to the
    SERVER and does not need a CMS connection link of its own.
-5. In the CMS, wait for **Playing**. Under **Screen**, compare **Active on server**
+5. In the CMS, wait for **Playing**. Under **Screen**, compare **Active on SERVER**
    with the page and version under **On screen**. **Last contact** shows when the
-   player was reachable. If playback is waiting, the player’s last reported
+   PLAYER was reachable. If playback is waiting, the PLAYER’s last reported
    page and version stay visible.
-   Check **CMS delivery** and **Active content version** in Server Config
+   Check **CMS delivery** and **Active content version** in SERVER Config
    and confirm the screen output. Recover a previous version under
    **Versions**. Verify an offline cold start before handover.
 
-A Player with an existing manual Start URL keeps it. For older APKs or
-unmanaged kiosk browsers, use **Manual setup → Add player manually**
-on the server page, then open **Manual kiosk setup** on the Player
-page for its **Kiosk URL**. Older server builds can connect with
+A PLAYER with an existing manual Start URL keeps it. For older APKs or
+unmanaged kiosk browsers, use **Manual setup → Add PLAYER manually**
+on the SERVER page, then open **Manual kiosk setup** on the PLAYER
+page for its **Kiosk URL**. Older SERVER builds can connect with
 `sudo fluxo-server cms-connect` using the connection line under
-**Terminal setup**. Open Server
-Config and Player Config with their own credentials.
+**Terminal setup**. Open SERVER
+Config and PLAYER Config with their own credentials.
 
 ## Test pairing in the local GUI
 
-Use a local HTTPS CMS and a test server with an empty CMS connection. The test
-server must be able to reach the CMS address and verify its HTTPS certificate.
-For staging acceptance, create a separate CMS server entry and use a test
-appliance with an empty connection. Keep the existing server entry with its
-player assignments and versions available for the test. The pairing link
+Use a local HTTPS CMS and a test SERVER with an empty CMS connection. The test
+SERVER must be able to reach the CMS address and verify its HTTPS certificate.
+For staging acceptance, create a separate CMS SERVER entry and use a test
+appliance with an empty connection. Keep the existing SERVER entry with its
+PLAYER assignments and versions available for the test. The pairing link
 is issued before the first report of the new entry.
 
-1. In **Signage → Devices**, choose **Add server** in the overview or open the
-   local hub and add the server there. Give the test entry a distinct name.
+1. In **Signage → Devices**, choose **Add SERVER** in the overview or open the
+   local hub and add the SERVER there. Give the test entry a distinct name.
    Choose **Get connection link → Copy connection link**.
-2. Open **Server Config** for the test server and sign in with its web password.
+2. Open **SERVER Config** for the test SERVER and sign in with its web password.
    Paste the full link under **Connect to CMS** and submit it. The link can be used
    once within ten minutes. If it expires, choose **Get a new link** in the CMS.
-3. When **Server Config** shows **Connected**, return to the CMS and choose
-   **Check connection**. Under **Discovered players**, choose **Add player** next
-   to the test player. If the list is still empty, choose **Check for players**
+3. When **SERVER Config** shows **Connected**, return to the CMS and choose
+   **Check connection**. Under **Discovered PLAYERS**, choose **Add PLAYER** next
+   to the test PLAYER. If the list is still empty, choose **Check for players**
    after the agent has reported.
-4. Open **Choose a page** on the test player. Reaching **Page to display** verifies
-   the connection and discovery. With a physical test player, choose a page,
+4. Open **Choose a page** on the test PLAYER. Reaching **Page to display** verifies
+   the connection and discovery. With a physical test PLAYER, choose a page,
    publish it, and confirm the page and version under **Screen → On screen**.
 
-Open **Latest events** or the server's **Activity → Events** to
-check the report. Verify a WAN disconnect and return while the Player keeps
+Open **Latest events** or the SERVER's **Activity → Events** to
+check the report. Verify a WAN disconnect and return while the PLAYER keeps
 playing the active version. Use the signed release update procedure for an
-already paired appliance. [Server and Player updates](FERNWARTUNG.md#software-updates-over-the-maintenance-tunnel)
+already paired appliance. [SERVER and PLAYER updates](FERNWARTUNG.md#software-updates-over-the-maintenance-tunnel)
 
 ## Delivery and recovery
 
 The appliance fetches content using outgoing verified HTTPS. It keeps
 serving its last active version during a hub outage and after a restart.
 Activation flushes the referenced local assets before committing the new
-version pointer. An assigned Player on the updated appliance listens for
+version pointer. An assigned PLAYER on the updated appliance listens for
 content changes on a read-only Centrifugo stream served by the appliance's
 HTTPS host. It checks the local version pointer on a notification or after
 subscribing again. If the appliance disappears, the loaded page stays open
-while the stream reconnects. A Player starting during a complete appliance
+while the stream reconnects. A PLAYER starting during a complete appliance
 outage and assets it has never loaded still require a reachable copy of the
-content. Earlier appliances and already published Player scripts can still
+content. Earlier appliances and already published PLAYER scripts can still
 check the pointer once a minute. Publish again after updating the appliance
-to include the current Player script. The DEV Player keeps its websocket
-and checks the version after subscribing again. Use the local Player settings
+to include the current PLAYER script. The DEV PLAYER keeps its websocket
+and checks the version after subscribing again. Use the local PLAYER settings
 or the approved maintenance tools for playback commands on an appliance.
 
 The current CMS hub stores the requested versions and unacknowledged
 commands in the CMS database. The appliance's outgoing HTTPS reports check
 that mailbox about every ten seconds. The Centrifugo wake-up for this link is
-implemented for DEV servers. The planned separate hub needs a transport and
+implemented for DEV SERVERS. The planned separate hub needs a transport and
 authentication contract before it can wake appliances. A push implementation
 should read the durable mailbox at startup, on connection recovery and on a
 wake-up. Content files still transfer over authenticated HTTPS. Configured
@@ -126,7 +126,7 @@ The appliance verifies the CMS manifest checksum and each asset before
 activating a version. It keeps the active version and any delivery awaiting
 activation. It retains only the files those versions reference, including files
 shared with older versions. The CMS keeps the version history. **Roll back** in
-**Signage → Devices → server → Versions** downloads any missing files
+**Signage → Devices → SERVER → Versions** downloads any missing files
 and verifies the requested version before the appliance switches over. Playback
 keeps running from the active version while the CMS is unreachable, and a queued
 rollback resumes when it reconnects. Downloads are bounded by
@@ -139,27 +139,27 @@ available. After activation, use the CMS to deliver or roll back.
 For diagnostics run `systemctl status fluxo-cms-agent` or
 `journalctl -u fluxo-cms-agent -n 50` over the maintenance tunnel.
 
-## Separate DEV server
+## Separate DEV SERVER
 
 The development setup runs on Debian 12 (SERVER R6S or a Debian VM). It
 fetches its per-server content versions from the hub, switches to them in one
-step and serves its players. No PHP, no database.
+step and serves its PLAYERS. No PHP, no database.
 
 Use a separate DEV host or VM in a restricted network for this
 installation. The DEV Caddy listener serves HTTP on port 80. The
 [fluxo SERVER installer](README.md) sets up the SERVER, including
-its own Caddy configuration, HTTPS, WireGuard and the local player network.
+its own Caddy configuration, HTTPS, WireGuard and the local PLAYER network.
 Use the appliance connection described above on that device.
 
 | Part | File | Runs as |
 |---|---|---|
-| Agent: report to the hub, fetch, check, switch, tell the players, carry out commands | `agent/signage-agent.py` (Python 3, standard library) | `signage-agent.service`, user `signage` |
-| Web server for the players: `/var/lib/signage/site`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
-| Centrifugo: commands to the players, their presence and status | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
+| Agent: report to the hub, fetch, check, switch, tell the PLAYERS, carry out commands | `agent/signage-agent.py` (Python 3, standard library) | `signage-agent.service`, user `signage` |
+| Web SERVER for the PLAYERS: `/var/lib/signage/site`, `/connection/` → Centrifugo | `caddy/Caddyfile` | Debian package `caddy` |
+| Centrifugo: commands to the PLAYERS, their presence and status | config written by `install.sh` | `signage-centrifugo.service`, user `signage` |
 
 ### Install the DEV stack
 
-On the server page in the CMS, open **Terminal setup**. Use the command under **Separate DEV server**
+On the SERVER page in the CMS, open **Terminal setup**. Use the command under **Separate DEV SERVER**
 on the DEV host as root, with this folder copied over.
 
 ```bash
@@ -167,15 +167,15 @@ bash install.sh --hub https://cms.example/signage/hub/v1/ --key '<server key fro
 ```
 
 Use the final hub URL, including its correct path and scheme. The agent
-sends the server key to that URL and leaves it out of redirected requests.
+sends the SERVER key to that URL and leaves it out of redirected requests.
 `--insecure` is available on DEV. Once the hub has a trusted certificate,
 run `bash install.sh --verify-tls` to restore validation. A second run
 updates the agent and Centrifugo; the configs in `/etc/signage/` keep their
 secrets. `--prefix DIR` installs below DIR without apt, users or systemd
 (for a test).
 
-DEV listens on `127.0.0.1` by default. To test a Player on a separate
-device, set `--bind` to the DEV server's private address on the isolated
+DEV listens on `127.0.0.1` by default. To test a PLAYER on a separate
+device, set `--bind` to the DEV SERVER's private address on the isolated
 test LAN and open `http://<that-address>/player/?key=<player key>`. Use
 the exact address so the browser origin matches the relay configuration.
 For the HTTPS appliance, use its
@@ -186,8 +186,8 @@ features documented below.
 
 ## How a version arrives
 
-1. In **Signage → Devices**, choose the server and build a version from its
-   Players. **Open** previews a specific version in the CMS. The hub stores
+1. In **Signage → Devices**, choose the SERVER and build a version from its
+   PLAYERS. **Open** previews a specific version in the CMS. The hub stores
    immutable files under `var/signage/hub/servers/<server>/v<number>/`.
 2. **Deliver** tells the agent to fetch the manifest and missing file
    hashes. The manifest assigns each file to the version that owns it.
@@ -195,9 +195,9 @@ features documented below.
    as held. It retains older dependencies and keeps playing the active
    version while downloading.
 3. **Activate** publishes `current.json` and sends a reload over Centrifugo.
-   **Roll back** selects an older available version. A Player that was not
+   **Roll back** selects an older available version. A PLAYER that was not
    connected at that moment keeps its version until its next full load;
-   Players do not ask for the active version. If the hub disconnects,
+   PLAYERS do not ask for the active version. If the hub disconnects,
    local playback continues from the active files.
 4. **Consolidate** makes a new complete version without relying on earlier
    folders. Use it for a self-contained SERVER import or before retiring
@@ -213,7 +213,7 @@ A version with the client of the website (`client` in structure.json,
 `.cursor/plans/signage-phase8.md`) shows its pages at their own addresses.
 On *Activate* the agent (0.6) puts a copy of the loader at each of them
 (`site/insel_02/jakob/index.html`), so a full load of any page starts the
-player without a rule in the web server, and removes those the new version
+PLAYER without a rule in the web SERVER, and removes those the new version
 no longer has. The kiosk address stays `/player/?key=…`.
 
 The DEV agent listens on `signage:agent` for wake-ups over Centrifugo
@@ -234,9 +234,9 @@ HTTPS mailbox described in [Delivery and recovery](#delivery-and-recovery).
 
 Operation: `journalctl -u signage-agent -n 50`, `systemctl status signage-centrifugo caddy`.
 
-## Players and commands
+## PLAYERS and commands
 
-Each player (`player.js`) connects to Centrifugo through Caddy, without a
+Each PLAYER (`player.js`) connects to Centrifugo through Caddy, without a
 token, and
 
 - subscribes to `signage:all` and `signage:player.<key>` — being subscribed
@@ -246,15 +246,15 @@ token, and
 - says `{key}` on `signage:hello`, also with a key the version does not
   know: the agent reports those as `unknown`, the CMS offers *Add as player*.
 
-The agent puts presence and the last status of every player of the active
+The agent puts presence and the last status of every PLAYER of the active
 version into its report. It also listens on these channels (its SSE
-connection, agent 0.7.0): a player that connects or is gone (`join`,
+connection, agent 0.7.0): a PLAYER that connects or is gone (`join`,
 `leave` on `signage:player.<key>`), a status and a hello each make it
 report at once. That needs `join_leave` and `force_push_join_leave` in the
-namespace `signage` (`install.sh` sets both); without them a player that
+namespace `signage` (`install.sh` sets both); without them a PLAYER that
 comes or goes shows with the next round. A connection that ends without a
 close is a leave 25 s later, when Centrifugo misses the answer to its ping.
-The agent is subscribed to the channels of its players itself: for
+The agent is subscribed to the channels of its PLAYERS itself: for
 *online* it counts the clients that are not `signage-agent`. An active CMS
 administrator can queue commands with a five-minute lifetime. The hub
 delivers them with an ID and receives their result in the next report as
@@ -264,14 +264,14 @@ the next report preserves that outcome for review.
 
 | Command | Done by |
 |---|---|
-| `reload`, `identify`, `screenOff`, `screenOn` | published to `signage:player.<key>`, or to `signage:all` for all players of the server |
+| `reload`, `identify`, `screenOff`, `screenOn` | published to `signage:player.<key>`, or to `signage:all` for all PLAYERS of the SERVER |
 | `restart` | `sudo -n systemctl restart caddy signage-centrifugo` |
 | `reboot` | `sudo -n systemctl reboot`, after reporting it |
 
 `install.sh` writes `/etc/sudoers.d/signage-agent`, which allows the user
 `signage` exactly these two `systemctl` calls. *Screen off* lays black over
 the page (kept over reloads); switching the display off (HDMI-CEC) needs
-something on the player itself (plan E4).
+something on the PLAYER itself (plan E4).
 
 ### Access and startup reports
 
@@ -290,12 +290,12 @@ A privileged attacker could also alter the checker or its report.
 ## Disconnect and reconnect the same SERVER
 
 With SERVER 0.1.64 and the matching CMS, keep the SERVER entry in Signage.
-In Server Config choose **CMS connection → Disconnect from CMS** and confirm
+In SERVER Config choose **CMS connection → Disconnect from CMS** and confirm
 with the SERVER Config password. This requires a reachable CMS. The CMS rotates
 the key, invalidates pairing links and keeps the version history. Local playback
 and factory authorizations remain. Temporary CMS maintenance ends.
 If the response is lost, check the connection again and retry the disconnect.
 Reload the same SERVER in Signage → Devices and get a new connection link.
-Paste it into Server Config and verify a fresh report in the CMS.
+Paste it into SERVER Config and verify a fresh report in the CMS.
 Moving to another CMS or SERVER record requires a separate content migration.
 Removing the CMS entry is not a disconnect procedure.

@@ -140,7 +140,7 @@ class InvalidSelection(ValueError):
 def refresh(site, change=None, *, registered=None):
     if site.mode != "isoliert":
         if change is not None:
-            raise ValueError("Requires the isolated Player LAN.")
+            raise ValueError("Requires the isolated PLAYER LAN.")
         return []
     with locked(LOCK):
         grants = {}

@@ -27,7 +27,7 @@ final class Model extends TableRow
     /** For the server, what it does itself. */
     public const SERVER = ['reboot' => 'Reboot', 'restart' => 'Restart services'];
     /** For a server played on this machine (Gui\DevServer::emulated): server/dev/dev-server-daemon.py ends. */
-    public const DEV = ['stop' => 'Stop DEV server'];
+    public const DEV = ['stop' => 'Stop DEV SERVER'];
     /** For a player (or all players of the server): passed on over Centrifugo. */
     public const PLAYER = ['reload' => 'Reload', 'identify' => 'Identify', 'screenOff' => 'Screen off', 'screenOn' => 'Screen on'];
 

@@ -1,4 +1,4 @@
-"""Read-only Linux measurements for the server and Debian player."""
+"""Read-only Linux measurements for the SERVER and Debian PLAYER."""
 import shutil
 from pathlib import Path
 

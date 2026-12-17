@@ -16,7 +16,7 @@ final class Operator
     public static function create(Hub $hub): Model
     {
         $server = new Model();
-        $server->name = 'New server';
+        $server->name = 'New SERVER';
         $server->hub = $hub;
         $server->key = self::newKey();
         return $server;
@@ -32,7 +32,7 @@ final class Operator
     public static function deliver(Model $server, Version $version): ?string
     {
         if ($version->relationId('server') !== (int) $server->id) {
-            return 'This version is not one of this server.';
+            return 'This version is not one of this SERVER.';
         }
         if ($error = PublicationApproval::request($server,$version,(bool)$server->autoActivate)) return $error;
         $server->deliverVersion = $version;
@@ -46,7 +46,7 @@ final class Operator
     public static function activate(Model $server, Version $version): ?string
     {
         if ($version->relationId('server') !== (int) $server->id) {
-            return 'This version is not one of this server.';
+            return 'This version is not one of this SERVER.';
         }
         if ($error = PublicationApproval::request($server,$version,true)) return $error;
         if (PublicationApproval::required($server) || !in_array((int) $version->number, self::held($server), true)) {
@@ -102,7 +102,7 @@ final class Operator
         switch ($field) {
             case 'name':
                 if ($value === '') {
-                    return 'A server needs a name.';
+                    return 'A SERVER needs a name.';
                 }
                 $server->name = mb_substr($value, 0, 120);
                 return null;

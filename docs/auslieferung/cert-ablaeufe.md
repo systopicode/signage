@@ -6,9 +6,9 @@ Ab SERVER 0.1.67, Ubuntu-PLAYER 0.1.13 mit aktualisiertem Importdienst und Andro
 
 Die vorhandene Konfiguration verwendet Caddy `tls internal`, ohne eigene Laufzeitverlängerung.
 Laut [Caddy-Dokumentation](https://caddyserver.com/docs/caddyfile/directives/tls) ist die Stamm-CA
-standardmäßig 3600 Tage gültig, die Zwischen-CA sieben Tage und das HTTPS-Serverzertifikat zwölf Stunden.
-Caddy erneuert die kurzlebigen Zertifikate automatisch. Ein Player vertraut dem freigegebenen
-CA-Zertifikat; er muss deshalb nicht jedes neue Serverzertifikat importieren. Für den lokalen Aussteller
+standardmäßig 3600 Tage gültig, die Zwischen-CA sieben Tage und das HTTPS-SERVER-Zertifikat zwölf Stunden.
+Caddy erneuert die kurzlebigen Zertifikate automatisch. Ein PLAYER vertraut dem freigegebenen
+CA-Zertifikat; er muss deshalb nicht jedes neue SERVER-Zertifikat importieren. Für den lokalen Aussteller
 ist keine öffentliche ACME-CA erforderlich.
 
 Eine selbst verwaltete CA lässt sich grundsätzlich länger ausstellen. **100 Jahre werden hier nicht
@@ -38,10 +38,10 @@ Wartungsschnittstelle vorhanden; eine zentrale CMS-Benachrichtigung ist damit no
 Den Befehl über den bestehenden VPN-Wartungsweg überwachen, bevor unbeaufsichtigte Langzeitstandorte
 freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr-Hinweis.
 
-## 1 · Server erstmals einrichten
+## 1 · SERVER erstmals einrichten
 
 1. Standortgerät und seine tatsächliche Uhrzeit bestätigen. `fluxo-server handover` dokumentieren:
-   Server-ID, HTTPS-Name, CA-Fingerabdruck, CA-Ablaufdatum und SSH-Fingerabdruck. Keine privaten Schlüssel
+   SERVER-ID, HTTPS-Name, CA-Fingerabdruck, CA-Ablaufdatum und SSH-Fingerabdruck. Keine privaten Schlüssel
    oder PINs in die Übergabe kopieren.
 2. Öffentliches CA-Zertifikat aus dem bestätigten Wartungszugang beziehen und Fingerabdruck abgleichen.
    Eine bloß heruntergeladene Datei oder ein Buttondruck beweist noch nicht die Standortidentität.
@@ -49,10 +49,10 @@ freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr
 4. Für spätere Exporte **CERT** kurz drücken oder `sudo fluxo-server export-cert` verwenden. Drei kurze LED-Impulse bestätigen den Export von `fluxo-XXXX-ca.crt`, zwei lange melden einen Fehler. Die Datei wird zurückgelesen. Eine abweichende gleichnamige Datei bleibt erhalten.
 5. Nach dem Aushängen abziehen. Bei einem Wechsel der CA das unabhängige Standortprofil des PLAYER aktualisieren und den Fingerabdruck abgleichen.
 
-## 2 · PLAYER-Player mit Linux freigeben
+## 2 · PLAYER mit Linux freigeben
 
 1. Im PLAYER-Assistenten **5** wählen. SERVER-Hostname und CA-Fingerabdruck über den bereits bestätigten
-   Wartungsweg verifizieren. Erst dann das Standortprofil im Player festlegen.
+   Wartungsweg verifizieren. Erst dann das Standortprofil im PLAYER festlegen.
 2. USB-Stick vom SERVER am PLAYER einstecken; dort **CERT kurz drücken und loslassen**.
    Der Linux-Import erwartet genau einen noch nicht gemounteten FAT32-Stick mit einer Partition.
    Er liest schreibgeschützt nur den im Profil erwarteten Dateinamen und formatiert nichts.
@@ -61,10 +61,10 @@ freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr
 4. Das Vertrauen landet im NSS-Profil des Kiosk-Benutzers `signage`, nicht pauschal bei allen Benutzern.
    Chromium nach erfolgreichem Import neu starten und reale Wiedergabe prüfen. Eine bloße Erfolgsmeldung
    ohne abschließenden Browseraufruf ist keine End-to-End-Abnahme.
-5. Alternativ über die per SSH weitergeleitete Player Config mit Geräte-PIN anmelden, **Server certificate** öffnen und über **Verify and import** das vorab bestätigte Zertifikat importieren. Den einmaligen
-   lokalen Link nicht weitergeben; er ersetzt die Player-PIN nicht.
+5. Alternativ über die per SSH weitergeleitete PLAYER Config mit Geräte-PIN anmelden, **SERVER certificate** öffnen und über **Verify and import** das vorab bestätigte Zertifikat importieren. Den einmaligen
+   lokalen Link nicht weitergeben; er ersetzt die PLAYER-PIN nicht.
 
-## 3 · Android-Player freigeben
+## 3 · Android-PLAYER freigeben
 
 Der automatische Import ist **kein allgemeines Feature jedes Android-Geräts**. Er benötigt den dafür
 gebauten Import-Release, ein bestätigtes Standortprofil und die App als Device Owner.
@@ -83,17 +83,17 @@ Der konkrete Android-Release samt Hardware-/Berechtigungsweg ist vor Versand sep
 - Bei Fehlern erst UTC-Zeit/NTP, DNS-Name, Erreichbarkeit und `cert-status` prüfen, anschließend
   `journalctl -b -u fluxo-web -u fluxo-tls-clock`. Keine SSL-Fehler unterdrücken und keine Uhr zurückdrehen.
 
-## 5 · Servertausch / CA-Ablauf / Schlüsselverlust
+## 5 · SERVER-Tausch / CA-Ablauf / Schlüsselverlust
 
 Geplanter Tausch: alte Identität und neues Gerät separat bestätigen. Neue CA mit Fingerabdruck und
-Ablaufdatum erfassen, Player-Standortprofil kontrolliert auf die neue CA freigeben, öffentliches Zertifikat
+Ablaufdatum erfassen, PLAYER-Standortprofil kontrolliert auf die neue CA freigeben, öffentliches Zertifikat
 importieren, Chromium neu starten und Wiedergabe über den endgültigen HTTPS-Namen prüfen.
 Erst nach erfolgreicher Umstellung alte Vertrauensanker aus den tatsächlich verwendeten Profilen entfernen.
 Eine automatische überlappende CA-Rotation ist derzeit nicht implementiert; das Wartungsfenster muss
-den Wechsel der Server- und Player-Seite abdecken. Alte USB-Sticks ersetzen bzw. veraltete CA-Dateien entfernen.
+den Wechsel der SERVER- und PLAYER-Seite abdecken. Alte USB-Sticks ersetzen bzw. veraltete CA-Dateien entfernen.
 
 Bei gestohlenem CA-Schlüssel gilt die alte CA als kompromittiert: nicht auf das Ablaufdatum warten.
 Neue Schlüssel/CA erzeugen, betroffene Vertrauensanker ersetzen und alte Berechtigungen entziehen.
-Ein Entfernen der Datei vom Server widerruft bereits importiertes Vertrauen auf den Playern nicht.
+Ein Entfernen der Datei vom SERVER widerruft bereits importiertes Vertrauen auf den PLAYER nicht.
 Ein unverändertes Hardware-Ersatzgerät darf dieselbe Standort-CA nur aus einer geschützten, geprüften
 Sicherung erhalten, wenn kein Kompromittierungsverdacht besteht. Schlüssel nicht auf USB-CERT-Sticks speichern.

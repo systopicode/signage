@@ -28,8 +28,12 @@ def vault(action, name, data):
     return result.stdout
 
 
+def display_name(name):
+    return {"R1-Signatur": "PLAYER-Signatur", "Server-Signatur": "SERVER-Signatur"}.get(name, name)
+
+
 def credential(name, import_service=None):
-    label = "PLAYER-Signatur" if name == "R1-Signatur" else name
+    label = display_name(name)
     path = HOME / (name + ".box")
     if path.exists():
         secret = vault("open", name, path.read_bytes())
@@ -86,7 +90,7 @@ def maintenance(options, target, action, *, relay=None):
     except (OSError, KeyError, ValueError, sp.CalledProcessError):
         print("Touch ID für diesen SSH-Zugang nicht eingerichtet. Manuelle Anmeldung.")
         return False
-    label = "Player Config" if relay else ("Wartungszugang prüfen" if action is None else "Update")
+    label = "PLAYER Config" if relay else ("Wartungszugang prüfen" if action is None else "Update")
     if action and "fluxo-r1 verify" in action and "fluxo-r1 update" not in action:
         label = "Dateivergleich"
     target_label = user if user == address else f"{user} auf {address}"
@@ -123,7 +127,7 @@ def maintenance(options, target, action, *, relay=None):
                     proc.terminate()
                     raise
                 if proc.wait():
-                    raise ValueError("Player Config beendet. Für die erste PIN bitte manuell öffnen.")
+                    raise ValueError("PLAYER Config beendet. Für die erste PIN bitte manuell öffnen.")
         else:
             sp.run(cmd, input=password, check=True)
         return True
@@ -133,7 +137,7 @@ def sign(product, keys, package, output=None, pin_file=None):
     if product not in ("r1", "server", "player"):
         raise ValueError("Unbekanntes Produkt.")
     name = {"r1":"R1-Signatur", "server":"Server-Signatur", "player":"APK-Signatur"}[product]
-    print(("PLAYER-Signatur" if product == "r1" else name) + " · " + package.name, flush=True)
+    print(display_name(name) + " · " + package.name, flush=True)
     if not package.is_file():
         raise ValueError("Paket fehlt.")
     secret, save = credential(name, None if product == "r1" else f"systems.fluxo.{product}.release")

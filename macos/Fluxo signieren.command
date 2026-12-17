@@ -7,7 +7,7 @@ if [ ! -x "$HOME/Library/Application Support/Fluxo/TouchID/touch" ]; then
 fi
 package=${1:-}
 if [ -z "$package" ]; then
-    package=$(/usr/bin/osascript -e 'POSIX path of (choose file with prompt "Fluxo-Paket zum Signieren auswählen")')
+    package=$(/usr/bin/osascript -e 'POSIX path of (choose file with prompt "fluxo-Paket zum Signieren auswählen")')
 fi
 case "$package" in
     *.deb) exec /bin/bash ../player/r1/sign-r1.sh "$keys" "$package" ;;

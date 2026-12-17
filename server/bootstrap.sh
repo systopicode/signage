@@ -40,7 +40,7 @@ from fluxo.theme import config_template, player_config_assets
 target = Path(sys.argv[1])
 assets = player_config_assets()
 if not all(assets.get(name) for name in ("player-ui.js", "player-ui.css", "inter.woff2", "Inter-OFL.txt")):
-    raise SystemExit("Missing trusted Player Config assets.")
+    raise SystemExit("Missing trusted PLAYER Config assets.")
 atomic_write(target / "fluxo/config_assets.py", "PLAYER_ASSETS = " + repr(assets) + "\n", 0o644)
 atomic_write(target / "status.html", config_template(Path("status.html")), 0o644)
 PY

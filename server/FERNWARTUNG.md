@@ -1,14 +1,14 @@
-# Fluxo remote maintenance on macOS and Windows
+# fluxo remote maintenance on macOS and Windows
 
-Each Fluxo server connects to the WireGuard hub. Each maintenance computer
-uses its own WireGuard profile for all assigned servers. The hub relays
+Each fluxo SERVER connects to the WireGuard hub. Each maintenance computer
+uses its own WireGuard profile for all assigned SERVERS. The hub relays
 only the ports that the maintenance role needs.
 
 | Maintenance endpoint | Hub relay target |
 | --- | --- |
 | `10.213.67.1:21001` | `fluxo-1001` at `10.213.67.2:22` |
 | `https://fluxo-1001.local/config/` | `fluxo-1001` at `10.213.67.2:443`, then port 8443 |
-| `https://fluxo-1001.local:8443/config/1002/` | Player settings on `fluxo-1001` at `10.213.67.2:8443` |
+| `https://fluxo-1001.local:8443/config/1002/` | PLAYER settings on `fluxo-1001` at `10.213.67.2:8443` |
 
 The SSH client authenticates to the box itself. The hub forwards encrypted
 SSH and HTTPS. It keeps IPv4 and IPv6 forwarding disabled in the WireGuard
@@ -21,7 +21,7 @@ maintenance computer's Internet traffic into it.
    Give the administrator its public key and keep the private key in the
    app. The administrator assigns a unique tunnel IP and provides the
    hub public key, its endpoint and any additional options. For the
-   Fluxo hub, use `vpn.fluxo.systems:51820` and
+   fluxo hub, use `vpn.fluxo.systems:51820` and
    `AllowedIPs = 10.213.67.1/32`. If you receive a complete profile instead,
    use **Import tunnel(s) from file** and protect the file like a password.
 2. Use `ssh -V` in macOS Terminal or `ssh.exe -V` in PowerShell to check
@@ -83,8 +83,8 @@ On macOS, add both `--browser-ca fluxo-1001-ca.crt` and
 `--browser-fingerprint EXPECTED_CA_SHA256` to the same setup-client command
 to configure Safari and name resolution. Add `--browser-alias dekarium.local`
 to trust the site's existing LAN alias as well. Use the site CA fingerprint
-verified from the device handover. This is a one-time step per server and
-maintenance computer. Each additional Player uses that same site trust.
+verified from the device handover. This is a one-time step per SERVER and
+maintenance computer. Each additional PLAYER uses that same site trust.
 On a Mac with an existing SSH alias, use the smaller browser setup command:
 
 ```sh
@@ -112,12 +112,12 @@ python3 server/setup-host.py update fluxo-1001 \
   --release fluxo-server.tar.gz --signature fluxo-server.tar.gz.sig
 ```
 
-To update a registered Player in the same run, add
+To update a registered PLAYER in the same run, add
 `--player-apk fluxo-player.apk --player-id 1002`. The updater checks the
 APK signer and version against the installed app first. It installs the
-Player only after the signed Server update and its health checks succeed.
-The new paths are `/config/` on the Server and `/config/1002/` for that
-Player. Use the Android SDK tools required by the Player updater.
+PLAYER only after the signed SERVER update and its health checks succeed.
+The new paths are `/config/` on the SERVER and `/config/1002/` for that
+PLAYER. Use the Android SDK tools required by the PLAYER updater.
 
 With a dedicated SSH profile, append
 `--ssh-config ~/.ssh/fluxo-maintenance/fluxo-1001.conf`. Enter the SERVER
@@ -125,45 +125,45 @@ device password when sudo prompts. The SERVER verifies the signature
 using its installed Ed25519 public key before unpacking or running the
 release. It rejects older releases. The updater validates the new Caddy
 configuration and refreshes the appliance code, web configuration and
-Server Config. It preserves the site configuration, content, certificate
-store and active maintenance access. It restarts the web and Player settings
+SERVER Config. It preserves the site configuration, content, certificate
+store and active maintenance access. It restarts the web and PLAYER settings
 services, the certificate button service, and DNS and mDNS on the isolated
-LAN. It reloads the firewall to add the Player settings port to the approved
+LAN. It reloads the firewall to add the PLAYER settings port to the approved
 interfaces. An ordinary failure during activation or the final health check
 restores the previous code and configuration.
 
-Before accepting the update, the server checks that its HTTPS root and
+Before accepting the update, the SERVER checks that its HTTPS root and
 existing CMS pairing are intact and that the previously active CMS
 content is served over local HTTPS. If the hub was reachable before the
-update, it must still identify the same server afterward. If the site was
+update, it must still identify the same SERVER afterward. If the site was
 already offline, verify playback locally and check the hub when WAN returns.
 
-Verify a second maintenance SSH connection and Server Config in the browser
-after the update. Retrieve the Server Config password with
+Verify a second maintenance SSH connection and SERVER Config in the browser
+after the update. Retrieve the SERVER Config password with
 `sudo fluxo-server config-password` and record it in the team vault. Check
-**Software version**, **CMS delivery** and **Open Player Config**. Verify that
-the Player resumes the assigned content. The pilot may keep its existing manually installed
+**Software version**, **CMS delivery** and **Open PLAYER Config**. Verify that
+the PLAYER resumes the assigned content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
 
-After updating from a release with a separate network PIN, the Server
+After updating from a release with a separate network PIN, the SERVER
 Config session authorizes website rules and live data sources. The updater
-removes the previous PIN file after the health check. The Server Config
-password and Player PINs carry over. Existing website rules from before
-0.1.46 appear under the relevant Player with **Approval required**. The rule
-can be enabled and saved once the correct Player is verified. From then on
-the approval is tied to that Player’s certificate. A replaced or
-reprovisioned Player needs its own approval, even with the same device ID.
+removes the previous PIN file after the health check. The SERVER Config
+password and PLAYER PINs carry over. Existing website rules from before
+0.1.46 appear under the relevant PLAYER with **Approval required**. The rule
+can be enabled and saved once the correct PLAYER is verified. From then on
+the approval is tied to that PLAYER’s certificate. A replaced or
+reprovisioned PLAYER needs its own approval, even with the same device ID.
 Local CMS playback continues while a website rule awaits approval.
 
 Debian package updates use the existing SSH session. Review them with
 `sudo apt-get update` and `apt-get -s upgrade` before applying them in the
-maintenance window. The Fluxo installer and updater disable translated package
-descriptions. The Fluxo updater clears downloaded Debian packages and old
+maintenance window. The fluxo installer and updater disable translated package
+descriptions. The fluxo updater clears downloaded Debian packages and old
 translation caches after the health check. It keeps existing Debian package
 indexes available for maintenance.
 
-After a successful software update the server also trims manually published
-content to the active release and one rollback release. On an older server,
+After a successful software update the SERVER also trims manually published
+content to the active release and one rollback release. On an older SERVER,
 it chooses the newest complete release that existed before the current one
 was activated. The CMS agent manages its separately delivered content.
 
@@ -221,13 +221,13 @@ The helper compares the release package name, installed version code
 and signing certificate. It installs in place and verifies the version
 Android reports. Set `--adb`, `--aapt2` and `--apksigner` if Android SDK
 tools are not on PATH. Connect the Orbsmart by local USB or use an authorized ADB connection
-on the isolated Player LAN. For a remote site, the maintenance tunnel
+on the isolated PLAYER LAN. For a remote site, the maintenance tunnel
 reaches the SERVER. The SERVER then runs ADB over its own LAN, so it
 does not need to publish an ADB or forwarding port.
 
 Prepare remote maintenance before shipping. If the site's IT policy
 allows ADB, install Debian's `adb` package on the assigned SERVER. Connect
-the Orbsmart to that SERVER's isolated Player LAN and enable ADB over
+the Orbsmart to that SERVER's isolated PLAYER LAN and enable ADB over
 Ethernet. Connect as the same SERVER user that will perform maintenance.
 At the bench, confirm the known SERVER key on the Orbsmart and select
 **Always allow from this computer**. Reconnect from a fresh maintenance
@@ -238,7 +238,7 @@ resetting Android or changing the maintenance key requires a new
 approval. Sites that disallow ADB need a separately approved update
 method.
 
-For an already registered Player use the four-digit ID on the Server
+For an already registered PLAYER use the four-digit ID on the SERVER
 status page. Activate the maintenance tunnel and run:
 
 ```sh
@@ -246,21 +246,21 @@ python3 player/update-player.py /path/to/fluxo-player.apk \
   --via fluxo-1001 --player-id 1002 --apply
 ```
 
-The updater resolves one current registration on the isolated Player LAN.
+The updater resolves one current registration on the isolated PLAYER LAN.
 It checks the route, Android's ADB authentication, package, version and
 signing certificate before it installs. If the identical APK is installed,
 it reports success without restarting playback. Omit `--apply` for preflight
-only. If the Player is not registered, replace `--player-id 1002` with the
+only. If the PLAYER is not registered, replace `--player-id 1002` with the
 verified LAN addresses, for example `--lan-ip 172.27.73.1 --serial 172.27.73.194:5555`.
 Check that the PIN, device ID and start URL still work and playback
 resumes. If the site uses browser installation instead, give the operator
 an approved HTTPS download for the signed APK and have them confirm the
-update in Android. The download must be reachable from the Player or
-available through a browser on the site's network. An isolated Player LAN
+update in Android. The download must be reachable from the PLAYER or
+available through a browser on the site's network. An isolated PLAYER LAN
 may have no route to a public download. When playback resumes, check the
-installed version in the Player's settings.
+installed version in the PLAYER's settings.
 
-## Open Server Config over WireGuard
+## Open SERVER Config over WireGuard
 
 1. Map `fluxo-1001.local` to `10.213.67.1` on the maintenance computer.
    The LAN alias resolves locally through mDNS.
@@ -280,24 +280,24 @@ installed version in the Player's settings.
    approved trust store. If Firefox uses a separate trust store, ask
    your administrator to apply the browser's trust policy. Keep TLS
    validation enabled.
-4. Open [Server Config](https://fluxo-1001.local/config/) and enter the
-   Server password from the team vault. An authorized technician can
+4. Open [SERVER Config](https://fluxo-1001.local/config/) and enter the
+   SERVER password from the team vault. An authorized technician can
    retrieve it with `sudo fluxo-server config-password`. The authenticated page offers
    a copy of the public certificate for another device.
 
-Choose **Open Player Config** in Server Config. The link opens a new tab and keeps the
-server name used to open that page and starts at a path such as
+Choose **Open PLAYER Config** in SERVER Config. The link opens a new tab and keeps the
+SERVER name used to open that page and starts at a path such as
 `/config/1002/`. That path redirects to the HTTPS login on port 8443.
-The playback origin uses port 443. In the isolated Player LAN, use the device name or its configured .local alias.
+The playback origin uses port 443. In the isolated PLAYER LAN, use the device name or its configured .local alias.
 Through WireGuard, use the device name configured on the maintenance
 computer. The macOS helper configures hostname-scoped SSL trust. Use
 Safari on a Mac configured with this helper. Chrome skips these
 hostname-scoped entries. [Chromium trust store implementation](https://chromium.googlesource.com/chromium/src/+/main/net/cert/internal/trust_store_mac.cc#113)
-Provision and register each Player before using its link.
+Provision and register each PLAYER before using its link.
 
-The server journal has a 64 MiB disk budget, a 16 MiB runtime budget
+The SERVER journal has a 64 MiB disk budget, a 16 MiB runtime budget
 and a 14-day retention limit for archived journals. Debian's logrotate
-timer rotates text logs. The Player contact log is rotated in `/run`.
+timer rotates text logs. The PLAYER contact log is rotated in `/run`.
 Software updates remove their upload and staging folders. If rollback
 cannot be completed, the updater reports a recovery directory to keep
 until the appliance has been recovered.
@@ -312,20 +312,20 @@ until the appliance has been recovered.
    hub, one IP per line. Reload the allowlist with
    `/usr/local/sbin/fluxo-wartung-relay --reload-allowlist`. This replaces
    the nftables set atomically without restarting the relay.
-3. For shell access, add the colleague's SSH public key on the server
+3. For shell access, add the colleague's SSH public key on the SERVER
    and verify their sign-in. Test HTTPS on their computer with the
    approved trust settings.
 4. To revoke access, disable the WireGuard peer, remove its allowlist
    entry, reload the allowlist and remove its SSH key from each box.
 
-Use the same profile when adding supported devices. Each added server
+Use the same profile when adding supported devices. Each added SERVER
 needs its own WireGuard peer, fixed relay target and SSH alias. The
 current HTTPS relay has one fixed target. Add an explicit hostname-to-box
 mapping or a separate VPN HTTPS port for additional boxes. The three
 ports in the [pilot relay script](maintenance/hub-relay.sh) currently
 target `fluxo-1001` only.
 
-## Hub and server operation
+## Hub and SERVER operation
 
 On the Linux hub, `fluxo-wartung-relay.service` starts
 `/usr/local/sbin/fluxo-wartung-relay`. The script enters the network
@@ -337,15 +337,15 @@ Keep device peers out of the allowlist and leave both forwarding settings
 at zero. Physical Ethernet isolation depends on the site's network
 segmentation.
 
-Server setup offers **Allow HTTPS from the WireGuard hub** after pairing.
-The default is **no** for a new server. Enabling it listens on the box's
+SERVER setup offers **Allow HTTPS from the WireGuard hub** after pairing.
+The default is **no** for a new SERVER. Enabling it listens on the box's
 WireGuard interface and allows only the configured hub IP to reach
 TCP 443 and 8443. For an existing site, the hub administrator installs
 the updated [relay script](maintenance/hub-relay.sh) and restarts the
 relay service before updating the SERVER. The additional listener binds
 to the WireGuard address and uses the existing maintenance allowlist.
 The site WAN stays closed for both HTTPS ports. Limit traffic on the site's WAN and keep the
-Player LAN on its dedicated switch.
+PLAYER LAN on its dedicated switch.
 
 The pilot used a manual override before setup gained this option.
 Plan the migration from a working local Debian console, since replacing
@@ -361,21 +361,21 @@ checks pass.
 
 ## Before shipping
 
-1. Set up the Player on the assigned Server's isolated LAN with its
+1. Set up the PLAYER on the assigned SERVER's isolated LAN with its
    intended address, approved signed app and HTTPS profile. Finish the
-   Player setup on the bench. It waits for the Server's status report to
-   confirm the Player certificate and opens Server Config.
-2. On the Player LAN, choose **Open Player Config** in Server Config.
+   PLAYER setup on the bench. It waits for the SERVER's status report to
+   confirm the PLAYER certificate and opens SERVER Config.
+2. On the PLAYER LAN, choose **Open PLAYER Config** in SERVER Config.
    Verify the trusted HTTPS sign-in screen and confirm that the assigned
-   content plays after a restart. Record the Player ID and address in
+   content plays after a restart. Record the PLAYER ID and address in
    the handover.
-3. In **Signage → Devices** in the CMS, assign the Player to its Server,
-   check the content version, and confirm the Server and Player report.
-   Test the Server status page and the approved maintenance access from
+3. In **Signage → Devices** in the CMS, assign the PLAYER to its SERVER,
+   check the content version, and confirm the SERVER and PLAYER report.
+   Test the SERVER status page and the approved maintenance access from
    a separate connection to the maintenance tunnel.
 4. Verify the approved software update path before delivery. The CMS
-   Devices panel handles content versions. The signed Player APK and
-   Server software still use the maintenance tools described above.
+   Devices panel handles content versions. The signed PLAYER APK and
+   SERVER software still use the maintenance tools described above.
 
 ## Acceptance checks
 
@@ -385,18 +385,18 @@ checks pass.
   the hub container namespace. Test between two independent test peers
   to confirm isolation. Verify that a device peer cannot reach the relay
   ports and that an authorized peer cannot reach the other hub ports.
-- Check the server firewall and test TCP 22, 443 and 8443 from the site WAN.
+- Check the SERVER firewall and test TCP 22, 443 and 8443 from the site WAN.
   From outside the VPN, confirm that the hub does not publish the
-  maintenance relay or Fluxo status page. The public WireGuard portal,
+  maintenance relay or fluxo status page. The public WireGuard portal,
   hub SSH and hosting control panel need their own operational review.
 - Confirm the temporary WAN SSH allowance is closed after setup and the
   checks still pass after a reboot. Use `sudo fluxo-server check --expect-closed-wan`
   to verify the WAN SSH allowance, global IPv4 and IPv6 forwarding settings
   and the local ADB host listener. Review individual Internet permissions
-  under **Other devices on the Player LAN**. Test DHCP, DNS and Player
+  under **Other devices on the PLAYER LAN**. Test DHCP, DNS and PLAYER
   HTTPS on the isolated LAN. Keep these results with the site handover.
-- Record the Player model, Android security patch level, build type,
+- Record the PLAYER model, Android security patch level, build type,
   bootloader state and the site's ADB policy before handing over the
   box. Use a vendor-supported production build with a locked bootloader.
   Keep ADB disabled for normal operation unless the site's IT team has
-  approved authenticated ADB on the isolated Player LAN for updates.
+  approved authenticated ADB on the isolated PLAYER LAN for updates.

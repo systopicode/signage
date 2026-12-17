@@ -1,5 +1,5 @@
 [Unit]
-Description=Centrifugo for the Fluxo Signage players (reload, commands)
+Description=Centrifugo for the fluxo Signage PLAYERS (reload, commands)
 After=network.target
 
 [Service]

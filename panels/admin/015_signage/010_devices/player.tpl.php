@@ -55,7 +55,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-monitor-play' ?>"></i><span title="<?= $e($player->name) ?>"><?= $e($player->name) ?></span></h1>
     <span class="signageState"><?= Signage::playerDot($player) ?><?= $e($status) ?></span>
     <?php if ($playerConfig !== null) { ?>
-        <a class="button" href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Player Config</span></a>
+        <a class="button" href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open PLAYER Config</span></a>
     <?php } ?>
 </header>
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
@@ -91,7 +91,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <main class="fieldGrid is-stack">
         <p class="cmsHint" role="status"><?= Signage::playbackIcon($playbackClass) ?><strong><?= $e($playbackLabel) ?></strong></p>
         <div class="field"><span>Connection</span><div><?= Signage::playerDot($player) ?> <?= $e($status) ?></div></div>
-        <div class="field"><span>Active on server</span><div><?= $serverVersion !== '—' ? $e($serverVersion) : 'Nothing published yet' ?></div></div>
+        <div class="field"><span>Active on SERVER</span><div><?= $serverVersion !== '—' ? $e($serverVersion) : 'Nothing published yet' ?></div></div>
         <div class="field"><span><?= $playbackClass === 'playing' ? 'On screen' : 'Last reported on screen' ?></span>
             <div><?= $e($reportedPage ?? 'No playback reported') ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
         </div>
@@ -104,8 +104,8 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     </main>
     <?php if ($dev !== null) { ?>
         <footer>
-            <?= $open($dev, 'cmsIcon-eye', 'Open the player on the DEV server') ?>
-            <?= $open($dev . '&debug=1', 'cmsIcon-bug', 'Open the player on the DEV server with the debug tool') ?>
+            <?= $open($dev, 'cmsIcon-eye', 'Open the PLAYER on the DEV SERVER') ?>
+            <?= $open($dev . '&debug=1', 'cmsIcon-bug', 'Open the PLAYER on the DEV SERVER with the debug tool') ?>
         </footer>
     <?php } ?>
 </section>
@@ -114,21 +114,21 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     include __DIR__ . '/maintenance.tpl.php';
 } ?>
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-settings"<?= $this->advancedGroup === 'player-settings' ? ' open' : '' ?>>
-    <summary><h2>Player settings</h2></summary>
+    <summary><h2>PLAYER settings</h2></summary>
     <main class="fieldGrid is-stack">
-        <?= Field::text('Player name', 'name', $player->name) ?>
+        <?= Field::text('PLAYER name', 'name', $player->name) ?>
         <?php if ($controls && !$routine) { ?>
             <div class="field"><span>Reported device name</span><div><?= $e($seen['label'] ?? '—') ?></div></div>
             <div class="cmsBoxActions is-start">
-                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Send saved name to player</span></button>
+                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Send saved name to PLAYER</span></button>
             </div>
         <?php } ?>
-        <?= Field::select('Server', 'server', $player->relationId('server'), $servers) ?>
+        <?= Field::select('SERVER', 'server', $player->relationId('server'), $servers) ?>
         <?= Field::textarea('Notes', 'notes', $player->notes, '') ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="remove" data-focus-id="remove-player-<?= (int) $player->id ?>"
-            data-confirm="Remove this player?"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove player</span></button>
+            data-confirm="Remove this PLAYER?"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove PLAYER</span></button>
     </footer>
 </details>
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-display"<?= $this->advancedGroup === 'player-display' ? ' open' : '' ?>>
@@ -140,7 +140,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <?php } ?>
             <?php if (!isset($seen['display']) && !isset($seen['rotation'])
                 && !isset($seen['page_scrolling']) && !isset($seen['playback_area'])) { ?>
-                <p class="tagsHint">Waiting for the player to report its display and scrolling settings.</p>
+                <p class="tagsHint">Waiting for the PLAYER to report its display and scrolling settings.</p>
             <?php } else { ?>
                 <div class="cmsBoxSplit">
                     <div class="field"><span>Display signal</span><div><?= $e($seen['display'] ?? 'Not reported') ?></div></div>
@@ -183,7 +183,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                             <label class="field"><span>Height (px)</span><input name="height" type="number" min="1" max="16384"></label>
                             <label class="field"><span>Refresh rate (Hz)</span><input name="hz" type="number" step="0.001" min="1" max="1000"></label>
                         </div>
-                        <p class="tagsHint">Enter a signal reported by this Player. Android cannot create additional HDMI modes.</p>
+                        <p class="tagsHint">Enter a signal reported by this PLAYER. Android cannot create additional HDMI modes.</p>
                     </div>
                     <div class="cmsBoxActions is-start">
                         <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Apply to PLAYER</span></button>
@@ -213,11 +213,11 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-manual"<?= $this->advancedGroup === 'player-manual' ? ' open' : '' ?>>
     <summary><h2>Manual kiosk setup</h2></summary>
     <main class="fieldGrid is-stack">
-        <p class="tagsHint">Use this for older players or a kiosk browser. A player added through discovery gets its page from the CMS automatically.</p>
+        <p class="tagsHint">Use this for older PLAYERS or a kiosk browser. A PLAYER added through discovery gets its page from the CMS automatically.</p>
         <?php if ($origin !== null || $dev !== null) { ?>
             <?= Field::readonly('Kiosk URL', $origin === null ? $dev : $origin . '/player/?key=' . rawurlencode((string) $player->key)) ?>
         <?php } else { ?>
-            <p class="tagsHint">The kiosk URL appears once this server reports its address.</p>
+            <p class="tagsHint">The kiosk URL appears once this SERVER reports its address.</p>
         <?php } ?>
         <?= Field::readonly('Key', $player->key) ?>
     </main>

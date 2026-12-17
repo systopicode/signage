@@ -84,7 +84,7 @@ def provision(user, answers):
             'Web-Adminpasswort fehlt oder wurde bereits eingerichtet.')
     require(re.fullmatch(r'[!-~]{16,96}', admin) and not admin.startswith('-'), 'Ungültiges Wartungspasswort.')
     require(re.fullmatch('[a-f0-9]{32}:[a-f0-9]{64}', record) and not os.path.lexists(PIN_FILE),
-            'Player-PIN fehlt oder wurde bereits eingerichtet.')
+            'PLAYER-PIN fehlt oder wurde bereits eingerichtet.')
     require(re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/]{68}', key) and
             subprocess.run(['ssh-keygen', '-lf', '-'], input=(key+'\n').encode(), capture_output=True).returncode == 0,
             'Ungültiger öffentlicher Schlüssel.')

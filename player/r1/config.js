@@ -28,7 +28,7 @@ function end(){
   key="";
   document.activeElement?.blur();
   $("config")?.remove();
-  message($("notice"),local?"Returning to playback…":"Signed out. Reopen Player Config on your Mac to sign in.");
+  message($("notice"),local?"Returning to playback…":"Signed out. Reopen PLAYER Config on your Mac to sign in.");
 }
 window.addEventListener("pagehide", clearImage);
 function rates(selected){
@@ -70,7 +70,7 @@ function status(data) {
   const info=$("enroll").parentElement.querySelector("p[role=status]");
   if(data.pairing) {
     clearImage();
-    message(info, data.playback.startsWith("Code expired") ? "Code expired. Checking for a final SERVER response." : "Enter the code in Server Config or the CMS within two minutes.");
+    message(info, data.playback.startsWith("Code expired") ? "Code expired. Checking for a final SERVER response." : "Enter the code in SERVER Config or the CMS within two minutes.");
     info.dataset.waiting="1";
   } else if(info.dataset.waiting) {
     delete info.dataset.waiting;
@@ -91,7 +91,7 @@ function bind(node,fn) {
     button.disabled=true;
     message(out,"");
     try {const result=await fn(); if(result) message(out,result);}
-    catch(err){message(out,err.message||"Reopen Player Config.",true);}
+    catch(err){message(out,err.message||"Reopen PLAYER Config.",true);}
     finally {button.disabled=false;}
   };
 }

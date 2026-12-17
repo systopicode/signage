@@ -29,7 +29,7 @@ def timing(mode):
     total_y = height + blank
     khz = total_x * total_y * mhz // 10**6
     if not 25000 <= khz <= 600000:
-        raise ValueError("HDMI pixel clock outside the player range (25–600 MHz).")
+        raise ValueError("HDMI pixel clock outside the PLAYER range (25–600 MHz).")
     return [f"{khz/1000:.3f}", *map(str, (width, width+8, width+40, total_x,
             height, total_y-14, total_y-6, total_y)), "+hsync", "-vsync"]
 

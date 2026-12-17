@@ -30,7 +30,7 @@ final class ManagedPlayers
             $id = is_string($id) && preg_match('~^[0-9]{4}$~D', $id) === 1 ? $id : '';
             $name = $player['name'] ?? '';
             $name = is_string($name) ? trim(mb_substr($name, 0, 80)) : '';
-            $valid[$key] = ['id' => $id, 'name' => $name !== '' ? $name : ($id !== '' ? "fluxo-$id" : 'New player')];
+            $valid[$key] = ['id' => $id, 'name' => $name !== '' ? $name : ($id !== '' ? "fluxo-$id" : 'New PLAYER')];
         }
         return $valid;
     }

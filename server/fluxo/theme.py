@@ -1,4 +1,4 @@
-"""Use the Player's local web assets for the standalone Server Config."""
+"""Use the PLAYER's local web assets for the standalone SERVER Config."""
 from pathlib import Path
 
 

@@ -284,14 +284,14 @@ class Agent:
                 try:
                     enrollment.call(dict(screen="start",device=start["device"],id=start["id"]))
                 except (OSError, ValueError):
-                    log("Player pairing display unavailable")
+                    log("PLAYER pairing display unavailable")
             order = answer.get("confirmPlayer")
             if isinstance(order, dict) and isinstance(order.get("device"), str) and order.get("id") and (body.get("pairRequests") or {}).get(order.get("device")) == order["id"]:
                 from fluxo import enrollment
                 try:
                     enrollment.call({k: order[k] for k in ("device", "id", "proof")})
                 except (KeyError, OSError, ValueError):
-                    log("Player confirmation unavailable")
+                    log("PLAYER confirmation unavailable")
         if done:
             # the hub has them now
             self.commands['done'] = [d for d in self.commands['done'] if d not in done]
@@ -317,7 +317,7 @@ class Agent:
             return None
 
     def player_keys(self):
-        """The keys of the players of the active version (structure.json); none before the first."""
+        """The keys of the PLAYERS of the active version (structure.json); none before the first."""
         try:
             structure = self.current().get('structure') or ''
             safe_address(structure)
@@ -391,7 +391,7 @@ class Agent:
 
     @staticmethod
     def screenshot_routes(report, active_keys):
-        """Publish maintenance paths of uniquely verified Android Players in the active CMS version."""
+        """Publish maintenance paths of uniquely verified Android PLAYERS in the active CMS version."""
         routes, ambiguous = {}, set()
         for player in report['player_admin'][:32]:
             if not isinstance(player, dict):
@@ -456,7 +456,7 @@ class Agent:
             elif type(created) is not int or not now - 300 < created <= now + 30:
                 problem = 'Command expired or has an invalid timestamp.'
             elif player is not None and (not isinstance(player, str) or re.fullmatch(r'[A-Za-z0-9_-]{1,64}', player) is None):
-                problem = 'Invalid player target.'
+                problem = 'Invalid PLAYER target.'
             else:
                 problem = None
             self.commands['executed'].append(number)
@@ -486,7 +486,7 @@ class Agent:
         if name in ('reload', 'identify', 'screenOff', 'screenOn'):
             channel = self.channel(f'player.{player}' if player else 'all')
             result = self.centrifugo_api('publish', {'channel': channel, 'data': {'type': name}})
-            return (result is not None, 'sent to ' + ('the player' if player else 'all players'))
+            return (result is not None, 'sent to ' + ('the PLAYER' if player else 'all PLAYERS'))
         if name == 'reboot':
             return self.allowed('reboot')
         if name == 'restart':
@@ -550,7 +550,7 @@ class Agent:
             raise HubError(f'manifest v{number}: differs from the CMS delivery instruction')
         files = manifest.get('files')
         if not isinstance(files, dict) or not all(name in files for name in GENERATED):
-            raise HubError(f'manifest v{number}: missing file list or player files')
+            raise HubError(f'manifest v{number}: missing file list or PLAYER files')
         if (self.content_only or expected) and manifest.get('contentHash') != content_hash(files):
             raise HubError(f'manifest v{number}: file list checksum differs')
         # A newer manifest can reuse a held file, but cannot change its contents.
@@ -769,7 +769,7 @@ class Agent:
         return [os.path.join(folder, 'index.html') for folder in wanted]
 
     def channel(self, name):
-        """signage:<prefix><name>: the prefix where one Centrifugo serves several servers."""
+        """signage:<prefix><name>: the prefix where one Centrifugo serves several SERVERS."""
         return f'signage:{self.prefix}{name}'
 
     def publish(self, data, channel=None):
@@ -1042,7 +1042,7 @@ class Agent:
             wait = min(60, wait * 2)
 
     def keep_channels(self):
-        """current.json names the prefix of the channels for the players: brought up to date on start."""
+        """current.json names the prefix of the channels for the PLAYERS: brought up to date on start."""
         current = self.current()
         if current and self.content_events_key and current.get('contentEvents') is not True:
             current['contentEvents'] = True
@@ -1087,7 +1087,7 @@ def remove_folder(folder):
 
 
 def replace(source, target):
-    """os.replace; on Windows (DEV) the web server may hold the target a moment."""
+    """os.replace; on Windows (DEV) the web SERVER may hold the target a moment."""
     for attempt in range(20):
         try:
             return os.replace(source, target)
@@ -1196,13 +1196,13 @@ def check_version(site, manifest, *, verify_hashes=False):
     for key, player in (structure.get('players') or {}).items():
         address = player.get('url')
         if address is not None and (not isinstance(address, str) or address not in urls):
-            raise HubError(f'version check: player {player.get("name", key)} has no page')
+            raise HubError(f'version check: PLAYER {player.get("name", key)} has no page')
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Fluxo Signage agent')
+    parser = argparse.ArgumentParser(description='fluxo Signage agent')
     parser.add_argument('--config', default='/etc/signage/agent.json')
-    parser.add_argument('--fallback-config', help='config created through Server Config')
+    parser.add_argument('--fallback-config', help='config created through SERVER Config')
     parser.add_argument('--once', action='store_true', help='one round, then exit (exit code 1 on error)')
     args = parser.parse_args()
     try:

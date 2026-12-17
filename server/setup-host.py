@@ -544,8 +544,8 @@ ln "$temp" "$file"
 
 def connect_cms(args):
     ssh = maintenance_ssh(args)
-    print("In the CMS, open Signage → Devices → your server → Advanced → Manual setup.")
-    print("Open Connect a server using the terminal and copy the connection settings.", flush=True)
+    print("In the CMS, open Signage → Devices → your SERVER → Advanced → Manual setup.")
+    print("Open Connect a SERVER using the terminal and copy the connection settings.", flush=True)
     print("Enter the SERVER device password when sudo asks for it. Paste the CMS connection at the next prompt.", flush=True)
     subprocess.run(["ssh", *ssh, "-t", args.target, "sudo /usr/local/bin/fluxo-server cms-connect"], check=True)
     print("Verify SERVER status in CMS → Devices. New isolated SERVER installations include the factory public key. Use assign-screen.py in the workshop. The customer only connects the cables.")
@@ -599,7 +599,7 @@ def update_site(args):
 
     player_updater = ROOT.parent / "player" / "update-player.py"
     if not player_updater.is_file():
-        raise ValueError("Run the combined update from the checkout containing server and player.")
+        raise ValueError("Run the combined update from the checkout containing SERVER and PLAYER.")
     with tempfile.TemporaryDirectory(prefix="fluxo-site-update-") as work:
         snapshot = Path(work) / "approved-player.apk"
         shutil.copyfile(args.player_apk.expanduser(), snapshot)
@@ -612,8 +612,8 @@ def update_site(args):
         try:
             subprocess.run([*player, "--apply"], check=True)
         except subprocess.CalledProcessError as error:
-            raise ValueError("The Server update passed. The Player updater reported a failure. "
-                             "Read its output before retrying the Player update.") from error
+            raise ValueError("The SERVER update passed. The PLAYER updater reported a failure. "
+                             "Read its output before retrying the PLAYER update.") from error
 
 
 def main():
@@ -632,15 +632,15 @@ def main():
     for command in (full, server):
         command.add_argument("--public-key", type=Path, help="public project key file downloaded from Open approvals")
         command.add_argument("--expected", help="public key from the independent project record")
-    upgrade = commands.add_parser("update", help="update an installed server through its maintenance SSH alias")
+    upgrade = commands.add_parser("update", help="update an installed SERVER through its maintenance SSH alias")
     upgrade.add_argument("target", metavar="SSH_ALIAS")
     upgrade.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
     source = upgrade.add_mutually_exclusive_group(required=True)
-    source.add_argument("--release", type=Path, help="signed Server release archive")
+    source.add_argument("--release", type=Path, help="signed SERVER release archive")
     source.add_argument("--from-checkout", action="store_true", help="use an approved checkout for recovery or development")
     upgrade.add_argument("--signature", type=Path, help="detached Ed25519 signature for --release")
-    upgrade.add_argument("--player-apk", type=Path, help="approved signed APK to install after the Server check")
-    upgrade.add_argument("--player-id", help="four-digit ID of the registered Player to update")
+    upgrade.add_argument("--player-apk", type=Path, help="approved signed APK to install after the SERVER check")
+    upgrade.add_argument("--player-id", help="four-digit ID of the registered PLAYER to update")
     connection = commands.add_parser("cms-connect", help="connect a SERVER to its CMS using the maintenance SSH alias")
     connection.add_argument("target", help="configured fluxo SSH alias, for example fluxo-1001")
     connection.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
@@ -649,7 +649,7 @@ def main():
     trust.add_argument("public_key", type=Path)
     trust.add_argument("--expected", required=True, help="public key printed by the office setup")
     trust.add_argument("--ssh-config", type=Path)
-    packaging = commands.add_parser("pack-release", help="build the Server archive for release signing")
+    packaging = commands.add_parser("pack-release", help="build the SERVER archive for release signing")
     packaging.add_argument("archive", type=Path)
     argv = sys.argv[1:]
     if argv[:1] == ["--guided"]:
@@ -663,7 +663,7 @@ def main():
         if args.player_id and not re.fullmatch(r"[0-9]{4}", args.player_id):
             upgrade.error("--player-id must have four digits")
         if args.player_apk and not args.release:
-            upgrade.error("the combined update requires a signed Server release")
+            upgrade.error("the combined update requires a signed SERVER release")
     if hasattr(args, "cache"):
         args.cache = args.cache.expanduser().resolve()
     try:

@@ -103,16 +103,16 @@ def collect(previous, number, label):
     wan = ask("WAN interface connected to the setup computer or router", default, choice(*ports)) if manual else default
     remaining = [name for name in ports if name != wan]
     lan_default = previous.lan if previous and previous.lan in remaining else remaining[0]
-    lan = ask("LAN interface connected to the Player switch", lan_default, choice(*remaining)) if manual else lan_default
+    lan = ask("LAN interface connected to the PLAYER switch", lan_default, choice(*remaining)) if manual else lan_default
     mode = previous.mode if previous else "isoliert"
     address = previous.lan_address if previous else config.LAN_DEFAULT
     alias = suggested
     if manual:
         alias = ask("DNS alias without dots or a domain", suggested, config.hostname, optional=True)
         mode = ask("LAN mode (isolated/customer-network)", mode, choice("isoliert", "kundennetz"))
-        address = ask("Static server LAN IP with prefix length", address, lambda value: str(config.ipv4(value)))
+        address = ask("Static SERVER LAN IP with prefix length", address, lambda value: str(config.ipv4(value)))
     if mode == "isoliert":
-        print("Connect the LAN cable to a dedicated Player switch. The server offers DHCP only on this port.")
+        print("Connect the LAN cable to a dedicated PLAYER switch. The SERVER offers DHCP only on this port.")
     first = last = ""
     if mode == "isoliert":
         first, last = config.default_pool(address)
@@ -145,7 +145,7 @@ def wireguard_candidate(old, default, *, choose_endpoint):
     peer_info(old)
     print("Keep this terminal open and open the hub admin page in your browser.")
     if old.vpn_endpoint == config.ENDPOINT:
-        print("Open the Fluxo hub: https://vpn.fluxo.systems/ · Interfaces → wg0")
+        print("Open the fluxo hub: https://vpn.fluxo.systems/ · Interfaces → wg0")
     print(f"1. Open settings for {old.name}. If the peer does not exist, "
           "add it using this device name.")
     print("2. Paste the device public key shown above into Public key. "
@@ -206,20 +206,20 @@ def pair_wireguard(old, default, *, choose_endpoint=True):
 
 
 def config_access_handover(site, *, first_setup):
-    print("\nServer Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
-    print("Open this address from the Player LAN before pairing this server with the CMS.")
+    print("\nSERVER Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
+    print("Open this address from the PLAYER LAN before pairing this SERVER with the CMS.")
     print("SSH uses your key. sudo and the device console use the device account password.")
-    print("The Server Config sign-in also authorizes changes to internet access.")
+    print("The SERVER Config sign-in also authorizes changes to internet access.")
     if first_setup and sys.stdin.isatty() and sys.stdout.isatty():
-        print(f"Server Config password: {host.config_password()}")
-        print("Save the Server Config password in the team's password vault for the site.")
+        print(f"SERVER Config password: {host.config_password()}")
+        print("Save the SERVER Config password in the team's password vault for the site.")
     else:
-        print("Retrieve the Server Config password with sudo fluxo-server config-password.")
+        print("Retrieve the SERVER Config password with sudo fluxo-server config-password.")
 
 
 def setup_certificate(site, apt_env):
     print(f"\nPLAYER HTTPS · {site.ca_filename}")
-    print("Use Server Config to download the public certificate, or export it here. "
+    print("Use SERVER Config to download the public certificate, or export it here. "
           "The button never formats the drive. Verify the SHA-256 fingerprint in the handover.")
     if ask("Export to a USB drive on the SERVER now (yes/no)", "nein", choice("ja", "nein")) != "ja":
         print("Later, with USB protection configured, use CERT (USER/CRT) or sudo fluxo-server export-cert.")
@@ -309,14 +309,14 @@ def configure(args, *, release_key=None, project_key=None):
                   "The firewall blocks new WAN connections once it starts.")
         host.verify_network(site, previous)
         print(f"\n{site.name} · LAN {site.lan_address}")
-        print(f"Check the cables. Connect WAN {site.wan} to the router or Mac and LAN {site.lan} to the Player switch.")
+        print(f"Check the cables. Connect WAN {site.wan} to the router or Mac and LAN {site.lan} to the PLAYER switch.")
         print(f"WireGuard endpoint: {site.vpn_endpoint}")
         if setup_ssh:
             print(f"Setup allows WAN SSH from {setup_ssh} for up to {host.WAN_SETUP_MINUTES} minutes.")
         print("Press Enter to use these settings or type no to cancel.")
         if ask("Are the cables and settings correct, and should setup start (yes/no)", "ja",
                choice("ja", "nein")) != "ja":
-            print("Fluxo setup canceled. You can still use the current setup connection.")
+            print("fluxo setup canceled. You can still use the current setup connection.")
             return INSTALL_DECLINED
         apt_env = None
         if verify_before_handover:
@@ -352,7 +352,7 @@ def configure(args, *, release_key=None, project_key=None):
                     site_with_vpn = vpn_questions(site_with_vpn, True).verify()
             site = site_with_vpn
         if site.vpn_enabled:
-            print("Maintenance HTTPS lets the WireGuard hub reach this server's web pages. "
+            print("Maintenance HTTPS lets the WireGuard hub reach this SERVER's web pages. "
                   "The hub must separately authorize each maintenance peer.")
             vpn_https = ask("Allow HTTPS from the WireGuard hub (yes/no)",
                             "ja" if site.vpn_https else "nein", choice("ja", "nein")) == "ja"
@@ -380,7 +380,7 @@ def configure(args, *, release_key=None, project_key=None):
             host.run("systemctl", "start", "fluxo-status.service")
         config_access_handover(site, first_setup=previous is None)
         if site.mdns_names:
-            print("Offline names on the Player LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
+            print("Offline names on the PLAYER LAN: " + ", ".join(f"https://{name}/" for name in site.mdns_names))
         print("System check: sudo fluxo-server check")
         if verify_before_handover:
             result = 0 if verify_wireguard(site) else 1
@@ -491,8 +491,8 @@ def handover(_args):
         ("Name", " ".join(site.label.split())),
         ("DNS-Alias", site.alias),
         ("Hostname", site.name),
-        ("Server Config", f"https://{web_host}/config/"),
-        ("Config sign-in", "Server password from sudo fluxo-server config-password"),
+        ("SERVER Config", f"https://{web_host}/config/"),
+        ("Config sign-in", "SERVER password from sudo fluxo-server config-password"),
         ("LAN", f"{site.lan_address} ({CHOICE_LABELS[site.mode]})"),
         ("DHCP range", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Customer network"),
         ("VPN-Peer", site.name if site.vpn_enabled else "not paired"),
@@ -525,8 +525,8 @@ def handover(_args):
         print(f"SSH host key fingerprint: {fingerprint}")
     print("Update the vault reference if you stored the password under a different name.")
     if not (host.CMS_CONFIG.is_file() or host.CMS_PAIRED_CONFIG.is_file()):
-        print("For CMS playback, create a pairing link under Signage → Devices → your server.")
-        print("Paste the link under Connect to CMS in Server Config.")
+        print("For CMS playback, create a pairing link under Signage → Devices → your SERVER.")
+        print("Paste the link under Connect to CMS in SERVER Config.")
     return 0
 
 
@@ -681,7 +681,7 @@ def check(args):
     lan_only = getattr(args, "lan_only", False)
     active = [unit for unit in host.UNITS if unit not in host.ISOLATED_UNITS or site.mode == "isoliert"]
     results = [(unit, host.service_active(unit)) for unit in active]
-    results.append(("Player settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
+    results.append(("PLAYER settings relay", host.service_active(host.PLAYER_SETTINGS_UNIT)))
     results.append(("CMS pairing socket", host.service_active(host.CMS_PAIR_UNITS[0])))
     results.append(("Device status timer", host.service_active(host.STATUS_TIMER)))
     if site.mode == "isoliert":
@@ -696,15 +696,15 @@ def check(args):
     if validity["state"] == "renewal_due":
         print("WARN Plan the local HTTPS CA replacement: one year or less remains. Maintenance updates remain available.")
     port = host.PLAYER_SETTINGS_HTTPS_PORT
-    results.append(("Player settings HTTPS on the Player LAN", host.CA.is_file() and probe(
+    results.append(("PLAYER settings HTTPS on the PLAYER LAN", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:{port}:{site.lan_ip}",
         f"https://{site.name}:{port}/.well-known/fluxo-player-settings-health")))
     if not lan_only and host.vpn_settings_enabled(site):
-        results.append(("Player settings socket on WireGuard", host.service_active(host.VPN_SETTINGS_SOCKET.name)))
+        results.append(("PLAYER settings socket on WireGuard", host.service_active(host.VPN_SETTINGS_SOCKET.name)))
     for name in site.https_names:
         results.append((f"HTTPS {name} with the root certificate", host.CA.is_file() and diagnostics.https_health(site, name)))
-    results.append(("Server Config and status data require HTTPS sign-in", check_config_access(site, port)))
+    results.append(("SERVER Config and status data require HTTPS sign-in", check_config_access(site, port)))
     results.append(("Public HTTPS root certificate download", host.CA.is_file() and probe(
         "curl", "--noproxy", "*", "--silent", "--fail", "--max-time", "5",
         "--cacert", str(host.CA), "--resolve", f"{site.name}:443:{site.lan_ip}",
@@ -729,13 +729,13 @@ def check(args):
         results.append(("Global IPv4 and IPv6 forwarding disabled", diagnostics.ip_forwarding_disabled()))
         results.append(("ADB host service confined to loopback", diagnostics.adb_listener_local(diagnostics.listeners())))
         if wan is None:
-            print("Could not check the WAN SSH exception. Inspect the active Fluxo firewall rules.")
+            print("Could not check the WAN SSH exception. Inspect the active fluxo firewall rules.")
     if args.from_vpn:
         results.append((f"This SSH session reaches {site.name} through the WireGuard hub",
                         maintenance_connection(site)))
     for item, ok in results:
         print(f"{'PASS' if ok else 'FAIL'} {item}")
-    print("Check DHCP, DNS and .local names from a Player on the isolated LAN. Check USB export and LED flashes on the server.")
+    print("Check DHCP, DNS and .local names from a PLAYER on the isolated LAN. Check USB export and LED flashes on the SERVER.")
     return 0 if all(ok for _, ok in results) else 1
 
 
@@ -768,15 +768,15 @@ def check_config_access(site, port):
 def show_config_password(args):
     if args.set_password:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            raise ValueError("Set the Server password from an interactive terminal.")
-        password = getpass.getpass("New Server Config password: ")
+            raise ValueError("Set the SERVER password from an interactive terminal.")
+        password = getpass.getpass("New SERVER Config password: ")
         if not host.valid_config_password(password):
             raise ValueError("Use 12 to 128 printable characters without leading or trailing whitespace.")
-        if password != getpass.getpass("Repeat the new Server Config password: "):
+        if password != getpass.getpass("Repeat the new SERVER Config password: "):
             raise ValueError("The passwords did not match.")
         with locked(SETUP_LOCK):
             host.rotate_config_password(password)
-        print("Server Config password saved. Existing sessions have ended.")
+        print("SERVER Config password saved. Existing sessions have ended.")
         return
     if args.rotate:
         if not sys.stdout.isatty():
@@ -805,7 +805,7 @@ def ping(_args):
 def serve_package(args):
     host.load_site()
     if (host.CMS_SITE / "current.json").is_file():
-        raise ValueError("This server plays a CMS-delivered version. Use Deliver and Activate in the CMS.")
+        raise ValueError("This SERVER plays a CMS-delivered version. Use Deliver and Activate in the CMS.")
     publish(host.CONTENT, Path(args.source), args.version, cms_export=args.cms_export)
     print(f"Active content: {args.version}")
     return 0
@@ -845,22 +845,22 @@ def main():
     install.add_argument("--package-cache", type=Path, metavar="ORDNER",
                          help="reuse matching Debian packages from an unpacked cache")
     install.add_argument("--project-key", help="public key already checked by the office installer")
-    install.add_argument("--release-key", type=Path, help="install the approved Server release public key")
+    install.add_argument("--release-key", type=Path, help="install the approved SERVER release public key")
     check_parser = commands.add_parser("check", help="check local services, HTTPS and optionally VPN")
     check_parser.add_argument("--expect-vpn", action="store_true", help="fail if the VPN is not paired")
     check_parser.add_argument("--expect-closed-wan", action="store_true",
                               help="verify the firewall and closed WAN SSH exception")
     check_parser.add_argument("--expect-no-device-internet", action="store_true",
-                              help="require the site lock, no grants and disabled Player LAN forwarding")
+                              help="require the site lock, no grants and disabled PLAYER LAN forwarding")
     check_parser.add_argument("--from-vpn", action="store_true",
                               help="verify this SSH session reaches the device through WireGuard")
     check_parser.add_argument("--lan-only", action="store_true",
                               help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
-    password_parser = commands.add_parser("config-password", aliases=["config-pin"], help="manage the Server Config password")
+    password_parser = commands.add_parser("config-password", aliases=["config-pin"], help="manage the SERVER Config password")
     credential_action = password_parser.add_mutually_exclusive_group()
     credential_action.add_argument("--rotate", action="store_true", help="generate a new credential and end Config sessions")
-    credential_action.add_argument("--set", dest="set_password", action="store_true", help="choose the Server Config password interactively")
+    credential_action.add_argument("--set", dest="set_password", action="store_true", help="choose the SERVER Config password interactively")
     commands.add_parser("handover", aliases=["uebergabe"], help="show a device handover without credentials")
     commands.add_parser("wireguard", help="configure the VPN peer")
     commands.add_parser("recovery", help="show USB recovery instructions")
@@ -875,14 +875,14 @@ def main():
     serve.add_argument("source", help="folder containing the prepared HTML package")
     serve.add_argument("version", help="unique version identifier")
     serve.add_argument("--cms-export", action="store_true", help="verify the file sizes and SHA-256 values in the CMS manifest")
-    trust_release = commands.add_parser("trust-release-key", help="install the approved Server release public key")
+    trust_release = commands.add_parser("trust-release-key", help="install the approved SERVER release public key")
     trust_release.add_argument("public_key", type=Path)
-    for command, help_text in (("apply-release", "verify and install a signed Server release"),
-                               ("verify-release", "compare installed files with a signed Server release")):
+    for command, help_text in (("apply-release", "verify and install a signed SERVER release"),
+                               ("verify-release", "compare installed files with a signed SERVER release")):
         operation = commands.add_parser(command, help=help_text)
         operation.add_argument("archive", type=Path)
         operation.add_argument("signature", type=Path)
-    commands.add_parser("cms-connect", help="connect this server to the CMS for content delivery")
+    commands.add_parser("cms-connect", help="connect this SERVER to the CMS for content delivery")
     commands.add_parser("close-wan", help="remove temporary WAN SSH access")
     from . import assignment
     trust = commands.add_parser("trust-assignment-key")
@@ -891,12 +891,12 @@ def main():
     assign = commands.add_parser("assign-screen")
     assign.add_argument("order", type=Path)
     assign.add_argument("signature", type=Path)
-    confirm = commands.add_parser("confirm-player", help="confirm a code displayed in Player Config")
-    confirm.add_argument("device", help="four digits of the player ID")
-    register_player = commands.add_parser("register-player", help="register a Player certificate for the status page")
+    confirm = commands.add_parser("confirm-player", help="confirm a code displayed in PLAYER Config")
+    confirm.add_argument("device", help="four digits of the PLAYER ID")
+    register_player = commands.add_parser("register-player", help="register a PLAYER certificate for the status page")
     register_player.add_argument("address")
     register_player.add_argument("fingerprint")
-    remove_player = commands.add_parser("remove-player", help="remove a Player link from the status page")
+    remove_player = commands.add_parser("remove-player", help="remove a PLAYER link from the status page")
     remove_player.add_argument("address")
     # Interne systemd-Einstiegspunkte werden nicht als Benutzerbefehle angezeigt.
     internal = {"_lan": lan, "_button": watch_button, "_device_status": write_device_status,
@@ -927,10 +927,10 @@ def main():
 
 def confirm_player(args):
     from . import enrollment
-    code = getpass.getpass("One-time code from Player Config: ")
+    code = getpass.getpass("One-time code from PLAYER Config: ")
     if not enrollment.confirm(args.device, code).get("ok"):
-        raise ValueError("Check the player ID, connection and one-time code.")
-    print("Player verified. Choose Add player in the CMS.")
+        raise ValueError("Check the PLAYER ID, connection and one-time code.")
+    print("PLAYER verified. Choose Add PLAYER in the CMS.")
 
 
 def safe(handler, args):

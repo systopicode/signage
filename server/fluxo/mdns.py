@@ -1,4 +1,4 @@
-"""Macht die HTTPS-Namen im direkt angeschlossenen Player-LAN bekannt."""
+"""Macht die HTTPS-Namen im direkt angeschlossenen PLAYER-LAN bekannt."""
 import signal
 import sys
 from threading import Event

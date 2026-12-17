@@ -1,13 +1,13 @@
-# Fluxo im Büro einrichten
+# fluxo im Büro einrichten
 
-Im vorbereiteten Mac-Ordner **Fluxo einrichten.command** öffnen. Für einen Standort zuerst die [Projektfreigabe](#projektfreigaben-für-wartung-und-veröffentlichung) im CMS vorbereiten, dann den SERVER einrichten. Der Ubuntu-Player lässt sich schon ohne Server testen.
+Im vorbereiteten Mac-Ordner **Fluxo einrichten.command** öffnen. Für einen Standort zuerst die [Projektfreigabe](#projektfreigaben-für-wartung-und-veröffentlichung) im CMS vorbereiten, dann den SERVER einrichten. Der Ubuntu-PLAYER lässt sich schon ohne SERVER testen.
 
-**Im separaten PLAYER-Paket** zuerst die Plattform wählen. Für Linux im Unterordner player/r1 die EINRICHTUNG.md öffnen, für Android im Ordner player die README.md. Die mitgelieferte APK dient der eigenständigen Installation. Für den Betrieb am SERVER die signierte Standort-APK aus der Projektübergabe verwenden. Das separate Paket enthält den Befehl für den öffentlichen Projektschlüssel. Für die komplette SERVER-Installation den SERVER-Assistenten verwenden.
+**Im separaten PLAYER-Paket** zuerst die Plattform wählen. Für Linux im Unterordner player/r1 die EINRICHTUNG.md öffnen, für Android im Ordner `player` die README.md. Die mitgelieferte APK dient der eigenständigen Installation. Für den Betrieb am SERVER die signierte Standort-APK aus der Projektübergabe verwenden. Das separate Paket enthält den Befehl für den öffentlichen Projektschlüssel. Für die komplette SERVER-Installation den SERVER-Assistenten verwenden.
 
 ## 1. Gerät vorbereiten
 
 - Für einen SERVER die öffentliche Datei `fluxo-project-public.key` aus dem CMS und den unabhängig bestätigten öffentlichen Schlüssel aus der Projektübergabe bereithalten. Der Assistent vergleicht beide vor dem Flashen. Bei einem neuen Projekt zuerst den ersten Browser freigeben. Ein eigenständiger PLAYER mit externer URL braucht keinen Projektschlüssel.
-- Vierstellige ID im Geräteverzeichnis reservieren, Etikett prüfen und Namen wählen. Server und Player bekommen eigene IDs, zum Beispiel `fluxo-1001` und `fluxo-1002`.
+- Vierstellige ID im Geräteverzeichnis reservieren, Etikett prüfen und Namen wählen. SERVER und PLAYER bekommen eigene IDs, zum Beispiel `fluxo-1001` und `fluxo-1002`.
 - Nur das Zielgerät anschließen. Für die Ersteinrichtung ein getrenntes Netz verwenden. Bei einer Direktverbindung am Mac die Internetfreigabe ausschließlich für diesen Ethernet-Adapter aktivieren.
 - Für Linux den persönlichen SSH-Schlüssel bereithalten. Den privaten Teil auf dem eigenen Rechner belassen. Passbolt auf einem privaten Bildschirm öffnen.
 
@@ -26,10 +26,10 @@ Im vorbereiteten Mac-Ordner **Fluxo einrichten.command** öffnen. Für einen Sta
 | Schritt | SERVER | PLAYER mit Ubuntu |
 |---|---|---|
 | Erstzugang | Am WAN-Anschluss über `pi` mit dem Werkspasswort `pi` | Über LAN als `root` mit dem Armbian-Startpasswort `1234` |
-| ID und Name | Vier Ziffern und optionaler Name im Server-Assistenten | Vier Ziffern und optionaler Name im Mac-Assistenten |
+| ID und Name | Vier Ziffern und optionaler Name im SERVER-Assistenten | Vier Ziffern und optionaler Name im Mac-Assistenten |
 | Wartung | Passwortvorschlag auf Wunsch anzeigen, Passwort zweimal eingeben, öffentlichen Schlüssel einfügen | **Enter** schlägt Wartungspasswort und achtstellige PIN vor. Das separate Web-Adminpasswort wird automatisch vorgeschlagen. **E** erlaubt eigene Eingaben. Der Mac übernimmt den öffentlichen Schlüssel. |
 | Zugang prüfen | In einem zweiten Terminal Anmeldung mit Schlüssel und sudo testen. Erst nach der Erfolgsmeldung bestätigen. | Der Assistent prüft Schlüssel und sudo vor und nach der SSH-Umstellung. Danach sperrt er das Root-Passwort. |
-| Webzugang | Eigenes Passwort für **Server Config** bei der ersten Einrichtung sichern | **Player-PIN** mit 6 bis 10 Ziffern für **Player Config**. Im PLAYER-Menü **6** wählen und den lokalen Link öffnen. |
+| Webzugang | Eigenes Passwort für **SERVER Config** bei der ersten Einrichtung sichern | **PLAYER-PIN** mit 6 bis 10 Ziffern für **PLAYER Config**. Im PLAYER-Menü **6** wählen und den lokalen Link öffnen. |
 
 In Passbolt unter der jeweiligen Geräte-ID das Wartungspasswort für Konsole und sudo und den separaten Webzugang sichern. Ins Geräteverzeichnis gehören nur Tresorverweis und öffentliche Geräteangaben. Keine Passwörter, PINs, privaten Schlüssel, Kopplungslinks oder temporären Anmeldelinks eintragen.
 
@@ -39,15 +39,15 @@ In Passbolt unter der jeweiligen Geräte-ID das Wartungspasswort für Konsole un
 
 ## 4. Standort verbinden und prüfen
 
-- **SERVER** – Netzwerk und WireGuard prüfen. Server Config öffnen und die CMS-Verbindung herstellen. Die kopierbare Übergabe enthält unter anderem den öffentlichen SSH-Fingerabdruck und den SHA-256-Fingerabdruck der Standort-CA. Später über `sudo fluxo-server handover` wieder anzeigen.
+- **SERVER** – Netzwerk und WireGuard prüfen. SERVER Config öffnen und die CMS-Verbindung herstellen. Die kopierbare Übergabe enthält unter anderem den öffentlichen SSH-Fingerabdruck und den SHA-256-Fingerabdruck der Standort-CA. Später über `sudo fluxo-server handover` wieder anzeigen.
 - **PLAYER mit Ubuntu** – Nach dem Neustart LAN und Strom angeschlossen lassen. Die Geräteübergabe erscheint nach den technischen Prüfungen. Bei Bedarf mit **4** wiederholen. Über **5** den SERVER bestätigen und den Fingerabdruck abgleichen. Bei manueller Nachinstallation über **6** mit der PIN anmelden und die öffentliche CA importieren. Alternativ die CERT-Taste am laufenden Gerät mit vorbereitetem Stick verwenden. Siehe CERT-Vorbereitung unten.
-- **Android** – Die Verbindung über den SERVER, die Seitenzuweisung im CMS und den tatsächlichen Inhalt prüfen. Beim Veröffentlichen entsteht eine Version für den gesamten Server.
+- **Android** – Die Verbindung über den SERVER, die Seitenzuweisung im CMS und den tatsächlichen Inhalt prüfen. Beim Veröffentlichen entsteht eine Version für den gesamten SERVER.
 
 Im PLAYER-Setup die HTTPS-Startseite eingeben. Enter öffnet bei der Ersteinrichtung die lokale Einrichtung. Später unter **6 → Device settings** die Start-URL ändern. Nach der PIN **Show mouse pointer** ein- und ausschalten. Am Touchscreen siebenmal auf dieselbe Stelle tippen und mit der Geräte-PIN anmelden. Dafür ist keine SERVER-Verbindung nötig. Bei älteren eingerichteten Ubuntu-Geräten zuerst **U** im [PLAYER-Assistenten](player/r1/EINRICHTUNG.md) wählen. Der laufende Dienst bestätigt noch kein sichtbares Bild. Am Monitor zweimal Start, Touch-Scrollen, Kapitelwahl und Film prüfen. Die vollständige Standortabnahme einschließlich Ausfalltest steht noch aus.
 
 ### Werksfreigabe für neue Standorte und Ersatzgeräte
 
-Ab SERVER 0.1.62, Ubuntu PLAYER 0.1.9 und Android 0.1.70. Fluxo bereitet die Geräte vor. Der Kunde verbindet nur LAN am PLAYER-Netz des SERVER, HDMI und Strom. Es ist keine Freigabe am Bildschirm nötig.
+Ab SERVER 0.1.62, Ubuntu PLAYER 0.1.9 und Android 0.1.70. fluxo bereitet die Geräte vor. Der Kunde verbindet nur LAN am PLAYER-Netz des SERVER, HDMI und Strom. Es ist keine Freigabe am Bildschirm nötig.
 
 **Einmalig in der Werkstatt**
 
@@ -58,9 +58,9 @@ Ab SERVER 0.1.62, Ubuntu PLAYER 0.1.9 und Android 0.1.70. Fluxo bereitet die Ger
 **Jeder PLAYER**
 
 1. Neue vierstellige ID vergeben und PIN in Passbolt sichern. Keine manuelle Start-URL setzen. Unter Ubuntu übernimmt **5** den öffentlichen Projektschlüssel und die öffentliche Standort-CA über die geprüfte SSH-Verbindung und zeigt anschließend den SHA-256-Wert des PLAYER. Android mit eigenem Office-Profil und passender Standort-APK vorbereiten. Die CA für die Wiedergabe in der Werkstatt prüfen und ggf. importieren. Die App muss die richtige Standort-CA auch für die Wiedergabe kennen. Keine Geräteprofile klonen.
-2. Am Mac im Hauptmenü **5 · Werkstatt** wählen. Alternativ auf dem Werkstattrechner `python3 server/assign-screen.py --key /sicher/fluxo-assignment.pem` starten. SERVER-ID, neue PLAYER-ID und den PLAYER-Fingerabdruck aus dem Setup angeben. Für Ersatz die alte ID zum Sperren angeben. Sonst das Feld leer lassen. Den angezeigten SERVER und seine CA vor der Signatur vergleichen. Der SERVER muss zur Übertragung für Fluxo per SSH erreichbar sein. Die private Schlüsseldatei wird nie übertragen.
+2. Am Mac im Hauptmenü **5 · Werkstatt** wählen. Alternativ auf dem Werkstattrechner `python3 server/assign-screen.py --key /sicher/fluxo-assignment.pem` starten. SERVER-ID, neue PLAYER-ID und den PLAYER-Fingerabdruck aus dem Setup angeben. Für Ersatz die alte ID zum Sperren angeben. Sonst das Feld leer lassen. Den angezeigten SERVER und seine CA vor der Signatur vergleichen. Der SERVER muss zur Übertragung für fluxo per SSH erreichbar sein. Die private Schlüsseldatei wird nie übertragen.
 3. Die alte Freigabe endet bei erfolgreicher Übertragung sofort. Bei einer erneuten Übertragung dieselben Angaben verwenden. Alte IDs bleiben gesperrt. Die Sperre verhindert eine erneute Registrierung, löscht aber keine lokal gespeicherten Inhalte auf einem verlorenen Gerät.
-4. Nach Anschluss prüft der SERVER den im TLS-Verbindungsaufbau nachgewiesenen Zertifikatsfingerabdruck gegen die signierte Zuordnung. ID oder DHCP-Name allein genügen nicht. In **Signage → Devices** auf den neuen PLAYER warten. Fluxo wählt **Add player**, weist die Seite zu und veröffentlicht mit **Publish all on this server** alle zugewiesenen Seiten. Bei Ersatz die alte Seitenzuweisung separat prüfen. Die Kopplung überträgt keine Seite.
+4. Nach Anschluss prüft der SERVER den im TLS-Verbindungsaufbau nachgewiesenen Zertifikatsfingerabdruck gegen die signierte Zuordnung. ID oder DHCP-Name allein genügen nicht. In **Signage → Devices** auf den neuen PLAYER warten. fluxo wählt **Add PLAYER**, weist die Seite zu und veröffentlicht mit **Publish all on this SERVER** alle zugewiesenen Seiten. Bei Ersatz die alte Seitenzuweisung separat prüfen. Die Kopplung überträgt keine Seite.
 5. Vor Übergabe Neustart, tatsächlich dargestellte Seite, Offlinebetrieb und CMS-Status prüfen. Bei fehlender Verbindung Standort-CA, Netz, Uhrzeit, ID und Zertifikatsfingerabdruck prüfen. Keine offene Registrierung als Ausweichweg aktivieren.
 
 **Standalone mit DEB oder APK** verwendet eine externe HTTPS-Adresse. Ohne SERVER fehlen die signierte Standortkopplung, die Netztrennung, die Gateway-Regeln und das verwaltete VPN. Eine externe URL richtet keine CMS-Geräteverwaltung ein. Lokale Verwaltung nur im vertrauenswürdigen Netz betreiben. Die Signatur der Software bleibt unabhängig davon erforderlich.
@@ -68,10 +68,10 @@ Ab SERVER 0.1.62, Ubuntu PLAYER 0.1.9 und Android 0.1.70. Fluxo bereitet die Ger
 ### Bestandsstandorte ohne Werksfreigabe per Code koppeln
 
 1. Nach dem Zertifikatsimport den PLAYER am LAN des SERVER anschließen. Strom und Bildschirm angeschlossen lassen.
-2. In **Server Config** oder **CMS → Devices → SERVER** die ID mit dem Etikett vergleichen. Neben **Unverified** auf **Connect** klicken. Die ID wird übernommen. Der DHCP-Name allein bestätigt das Gerät nicht.
-3. Die acht Ziffern am PLAYER ablesen und mit **Connect player** bestätigen. Der Code gilt einmalig für zwei Minuten und höchstens fünf Fehlversuche. Währenddessen sind PLAYER-Screenshots gesperrt. Keinen Code fotografieren oder versenden.
+2. In **SERVER Config** oder **CMS → Devices → SERVER** die ID mit dem Etikett vergleichen. Neben **Unverified** auf **Connect** klicken. Die ID wird übernommen. Der DHCP-Name allein bestätigt das Gerät nicht.
+3. Die acht Ziffern am PLAYER ablesen und mit **Connect PLAYER** bestätigen. Der Code gilt einmalig für zwei Minuten und höchstens fünf Fehlversuche. Währenddessen sind PLAYER-Screenshots gesperrt. Keinen Code fotografieren oder versenden.
    Nach der Bestätigung ist der Code sofort ungültig. Das Formular schließt sich, die Liste aktualisiert sich automatisch und der PLAYER beendet die Codeanzeige nach der Rückmeldung vom SERVER.
-4. Nach dem nächsten Statusbericht **Add player** wählen, Seite zuweisen und **Publish all on this server** bestätigen. Das veröffentlicht alle zugewiesenen Seiten des SERVER. Wiedergabe am Monitor prüfen.
+4. Nach dem nächsten Statusbericht **Add PLAYER** wählen, Seite zuweisen und **Publish all on this SERVER** bestätigen. Das veröffentlicht alle zugewiesenen Seiten des SERVER. Wiedergabe am Monitor prüfen.
 
 Fehlt der Code, zuerst Standortzertifikat, Geräte-ID und Netzwerk prüfen. Alternativ lokal nach sieben Berührungen und PIN **Show code on PLAYER** wählen. Die SSH-Registrierung bleibt für Administratoren über Ubuntu **C** oder Android `--register-via-ssh` verfügbar. Android verwendet im isolierten LAN standardmäßig den Einmalcode.
 
@@ -82,15 +82,15 @@ Unter macOS und Ubuntu `python3 update-player.py releases/fluxo-player-VERSION.a
 ### SERVER vom CMS trennen und erneut koppeln
 
 Ab SERVER 0.1.64 mit aktualisiertem CMS den bisherigen Eintrag in Signage behalten.
-In Server Config **CMS connection → Disconnect from CMS** wählen und mit dem
-Passwort für Server Config bestätigen. Das CMS muss erreichbar sein. Es ersetzt
+In SERVER Config **CMS connection → Disconnect from CMS** wählen und mit dem
+Passwort für SERVER Config bestätigen. Das CMS muss erreichbar sein. Es ersetzt
 den bisherigen Zugangsschlüssel. Die Wartungsfreigabe endet. Laufende Wiedergabe,
 Versionshistorie und Werksfreigaben bleiben erhalten. Bei unterbrochener Antwort
 den Status neu laden und die Trennung gegebenenfalls wiederholen.
 
 Im CMS **Signage → Devices** neu laden, beim selben SERVER **Get connection link**
 wählen. Bei lokaler Freigabe den SERVER-Namen prüfen und mit dem Passkey bestätigen.
-Der Link erscheint im selben Fenster. In Server Config einfügen, das SERVER-Webpasswort bestätigen und **Connect to CMS** drücken.
+Der Link erscheint im selben Fenster. In SERVER Config einfügen, das SERVER-Webpasswort bestätigen und **Connect to CMS** drücken.
 Über **Check connection** einen neuen Statusbericht prüfen. Der Wechsel zu einem
 anderen Projekt oder SERVER-Eintrag erfordert eine getrennte Inhaltsmigration.
 
@@ -98,13 +98,13 @@ anderen Projekt oder SERVER-Eintrag erfordert eine getrennte Inhaltsmigration.
 
 - Vor dem Anlegen des Kontos mit dem Einstieg für das bereits installierte System weitermachen. Bei geänderter SSH-Gerätekennung zuerst den Fingerabdruck an der Gerätekonsole prüfen.
 - Bei eingerichtetem SERVER den bestätigten Wartungszugang verwenden. Mit `sudo fluxo-server check` prüfen und bei Bedarf `sudo fluxo-server install` fortsetzen. Der Werkzugang ist nach der Absicherung gesperrt.
-- Beim PLAYER nach einem Neustart zuerst **4** wählen. Nur bei unvollständiger Einrichtung mit **W** fortsetzen. W installiert den Player erneut und startet den Player neu. ID, Passwort und bestehende PIN bleiben erhalten.
+- Beim PLAYER nach einem Neustart zuerst **4** wählen. Nur bei unvollständiger Einrichtung mit **W** fortsetzen. W installiert den PLAYER erneut und startet den PLAYER neu. ID, Passwort und bestehende PIN bleiben erhalten.
 - Internetfreigabe am Mac nach dem Test wieder ausschalten. Für externe Startseiten weiterhin Internet am PLAYER bereitstellen.
 
 Die Einzelheiten stehen in den Anleitungen für [SERVER](server/README.md), [PLAYER mit Ubuntu](player/r1/EINRICHTUNG.md) und [Android](player/README.md).
 
 ### USB-Anschlüsse in der Werkstatt einrichten
-Vor der Umstellung über die eingebaute LAN-Schnittstelle anmelden. Eine USB-Netzwerkkarte oder USB-Tastatur kann beim Aktivieren der Regeln ausfallen. Bestehende eigene USBGuard-Regeln vorab prüfen. Fluxo verwendet eine eigene Regeldatei. Nur mit funktionierendem Wartungszugang über LAN fortfahren.
+Vor der Umstellung über die eingebaute LAN-Schnittstelle anmelden. Eine USB-Netzwerkkarte oder USB-Tastatur kann beim Aktivieren der Regeln ausfallen. Bestehende eigene USBGuard-Regeln vorab prüfen. fluxo verwendet eine eigene Regeldatei. Nur mit funktionierendem Wartungszugang über LAN fortfahren.
 
 1. Auf den Linux-Geräten USBGuard installieren (sudo apt-get install usbguard). Auf dem SERVER sudo python3 -I /usr/local/lib/fluxo-server/fluxo/usb_policy.py aufrufen. Der SERVER sperrt externe Geräte.
 2. Am Linux-PLAYER nur bekannte Geräte anschließen und sudo python3 -I /usr/lib/fluxo-r1/usb_policy.py starten. Anschluss und Gerät abgleichen. Nummern der benötigten Eingabegeräte und gegebenenfalls vorgeschalteten Hubs eingeben. Die Auswahl ersetzt die bisherige Liste. Zum Entziehen denselben Befehl erneut ausführen und die Nummer weglassen.
@@ -118,7 +118,7 @@ Für diesen Ablauf SERVER ab 0.1.67 und PLAYER ab 0.1.13 (Linux einschließlich 
 2. Falls der Assistent USBGuard anbietet, die eingebaute LAN-Verbindung verwenden, alle USB-Geräte abziehen und die angezeigten Regeln prüfen. Erst dann mit `APPLY` übernehmen. Vorhandene abweichende USB-Regeln separat prüfen.
 3. Auf Aufforderung genau einen USB-Massenspeicher mit einer beschreibbaren FAT32-Partition direkt am SERVER einstecken und mit `yes` bestätigen. Der Name ist frei wählbar. Nach erfolgreicher Prüfung und Aushängen abziehen. Nur die öffentliche Datei `fluxo-XXXX-ca.crt` wird geschrieben. Eine abweichende gleichnamige Datei bleibt erhalten und der Export bricht ab.
 4. Später geht das auch mit **CERT (USER/CRT)** am laufenden SERVER oder `sudo fluxo-server export-cert`. Menü **6** erklärt den Ablauf. Drei kurze LED-Impulse bestätigen den Export, zwei lange melden einen Fehler.
-5. Am vorbereiteten PLAYER den Stick einstecken und im Betrieb **CERT** kurz drücken. Den Status in **Player Config → Maintenance → Server certificate** kontrollieren. Alternativ die Datei über die freigeschaltete Player Config importieren. Der Fingerabdruck im Standortprofil und die HTTPS-Prüfung entscheiden über das Vertrauen.
+5. Am vorbereiteten PLAYER den Stick einstecken und im Betrieb **CERT** kurz drücken. Den Status in **PLAYER Config → Maintenance → SERVER certificate** kontrollieren. Alternativ die Datei über die freigeschaltete PLAYER Config importieren. Der Fingerabdruck im Standortprofil und die HTTPS-Prüfung entscheiden über das Vertrauen.
 
 ### Signage in Pages
 
@@ -127,34 +127,34 @@ Bei einer direkt zugewiesenen Seite zeigt das Display-Symbol am Titel die letzte
 ### Projektfreigaben für Wartung und Veröffentlichung
 
 1. Vor dem Update die integrierte Freigabe nach `system/approvals/README.md` vorbereiten. Im gewählten CMS-Profil unter **Sign-in & Security → Trusted people and devices → Set up approvals** einmalig die private Datei `activate.fluxo` auswählen und den ersten Browser bestätigen. Ein vorhandener CMS-Passkey lässt sich dafür verwenden. Weitere Personen über **Open approvals → Trusted people** einladen und die Browserkennung persönlich abgleichen. Die Systemuhren synchronisieren.
-2. Unter **Open approvals → Public project key → Download public key** die Datei `fluxo-project-public.key` laden. Im SERVER-Assistenten den Dateipfad angeben und die 64 Zeichen des öffentlichen Schlüssels aus der unabhängig geprüften Projektübergabe einfügen. Dafür weder den SHA-256-Fingerabdruck noch die private Datei `activate.fluxo` verwenden. Ab SERVER 0.1.70 installiert und prüft der Assistent den Schlüssel und zeigt bei der Übergabe **CMS project key SHA-256**. Bei Linux-PLAYERn übernimmt **5** den öffentlichen Schlüssel vom bestätigten SERVER. Beide Fingerabdrücke für CMS und HTTPS mit der Übergabe vergleichen. Bei Abweichung abbrechen. Die CERT-Taste bleibt auf HTTPS beschränkt.
+2. Unter **Open approvals → Public project key → Download public key** die Datei `fluxo-project-public.key` laden. Im SERVER-Assistenten den Dateipfad angeben und die 64 Zeichen des öffentlichen Schlüssels aus der unabhängig geprüften Projektübergabe einfügen. Dafür weder den SHA-256-Fingerabdruck noch die private Datei `activate.fluxo` verwenden. Ab SERVER 0.1.70 installiert und prüft der Assistent den Schlüssel und zeigt bei der Übergabe **CMS project key SHA-256**. Bei Linux-PLAYER übernimmt **5** den öffentlichen Schlüssel vom bestätigten SERVER. Beide Fingerabdrücke für CMS und HTTPS mit der Übergabe vergleichen. Bei Abweichung abbrechen. Die CERT-Taste bleibt auf HTTPS beschränkt.
 3. Für Android den öffentlichen Schlüssel beim Bau der Projekt-APK mit `-PfluxoApprovalKey=<64 kleine Hexzeichen>` setzen. Bei Schlüsselwechsel alle Geräte koordiniert aktualisieren und die APK neu bauen. Ohne gültigen Schlüssel sind die signaturpflichtigen Aufträge gesperrt.
-4. Zeigt **Connect this server** noch **Set up approvals**, zuerst die Einrichtung im Profil abschließen. Bei lokaler Freigabe die Aktion im CMS starten, Ziel und Auftrag prüfen und im selben Fenster mit dem Passkey bestätigen. Bei getrennter Freigabe die Anfrage unter **Profil → Sign-in & Security → Trusted people and devices → Open approvals** prüfen. Wartungsaufträge gelten höchstens 40 Sekunden, Auslieferung und Veröffentlichung zwei Minuten. Nach Ablauf neu anfordern.
+4. Zeigt **Connect this SERVER** noch **Set up approvals**, zuerst die Einrichtung im Profil abschließen. Bei lokaler Freigabe die Aktion im CMS starten, Ziel und Auftrag prüfen und im selben Fenster mit dem Passkey bestätigen. Bei getrennter Freigabe die Anfrage unter **Profil → Sign-in & Security → Trusted people and devices → Open approvals** prüfen. Wartungsaufträge gelten höchstens 40 Sekunden, Auslieferung und Veröffentlichung zwei Minuten. Nach Ablauf neu anfordern.
 5. Vor Versand im Testnetz eine freigegebene und eine abgelehnte Aktion sowie die Veröffentlichung und den Neustart prüfen. Test ohne Schlüssel an einem separaten Testgerät durchführen. Bei fehlender Freigabe darf der SERVER keine neue Version aktivieren.
 
 **Bestehender SERVER ohne Schlüssel** · Kein neues Flashen. Nach dem unabhängigen Abgleich mit `python3 server/setup-host.py trust-project SSH_ALIAS fluxo-project-public.key --expected SCHLÜSSEL` nachrüsten. Falls nötig das bestätigte SSH-Profil über `--ssh-config PFAD` angeben. Die Datei `/etc/fluxo-approval.pub` gehört root und hat Modus 0644. Ein anderes Projekt wird nicht überschrieben. Nach einem abgelaufenen Auftrag die Version im CMS erneut freigeben.
 
 ### Veröffentlichung prüfen
 
-Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zeigt die Seitenzuordnung, die aktive SERVER-Version und die letzte bestätigte Wiedergabe. Unter **Choose a page** stehen der letzte Speicherzeitpunkt, **Preview** für die CMS-Vorschau und **Edit page**. **Publish all on this server** speichert die Zuordnung für diesen PLAYER und bereitet alle zugewiesenen Seiten gemeinsam vor. Bei aktiver Freigabe SERVER und Version prüfen und einmal per Passkey bestätigen. X, Escape oder Abbrechen im Passkey-Fenster ziehen die offene Anfrage zurück. **Publication cancelled** bestätigt den Abbruch. Die Zuordnung bleibt gespeichert und die bisherige Version läuft weiter. Bei einer Verbindungsstörung mit **Refresh status** prüfen, ob die Anfrage noch offen ist. Relay aktualisiert den Gerätestatus bei Änderungen. Nur ohne Relay oder während einer offenen Freigabe fragt das CMS den Status alle zehn Sekunden im Hintergrund ab. **Refresh status** aktualisiert ihn sofort. Erst wenn der PLAYER die gewünschte Version meldet, ist die Wiedergabe bestätigt.
+Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zeigt die Seitenzuordnung, die aktive SERVER-Version und die letzte bestätigte Wiedergabe. Unter **Choose a page** stehen der letzte Speicherzeitpunkt, **Preview** für die CMS-Vorschau und **Edit page**. **Publish all on this SERVER** speichert die Zuordnung für diesen PLAYER und bereitet alle zugewiesenen Seiten gemeinsam vor. Bei aktiver Freigabe SERVER und Version prüfen und einmal per Passkey bestätigen. X, Escape oder Abbrechen im Passkey-Fenster ziehen die offene Anfrage zurück. **Publication cancelled** bestätigt den Abbruch. Die Zuordnung bleibt gespeichert und die bisherige Version läuft weiter. Bei einer Verbindungsstörung mit **Refresh status** prüfen, ob die Anfrage noch offen ist. Relay aktualisiert den Gerätestatus bei Änderungen. Nur ohne Relay oder während einer offenen Freigabe fragt das CMS den Status alle zehn Sekunden im Hintergrund ab. **Refresh status** aktualisiert ihn sofort. Erst wenn der PLAYER die gewünschte Version meldet, ist die Wiedergabe bestätigt.
 
 - Bei **Check project key** den öffentlichen Projektschlüssel wie in Schritt 2 prüfen. Eine bestehende abweichende Zuordnung vor Ort klären. Der SERVER übernimmt keinen Schlüssel aus dem CMS-Status.
-- Mit **Publish all on this server** die aktuellen Seiten aller zugewiesenen PLAYER veröffentlichen. Die Passkey-Abfrage bezieht sich auf den SERVER und die konkrete Version. Die Inhalte vorher in Pages ansehen. Bei **Awaiting passkey** lässt sich die Anfrage über **Open approvals** erneut öffnen. Die Freigabe gilt zwei Minuten.
-- Nach Abbruch, Ablauf oder Ablehnung direkt im SERVER-Feld unter **Delivery status** auf **Retry saved v…** klicken. Damit wird dieselbe gespeicherte Version erneut zur Freigabe vorgelegt. Es entsteht kein neuer Build. Für spätere Änderungen erneut **Publish all on this server** wählen.
+- Mit **Publish all on this SERVER** die aktuellen Seiten aller zugewiesenen PLAYER veröffentlichen. Die Passkey-Abfrage bezieht sich auf den SERVER und die konkrete Version. Die Inhalte vorher in Pages ansehen. Bei **Awaiting passkey** lässt sich die Anfrage über **Open approvals** erneut öffnen. Die Freigabe gilt zwei Minuten.
+- Nach Abbruch, Ablauf oder Ablehnung direkt im SERVER-Feld unter **Delivery status** auf **Retry saved v…** klicken. Damit wird dieselbe gespeicherte Version erneut zur Freigabe vorgelegt. Es entsteht kein neuer Build. Für spätere Änderungen erneut **Publish all on this SERVER** wählen.
 - **Delivery status** zeigt den Weg vom CMS über den SERVER zum PLAYER. Der erste Pfeil bewegt sich beim gemeldeten Download. Der zweite zeigt an, dass ein erreichbarer PLAYER noch eine andere Version meldet. Bei reduzierter Bewegung bleiben die Markierungen statisch.
-- In **Server Config** das eigene SERVER-Webpasswort beim Verbinden oder Trennen des CMS, Öffnen der Wartung und Freigeben des Internetzugangs erneut eingeben. **End maintenance** schließt den Zugriff sofort. Die PLAYER-PIN gilt nur am PLAYER.
+- In **SERVER Config** das eigene SERVER-Webpasswort beim Verbinden oder Trennen des CMS, Öffnen der Wartung und Freigeben des Internetzugangs erneut eingeben. **End maintenance** schließt den Zugriff sofort. Die PLAYER-PIN gilt nur am PLAYER.
 
 ## PLAYER fernsteuern
 
-1. Ab SERVER 0.1.71 die aktuelle CMS-Version zuerst installieren. Bei einer neuen Verbindung über **Server Config → CMS connection** richtet die Kopplung die Fernsteuerung ein. Der öffentliche Wartungsschlüssel wird automatisch über die geprüfte HTTPS-Verbindung übertragen. Der separat installierte öffentliche Projektschlüssel bleibt erforderlich.
-2. Bei bestehenden Verbindungen **Server Config → CMS maintenance → Enable remote control** einmal mit dem SERVER-Passwort bestätigen. Im CMS unter **Signage → Devices** den PLAYER öffnen und **Check access** wählen. Nur online gemeldete, zugeordnete PLAYER der aktiven Version sind erreichbar.
+1. Ab SERVER 0.1.71 die aktuelle CMS-Version zuerst installieren. Bei einer neuen Verbindung über **SERVER Config → CMS connection** richtet die Kopplung die Fernsteuerung ein. Der öffentliche Wartungsschlüssel wird automatisch über die geprüfte HTTPS-Verbindung übertragen. Der separat installierte öffentliche Projektschlüssel bleibt erforderlich.
+2. Bei bestehenden Verbindungen **SERVER Config → CMS maintenance → Enable remote control** einmal mit dem SERVER-Passwort bestätigen. Im CMS unter **Signage → Devices** den PLAYER öffnen und **Check access** wählen. Nur online gemeldete, zugeordnete PLAYER der aktiven Version sind erreichbar.
 3. Im integrierten CMS können berechtigte Personen am freigegebenen Browser Screenshots, Demo, Scrollen und reine Drehung direkt auslösen. **Display and interaction → Allow page scrolling** sendet die Änderung sofort. Für die Drehung den Ausgabemodus beibehalten. Im strengen Modus und bei externer Freigabe jeden Auftrag per Passkey bestätigen. Aufträge verfallen nach 40 Sekunden.
-4. Für Ausgabemodus, Gerätenamen, Neuladen oder Fortsetzen in **Server Config → CMS maintenance → Extended maintenance** einen PLAYER wählen und mit SERVER-Passwort für zehn Minuten freigeben. Im CMS mit Passkey bestätigen. **End maintenance** schließt nur das erweiterte Fenster. **Disable remote control and close maintenance** beendet beide Freigaben.
-5. Für ältere SERVER unter **Older SERVER or temporary maintenance only** den Schlüssel anzeigen und in Server Config einfügen. PIN, Vertrauensanker, USB und Netzwerk weiterhin lokal verwalten. Standalone-Installationen ohne SERVER bieten diese CMS-Fernsteuerung nicht.
+4. Für Ausgabemodus, Gerätenamen, Neuladen oder Fortsetzen in **SERVER Config → CMS maintenance → Extended maintenance** einen PLAYER wählen und mit SERVER-Passwort für zehn Minuten freigeben. Im CMS mit Passkey bestätigen. **End maintenance** schließt nur das erweiterte Fenster. **Disable remote control and close maintenance** beendet beide Freigaben.
+5. Für ältere SERVER unter **Older SERVER or temporary maintenance only** den Schlüssel anzeigen und in SERVER Config einfügen. PIN, Vertrauensanker, USB und Netzwerk weiterhin lokal verwalten. Standalone-Installationen ohne SERVER bieten diese CMS-Fernsteuerung nicht.
 
 **Remote control → Take screenshot** öffnet die Vorschau. **Download JPG** speichert das Bild auf dem Gerät mit dem CMS-Browser. Über **View screenshot** lässt sich die Vorschau für höchstens fünf Minuten erneut öffnen. Der nächste Fernsteuerungsauftrag auf demselben SERVER ersetzt das Ergebnis. Es gibt kein Bilderarchiv.
 
-Unter **Signage → Devices** zeigt **Software version** in **Server status** und **Screen** den zuletzt gemeldeten Softwarestand. Die Tabelle **Players** am SERVER zeigt ihn für jeden zugeordneten PLAYER zusammen mit dem Pakettyp (DEB oder APK). Die Versionsnummer der veröffentlichten Inhalte (z. B. v10) bleibt separat. Zuerst das CMS aktualisieren, dann den SERVER (ab 0.1.72) und die PLAYER (Ubuntu/Debian ab 0.1.21, Android ab 0.1.82). Bis zur ersten Versionsmeldung steht dort **Not reported**. Bei Offline-Geräten kann der letzte gemeldete Stand veraltet sein.
+Unter **Signage → Devices** zeigt **Software version** in **SERVER status** und **Screen** den zuletzt gemeldeten Softwarestand. Die Tabelle **PLAYERS** am SERVER zeigt ihn für jeden zugeordneten PLAYER zusammen mit dem Pakettyp (DEB oder APK). Die Versionsnummer der veröffentlichten Inhalte (z. B. v10) bleibt separat. Zuerst das CMS aktualisieren, dann den SERVER (ab 0.1.72) und die PLAYER (Ubuntu/Debian ab 0.1.21, Android ab 0.1.82). Bis zur ersten Versionsmeldung steht dort **Not reported**. Bei Offline-Geräten kann der letzte gemeldete Stand veraltet sein.
 
 Die Farbanzeige warnt ab 70 °C oder höchstens 15 % freiem Speicherplatz bzw. verfügbarem RAM. Ab 80 °C oder höchstens 5 % wird sie rot. Die Werte dienen zur Orientierung. Es erfolgt keine automatische Abschaltung.
 

@@ -31,13 +31,13 @@ final class Operator
             return "Unknown command $command.";
         }
         if ($forDev && !DevServer::emulated($server)) {
-            return 'Only a server played on this machine (DEV) knows this command.';
+            return 'Only a SERVER played on this machine (DEV) knows this command.';
         }
         if ($player !== null && !$forPlayer) {
-            return 'This command is for the server, not a player.';
+            return 'This command is for the SERVER, not a PLAYER.';
         }
         if ($player !== null && $player->relationId('server') !== (int) $server->id) {
-            return 'The player does not belong to this server.';
+            return 'The PLAYER does not belong to this SERVER.';
         }
         $model = new Model();
         $model->server = $server;

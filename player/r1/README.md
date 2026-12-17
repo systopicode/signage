@@ -1,10 +1,10 @@
-# Fluxo Player · PLAYER
+# fluxo PLAYER · PLAYER
 
 Für die [Einrichtung](EINRICHTUNG.md) zuerst Ubuntu auf dem PLAYER testen.
 Android bleibt als APK für bestehende Geräte verfügbar. Die Wahl des
 Produktionssystems folgt nach dem Vergleich auf demselben Bildschirm.
 
-Die signierte DEB enthält die Player Config und den CMS-Dienst für den SERVER. Der Assistent richtet Autostart und Wartungszugang ein. Ohne Start-URL und CMS-Zuordnung erscheint die lokale Einrichtung. Die Kundenabnahme einschließlich Ausfalltest steht aus.
+Die signierte DEB enthält die PLAYER Config und den CMS-Dienst für den SERVER. Der Assistent richtet Autostart und Wartungszugang ein. Ohne Start-URL und CMS-Zuordnung erscheint die lokale Einrichtung. Die Kundenabnahme einschließlich Ausfalltest steht aus.
 
 Paket lokal mit `dpkg-deb` bauen und ohne Zugriff auf ein Board prüfen. Aus `player/r1/` in einem frischen Ausgabeverzeichnis ausführen.
 
@@ -19,21 +19,21 @@ Zur Installation den [Assistenten](EINRICHTUNG.md) mit der signierten DEB verwen
 
 Beim Start stehen die CPU-/SoC-Temperatur und der Speicher des Root-Dateisystems im Journal. Die Übersetzungsrichtlinie wird nur für den Dienst eingebunden. Für ein Ende des Tests `sudo systemctl stop fluxo-r1` ausführen. Die X11-Einstellungen für Bildschirmschoner und DPMS bleiben bis zum Ende der Sitzung geändert. Vor Paketwechsel oder Entfernen den Dienst stoppen.
 
-### Player Config
+### PLAYER Config
 
 Die geführte Installation richtet die Geräte-PIN als systemd-Credential ein. Der Kiosk läuft unter `signage`. Der Controller startet Chromium über eine private Pipe und erkennt sieben Tipps in einer isolierten Skriptumgebung. Die lokale Webansicht öffnet nur für diesen Vorgang einen Loopback-Port mit einmaligem Link und PIN-Prüfung. Der Mac-Assistent aktiviert über einen privaten Unix-Socket den zweiten, per SSH weitergeleiteten Zugang. Ohne Sitzung ist kein HTTP-Port erforderlich. Für die Abnahme den [Ablauf am Gerät](EINRICHTUNG.md#player-config-öffnen) verwenden.
 
 Logo, Stylesheet und Testmuster stammen beim Paketbau direkt aus den Android-Assets. Der Assistent überträgt das größere Paket über die Standardeingabe des SSH-Prozesses. Das Installationsskript prüft vor dem Paketwechsel den SHA-256-Wert. Die Integritätsanzeige bezieht sich auf die installierten Paketdateien beim Start. Sie ist keine Attestierung von Bootloader und Betriebssystem.
 
-Die bestehende Player-Software behält Insel 02. Neue eMMC-Einrichtungen ohne URL zeigen eine lokale Einrichtungsseite. Die Einrichtung kann sie in `/etc/fluxo-r1-start-url` überschreiben. Spätere Änderungen, ein geänderter PIN-Prüfwert und bestätigte Displaymodi liegen unter `~/.config/fluxo-r1/settings.json` des Kiosk-Kontos. Ein neuer expliziter URL-Eintrag im Assistenten hat Vorrang. Keine Zugangsdaten in URLs eintragen. Für eigene HDMI-Modi erzeugt der Player progressive [CVT-RBv2-Timings](https://glenwing.github.io/docs/VESA-CVT-1.2.pdf) mit xrandr und prüft den aktiven Modus. Eingabegrenzen der Player-Software sind 1–8192 Pixel pro Achse, 10–240 Hz und 25–600 MHz Pixeltakt. Treiber und Empfänger müssen das Timing akzeptieren. Bei einer LED-Wand zählt das Eingangssignal des Controllers. Ohne Bestätigung nach 15 Sekunden wird zurückgeschaltet. Projektspezifische Layoutregeln bleiben auf Insel 02 beschränkt.
+Die bestehende PLAYER-Software behält Insel 02. Neue eMMC-Einrichtungen ohne URL zeigen eine lokale Einrichtungsseite. Die Einrichtung kann sie in `/etc/fluxo-r1-start-url` überschreiben. Spätere Änderungen, ein geänderter PIN-Prüfwert und bestätigte Displaymodi liegen unter `~/.config/fluxo-r1/settings.json` des Kiosk-Kontos. Ein neuer expliziter URL-Eintrag im Assistenten hat Vorrang. Keine Zugangsdaten in URLs eintragen. Für eigene HDMI-Modi erzeugt der PLAYER progressive [CVT-RBv2-Timings](https://glenwing.github.io/docs/VESA-CVT-1.2.pdf) mit xrandr und prüft den aktiven Modus. Eingabegrenzen der PLAYER-Software sind 1–8192 Pixel pro Achse, 10–240 Hz und 25–600 MHz Pixeltakt. Treiber und Empfänger müssen das Timing akzeptieren. Bei einer LED-Wand zählt das Eingangssignal des Controllers. Ohne Bestätigung nach 15 Sekunden wird zurückgeschaltet. Projektspezifische Layoutregeln bleiben auf Insel 02 beschränkt.
 
-Der Mauszeiger ist standardmäßig ausgeblendet. In Player Config steht **Show mouse pointer** direkt nach der PIN bereit. Der Schalter steuert X11 und Chromium gemeinsam, auch im Weston-Hochformat. Der Benutzer `signage` speichert die explizite Freigabe über `~/.config/fluxo-r1/cursor-visible`. Ohne diese Datei bleibt der Zeiger verborgen.
+Der Mauszeiger ist standardmäßig ausgeblendet. In PLAYER Config steht **Show mouse pointer** direkt nach der PIN bereit. Der Schalter steuert X11 und Chromium gemeinsam, auch im Weston-Hochformat. Der Benutzer `signage` speichert die explizite Freigabe über `~/.config/fluxo-r1/cursor-visible`. Ohne diese Datei bleibt der Zeiger verborgen.
 
 Die Wiedergabe verwendet dieselben Gestenregeln wie Android. Langes Drücken öffnet kein Kontextmenü, Textauswahl und das Ziehen von Links oder Bildern sind gesperrt. Zum Testen mit einem temporären Browserprofil `python3 -B test-touch.py "$out/root/usr/lib/fluxo-r1" /pfad/zu/chromium` ausführen.
 
 ## 1. Referenz und Grafik
 
-Stand 15.12.2026 · **BLOCKED** für den Kundeneinsatz. Messungen auf dem bereits installierten PLAYER, kein neu geflashtes System. Dies ist ein Testwerkzeug für die Entwicklung. Es gehört weder in das Player-Paket noch in den Autostart.
+Stand 15.12.2026 · **BLOCKED** für den Kundeneinsatz. Messungen auf dem bereits installierten PLAYER, kein neu geflashtes System. Dies ist ein Testwerkzeug für die Entwicklung. Es gehört weder in das PLAYER-Paket noch in den Autostart.
 
 ### Referenzgerät
 
@@ -81,7 +81,7 @@ Wiederherstellung und Start auf separatem Medium prüfen. Den bestehenden PLAYER
 
 ### Nachtest mit Insel 02 auf Staging
 
-Für den Vergleich mit dem ursprünglichen Android-Browser ist [Insel 02 auf Staging](https://staging.systopic.net/projects.signage/dekarium.screens/public/insel_02/) die Referenz. Der Test öffnet die Seite direkt per HTTPS. Der lokale HTTP-Server wird nur für den Export von Insel 03 gebraucht.
+Für den Vergleich mit dem ursprünglichen Android-Browser ist [Insel 02 auf Staging](https://staging.systopic.net/projects.signage/dekarium.screens/public/insel_02/) die Referenz. Der Test öffnet die Seite direkt per HTTPS. Der lokale HTTP-SERVER wird nur für den Export von Insel 03 gebraucht.
 
 ```sh
 python3 -B benchmark.py staging02 gles original-1 --video 1 > original-1.jsonl 2> original-1.log
@@ -105,9 +105,9 @@ Stichproben vom 15.12.2026 mit frischen Browserprofilen. Der Aufruf der Videos w
 
 ### Laufende Bildschirmvorschau von Insel 02
 
-Für diesen Vergleich wurde die Staging-URL als Startseite eingerichtet. Die Player-Software läuft mit Ton, ohne Diagnose-Port, mit eigenem flüchtigem Profil und abgeschalteten Übersetzungsangeboten. Sie ändert keine systemweiten Chromium- oder Aktualisierungsrichtlinien. Der normale Bildschirmschoner der Insel bleibt aktiv. X11-Bildschirmschoner und DPMS sind für die laufende X-Sitzung aus.
+Für diesen Vergleich wurde die Staging-URL als Startseite eingerichtet. Die PLAYER-Software läuft mit Ton, ohne Diagnose-Port, mit eigenem flüchtigem Profil und abgeschalteten Übersetzungsangeboten. Sie ändert keine systemweiten Chromium- oder Aktualisierungsrichtlinien. Der normale Bildschirmschoner der Insel bleibt aktiv. X11-Bildschirmschoner und DPMS sind für die laufende X-Sitzung aus.
 
-Der Test vom 15.12.2026 lief als temporäre System-Unit `fluxo-insel02-test.service` unter `signage`. Der Browser bleibt beim Abmelden von SSH offen. Die Unit wird beim Neustart des Boards verworfen. Ein manueller Stopp entfernt die temporäre Unit. Zum erneuten Start auf dem Referenzgerät muss die grafische Sitzung bereits laufen und der angeschlossene Bildschirm eingerichtet sein. Im Verzeichnis mit `player.sh`, `hide-cursor.py`, `kiosk/` und `policies/` starten. Diese Dateien müssen für signage lesbar sein. Die Player-Software benötigt Python 3, libX11 und libXfixes. Der private Mount stellt nur dieser Unit die Richtlinie `TranslateEnabled=false` bereit. Den Befehl nur auf dem Testgerät mit leerem Chromium-Richtlinienverzeichnis verwenden, damit keine anderen Vorgaben überdeckt werden.
+Der Test vom 15.12.2026 lief als temporäre System-Unit `fluxo-insel02-test.service` unter `signage`. Der Browser bleibt beim Abmelden von SSH offen. Die Unit wird beim Neustart des Boards verworfen. Ein manueller Stopp entfernt die temporäre Unit. Zum erneuten Start auf dem Referenzgerät muss die grafische Sitzung bereits laufen und der angeschlossene Bildschirm eingerichtet sein. Im Verzeichnis mit `player.sh`, `hide-cursor.py`, `kiosk/` und `policies/` starten. Diese Dateien müssen für signage lesbar sein. Die PLAYER-Software benötigt Python 3, libX11 und libXfixes. Der private Mount stellt nur dieser Unit die Richtlinie `TranslateEnabled=false` bereit. Den Befehl nur auf dem Testgerät mit leerem Chromium-Richtlinienverzeichnis verwenden, damit keine anderen Vorgaben überdeckt werden.
 
 ```sh
 systemd-run --unit=fluxo-insel02-test --collect --uid=signage \
@@ -121,11 +121,11 @@ systemd-run --unit=fluxo-insel02-test --collect --uid=signage \
   /bin/sh "$PWD/player.sh"
 ```
 
-Der vollständige X11-Bildschirm wurde bei 1080 × 1920 am oberen Rand, beim Überfahren von Links, nach der Kapitelwahl und nach einem Neustart kontrolliert. Eine zweite, kurzlebige Instanz mit `--simulate-outdated-no-au` zeigte dasselbe Startbild. Der Test umfasst keine echten Paketupdates. Im ersten Lauf protokollierte Chromium zweimal `GetVSyncParametersIfAvailable`. Ein DNS-, TLS- oder Ladefehler kann weiterhin eine Chromium-Fehlerseite auslösen. Die direkte Player-Software ist kein Offline-Player.
+Der vollständige X11-Bildschirm wurde bei 1080 × 1920 am oberen Rand, beim Überfahren von Links, nach der Kapitelwahl und nach einem Neustart kontrolliert. Eine zweite, kurzlebige Instanz mit `--simulate-outdated-no-au` zeigte dasselbe Startbild. Der Test umfasst keine echten Paketupdates. Im ersten Lauf protokollierte Chromium zweimal `GetVSyncParametersIfAvailable`. Ein DNS-, TLS- oder Ladefehler kann weiterhin eine Chromium-Fehlerseite auslösen. Die direkte PLAYER-Software ist kein Offline-PLAYER.
 
-Die Querformat-Player-Software verwendet das Chromium-Kioskfenster im Vollbild. Beim Start als App war kurz eine Openbox-Titelleiste sichtbar. XFixes blendet den Zeiger während der Sitzung aus. Die Gesteneinstellungen liegen im Chromium-Start. Die Erweiterung setzt weder `touch-action` noch `overscroll-behavior`. Ein vertikaler Wisch soll die Insel scrollen. Für den Test auch die Mitte eines langen Kapitels ansteuern, dann im Menü zurück zum Anfang springen.
+Die Querformat-PLAYER-Software verwendet das Chromium-Kioskfenster im Vollbild. Beim Start als App war kurz eine Openbox-Titelleiste sichtbar. XFixes blendet den Zeiger während der Sitzung aus. Die Gesteneinstellungen liegen im Chromium-Start. Die Erweiterung setzt weder `touch-action` noch `overscroll-behavior`. Ein vertikaler Wisch soll die Insel scrollen. Für den Test auch die Mitte eines langen Kapitels ansteuern, dann im Menü zurück zum Anfang springen.
 
-Im lokalen Chrome-Test mit simulierten Berührungen funktionierten Ein-Finger-Scrollen und Kapitelwahl bei 1920 × 1080, 820 × 1180 und 390 × 844. Der Doppeltipp änderte den Zoom nicht. Ein simulierter Pinch vergrößerte trotz `--disable-pinch` auf das Dreifache. Auf dem PLAYER nach dem nächsten Start der geänderten Player-Software direkt am Touchscreen prüfen, ob der Zoom bei 100 Prozent bleibt, der horizontale Wisch keine Browsernavigation auslöst und das Ziehen am Seitenanfang die Seite nicht neu lädt.
+Im lokalen Chrome-Test mit simulierten Berührungen funktionierten Ein-Finger-Scrollen und Kapitelwahl bei 1920 × 1080, 820 × 1180 und 390 × 844. Der Doppeltipp änderte den Zoom nicht. Ein simulierter Pinch vergrößerte trotz `--disable-pinch` auf das Dreifache. Auf dem PLAYER nach dem nächsten Start der geänderten PLAYER-Software direkt am Touchscreen prüfen, ob der Zoom bei 100 Prozent bleibt, der horizontale Wisch keine Browsernavigation auslöst und das Ziehen am Seitenanfang die Seite nicht neu lädt.
 
 Der auf dem Monitor fotografierte Punkt oben rechts war im X11-Bild nicht sichtbar.
 
@@ -137,20 +137,20 @@ Für die Kioskvariante mit eigenem, flüchtigem Profil auf dem Board im Verzeich
 python3 -B benchmark.py staging02 gles "$HOME/insel02-preview-1" --preview --video 1
 ```
 
-Die Player-Software lädt die acht Inselbilder frühzeitig und bereitet die Kapitel als separate Ebenen vor. Das Menü blendet über die Deckkraft aus. Das Logo bewegt sich mit zwei unabhängigen Transformationen. Der Browser behält das native animierte Scrollen bei. Die Erweiterung greift nur auf dem Testpfad. Die Inhalte auf Staging bleiben unverändert.
+Die PLAYER-Software lädt die acht Inselbilder frühzeitig und bereitet die Kapitel als separate Ebenen vor. Das Menü blendet über die Deckkraft aus. Das Logo bewegt sich mit zwei unabhängigen Transformationen. Der Browser behält das native animierte Scrollen bei. Die Erweiterung greift nur auf dem Testpfad. Die Inhalte auf Staging bleiben unverändert.
 
-| 1920 × 1080, 60 Hz, GLES, je ein frisches Profil | Vorher, nur Gestensperre | Player-Software mit Optimierungen |
+| 1920 × 1080, 60 Hz, GLES, je ein frisches Profil | Vorher, nur Gestensperre | PLAYER-Software mit Optimierungen |
 |---|---:|---:|
 | Bildabstände über 25 ms, beide Richtungen zusammen | 8 / 9 | 4 / 5 / 4 |
 | Größter Bildabstand beim Kapitelwechsel in ms | 66,63 / 50,00 | 33,33 / 33,33 / 33,38 |
 | Größter Bildabstand im Schoner in ms | 16,74 / 16,71 | 19,66 / 18,23 / 17,85 |
 | Verlorene Videobilder | 0 von 107 (Film 1 zweimal) | 0 von 161 (Filme 1, 2 und 3) |
 
-Hin- und Rückweg über jeweils 4795 px. Jeder Weg wird 1,3 Sekunden lang gemessen. Diese Messreihe stammt aus der früheren Player-Software mit gesperrtem Touch-Scrollen. Die Sprünge wurden über das Kapitelmenü ausgelöst. Die Werte beschreiben kein manuelles Wischen. Die Optimierungen verringerten die längsten Pausen beim Scrollen. Im Schoner wurden beide Male keine Abstände über 25 ms beobachtet. Die Tests bestätigen keine durchgehenden 60 fps. Die höchste gemessene Temperatur in den drei abschließenden Läufen betrug 54,54 °C. Keine dauerhafte Taktänderung. Die drei Filme laufen hier per FFmpeg-Softwaredecoder. Nur rund zwei Sekunden je Film geprüft. Vor der Plattformentscheidung mit Kühlung komplette Filme und dieselben Bewegungen unter Android vergleichen. Keine Freigabe auf Basis dieser Kurztests.
+Hin- und Rückweg über jeweils 4795 px. Jeder Weg wird 1,3 Sekunden lang gemessen. Diese Messreihe stammt aus der früheren PLAYER-Software mit gesperrtem Touch-Scrollen. Die Sprünge wurden über das Kapitelmenü ausgelöst. Die Werte beschreiben kein manuelles Wischen. Die Optimierungen verringerten die längsten Pausen beim Scrollen. Im Schoner wurden beide Male keine Abstände über 25 ms beobachtet. Die Tests bestätigen keine durchgehenden 60 fps. Die höchste gemessene Temperatur in den drei abschließenden Läufen betrug 54,54 °C. Keine dauerhafte Taktänderung. Die drei Filme laufen hier per FFmpeg-Softwaredecoder. Nur rund zwei Sekunden je Film geprüft. Vor der Plattformentscheidung mit Kühlung komplette Filme und dieselben Bewegungen unter Android vergleichen. Keine Freigabe auf Basis dieser Kurztests.
 
 ### Scrollmonitor für Insel 02
 
-Nur für die 60-Hz-Player-Software. Das Verzeichnis `probe/` neben `player.sh` auf dem Testgerät ablegen und beim obigen `systemd-run` zusätzlich `--setenv=FLUXO_FRAME_PROBE=1` vor `/bin/sh` angeben. Ohne diese Variable bleibt die Diagnose aus. Im Terminal auf dem PLAYER oder über die bestehende SSH-Verbindung mitlesen.
+Nur für die 60-Hz-PLAYER-Software. Das Verzeichnis `probe/` neben `player.sh` auf dem Testgerät ablegen und beim obigen `systemd-run` zusätzlich `--setenv=FLUXO_FRAME_PROBE=1` vor `/bin/sh` angeben. Ohne diese Variable bleibt die Diagnose aus. Im Terminal auf dem PLAYER oder über die bestehende SSH-Verbindung mitlesen.
 
 ```sh
 journalctl -b -u fluxo-insel02-test -o cat --no-pager --grep='^R1-RAF ' -n 12 -f
@@ -172,7 +172,7 @@ Die Werte beschreiben Callback-Abstände. Der Compositor kann unabhängig scroll
 
 Beim Versuch mit höherer Untergrenze meldete der Treiber weiterhin 200 bis 600 MHz. In 19 der 42 langen Intervalle lagen alle Stichproben bei 600 MHz, darunter die längste Pause. Die Gesten waren unterschiedlich. Kein belastbarer Vorteil für eine dauerhafte Taktänderung. Höchste gemessene Temperatur im Versuch 41,6 °C. Untergrenze um 16:12:06 wieder bei 200 MHz.
 
-Die Player-Software unterbindet im Chromium-Inhaltsskript Kontextmenü, Auswahl und Ziehen. Bei Berührung eines Links ab 500 ms unterdrückt sie zusätzlich den Klick beim Loslassen. Auf dem PLAYER im separaten Chromium-Profil mit simulierter Berührung geprüft. Bild- und Videolink blieben nach 950 ms geschlossen, ein kurzer Tipp spielte das Video ab. Am Touchscreen noch zwei Gesten prüfen. Erst lange drücken und loslassen, dann lange drücken und seitlich ziehen. Es darf kein Menü oder geteiltes Fenster erscheinen. Danach mit einem Finger scrollen und das Video kurz antippen.
+Die PLAYER-Software unterbindet im Chromium-Inhaltsskript Kontextmenü, Auswahl und Ziehen. Bei Berührung eines Links ab 500 ms unterdrückt sie zusätzlich den Klick beim Loslassen. Auf dem PLAYER im separaten Chromium-Profil mit simulierter Berührung geprüft. Bild- und Videolink blieben nach 950 ms geschlossen, ein kurzer Tipp spielte das Video ab. Am Touchscreen noch zwei Gesten prüfen. Erst lange drücken und loslassen, dann lange drücken und seitlich ziehen. Es darf kein Menü oder geteiltes Fenster erscheinen. Danach mit einem Finger scrollen und das Video kurz antippen.
 
 ### Wischvergleich mit und ohne Scrollbalken, 15.12.2026
 
@@ -193,7 +193,7 @@ Im separaten Funktionstest mit dem Schalter öffnete und schloss sich der erste 
 
 ### Wischen mit Animationen, Insel 02 am 15.12.2026
 
-Flüchtige Player-Software mit zwei bereits geladenen Inselbildern. Die Bilder zoomen, verschieben und überblenden sich. Eine Beschriftung bewegt sich separat. Keine Änderung der veröffentlichten Seite. Chromium mit `--hide-scrollbars`, 1920 × 1080 bei 60 Hz. Pro Lauf fünf simulierte Wischbewegungen ab (460, 860) neben der 1280 × 720 px großen Animation. Zeitabstände über 25 ms im Chromium-Trace.
+Flüchtige PLAYER-Software mit zwei bereits geladenen Inselbildern. Die Bilder zoomen, verschieben und überblenden sich. Eine Beschriftung bewegt sich separat. Keine Änderung der veröffentlichten Seite. Chromium mit `--hide-scrollbars`, 1920 × 1080 bei 60 Hz. Pro Lauf fünf simulierte Wischbewegungen ab (460, 860) neben der 1280 × 720 px großen Animation. Zeitabstände über 25 ms im Chromium-Trace.
 
 | Lauf | AnimationFrame::Presentation | Maximum | Display::DrawAndSwap |
 |---|---:|---:|---:|
@@ -209,7 +209,7 @@ Mit OpenSSL 3 auf dem autorisierten Build-Rechner `bash sign-r1.sh SCHLÜSSELORD
 
 ### HDMI-Synchronisation ab 0.1.2
 
-In der Openbox-Sitzung startet der Player vor Chromium den X11-Compositor
+In der Openbox-Sitzung startet der PLAYER vor Chromium den X11-Compositor
 picom. Die Datei `picom.conf` aktiviert VSync mit XRender und lässt auch
 Vollbildfenster über den Compositor laufen. Die HDMI-Auflösung, Drehung,
 Bildfrequenz und Animationszeiten bleiben erhalten. Der Installer installiert
@@ -219,7 +219,7 @@ Ist picom bereits vorhanden, braucht dieser Schritt keine Internetverbindung.
 In der laufenden Sitzung mit `systemctl status fluxo-r1` und `pgrep -a -u signage -x picom`
 prüfen, dass der Compositor weiterhin läuft. Wenn picom beim Start ausfällt,
 läuft die Wiedergabe weiter. Im Journal steht dann „could not start picom“.
-Für einen Vergleich kann ein temporäres systemd-Drop-in der Player-Unit
+Für einen Vergleich kann ein temporäres systemd-Drop-in der PLAYER-Unit
 `Environment=FLUXO_VSYNC=0` setzen. Nach dem Vergleich nur dieses Drop-in
 entfernen, die Unit neu laden und die Wiedergabe neu starten.
 
@@ -232,10 +232,10 @@ Ein Browser-Screenshot allein erfasst keine Fehler bei der HDMI-Ausgabe.
 
 Bei Bildrissen im Hochformat auf einem HDMI-Display ohne Touch kann der
 Wartungsdienst Weston aus der Ubuntu-Paketquelle verwenden. Zuerst den
-gewünschten HDMI-Modus und die Drehung im Player bestätigen. Mit
+gewünschten HDMI-Modus und die Drehung im PLAYER bestätigen. Mit
 `systemctl edit fluxo-r1` unter `[Service]` die Zeile
 `Environment=FLUXO_PORTRAIT=weston` ergänzen und den Dienst neu starten.
-Im Journal muss bei Rechtsdrehung `Fluxo HDMI` mit `rotate-270` erscheinen.
+Im Journal muss bei Rechtsdrehung `fluxo HDMI` mit `rotate-270` erscheinen.
 Das CMS zeigt weiterhin die logische Drehung an. Nach einem Wechsel der
 Ausrichtung die Wiedergabe über den Dienst neu starten.
 

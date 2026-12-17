@@ -73,7 +73,7 @@ final class Activity
                 . '</tr>';
         }
         return '<div class="tableScroll"><table class="hover signageActivity">'
-            . '<thead><tr><th>Date / time</th><th>What</th><th>' . ($withServer ? 'Device' : 'Player') . '</th><th>Message</th></tr></thead>'
+            . '<thead><tr><th>Date / time</th><th>What</th><th>' . ($withServer ? 'Device' : 'PLAYER') . '</th><th>Message</th></tr></thead>'
             . "<tbody>$rows</tbody></table></div>";
     }
 
@@ -91,7 +91,7 @@ final class Activity
             [$class, $state] = self::stateOf($command);
             $target = $command->player !== null
                 ? self::device($command->player, $link)
-                : (isset(Command::PLAYER[(string) $command->command]) ? 'All players' : 'Server');
+                : (isset(Command::PLAYER[(string) $command->command]) ? 'All PLAYERS' : 'SERVER');
             $result = trim((string) ($command->result?->value ?? ''));
             $by = $command->createdBy?->name;
             $rows .= '<tr class="signageCommand ' . $class . '">'
@@ -113,7 +113,7 @@ final class Activity
             $command->done !== null && $command->ok => ['is-done', 'Done ' . self::when($command->done)],
             $command->done !== null => ['is-failed', 'Failed ' . self::when($command->done)],
             $command->sent !== null => ['is-sent', 'Sent ' . self::when($command->sent) . ', waiting for the answer'],
-            default => ['is-waiting', 'Waiting for the server'],
+            default => ['is-waiting', 'Waiting for the SERVER'],
         };
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a pinned SSH profile for a Fluxo maintenance computer."""
+"""Create a pinned SSH profile for a fluxo maintenance computer."""
 import argparse
 import base64
 import hashlib
@@ -13,7 +13,7 @@ from pathlib import Path
 def ssh_public_key(path, fingerprint):
     fields = path.read_text(encoding="ascii").strip().split()
     if len(fields) < 2 or fields[0] != "ssh-ed25519":
-        raise ValueError("Provide the server's public Ed25519 host key.")
+        raise ValueError("Provide the SERVER's public Ed25519 host key.")
     data = base64.b64decode(fields[1], validate=True)
     if len(data) != 51 or not data.startswith(b"\0\0\0\x0bssh-ed25519\0\0\0\x20"):
         raise ValueError("Invalid Ed25519 host key.")
@@ -46,7 +46,7 @@ def main():
     parser.add_argument("--directory", type=Path, default=Path.home() / ".ssh" / "fluxo-maintenance")
     parser.add_argument("--browser-ca", type=Path, help="also configure Safari with this public site CA")
     parser.add_argument("--browser-fingerprint", help="expected site CA SHA-256 from the device handover")
-    parser.add_argument("--browser-alias", help="also trust the site's existing .local alias on the Player LAN")
+    parser.add_argument("--browser-alias", help="also trust the site's existing .local alias on the PLAYER LAN")
     args = parser.parse_args()
     try:
         if args.browser_alias and not args.browser_ca:
@@ -56,7 +56,7 @@ def main():
         if args.browser_ca and sys.platform != "darwin":
             raise ValueError("The integrated Safari setup is for macOS.")
         if not re.fullmatch(r"fluxo-[0-9]{4}", args.device) or not 1 <= args.ssh_port <= 65535:
-            raise ValueError("Use a Fluxo device name and a valid maintenance relay port.")
+            raise ValueError("Use a fluxo device name and a valid maintenance relay port.")
         key = ssh_public_key(args.host_key, args.fingerprint)
         output = args.directory.expanduser().resolve()
         output.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -84,7 +84,7 @@ def main():
                 command.append(args.browser_alias)
             subprocess.run(command, check=True)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"Fluxo maintenance setup: {error}\n")
+        parser.exit(1, f"fluxo maintenance setup: {error}\n")
 
 
 if __name__ == "__main__":

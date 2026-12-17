@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guided provisioning of a dedicated Android player over authorized ADB."""
+"""Guided provisioning of a dedicated Android PLAYER over authorized ADB."""
 import argparse
 import base64
 import contextlib
@@ -107,8 +107,8 @@ def select_status_url(name, tls, override=None, last_url=None):
                 return origin + "/config/"
         except (ValueError, OSError, http.client.HTTPException):
             pass
-    raise ValueError("The setup computer could not reach the Server Config over verified HTTPS. "
-                     "Connect to the Player LAN or activate the site's maintenance tunnel.")
+    raise ValueError("The setup computer could not reach the SERVER Config over verified HTTPS. "
+                     "Connect to the PLAYER LAN or activate the site's maintenance tunnel.")
 
 
 def status_player(report, address):
@@ -127,8 +127,8 @@ def wait_for_player_report(ssh, address):
             return report
         if attempt < 15:
             time.sleep(3)
-    raise ValueError(f"The server did not verify Player HTTPS at {address}:{PORT}. "
-                     "Check the Player LAN address, the saved certificate and the app before handover.")
+    raise ValueError(f"The SERVER did not verify PLAYER HTTPS at {address}:{PORT}. "
+                     "Check the PLAYER LAN address, the saved certificate and the app before handover.")
 
 
 def settings_report(status_url, tls, report=None):
@@ -138,16 +138,16 @@ def settings_report(status_url, tls, report=None):
         _, page = request_site(origin + "/config/", tls)
         field = login_field(page)
         if field is None:
-            raise ValueError("The server did not show the Server Config sign-in form.")
+            raise ValueError("The SERVER did not show the SERVER Config sign-in form.")
         if not sys.stdin.isatty():
-            raise ValueError("Run the LAN handover check in a terminal to enter the Server Config password.")
-        credential = getpass.getpass("Server Config password: ")
+            raise ValueError("Run the LAN handover check in a terminal to enter the SERVER Config password.")
+        credential = getpass.getpass("SERVER Config password: ")
         if not credential:
-            raise ValueError("Enter the Server Config password.")
+            raise ValueError("Enter the SERVER Config password.")
         headers, _ = request_site(origin + "/config/login", tls, status=303, form=urlencode({field: credential}))
         cookie = headers.get("Set-Cookie", "").partition(";")[0]
         if not re.fullmatch(r"__Secure-fluxo-server-config=[A-Za-z0-9_-]{43}", cookie):
-            raise ValueError("Server Config did not start a valid session.")
+            raise ValueError("SERVER Config did not start a valid session.")
         try:
             _, data = request_site(origin + "/config/status.json", tls, cookie=cookie)
             report = json.loads(data)
@@ -156,7 +156,7 @@ def settings_report(status_url, tls, report=None):
             with contextlib.suppress(OSError, http.client.HTTPException):
                 request_site(origin + "/config/logout", tls, status=303, cookie=cookie, form="")
     if report.get("player_settings_port") != CONFIG_PORT:
-        raise ValueError("Update the server to enable Player settings under its existing HTTPS hostname.")
+        raise ValueError("Update the SERVER to enable PLAYER settings under its existing HTTPS hostname.")
     return report, origin
 
 
@@ -164,29 +164,29 @@ def verify_settings(status_url, tls, address, report=None):
     report, origin = settings_report(status_url, tls, report)
     player = status_player(report, address)
     if player is None:
-        raise ValueError("The current Server Config does not contain this verified Player. "
-                         "If the site has more than one Player, select one with --address.")
+        raise ValueError("The current SERVER Config does not contain this verified PLAYER. "
+                         "If the site has more than one PLAYER, select one with --address.")
     route = player.get("settings_id")
     if not isinstance(route, str) or not (re.fullmatch(r"[0-9]{4}", route)
                                          or route == str(ipaddress.IPv4Address(player["address"]))):
-        raise ValueError("The site returned an invalid Player route.")
+        raise ValueError("The site returned an invalid PLAYER route.")
     entry_path = f"/config/{route}"
     status_host = urlsplit(status_url).hostname
     settings_url = origin + entry_path + "/"
     try:
         redirect, _ = request_site(f"https://{status_host}{entry_path}", tls, status=302)
         if redirect.get("Location") != settings_url:
-            raise OSError("The status link did not preserve the server name.")
+            raise OSError("The status link did not preserve the SERVER name.")
         _, page = request_site(settings_url, tls)
         if not re.search(rb'<form\b[^>]*action="(?:\./|/)login"', page):
-            raise OSError("The response did not contain the Player login.")
+            raise OSError("The response did not contain the PLAYER login.")
         request_site(settings_url + "player-ui.css", tls)
     except (OSError, http.client.HTTPException) as error:
-        raise ValueError(f"The Player is registered, but its settings link did not open at {settings_url}. "
+        raise ValueError(f"The PLAYER is registered, but its settings link did not open at {settings_url}. "
                          "Check the hosts and certificates on the setup computer. "
                          "Use --verify-only to recheck without changing the box.") from error
-    name = player["label"] or (f"Player {player['id']}" if player["id"] else "Player awaiting setup")
-    print(f"PASS {name}: Server Config, Player login and stylesheet are reachable over verified HTTPS.")
+    name = player["label"] or (f"PLAYER {player['id']}" if player["id"] else "PLAYER awaiting setup")
+    print(f"PASS {name}: SERVER Config, PLAYER login and stylesheet are reachable over verified HTTPS.")
     print(settings_url)
     return settings_url
 
@@ -194,18 +194,18 @@ def verify_settings(status_url, tls, address, report=None):
 def verify_handover(status_url, tls, address):
     report, _ = settings_report(status_url, tls)
     if report.get("wireguard") == "connected":
-        raise ValueError("Disconnect WAN and run this check from the local Player LAN.")
+        raise ValueError("Disconnect WAN and run this check from the local PLAYER LAN.")
     player = status_player(report, address)
     if player is None or not player.get("id"):
-        raise ValueError("The Player has not completed setup or is missing from the current status page.")
+        raise ValueError("The PLAYER has not completed setup or is missing from the current status page.")
     if not report.get("content_version"):
         raise ValueError("Activate the approved site content before the handover check.")
     now = time.time()
     if not any(contact.get("id") == player["id"] and 0 <= now - contact.get("last_seen", 0) <= 120
                for contact in report.get("player_contacts", [])):
-        raise ValueError("The Player has not checked in recently. Verify its saved HTTPS start URL and wait for contact.")
+        raise ValueError("The PLAYER has not checked in recently. Verify its saved HTTPS start URL and wait for contact.")
     verify_settings(status_url, tls, player["address"], report)
-    print(f"PASS Local handover: active content {report['content_version']} and recent contact from Player {player['id']}.")
+    print(f"PASS Local handover: active content {report['content_version']} and recent contact from PLAYER {player['id']}.")
     print("Confirm on the screen that the assigned content plays after a cold start with WAN disconnected.")
 
 
@@ -328,9 +328,9 @@ def choose(label, current=None):
 
 
 # Keep the last signed APK pinned until the next release passes signer verification.
-UNIVERSAL = "fluxo-player-0.1.82.apk"
+UNIVERSAL = "fluxo-player-0.1.83.apk"
 RELEASE_HASHES = {
-    UNIVERSAL: "6a219e2aeb9887bff30a36f8ee0ba719768d0b307f974f0ac2cea5feca0a70d8",
+    UNIVERSAL: "385f8c8854a2e05a7f4ea6233ed0aa3cb17656efe75a7eba54cca3c9bdfd5289",
 }
 
 
@@ -410,7 +410,7 @@ def check_site_import(apk, host, digest, button, project_key):
             if button and profiles[0] != "assets/site-import.txt":
                 raise ValueError("CERT requires a site import APK. Nothing was installed.")
     except zipfile.BadZipFile as exc:
-        raise ValueError("Invalid Player APK.") from exc
+        raise ValueError("Invalid PLAYER APK.") from exc
 
 
 def check_installed_site(adb, host, digest, project_key):
@@ -498,17 +498,17 @@ def main():
     parser.add_argument("--apk-sha256", help="expected SHA-256 from the approved signed release handover")
     pairing = parser.add_mutually_exclusive_group()
     pairing.add_argument("--register-via-ssh", dest="pair_by_code", action="store_false", default=None)
-    pairing.add_argument("--pair-by-code", action="store_true", default=None, help="confirm a new player in Server Config or the CMS after provisioning")
+    pairing.add_argument("--pair-by-code", action="store_true", default=None, help="confirm a new PLAYER in SERVER Config or the CMS after provisioning")
     parser.add_argument("--address")
     parser.add_argument("--server", help="fluxo SERVER SSH target")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile")
-    parser.add_argument("--status-url", help="override the automatically selected Server Config URL")
+    parser.add_argument("--status-url", help="override the automatically selected SERVER Config URL")
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--provision-admin", action="store_true", help="add missing web admin access on a managed PLAYER")
     operation.add_argument("--standalone", action="store_true", help="install the universal APK without a SERVER")
-    operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the Player")
-    operation.add_argument("--handover-check", action="store_true", help="check the configured Player over LAN without SSH")
-    operation.add_argument("--check-host", action="store_true", help="check this computer without a connected Player")
+    operation.add_argument("--verify-only", action="store_true", help="check the status link without changing the PLAYER")
+    operation.add_argument("--handover-check", action="store_true", help="check the configured PLAYER over LAN without SSH")
+    operation.add_argument("--check-host", action="store_true", help="check this computer without a connected PLAYER")
     parser.add_argument("--r1-cert-button", action="store_true", help="enable CERT for a verified PLAYER only")
     parser.add_argument("--site-ca", type=Path, help="verified public site CA for the LAN handover check")
     parser.add_argument("--ca-directory", type=Path, default=office_directory())
@@ -536,7 +536,7 @@ def main():
         return
     preferences = office / "setup.json"
     saved = json.loads(preferences.read_text()) if preferences.is_file() else {}
-    server = args.server or saved.get("server") or choose("Office server (SSH alias or user@host)")
+    server = args.server or saved.get("server") or choose("Office SERVER (SSH alias or user@host)")
     if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,160}", server) is None:
         raise ValueError("Invalid SSH target.")
     same_site = server == saved.get("server")
@@ -571,13 +571,13 @@ def main():
     if args.pair_by_code is None:
         args.pair_by_code = report.get("lan_mode") == "isoliert"
     if args.pair_by_code and report.get("lan_mode") != "isoliert":
-        raise ValueError("Code pairing requires an isolated Player LAN.")
+        raise ValueError("Code pairing requires an isolated PLAYER LAN.")
     _, settings_origin = settings_report(status_url, tls, report)
     try:
         request_site(settings_origin + "/.well-known/fluxo-player-settings-health", tls)
     except (OSError, http.client.HTTPException) as error:
-        raise ValueError(f"{settings_origin} is unreachable. Connect to the Player LAN "
-                         "or check that the WireGuard hub relays the Player settings port.") from error
+        raise ValueError(f"{settings_origin} is unreachable. Connect to the PLAYER LAN "
+                         "or check that the WireGuard hub relays the PLAYER settings port.") from error
     prepare_office(office)
     ensure_host_tools(args)
     selected_serial = args.serial
@@ -594,7 +594,7 @@ def main():
     elif not devices:
         print(
             "ADB access is not authorized.\n"
-            "1. Connect the Android device to the Player LAN. Unlock its display.\n"
+            "1. Connect the Android device to the PLAYER LAN. Unlock its display.\n"
             "2. Enable USB debugging in Developer options. If hidden, tap Build number seven times in About.\n"
             "3. Use a USB data cable and the device or OTG port. If available, set USB Mode to Device.\n"
             "4. Accept Allow USB debugging? on the device for this computer. "
@@ -610,9 +610,9 @@ def main():
         raise ValueError("The selected box is not connected as an authorized ADB device.")
     addresses = known_addresses(args.adb, serial)
     if not addresses:
-        raise ValueError("The box needs a reachable IPv4 address on the Player LAN.")
+        raise ValueError("The box needs a reachable IPv4 address on the PLAYER LAN.")
     address = str(ipaddress.IPv4Address(args.address or (addresses[0] if len(addresses) == 1 else
-                                                        choose("Address on the Player LAN (" + ", ".join(addresses) + ")"))))
+                                                        choose("Address on the PLAYER LAN (" + ", ".join(addresses) + ")"))))
     if address not in addresses:
         raise ValueError("The selected box does not have this IP address.")
     saved_apk = Path(saved["apk"]) if saved.get("apk") else None
@@ -654,7 +654,7 @@ def main():
     try:
         run(*adb, "shell", "pm", "grant", PACKAGE, "android.permission.WRITE_SECURE_SETTINGS")
     except subprocess.CalledProcessError:
-        print("Android did not grant permission to set the device name or rotation. You can still use the Player and set its PIN.")
+        print("Android did not grant permission to set the device name or rotation. You can still use the PLAYER and set its PIN.")
 
     new_ca = not office_certificate.is_file()
     ca_key, ca_cert = office_ca(office)
@@ -671,8 +671,8 @@ def main():
         print("In the workshop set the new PLAYER ID, PIN and separate web admin password, leave the manual start URL empty and sign the ID and fingerprint using assign-screen.py.")
         return
     if args.pair_by_code:
-        print("Open Player Config on the device, set its ID, PIN and separate web admin password, and leave the manual Start URL empty.")
-        print("Verify the site certificate. In Server Config or CMS → Devices, select Connect next to the correct ID and enter the eight digits shown on the PLAYER.")
+        print("Open PLAYER Config on the device, set its ID, PIN and separate web admin password, and leave the manual Start URL empty.")
+        print("Verify the site certificate. In SERVER Config or CMS → Devices, select Connect next to the correct ID and enter the eight digits shown on the PLAYER.")
         print("Check registration with --verify-only before handover.")
         open_status(status_url)
         return
@@ -680,8 +680,8 @@ def main():
     subprocess.run([*ssh, "-t", server, register + " && sudo systemctl start fluxo-status.service"], check=True)
     report = wait_for_player_report(read_ssh, address)
     verify_settings(status_url, tls, address, report)
-    print("In Server Config, choose Open Player Config.", flush=True)
-    print("Before delivery, complete the offline cold-start acceptance in the Player README.", flush=True)
+    print("In SERVER Config, choose Open PLAYER Config.", flush=True)
+    print("Before delivery, complete the offline cold-start acceptance in the PLAYER README.", flush=True)
     open_status(status_url)
 
 

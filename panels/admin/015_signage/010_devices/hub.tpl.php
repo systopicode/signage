@@ -14,16 +14,16 @@ $servers = $this->devices->serversOf($hub);
     <h1><i class="cmsIcon cmsIcon-sitemap"></i><span title="<?= $e($hub->name) ?>"><?= $e($hub->name) ?></span></h1>
     <span class="signageState"><?= Signage::dot($hub->lastSeen) ?><?= $e($status) ?></span>
     <button type="button" data-cms-action class="button icononly" data-kind="hub" data-object_id="<?= (int) $hub->id ?>" data-focus-id="remove-hub-<?= (int) $hub->id ?>"
-        <?= $servers !== [] ? 'disabled title="Remove its servers first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this hub?" title="Remove hub"' ?> aria-label="Remove hub"><i class="cmsIcon cmsIcon-trash"></i></button>
+        <?= $servers !== [] ? 'disabled title="Remove its SERVERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this hub?" title="Remove hub"' ?> aria-label="Remove hub"><i class="cmsIcon cmsIcon-trash"></i></button>
 </header>
 <section class="widget" data-kind="hub" data-object_id="<?= (int) $hub->id ?>">
     <header><h2>Hub</h2></header>
     <main class="fieldGrid">
         <?= Field::text('Name', 'name', $hub->name) ?>
         <?= Field::select('Type', 'type', $hub->type, Hub::TYPES, '', match ($hub->type) {
-            Hub::LOCAL => 'This CMS supplies published content to the servers below.',
-            Hub::SERVER => 'A separate fluxo hub supplies content to the servers below.',
-            default => 'An external hub supplies content to the servers below.',
+            Hub::LOCAL => 'This CMS supplies published content to the SERVERS below.',
+            Hub::SERVER => 'A separate fluxo hub supplies content to the SERVERS below.',
+            default => 'An external hub supplies content to the SERVERS below.',
         }) ?>
         <?php if ($hub->type !== Hub::LOCAL) { ?>
             <?= Field::text('Endpoint', 'endpoint', $hub->endpoint, 'is-wide', 'Address of the hub API. Its keys go into config.local.json.', 'url') ?>
@@ -33,13 +33,13 @@ $servers = $this->devices->serversOf($hub);
 </section>
 <section class="widget is-list">
     <header>
-        <h2><?= $servers === [] ? 'No servers yet' : 'Servers' ?></h2>
-        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-hub_id="<?= (int) $hub->id ?>" data-focus-id="hub-add-server"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add server</span></button>
+        <h2><?= $servers === [] ? 'No SERVERS yet' : 'SERVERS' ?></h2>
+        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-hub_id="<?= (int) $hub->id ?>" data-focus-id="hub-add-server"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add SERVER</span></button>
     </header>
     <?php if ($servers !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th></th><th>Server</th><th>VPN address</th><th>Active version</th><th>Players</th></tr></thead>
+                <thead><tr><th></th><th>SERVER</th><th>VPN address</th><th>Active version</th><th>PLAYERS</th></tr></thead>
                 <tbody>
                 <?php foreach ($servers as $server) { ?>
                     <tr>

@@ -1,4 +1,4 @@
-"""Serve registered Player settings on the appliance's dedicated HTTPS origin."""
+"""Serve registered PLAYER settings on the appliance's dedicated HTTPS origin."""
 import base64
 import hashlib
 import http.client
@@ -179,13 +179,13 @@ class SettingsHandler(BaseHTTPRequestHandler):
         try:
             registry = json.loads(host.PLAYER_SETTINGS_ROUTES.read_text())
         except (OSError, ValueError):
-            return self.reply(503, b"Player settings are unavailable.")
+            return self.reply(503, b"PLAYER settings are unavailable.")
         authority = self.headers.get("Host")
         route = registry["routes"].get(player)
         if authority not in registry["hosts"] or route is None:
-            return self.reply(404, b"Player settings are unavailable.")
+            return self.reply(404, b"PLAYER settings are unavailable.")
         if abs(time.time() - registry["updated_at"]) > 95:
-            return self.reply(503, b"Player status is out of date.")
+            return self.reply(503, b"PLAYER status is out of date.")
         if path is None and self.command == "GET" and not url.query:
             return self.reply(308, b"", {"Location": prefix + "/"})
         if self.command == "GET" and path in ACTIONS and not url.query:
@@ -201,18 +201,18 @@ class SettingsHandler(BaseHTTPRequestHandler):
                     or int(length) > (8192 if path == "/certificate" else MAX_FORM) or media_type != "application/x-www-form-urlencoded"):
                 return self.reply(400, b"Invalid form data.")
             if (path not in ACTIONS and path != SCREENSHOT) or url.query:
-                return self.reply(404, b"Unknown Player action.")
+                return self.reply(404, b"Unknown PLAYER action.")
             body = self.rfile.read(int(length))
             if len(body) != int(length):
                 return self.reply(400, b"Incomplete form data.")
             headers.update({"Origin": f"https://{route['address']}:{player_admin.PORT}", "Content-Type": media_type})
         elif not ((path == "/" and (not url.query or NOTICE.fullmatch(url.query)))
                   or ((path in ASSETS or path == PLAYBACK_STATUS) and not url.query)):
-            return self.reply(404, b"Unknown Player settings page.")
+            return self.reply(404, b"Unknown PLAYER settings page.")
         if self.command == "GET" and path in ASSETS:
             asset = self.server.assets.get(path.lstrip("/"))
             if asset is None:
-                return self.reply(503, b"Local Player settings assets are unavailable.")
+                return self.reply(503, b"Local PLAYER settings assets are unavailable.")
             return self.reply(200, asset, kind=ASSETS[path])
         try:
             cookies = SimpleCookie(self.headers.get("Cookie", ""))
@@ -221,13 +221,13 @@ class SettingsHandler(BaseHTTPRequestHandler):
         if COOKIE in cookies and SESSION.fullmatch(cookies[COOKIE].value):
             headers["Cookie"] = f"{PLAYER_COOKIE}={cookies[COOKIE].value}"
         if path in {SCREENSHOT, PLAYBACK_STATUS} and "Cookie" not in headers:
-            return self.reply(401, b"Sign in to Player Config.")
+            return self.reply(401, b"Sign in to PLAYER Config.")
         if self.command == "POST" and path != "/login" and "Cookie" not in headers:
             return self.reply(303, b"", {"Location": prefix + "/"})
         upstream = player_admin.pinned_connection(route["address"], timeout=32 if body is not None else 4)
         try:
             if not player_admin.connect_verified(upstream, route["fingerprint"]):
-                return self.reply(502, b"The Player certificate could not be verified.")
+                return self.reply(502, b"The PLAYER certificate could not be verified.")
             upstream_prefix = route.get("prefix", "")
             upstream.request(self.command, upstream_prefix + path + (f"?{url.query}" if url.query else ""),
                              body=body, headers=headers)
@@ -236,13 +236,13 @@ class SettingsHandler(BaseHTTPRequestHandler):
             limit = MAX_SCREENSHOT if screenshot else MAX_BODY
             content = response.read(limit + 1)
             if len(content) > limit:
-                return self.reply(502, b"The Player response exceeds the settings page size limit.")
+                return self.reply(502, b"The PLAYER response exceeds the settings page size limit.")
             if screenshot and (response.headers.get_content_type() != "image/jpeg" or
                                not content.startswith(b"\xff\xd8") or not content.endswith(b"\xff\xd9")):
-                return self.reply(502, b"The Player returned an invalid screenshot.")
+                return self.reply(502, b"The PLAYER returned an invalid screenshot.")
             return self.from_player(response, content, prefix, upstream_prefix, path)
         except (OSError, http.client.HTTPException):
-            return self.reply(502, b"The Player settings could not be reached.")
+            return self.reply(502, b"The PLAYER settings could not be reached.")
         finally:
             upstream.close()
 
@@ -268,11 +268,11 @@ class SettingsHandler(BaseHTTPRequestHandler):
         if response.status == 200:
             kind = {"/": "text/html", PLAYBACK_STATUS: "application/json", SCREENSHOT: "image/jpeg"}.get(path, kind)
         if response.headers.get_content_type() != kind:
-            return self.reply(502, b"Unexpected Player response type.")
+            return self.reply(502, b"Unexpected PLAYER response type.")
         if response.status == 303:
             location = response.getheader("Location", "").removeprefix(upstream_prefix)
             if location != "/" and not (location.startswith("/?") and NOTICE.fullmatch(location[2:])):
-                return self.reply(502, b"Unexpected Player redirect.")
+                return self.reply(502, b"Unexpected PLAYER redirect.")
             headers["Location"] = prefix + location
         cookie = response.getheader("Set-Cookie", "")
         session = re.fullmatch(r"__Host-fluxo=([a-zA-Z0-9_-]{43}|); Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=(600|900|0)", cookie)

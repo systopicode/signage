@@ -1,10 +1,10 @@
 Package: fluxo-r1
-Version: 0.1.21
+Version: 0.1.22
 Section: video
 Priority: optional
 Architecture: arm64
 Maintainer: Systopic <lars@systopic.net>
 Depends: openssl, chromium, python3, libx11-6, libxfixes3, x11-xserver-utils, systemd
 Recommends: xwallpaper, picom, weston
-Description: Fluxo PLAYER for Ubuntu
+Description: fluxo PLAYER for Ubuntu
  Managed digital signage with local configuration and HDMI output.

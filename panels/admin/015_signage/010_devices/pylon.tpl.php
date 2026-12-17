@@ -21,7 +21,7 @@ $row = function (string $rowKind, int $rowId, string $icon, string $label, strin
     if ($children !== []) {
         $arrow = $open ? 'cmsIcon-chevron-down' : 'cmsIcon-chevron-right';
         $expanded = $open ? 'true' : 'false';
-        $childLabel = $rowKind === 'hub' ? 'Servers on ' : 'Players on ';
+        $childLabel = $rowKind === 'hub' ? 'SERVERS on ' : 'PLAYERS on ';
         $fold = "<button type='button' class='fold' data-cms-action data-on_click='fold' data-kind='$rowKind' data-object_id='$rowId'"
             . " data-focus-id='$treePosition-$rowKind-fold-$rowId' aria-label='{$e($childLabel . $label)}' aria-expanded='$expanded'>"
             . "<i class='cmsIcon $arrow' aria-hidden='true'></i></button>";
@@ -68,7 +68,7 @@ $treeWidth = (int) ($this->state->treeWidth ?? Panel::DEFAULT_TREE_WIDTH);
     </div>
     <nav>
         <?php if ($hubs === '') { ?>
-            <p class="tagsHint signageEmpty">Add a hub to group its servers and players.</p>
+            <p class="tagsHint signageEmpty">Add a hub to group its SERVERS and PLAYERS.</p>
         <?php } else { ?>
             <ul class="controlmapNav"><?= $hubs ?></ul>
         <?php } ?>

@@ -5,7 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 fail() { printf 'Stopp – %s\n' "$*" >&2; exit 1; }
 mode=$1
 unit=fluxo-r1
-version='0.1.21'
+version='0.1.22'
 old=fluxo-insel02-test
 [ "$(id -u)" = 0 ] || fail 'Administratorrechte fehlen.'
 grep -qx 'BOARD=youyeetoo-r1-v3' /etc/armbian-release &&
@@ -60,15 +60,15 @@ if [ "$mode" = verify ] || [ "$mode" = handover ]; then
         [ ! -L "$target" ] && diff --no-dereference -qr "$work/reference$target" "$target" ||
             fail 'Dateien weichen von der geprüften DEB ab.'
     done
-    echo 'Player-Software und Dienst stimmen mit der geprüften DEB überein.'
+    echo 'PLAYER-Software und Dienst stimmen mit der geprüften DEB überein.'
     if [ "$mode" = handover ]; then
         /bin/bash -c "$4" fluxo "$5" check || fail 'Wartungszugang oder Root-Sperre prüfen.'
         [ "$(findmnt -rno SOURCE -T /)" = /dev/mmcblk0p1 ] &&
             [ "$(cat /sys/block/mmcblk0/device/type)" = MMC ] || fail 'Start von der eMMC nicht bestätigt.'
         helper=/usr/local/lib/fluxo-r1-certificate.py
         printf '%s  %s\n' "$6" "$helper" | sha256sum --strict --status -c - ||
-            fail 'Player Config weicht vom Testpaket ab. Mit W aktualisieren.'
-        [ -f /etc/fluxo-r1-pin ] || fail 'Über Menü 6 die Player-PIN setzen und erneut prüfen.'
+            fail 'PLAYER Config weicht vom Testpaket ab. Mit W aktualisieren.'
+        [ -f /etc/fluxo-r1-pin ] || fail 'Über Menü 6 die PLAYER-PIN setzen und erneut prüfen.'
         /usr/bin/python3 -BI "$helper" check
         systemctl is-enabled --quiet lightdm && systemctl is-enabled --quiet "$unit.timer" ||
             fail 'Autostart prüfen.'
@@ -80,14 +80,14 @@ if [ "$mode" = verify ] || [ "$mode" = handover ]; then
         sleep 5
         systemctl is-active --quiet lightdm && systemctl is-active --quiet "$unit" &&
             [ "$(systemctl show -p NRestarts --value "$unit")" = 0 ] ||
-            fail 'Player-Software läuft nicht stabil. Journal von lightdm und fluxo-r1 prüfen.'
+            fail 'PLAYER-Software läuft nicht stabil. Journal von lightdm und fluxo-r1 prüfen.'
         fingerprint=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
         label=$(hostnamectl --pretty)
-        printf '\nGeräteübergabe · zum Kopieren\nGerät  fluxo PLAYER · Player-Software\n'
+        printf '\nGeräteübergabe · zum Kopieren\nGerät  fluxo PLAYER · PLAYER-Software\n'
         printf 'ID  %s\nName  %s\nHostname und SSH-Konto  %s\n' "${5#fluxo-}" "${label:-–}" "$5"
         printf 'IP beim Test  %s\nSSH-Geräteschlüssel  %s\nVersion  %s\nPassbolt-Verweis  %s\n' "$7" "$fingerprint" "$installed" "$5"
-        echo 'Wartungszugang geprüft · Root gesperrt · Player Config über Menü 6'
-        echo 'Player aktiv · Menü C verbindet den Player mit dem CMS'
+        echo 'Wartungszugang geprüft · Root gesperrt · PLAYER Config über Menü 6'
+        echo 'PLAYER aktiv · Menü C verbindet den PLAYER mit dem CMS'
         echo 'Am Bildschirm Startseite, Wischen, Kapitel und Film prüfen. SERVER über Menü 5 bestätigen.'
     fi
     exit 0
@@ -96,7 +96,7 @@ if [ -n "$installed" ]; then
     dpkg --compare-versions "$installed" le "$version" || fail 'Downgrade gesperrt.'
 fi
 [ ! -e /etc/systemd/system/fluxo-player.service ] && ! systemctl is-active --quiet fluxo-player ||
-    fail 'Auf diesem Board ist bereits ein Player eingerichtet.'
+    fail 'Auf diesem Board ist bereits ein PLAYER eingerichtet.'
 screen() {
     runuser -u signage -- env DISPLAY=:0 XAUTHORITY=/home/signage/.Xauthority xrandr --current |
         grep -E ' connected (primary )?[0-9]+x[0-9]+\+'
@@ -119,7 +119,7 @@ case "$mode" in
         id signage >/dev/null 2>&1 && [ -f /home/signage/.Xauthority ] && screen ||
             fail 'Monitor einschalten und die Grafiksitzung von signage starten.'
         if [ -e /run/fluxo-insel02-test ] && ! systemctl is-active --quiet "$old"; then
-            fail 'Der frühere Player wurde nicht sauber beendet. Bitte prüfen.'
+            fail 'Der frühere PLAYER wurde nicht sauber beendet. Bitte prüfen.'
         fi
         if systemctl is-active --quiet "$old"; then
             [ "$(systemctl show -p User --value "$old")" = signage ] &&
@@ -264,8 +264,8 @@ SCRIPT
         install -m 644 "$work/reference/usr/lib/$unit/fluxo.png" "$theme/fluxo.png"
         cat > "$theme/fluxo.plymouth" <<'PLYMOUTH'
 [Plymouth Theme]
-Name=Fluxo PLAYER
-Description=Fluxo PLAYER startup
+Name=fluxo PLAYER
+Description=fluxo PLAYER startup
 ModuleName=script
 
 [script]
@@ -294,7 +294,7 @@ PLYMOUTH
     elif [ "$native" = yes ]; then
         fail 'Plymouth-Grafikmodul fehlt.'
     else
-        echo 'Ohne Plymouth erscheint das Fluxo-Logo beim Grafikstart.'
+        echo 'Ohne Plymouth erscheint das fluxo-Logo beim Grafikstart.'
     fi
     configure_boot_options
 )
@@ -351,7 +351,7 @@ configure_boot_options() {
     if cmp -s "$boot" "$next"; then unlink "$next"; return 0; fi
     chmod 644 "$next"
     mv "$next" "$boot"
-    if [ "$splash" = yes ]; then echo 'Fluxo-Startlogo eingerichtet. Ab dem nächsten Start sichtbar.'; fi
+    if [ "$splash" = yes ]; then echo 'fluxo-Startlogo eingerichtet. Ab dem nächsten Start sichtbar.'; fi
 }
 
 if [ "$mode" = emmc ] || [ "$mode" = update ]; then setup_logo; fi
@@ -456,9 +456,9 @@ fi
 systemctl restart "$unit"
 sleep 5
 systemctl is-active --quiet "$unit" && [ "$(systemctl show -p NRestarts --value "$unit")" = 0 ] ||
-    fail 'Player-Software nicht stabil gestartet. Bitte das Journal von fluxo-r1 prüfen.'
+    fail 'PLAYER-Software nicht stabil gestartet. Bitte das Journal von fluxo-r1 prüfen.'
 if [ "$mode" = update ]; then
-    [ -S "/run/$unit/config.sock" ] || fail 'Player Config nicht gestartet. Journal prüfen.'
+    [ -S "/run/$unit/config.sock" ] || fail 'PLAYER Config nicht gestartet. Journal prüfen.'
     [ -S "/run/$unit/cursor.sock" ] || fail 'Mauszeigersteuerung nicht gestartet. Journal prüfen.'
 fi
 if [ "$mode" = update ]; then
@@ -477,10 +477,10 @@ for path in sys.argv[1:]:
             if client.recv(1) not in (b"0", b"1"):
                 raise SystemExit("Cursor service unavailable")
         elif not re.fullmatch(rb"http://127[.]0[.]0[.]1:18765/#[a-zA-Z0-9_-]{43}\n", client.makefile("rb").readline(160)):
-            raise SystemExit("Player Config unavailable")
+            raise SystemExit("PLAYER Config unavailable")
 HEALTH
     cache_release
     # Flush installation and boot files before it is safe to unplug the PLAYER.
     sync
 fi
-echo '4/4  Player-Software läuft. Bitte Startseite am Bildschirm prüfen und mit dem Finger wischen.'
+echo '4/4  PLAYER-Software läuft. Bitte Startseite am Bildschirm prüfen und mit dem Finger wischen.'

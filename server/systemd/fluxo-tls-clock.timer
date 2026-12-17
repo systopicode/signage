@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Fluxo HTTPS after boot and wall-clock jumps
+Description=Check fluxo HTTPS after boot and wall-clock jumps
 
 [Timer]
 OnBootSec=15s

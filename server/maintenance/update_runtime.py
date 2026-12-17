@@ -202,7 +202,7 @@ def install_runtime(site):
                 if initial_hub is not None:
                     if connected_hub(initial_pairing) != initial_hub:
                         raise ValueError("The previously reachable CMS connection failed after the update.")
-                    print("PASS existing CMS connection reached the same hub server.", flush=True)
+                    print("PASS existing CMS connection reached the same hub SERVER.", flush=True)
                 else:
                     print("PENDING the CMS hub was unreachable before the update. Check it when WAN is available.",
                           flush=True)
@@ -278,11 +278,11 @@ def main():
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Debian package cache cleanup deferred: {error}", file=sys.stderr)
         print(f"PASS fluxo SERVER {__version__} installed and checked")
-        print("Open Server Config at /config/. Use sudo fluxo-server config-password to retrieve its password.")
+        print("Open SERVER Config at /config/. Use sudo fluxo-server config-password to retrieve its password.")
 
 
 if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        sys.exit(f"Fluxo update: {error}")
+        sys.exit(f"fluxo update: {error}")

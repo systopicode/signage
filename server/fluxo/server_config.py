@@ -1,4 +1,4 @@
-"""Password-protected Server Config on the maintenance HTTPS origin."""
+"""Password-protected SERVER Config on the maintenance HTTPS origin."""
 import hmac
 import json
 import logging
@@ -93,19 +93,19 @@ class ServerConfig:
             return json_reply(request, 400, {"error": "Check the device ID, code and connection."})
         if action == "cms":
             if not signed_in:
-                return json_reply(request, 401, {"error": "Sign in to Server Config."})
+                return json_reply(request, 401, {"error": "Sign in to SERVER Config."})
             return self.cms_connection(request)
         if action == "cms-maintenance":
             if not signed_in:
-                return json_reply(request, 401, {"error": "Sign in to Server Config."})
+                return json_reply(request, 401, {"error": "Sign in to SERVER Config."})
             return self.cms_maintenance(request)
         if action == "network" and self.network is not None:
             if not signed_in:
-                return request.reply(401, b"Sign in to Server Config.", HEADERS)
+                return request.reply(401, b"Sign in to SERVER Config.", HEADERS)
             return self.network_settings(request)
         if action == "device-name" and self.name_file is not None:
             if not signed_in:
-                return request.reply(401, b"Sign in to Server Config.", HEADERS)
+                return request.reply(401, b"Sign in to SERVER Config.", HEADERS)
             return self.device_name(request)
 
         if request.command == "GET":
@@ -113,16 +113,16 @@ class ServerConfig:
                 return self.page(request, signed_in)
             if action == "status.json":
                 if not signed_in:
-                    return request.reply(401, b"Sign in to Server Config.", HEADERS)
+                    return request.reply(401, b"Sign in to SERVER Config.", HEADERS)
                 try:
                     data = host.DEVICE_STATUS.read_bytes()
                 except OSError:
-                    return request.reply(503, b"Server status is unavailable.", HEADERS)
+                    return request.reply(503, b"SERVER status is unavailable.", HEADERS)
                 return request.reply(200, data, HEADERS, "application/json")
         if request.command == "POST" and action in {"login", "logout"}:
             if action == "logout":
                 if not signed_in:
-                    return request.reply(401, b"Sign in to Server Config.", HEADERS)
+                    return request.reply(401, b"Sign in to SERVER Config.", HEADERS)
                 with self.lock:
                     self.sessions.pop(session, None)
                 return self.redirect(request, "", 0)
@@ -130,7 +130,7 @@ class ServerConfig:
             if (request.headers.get("Transfer-Encoding") or request.headers.get_content_type() !=
                     "application/x-www-form-urlencoded" or not re.fullmatch(r"[1-9][0-9]{0,3}", length)
                     or int(length) > 2048):
-                return self.page(request, False, 400, "Enter your Server password.")
+                return self.page(request, False, 400, "Enter your SERVER password.")
             try:
                 body = request.rfile.read(int(length))
                 if len(body) != int(length):
@@ -138,7 +138,7 @@ class ServerConfig:
                 fields = parse_qs(body.decode("ascii"), strict_parsing=True, errors="strict", max_num_fields=1)
                 supplied = (fields.get("password") or fields["pin"])[0].encode()
             except (ValueError, KeyError):
-                return self.page(request, False, 400, "Enter your Server password.")
+                return self.page(request, False, 400, "Enter your SERVER password.")
             result = self.authenticate(supplied)
             if result == 200:
                 with self.lock:
@@ -149,7 +149,7 @@ class ServerConfig:
                     self.sessions[key] = time.monotonic() + LIFETIME
                 return self.redirect(request, key, LIFETIME)
             return self.page(request, False, result,
-                             "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
+                             "Wait a moment and try again." if result == 429 else "Incorrect SERVER password.")
         return request.reply(404, b"Page not found.", HEADERS)
 
     def confirm_access(self, payload):
@@ -284,12 +284,12 @@ class ServerConfig:
         if enabled:
             password = supplied.pop("password", None)
             if not isinstance(password, str) or not password.isprintable() or not 1 <= len(password) <= 128:
-                return finish(403, {"error": "Confirm with your Server password."})
+                return finish(403, {"error": "Confirm with your SERVER password."})
             result = self.authenticate(password.encode())
             if result == 429:
                 return finish(429, {"error": "Wait a moment and try again."})
             if result != 200:
-                return finish(403, {"error": "Incorrect Server password."})
+                return finish(403, {"error": "Incorrect SERVER password."})
         try:
             self.network.update("device", {"name": key, "enabled": enabled})
         except ValueError as error:
@@ -309,7 +309,7 @@ class ServerConfig:
         try:
             html = host.DEVICE_PAGE.read_bytes()
         except OSError:
-            return request.reply(503, b"Server Config is unavailable.", HEADERS)
+            return request.reply(503, b"SERVER Config is unavailable.", HEADERS)
         if not signed_in:
             # The fixed header contains the shared CSS and logo. The protected body stays on the server.
             feedback = f'<p class="status-error" role="status">{error}</p>' if error else ""
@@ -317,10 +317,10 @@ class ServerConfig:
             footer_content, footer_end, _ = footer_and_rest.partition(b"</footer>")
             html = html.partition(b"<main>")[0] + f"""
   <main>
-    <h1>Sign in to Server</h1>
+    <h1>Sign in to SERVER</h1>
     {feedback}
     <form method="post" action="./login">
-      <label>Server password<input name="password" type="password" maxlength="128"
+      <label>SERVER password<input name="password" type="password" maxlength="128"
                                   required autofocus autocomplete="current-password"></label>
       <button class="primary">Sign in</button>
     </form>

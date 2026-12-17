@@ -111,7 +111,7 @@ class Panel extends CmsPanel
             self::playerStatus($player)[0] !== 'is-online' => ['waiting', 'Waiting for player'],
             !empty($report['error']) => ['error', 'Playback problem'],
             ($report['screen'] ?? '') === 'off' => ['waiting', 'Screen off'],
-            isset($report['version']) && (int) $report['version'] !== $active => ['waiting', 'Player is updating'],
+            isset($report['version']) && (int) $report['version'] !== $active => ['waiting', 'PLAYER is updating'],
             empty($report['url']) => ['waiting', 'Waiting for playback'],
             !isset($report['version']) => ['waiting', 'Picture not confirmed'],
             default => ['playing', 'Playing'],

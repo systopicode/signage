@@ -84,7 +84,7 @@ try {
     }
     await render('locked');
     assert.equal(await root.locator('details details').count(),0);
-    assert.deepEqual(await root.locator('details > summary h2').allTextContents(),['Player settings','Display and interaction','Manual kiosk setup']);
+    assert.deepEqual(await root.locator('details > summary h2').allTextContents(),['PLAYER settings','Display and interaction','Manual kiosk setup']);
     assert(!/Change page scrolling|Advanced|Playback details/.test(await root.textContent()));
     assert(await root.locator('input[value="/insel_03/"]').isVisible());
     assert.equal(await root.locator('[data-operation]:enabled').count(),0);

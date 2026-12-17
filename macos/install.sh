@@ -9,4 +9,4 @@ trap '/bin/rm -f "$tmp/touch"; /bin/rmdir "$tmp"' EXIT
 /usr/bin/xcrun swiftc -O Touch.swift -o "$tmp/touch"
 "$tmp/touch" available || { echo "Touch ID ist nicht verfügbar. Bitte Touch ID in den Systemeinstellungen prüfen."; exit 1; }
 /bin/mv "$tmp/touch" "$dir/touch"
-echo 'Fluxo · Touch ID bereit'
+echo 'fluxo · Touch ID bereit'

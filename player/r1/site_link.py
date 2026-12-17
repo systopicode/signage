@@ -277,7 +277,7 @@ def route(host):
     info = json.loads(subprocess.check_output(["ip","-j","route","get",peer],timeout=2))[0]
     local = str(ipaddress.IPv4Address(info["prefsrc"]))
     if "gateway" in info or local == peer or not ipaddress.IPv4Address(peer).is_private:
-        raise ValueError("Connect to the player LAN first.")
+        raise ValueError("Connect to the PLAYER LAN first.")
     return local, peer
 
 
@@ -332,7 +332,7 @@ def exchange(link, check, poll=None):
                        {"Content-Type":"application/json","X-Fluxo-Enroll":"1"})
         response = client.getresponse()
         if response.status != 200:
-            raise ValueError("Check the server version and registration. Retry after 15 seconds.")
+            raise ValueError("Check the SERVER version and registration. Retry after 15 seconds.")
         return json.loads(response.read(512))
     except http.client.HTTPException:
         raise ValueError("Check the SERVER connection.") from None
@@ -346,7 +346,7 @@ def begin():
         raise ValueError("Already connected.")
     _, host, digest = certificate.site()
     if not certificate.installed(certificate.kiosk_db(),digest):
-        raise ValueError("Import the SERVER certificate under Server certificate first.")
+        raise ValueError("Import the SERVER certificate under SERVER certificate first.")
     der = certificate.nss(certificate.kiosk_db(),"-L","-n","Fluxo "+digest,"-r").stdout
     if hashlib.sha256(der).hexdigest()!=digest:
         raise ValueError("Import the approved site certificate first.")

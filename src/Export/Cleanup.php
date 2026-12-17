@@ -42,7 +42,7 @@ final class Cleanup
             $out[(int) $versions[0]->number] = 'the latest';
         }
         $roles = [
-            'plays on the server' => (int) ($server->reported['active'] ?? 0),
+            'plays on the SERVER' => (int) ($server->reported['active'] ?? 0),
             'to fetch' => (int) ($server->deliverVersion?->number ?? 0),
             'to play' => (int) ($server->activateVersion?->number ?? 0),
         ];

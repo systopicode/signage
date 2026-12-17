@@ -44,12 +44,12 @@ def prepare(argv):
             if (runtime/name).is_socket():
                 os.environ["WAYLAND_DISPLAY"] = name
                 display.offset = display.ROTATIONS.index(rotation)
-                print("Fluxo HDMI:", actual["mode"], direction, flush=True)
+                print("fluxo HDMI:", actual["mode"], direction, flush=True)
                 return [a for a in argv if not a.startswith("--window-size=")] + [
                     "--ozone-platform=wayland", f"--window-size={height},{width}"]
         raise OSError("Weston unavailable")
     except (OSError, ValueError, TypeError, IndexError, subprocess.SubprocessError) as exc:
-        print("Fluxo HDMI fallback:", type(exc).__name__, flush=True)
+        print("fluxo HDMI fallback:", type(exc).__name__, flush=True)
         if proc and proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=3)

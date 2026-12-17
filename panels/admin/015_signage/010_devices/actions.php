@@ -96,7 +96,7 @@ switch ($this->action) {
             }
             if (empty($reported['display_modes']) || ($mode !== 'auto' && !in_array($mode, array_column((array) ($reported['display_modes'] ?? []), 'key'), true))
                 || ($rotation !== '' && (!isset($reported['display_rotation']) || !in_array($rotation, ['0', '1', '2', '3'], true)))) {
-                \message::error('Choose an output mode and rotation supported by the Player.');
+                \message::error('Choose an output mode and rotation supported by the PLAYER.');
                 break;
             }
             $parameters = ['mode' => $mode];
@@ -220,7 +220,7 @@ switch ($this->action) {
         $server = ServerOperator::create($hub);
         $folders = array_map(static fn($existing): string => $existing->folder, $devices->servers());
         for ($i = 2; in_array($server->folder, $folders, true); $i++) {
-            $server->name = "New server $i";
+            $server->name = "New SERVER $i";
         }
         $this->scope->save($server);
         $this->select('server', (int) $server->id);
@@ -265,11 +265,11 @@ switch ($this->action) {
             }
             Pairing::confirm($object, $device, trim((string) \http::posted('code', '')));
             Activity::prepare($this->scope);
-            $this->scope->save(EventOperator::create('command', 'Confirm player fluxo-' . $device, $object, null, $actor));
+            $this->scope->save(EventOperator::create('command', 'Confirm PLAYER fluxo-' . $device, $object, null, $actor));
             Push::poke($object);
             \message::info('Confirmation sent. The SERVER has 40 seconds to collect it. The PLAYER connects automatically. Check for players in a minute.');
         } catch (\RuntimeException $error) {
-            \message::error('Check the code and try again after the next server report.');
+            \message::error('Check the code and try again after the next SERVER report.');
         }
         $this->redraw();
         break;
@@ -308,7 +308,7 @@ switch ($this->action) {
 
     case 'checkStatus':
         if ($kind === 'server' && $object !== null && Pairing::available($object)) {
-            \message::info('Still waiting for the server. Check that Server Config says Connected, then try again.');
+            \message::info('Still waiting for the SERVER. Check that SERVER Config says Connected, then try again.');
             break;
         }
         $this->redraw();
@@ -348,7 +348,7 @@ switch ($this->action) {
         if ($problem === null && $kind === 'server' && $object->folder !== $folder) {
             foreach ($devices->servers() as $other) {
                 if ((int) $other->id !== (int) $object->id && $other->folder === $object->folder) {
-                    $problem = 'Server ' . $other->name . ' has this name already.';
+                    $problem = 'SERVER ' . $other->name . ' has this name already.';
                 }
             }
         }
@@ -407,7 +407,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $event = EventOperator::create('deliver', 'v' . (int) $version->number . ' to fetch', $object, null, Signage::userId());
             $this->scope->save($object, $event);
-            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Delivery requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.' : 'The server fetches v' . (int) $version->number . ' ' . Push::when($object) . '.');
+            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Delivery requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.' : 'The SERVER fetches v' . (int) $version->number . ' ' . Push::when($object) . '.');
         }
         $this->redraw();
         break;
@@ -486,7 +486,7 @@ switch ($this->action) {
             $known = $number > 0 ? [$number] : array_map(static fn(Version $v): int => (int) $v->number, $versions->forServer($object));
             $target = ServerOperator::rollbackNumber($object, $known);
             $version = $target === null ? null : $versionOf($target);
-            $problem = $version === null ? 'No older version is available for this server.' : ServerOperator::activate($object, $version);
+            $problem = $version === null ? 'No older version is available for this SERVER.' : ServerOperator::activate($object, $version);
         } else {
             $version = $versionOf((int) \http::dataset('number', 0));
             $problem = $version === null ? 'This version does not exist.' : ServerOperator::activate($object, $version);
@@ -497,7 +497,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $event = EventOperator::create($this->action, 'Switch to v' . (int) $object->activateVersion?->number, $object, null, Signage::userId());
             $this->scope->save($object, $event);
-            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'This version requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.' : 'The server switches ' . Push::when($object) . '.');
+            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'This version requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.' : 'The SERVER switches ' . Push::when($object) . '.');
         }
         $this->redraw();
         break;
@@ -531,10 +531,10 @@ switch ($this->action) {
             \message::error($command);
         } else {
             Activity::prepare($this->scope);
-            $target = $player?->name ?? (isset($command::PLAYER[(string) $command->command]) ? 'all players' : '');
+            $target = $player?->name ?? (isset($command::PLAYER[(string) $command->command]) ? 'all PLAYERS' : '');
             $event = EventOperator::create('command', $command->label . ($target !== '' ? " ($target)" : ''), $server, $player, Signage::userId());
             $this->scope->save($command, $event);
-            \message::info($command->label . ': the server gets it ' . Push::when($server) . '.');
+            \message::info($command->label . ': the SERVER gets it ' . Push::when($server) . '.');
         }
         $this->redraw();
         break;
@@ -552,7 +552,7 @@ switch ($this->action) {
             . '<br>Start it in a console instead (Ctrl+C stops it there):<pre class="signageCode">'
             . htmlspecialchars(DevServer::command($object), ENT_QUOTES) . '</pre>';
         if (DevServer::running($object, true) === true) {
-            \message::info('The DEV server runs already.');
+            \message::info('The DEV SERVER runs already.');
         } elseif (($problem = DevServer::start($object)) !== null) {
             \message::warning($manual($problem));
         } else {
@@ -564,8 +564,8 @@ switch ($this->action) {
             }
             if ($running === true) {
                 Activity::prepare($this->scope);
-                $this->scope->save(EventOperator::create('command', 'Started the DEV server', $object, null, Signage::userId()));
-                \message::info('The DEV server runs.');
+                $this->scope->save(EventOperator::create('command', 'Started the DEV SERVER', $object, null, Signage::userId()));
+                \message::info('The DEV SERVER runs.');
             } elseif ($running === null) {
                 \message::info('Launched; without relay the CMS cannot see whether it runs. Its output: ' . DevServer::logFile($object));
             } else {
@@ -588,13 +588,13 @@ switch ($this->action) {
         $reported = !$server->contentOnly && preg_match('~^[A-Za-z0-9_-]{4,32}$~D', $key) === 1
             && in_array($key, (array) ($server->reported['unknown'] ?? []), true);
         if ($managed ? $candidate === null : !$reported) {
-            \message::error('This server has not recently reported that player.');
+            \message::error('This SERVER has not recently reported that PLAYER.');
             $this->redraw();
             break;
         }
         foreach ($devices->players() as $existing) {
             if ((string) $existing->key === $key) {
-                \message::error('A player with this key exists: ' . $existing->name . '.');
+                \message::error('A PLAYER with this key exists: ' . $existing->name . '.');
                 $this->redraw();
                 break 2;
             }
@@ -605,7 +605,7 @@ switch ($this->action) {
             $player->name = $candidate['name'];
         }
         $this->scope->save($player);
-        \message::info('Player added. Open it to choose a page.');
+        \message::info('PLAYER added. Open it to choose a page.');
         $this->select('server', (int) $server->id);
         $this->redraw();
         break;
@@ -620,7 +620,7 @@ switch ($this->action) {
             default => [],
         };
         if ($below !== []) {
-            \message::error($kind === 'hub' ? 'Remove the servers of this hub first.' : 'Remove the players of this server first.');
+            \message::error($kind === 'hub' ? 'Remove the SERVERS of this hub first.' : 'Remove the PLAYERS of this SERVER first.');
             $this->redraw();
             break;
         }

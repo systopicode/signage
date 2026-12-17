@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-dev-server-daemon — plays a Fluxo Signage server on the DEV machine of the
+dev-server-daemon — plays a fluxo Signage SERVER on the DEV machine of the
 CMS, without a device (plan §10, phase 6). One process (no service): the
 same agent as on the NanoPi and its own small web server in place of
 Caddy, which serves the active version at the root of its host and passes
@@ -37,7 +37,7 @@ allowed origins — the script says what is missing.
               (e.g. <project>/var/signage/dev/dekarium-01: not served by
               the CMS host, not synced)
   --channels  before every channel name: `<project>.<server>.`
-  --port      the web server of the players
+  --port      the web SERVER of the PLAYERS
   --bind      127.0.0.1: players on this machine; 0.0.0.0: also devices in the LAN
   --ca-file   trust this CMS CA in addition to the system trust store
   --log       also write output to rotating files (Start: <data>/daemon.log)
@@ -45,7 +45,7 @@ allowed origins — the script says what is missing.
 The CMS shows the line for a server under Devices → the server → Setup.
 The players: a browser (best one not signed in to the CMS),
 
-  http://127.0.0.1:8402/player/?key=<player key>
+  http://127.0.0.1:8402/player/?key=<PLAYER key>
 
 A version addresses its files from the root of its host (`/v12/css/…`):
 it cannot be served below a path of the CMS host (the preview of the CMS
@@ -424,14 +424,14 @@ def serve(folder, address, port, centrifugo_port, debug_tool=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Fluxo Signage server on the DEV machine')
+    parser = argparse.ArgumentParser(description='fluxo Signage SERVER on the DEV machine')
     parser.add_argument('--hub', required=True)
     parser.add_argument('--key', required=True)
     parser.add_argument('--data', required=True)
     parser.add_argument('--channels', required=True, help='prefix of every channel name, <project>.<server>.')
     parser.add_argument('--centrifugo-config', default=CENTRIFUGO_CONFIG, help='the Centrifugo of the CMS (systopic/relay)')
-    parser.add_argument('--port', type=int, default=8402, help='the web server of the players')
-    parser.add_argument('--bind', default='127.0.0.1', help='address of the web server (0.0.0.0: devices in the LAN too)')
+    parser.add_argument('--port', type=int, default=8402, help='the web SERVER of the PLAYERS')
+    parser.add_argument('--bind', default='127.0.0.1', help='address of the web SERVER (0.0.0.0: devices in the LAN too)')
     parser.add_argument('--ca-file', default=os.environ.get('SIGNAGE_CMS_CA_FILE'),
                         help='PEM file containing the CMS CA (or set SIGNAGE_CMS_CA_FILE)')
     parser.add_argument('--once', action='store_true', help='one round of the agent, then stop')
@@ -462,9 +462,9 @@ def main():
             debug_tool = find_debug_tool(args.debug_tool)
             web = serve(site, args.bind, args.port, hub['client'], debug_tool)
             host = '127.0.0.1' if args.bind in ('127.0.0.1', '0.0.0.0') else args.bind
-            print(f'players:    http://{host}:{args.port}/player/?key=<player key>', flush=True)
+            print(f'PLAYERS:    http://{host}:{args.port}/player/?key=<PLAYER key>', flush=True)
             if debug_tool:
-                print(f'debug:      http://{host}:{args.port}/player/?key=<player key>&debug=1 (tool: {debug_tool})', flush=True)
+                print(f'debug:      http://{host}:{args.port}/player/?key=<PLAYER key>&debug=1 (tool: {debug_tool})', flush=True)
             else:
                 print('debug:      packages/tools/debug not found (--debug-tool <folder>)', flush=True)
             print(f'centrifugo: ws://{host}:{args.port}/connection/websocket -> 127.0.0.1:{hub["client"]}, channels signage:{args.channels}...', flush=True)

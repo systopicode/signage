@@ -1,4 +1,4 @@
-"""Local configuration for public HTTPS feeds and isolated Player web access."""
+"""Local configuration for public HTTPS feeds and isolated PLAYER web access."""
 import http.client
 import ipaddress
 import json
@@ -138,7 +138,7 @@ class NetworkPolicy:
         with self.lock:
             if operation == "device":
                 if not self.isolated:
-                    raise ValueError("Internet access requires the isolated Player LAN.")
+                    raise ValueError("Internet access requires the isolated PLAYER LAN.")
                 return lan_access.request_change(name, supplied.get("enabled"))
             policy = self.policy()
             if operation == "feed":
@@ -159,29 +159,29 @@ class NetworkPolicy:
                         self.cache_path(name).unlink(missing_ok=True)
                     feeds[name] = {"url": url.geturl(), "interval": interval}
                 else:
-                    raise ValueError("The Server supports up to eight live feeds.")
+                    raise ValueError("The SERVER supports up to eight live feeds.")
             elif operation == "player":
                 if not PLAYER_ID.fullmatch(name):
-                    raise ValueError("Select a currently verified Player.")
+                    raise ValueError("Select a currently verified PLAYER.")
                 if supplied.get("enabled") is False:
                     policy["players"].pop(name, None)
                 else:
                     player = self.players().get(name)
                     if player is None:
-                        raise ValueError("Select a currently verified Player.")
+                        raise ValueError("Select a currently verified PLAYER.")
                     if not self.isolated:
-                        raise ValueError("External Player playback requires the isolated Player LAN.")
+                        raise ValueError("External PLAYER playback requires the isolated PLAYER LAN.")
                     website = https_url(supplied.get("url", ""))
                     hosts = sorted({website.hostname, *(hostname(item) for item in supplied.get("hosts", "").split())})
                     if len(hosts) > 20:
-                        raise ValueError("Use up to 20 exact DNS names per Player.")
+                        raise ValueError("Use up to 20 exact DNS names per PLAYER.")
                     policy["players"][name] = {
                         "url": website.geturl(), "hosts": hosts, "fingerprint": player[1],
                     }
             else:
                 raise ValueError("Unknown network setting.")
             atomic_write(self.path, json.dumps(policy) + "\n")
-        LOG.info("Server Config updated %s %s", operation, name)
+        LOG.info("SERVER Config updated %s %s", operation, name)
 
     def player_policy(self, player_id, source):
         player = self.players().get(player_id)

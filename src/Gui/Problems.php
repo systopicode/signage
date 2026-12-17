@@ -53,7 +53,7 @@ final class Problems
             }
             $reported = $server->reported;
             if (($reported['integrity'] ?? '') === 'changed') {
-                $out->add('error', $server, null, 'Server software change detected');
+                $out->add('error', $server, null, 'SERVER software change detected');
             }
             $error = trim((string) ($reported['error'] ?? ''));
             if ($error !== '') {
@@ -77,7 +77,7 @@ final class Problems
                 }
                 $playback = $player->reported;
                 if (($playback['integrity'] ?? '') === 'changed') {
-                    $out->add('error', $server, $player, 'Player software change detected');
+                    $out->add('error', $server, $player, 'PLAYER software change detected');
                 }
                 if (!empty($playback['error'])) {
                     $out->add('warning', $server, $player, 'Script error: ' . $playback['error']);
@@ -94,7 +94,7 @@ final class Problems
             }
             $unknown = array_diff(array_filter((array) ($reported['unknown'] ?? []), 'is_string'), $known);
             if ($up && $unknown !== []) {
-                $out->add('warning', $server, null, count($unknown) . ' new player' . (count($unknown) === 1 ? '' : 's') . ' to add');
+                $out->add('warning', $server, null, count($unknown) . ' new PLAYER' . (count($unknown) === 1 ? '' : 'S') . ' to add');
             }
         }
         usort($out->list, static fn(array $a, array $b): int => ($a['level'] === 'error' ? 0 : 1) <=> ($b['level'] === 'error' ? 0 : 1));

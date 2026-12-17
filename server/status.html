@@ -49,18 +49,18 @@
   <main>
     <div class="config-heading">
       <div>
-        <h1>Server Config</h1>
+        <h1>SERVER Config</h1>
         <p class="device-identity"><strong id="server-name">$label</strong> <span>Device ID · fluxo-$device_id</span></p>
       </div>
       <form method="post" action="./logout"><button>Sign out</button></form>
     </div>
-    <p class="note" id="updated" role="status">Reading server status …</p>
+    <p class="note" id="updated" role="status">Reading SERVER status …</p>
     <p class="status-warning" id="maintenance" role="status" hidden></p>
     <p class="status-error" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
     <section>
       <h2>CMS connection</h2>
       <form id="cms-pairing" method="post" hidden>
-        <p class="note">In Signage, select this server. Paste its connection link or enter the CMS address and one-time code. Connecting enables screenshots, rotation, page scrolling and demo controls for trusted operators. You can turn these off under CMS maintenance.</p>
+        <p class="note">In Signage, select this SERVER. Paste its connection link or enter the CMS address and one-time code. Connecting enables screenshots, rotation, page scrolling and demo controls for trusted operators. You can turn these off under CMS maintenance.</p>
         <label>Connection link or CMS address<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link or CMS hub address"></label>
         <label>One-time code (for CMS address only)<input name="accessCode" maxlength="23" autocomplete="off" placeholder="ID-123456789012"></label>
         <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
@@ -79,7 +79,7 @@
     <details id="cms-maintenance">
       <summary>CMS maintenance</summary>
       <div class="detail-body">
-        <p>Trusted CMS operators can capture playback, rotate a screen, change scrolling and run the demo on connected PLAYERs.</p>
+        <p>Trusted CMS operators can capture playback, rotate a screen, change scrolling and run the demo on connected PLAYERS.</p>
         <form id="remote-control">
           <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
           <button type="submit" disabled>Checking remote control …</button>
@@ -89,7 +89,7 @@
         <p>Allow output changes, renaming, reloading and resuming playback for one PLAYER for ten minutes.</p>
         <form id="cms-maintenance-form" method="post">
           <label hidden>Legacy CMS maintenance key<input name="key" maxlength="240" autocomplete="off" spellcheck="false"></label>
-          <label>Player<select name="player" required></select></label>
+          <label>PLAYER<select name="player" required></select></label>
           <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
           <button class="primary" disabled>Open maintenance</button>
         </form>
@@ -109,18 +109,18 @@
       </div>
     </details>
     <section aria-labelledby="players">
-      <h2 id="players">Players</h2>
-      <p class="note" id="player-summary">Loading Players …</p>
+      <h2 id="players">PLAYERS</h2>
+      <p class="note" id="player-summary">Loading PLAYERS …</p>
       <ul class="contacts" id="player-contacts"></ul>
       <ul class="contacts" id="player-candidates"></ul>
       <p id="pair-result" class="status-good" role="status" hidden></p>
-      <details id="connect-player"><summary>Connect player</summary><div class="detail-body">
+      <details id="connect-player"><summary>Connect PLAYER</summary><div class="detail-body">
         <p class="note">Check the ID on the PLAYER display before entering its eight-digit code.</p>
         <form id="enroll">
-          <label>Player ID<span class="player-id"><span>fluxo-</span><input name="device" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" required></span></label>
+          <label>PLAYER ID<span class="player-id"><span>fluxo-</span><input name="device" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" required></span></label>
           <button type="button" class="primary" id="start-pair">Show code on PLAYER</button>
           <label>One-time code<input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required></label>
-          <button class="primary">Connect player</button>
+          <button class="primary">Connect PLAYER</button>
           <p role="status"></p>
         </form>
       </div></details>
@@ -129,13 +129,13 @@
       <summary>Network and certificate</summary>
       <div class="detail-body">
       <dl>
-        <div><dt>Player LAN</dt><dd id="lan-mode">–</dd></div>
-        <div><dt>Server address</dt><dd>$lan_address</dd></div>
+        <div><dt>PLAYER LAN</dt><dd id="lan-mode">–</dd></div>
+        <div><dt>SERVER address</dt><dd>$lan_address</dd></div>
         <div><dt>DHCP range</dt><dd>$dhcp_range</dd></div>
         <div><dt>WireGuard</dt><dd id="wireguard">–</dd></div>
       </dl>
       <details>
-        <summary>Other devices on the Player LAN</summary>
+        <summary>Other devices on the PLAYER LAN</summary>
         <div class="detail-body">
           <p class="note" id="lan-summary">Loading network information …</p>
           <ul class="contacts" id="lan-devices"></ul>
@@ -143,8 +143,8 @@
             <form method="dialog">
               <h2 id="internet-title"></h2>
               <p>Allow all outgoing connections to the public IPv4 internet. The permission stays active after a restart.</p>
-              <p class="note">DHCP uses public DNS servers 1.1.1.1 and 9.9.9.9. Check your site's network policy first.</p>
-              <label>Server password<input type="password" maxlength="128" required autocomplete="current-password"></label>
+              <p class="note">DHCP uses public DNS SERVERS 1.1.1.1 and 9.9.9.9. Check your site's network policy first.</p>
+              <label>SERVER password<input type="password" maxlength="128" required autocomplete="current-password"></label>
               <div class="actions">
                 <button class="primary" type="submit">Allow internet</button>
                 <button type="button">Cancel</button>
@@ -158,16 +158,16 @@
         <summary>HTTPS root certificate</summary>
         <div class="detail-body">
           <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. To export, connect one FAT32 USB drive to this SERVER and briefly press CERT (USER/CRT). Three short flashes mean you can remove it. Two long flashes mean the export failed. CERT never formats the drive or replaces a different file.</p>
-          <p class="note">On a prepared PLAYER, insert the exported drive and briefly press CERT while the Player is running. Alternatively, upload $ca_filename in Player Config → Server certificate. Never hold Recovery during power-up for this procedure.</p>
+          <p class="note">On a prepared PLAYER, insert the exported drive and briefly press CERT while the PLAYER is running. Alternatively, upload $ca_filename in PLAYER Config → SERVER certificate. Never hold Recovery during power-up for this procedure.</p>
           <a class="action primary" href="/$ca_filename" download>Download root certificate</a>
         </div>
       </details>
       </div>
     </details>
     <details class="network-rules">
-        <summary>Server live data</summary>
+        <summary>SERVER live data</summary>
         <div class="detail-body">
-        <p class="note">The server fetches public JSON feeds for local playback.</p>
+        <p class="note">The SERVER fetches public JSON feeds for local playback.</p>
         <ul class="contacts" id="feeds"></ul>
         <form data-operation="feed">
           <label>Feed name<input name="name" pattern="[a-z][a-z0-9\-]{0,31}" placeholder="weather" required></label>
@@ -180,7 +180,7 @@
         </div>
     </details>
     <details>
-      <summary>Server and diagnostics</summary>
+      <summary>SERVER and diagnostics</summary>
       <div class="detail-body">
       <dl>
         <div><dt>Hostname</dt><dd>$hostname</dd></div>
@@ -197,7 +197,7 @@
         <div><dt>Storage</dt><dd id="storage">–</dd></div>
       </dl>
       <h2>Service checks</h2>
-      <dl id="service-checks"><div><dt>Server</dt><dd>–</dd></div></dl>
+      <dl id="service-checks"><div><dt>SERVER</dt><dd>–</dd></div></dl>
       </div>
     </details>
     <template id="player-website">
@@ -208,7 +208,7 @@
         <details>
           <summary>Website access</summary>
           <div class="detail-body">
-            <p class="note website-info" hidden>This Player is offline or outside the isolated Player LAN. You can revoke its access.</p>
+            <p class="note website-info" hidden>This PLAYER is offline or outside the isolated PLAYER LAN. You can revoke its access.</p>
             <p class="note status-warning blocked-host" role="status" hidden></p>
             <label>Website URL<input type="url" name="url" placeholder="https://example.com/"></label>
             <label>Additional HTTPS hosts<textarea name="hosts" rows="2" placeholder="One exact host per line"></textarea></label>
@@ -273,7 +273,7 @@
       if (startPair.disabled) return;
       const feedback = enroll.querySelector('[role=status]');
       pairingBusy(true);
-      feedback.textContent = 'Verifying player…';
+      feedback.textContent = 'Verifying PLAYER…';
       try {
         const response = await fetch('./enroll', {method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify({device:enroll.elements.device.value,code:enroll.elements.code.value}),
@@ -292,7 +292,7 @@
         refreshStatus();
       } catch {
         feedback.className = 'status-error';
-        feedback.textContent = 'Check the player ID, connection and one-time code.';
+        feedback.textContent = 'Check the PLAYER ID, connection and one-time code.';
       } finally {
         pairingBusy(false);
         enroll.elements.code.value = '';
@@ -356,7 +356,7 @@
         pairing.hidden = result.connected;
         pairingStatus.className = result.connected ? 'status-good' : 'note';
         pairingStatus.hidden = !result.connected && !disconnecting;
-        pairingStatus.textContent = result.connected ? 'Connected. Return to the CMS to add your players.' :
+        pairingStatus.textContent = result.connected ? 'Connected. Return to the CMS to add your PLAYERS.' :
           disconnecting ? 'Disconnected. Reload Signage and get a new link for this SERVER.' : '';
         document.getElementById('cms-maintenance').hidden = !result.connected;
         if (disconnecting) {
@@ -426,7 +426,7 @@
         maintenanceClose.hidden = !grant;
         maintenanceStatus.className = grant ? 'status-good' : 'note';
         maintenanceStatus.textContent = grant
-          ? 'Player fluxo-' + grant.player + ' can be maintained until ' + new Date(grant.until * 1000).toLocaleString() + '.'
+          ? 'PLAYER fluxo-' + grant.player + ' can be maintained until ' + new Date(grant.until * 1000).toLocaleString() + '.'
           : 'CMS maintenance is closed.';
         if (grant) maintenanceForm.elements.key.value = '';
         clearTimeout(maintenanceTimer);
@@ -506,7 +506,7 @@
       link.className = 'action primary';
       link.target = '_blank';
       link.rel = 'noopener';
-      link.textContent = 'Open Player Config';
+      link.textContent = 'Open PLAYER Config';
       identity.append(name, presence, mode);
       header.append(identity, link);
       const form = websiteTemplate.content.firstElementChild.cloneNode(true);
@@ -524,13 +524,13 @@
       const maintenancePlayers = maintenanceForm.elements.player;
       const selected = maintenancePlayers.value;
       const choices = verified.filter(player => player.site_maintenance && player.settings_id === player.id);
-      maintenancePlayers.replaceChildren(new Option('Choose a Player', '', false, !selected),
+      maintenancePlayers.replaceChildren(new Option('Choose a PLAYER', '', false, !selected),
         ...choices.map(player => new Option(player.label || 'fluxo-' + player.id, player.id, false, selected === player.id)));
       maintenanceForm.querySelector('button').disabled = choices.length === 0;
-      document.getElementById('player-summary').textContent = !status ? 'Player information is unavailable.'
-        : verified.length ? verified.length + (verified.length === 1 ? ' verified Player' : ' verified Players')
-        : players.length ? 'Players have checked in. Their Config is unavailable.'
-        : 'No Players registered and no recent app check-ins.';
+      document.getElementById('player-summary').textContent = !status ? 'PLAYER information is unavailable.'
+        : verified.length ? verified.length + (verified.length === 1 ? ' verified PLAYER' : ' verified PLAYERS')
+        : players.length ? 'PLAYERS have checked in. Their Config is unavailable.'
+        : 'No PLAYERS registered and no recent app check-ins.';
       const registeredIds = new Set(verified.map(player => player.id));
       const entries = [
         ...verified.map(player => ({player, address: player.address, contact: players.find(item => item.id === player.id)})),
@@ -550,7 +550,7 @@
         const row = playerRow(key);
         const label = player.id
           ? [player.label, 'fluxo-' + player.id].filter(Boolean).join(' · ')
-          : 'Player awaiting setup';
+          : 'PLAYER awaiting setup';
         row.name.textContent = label;
         const reachable = validIPv4(address) && !player.registration_pending;
         row.presence.replaceChildren(player.registration_pending ? badge(justVerified.has(player.id) ? 'Waiting for PLAYER connection' : 'Connection incomplete', 'warning') : reachable ? badge('Config reachable', 'good')
@@ -573,7 +573,7 @@
         row.link.hidden = !reachable || !hasRoute;
         if (!row.link.hidden) {
           row.link.href = './' + settingsId + '/';
-          row.link.setAttribute('aria-label', 'Open Player Config for ' + label + ' at ' + address + ' (new tab)');
+          row.link.setAttribute('aria-label', 'Open PLAYER Config for ' + label + ' at ' + address + ' (new tab)');
         }
         const rule = networkRules.players?.[id];
         const canEnable = networkRules.isolated && !row.link.hidden && settingsId === id;
@@ -593,8 +593,8 @@
       const approval = form.querySelector('.website-approval');
       approval.hidden = !rule?.needs_approval;
       approval.textContent = canEnable
-        ? 'Approval required. Enable and save to approve website access for this Player.'
-        : 'Approval required. Connect the verified Player to enable website access.';
+        ? 'Approval required. Enable and save to approve website access for this PLAYER.'
+        : 'Approval required. Connect the verified PLAYER to enable website access.';
       const blockedHost = form.querySelector('.blocked-host');
       blockedHost.hidden = !blocked;
       blockedHost.textContent = blocked ? 'Last blocked host: ' + blocked.host + ' · ' + new Date(blocked.time * 1000).toLocaleString() : '';
@@ -815,7 +815,7 @@
           row.className = 'player-header';
           row.append(identity);
           if (status.factory_assigned === true) {
-            note.append(' Only factory-assigned players connect automatically. Check the assignment with fluxo.');
+            note.append(' Only factory-assigned PLAYERS connect automatically. Check the assignment with fluxo.');
           } else row.append(connect);
           candidates.append(row);
         }
@@ -871,16 +871,16 @@
           if (!available[key] || verified.has(address)) addDevice({address}, key, true);
         }
       }
-      summary.textContent = networkRules.isolated === false ? 'Discovery is only available on the isolated Player LAN.'
+      summary.textContent = networkRules.isolated === false ? 'Discovery is only available on the isolated PLAYER LAN.'
         : !access ? 'Network information is unavailable.'
         : access.disabled ? 'Internet access is disabled by site policy. Saved permissions can be removed.'
         : access?.stale ? 'Device information is stale. You can still revoke permissions.'
-        : list.childElementCount ? 'Confirm new permissions with your Server password. Uncheck to block access immediately.'
-        : 'No other devices observed on the Player LAN.';
+        : list.childElementCount ? 'Confirm new permissions with your SERVER password. Uncheck to block access immediately.'
+        : 'No other devices observed on the PLAYER LAN.';
     }
     function showChecks(status) {
       const list = document.getElementById('service-checks');
-      const labels = {lan: 'Player LAN', https: 'HTTPS · TCP 443', relay: 'Centrifugo · local', firewall: 'Firewall',
+      const labels = {lan: 'PLAYER LAN', https: 'HTTPS · TCP 443', relay: 'Centrifugo · local', firewall: 'Firewall',
         certificate_button: 'USB certificate export button', dhcp: 'DHCP · UDP 67', dns: 'DNS · TCP/UDP 53', mdns: 'mDNS · UDP 5353'};
       list.replaceChildren();
       for (const [key, label] of Object.entries(labels)) {
@@ -902,12 +902,12 @@
       updated.classList.toggle('status-error', !status);
       updated.textContent = status
         ? 'Last checked ' + new Date(status.updated_at * 1000).toLocaleTimeString()
-        : 'Live server status is unavailable. The page will retry automatically.';
+        : 'Live SERVER status is unavailable. The page will retry automatically.';
       const maintenance = document.getElementById('maintenance');
       const wan = status?.wan_maintenance;
       maintenance.hidden = wan !== true && wan !== null;
       maintenance.textContent = wan === null
-        ? 'The server could not check the temporary WAN SSH access.'
+        ? 'The SERVER could not check the temporary WAN SSH access.'
         : 'Temporary SSH access is open on the WAN port.';
       document.getElementById('content-version').replaceChildren(status?.content_version
         ? badge(status.content_version, 'good') : badge(status ? 'No content yet' : 'Unavailable', 'warning'));

@@ -1,4 +1,4 @@
-"""Bounded CONNECT service for registered devices on the isolated Player LAN."""
+"""Bounded CONNECT service for registered devices on the isolated PLAYER LAN."""
 import re
 import select
 import socketserver
@@ -56,7 +56,7 @@ class EgressRequest(socketserver.BaseRequestHandler):
                 return self.reply(403, "CONNECT to an approved HTTPS host is required")
             name = hostname(match[1].decode("ascii"))
             if not policy.allows(source, name):
-                return self.reply(403, "Host is not approved for this Player")
+                return self.reply(403, "Host is not approved for this PLAYER")
             with connect_public(name, 443) as upstream:
                 self.reply(200, "Connection Established")
                 upstream.settimeout(4)

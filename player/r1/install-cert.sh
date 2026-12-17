@@ -36,7 +36,7 @@ fi
 echo 'CMS-Projektschlüssel geprüft.'
 cat > "$work/fluxo-r1-cert.service" <<'UNIT'
 [Unit]
-Description=Fluxo PLAYER certificate button
+Description=fluxo PLAYER certificate button
 After=local-fs.target
 [Service]
 ExecStart=/usr/bin/python3 -BI /usr/local/lib/fluxo-r1-certificate.py watch

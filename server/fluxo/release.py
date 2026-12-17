@@ -60,7 +60,7 @@ def verify_release(archive, signature, key):
         capture_output=True, check=False,
     )
     if verified.returncode:
-        raise ValueError("The Server release signature does not match the installed release key.")
+        raise ValueError("The SERVER release signature does not match the installed release key.")
 
 
 def unpack_release(archive, staging):
@@ -70,29 +70,29 @@ def unpack_release(archive, staging):
         with tarfile.open(archive, "r:gz") as bundle:
             for entry in bundle:
                 if not entry.isfile() or not PACKAGE_FILE.fullmatch(entry.name) or entry.name in paths:
-                    raise ValueError("The Server release contains an unexpected archive entry.")
+                    raise ValueError("The SERVER release contains an unexpected archive entry.")
                 paths.add(entry.name)
                 total += entry.size
                 if len(paths) > 512 or total > 2 * MAX_ARCHIVE:
-                    raise ValueError("The unpacked Server release is too large.")
+                    raise ValueError("The unpacked SERVER release is too large.")
                 bundle.extract(entry, staging, filter="data")
     except tarfile.TarError as error:
-        raise ValueError("The Server release is not a valid archive.") from error
+        raise ValueError("The SERVER release is not a valid archive.") from error
     if not {"maintenance/update_runtime.py", "fluxo/__init__.py"} <= paths:
-        raise ValueError("The Server release is missing its update entry point or version.")
+        raise ValueError("The SERVER release is missing its update entry point or version.")
 
 
 def version(package):
     source = (package / "fluxo" / "__init__.py").read_text()
     match = re.search(r'^__version__\s*=\s*"([0-9]+)\.([0-9]+)\.([0-9]+)"$', source, re.MULTILINE)
     if match is None:
-        raise ValueError("The Server package has no valid version.")
+        raise ValueError("The SERVER package has no valid version.")
     return tuple(map(int, match.groups()))
 
 
 def reject_downgrade(package, installed):
     if version(package) < version(installed):
-        raise ValueError("Cannot install an older Server release.")
+        raise ValueError("Cannot install an older SERVER release.")
 
 
 def inventory(root):
@@ -152,12 +152,12 @@ def check_runtime(package, installed):
     """Compare only static release files. Never follow links or execute staged code."""
     files = inventory(package)
     if inventory(installed) != files:
-        raise ValueError("Unexpected or missing Server files.")
+        raise ValueError("Unexpected or missing SERVER files.")
     for name in sorted(files):
         target = installed / name
         if (target.is_symlink() or not target.is_file()
                 or not filecmp.cmp(package / name, target, shallow=False)):
-            raise ValueError(f"Server release mismatch: {name}")
+            raise ValueError(f"SERVER release mismatch: {name}")
 
 
 def apply_release(args):
@@ -181,7 +181,7 @@ def apply_release(args):
         installed = Path(__file__).resolve().parents[1]
         if args.command == "verify-release":
             check_runtime(package, installed)
-            print("PASS installed Server application files match the signed release.")
+            print("PASS installed SERVER application files match the signed release.")
             return 0
         reject_downgrade(package, installed)
         subprocess.run(

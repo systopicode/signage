@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxo Signage agent: versions from the hub, switch, reload the players
+Description=fluxo Signage agent: versions from the hub, switch, reload the PLAYERS
 After=network-online.target signage-centrifugo.service
 Wants=network-online.target
 

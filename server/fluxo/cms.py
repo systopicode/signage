@@ -1,4 +1,4 @@
-"""Pair a Fluxo appliance with its CMS for verified content delivery."""
+"""Pair a fluxo appliance with its CMS for verified content delivery."""
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -19,7 +19,7 @@ from .media import atomic_write
 
 
 class PairingError(ValueError):
-    """A message safe to display in Server Config."""
+    """A message safe to display in SERVER Config."""
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -30,7 +30,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def settings(payload):
     value = json.loads(payload)
     if not isinstance(value, dict) or set(value) != {"hub", "key"}:
-        raise ValueError("Copy the CMS connection from the server's Setup panel.")
+        raise ValueError("Copy the CMS connection from the SERVER's Setup panel.")
     hub, key = value["hub"], value["key"]
     if not isinstance(hub, str) or not isinstance(key, str):
         raise ValueError("Invalid CMS connection.")
@@ -40,7 +40,7 @@ def settings(payload):
             or any(character.isspace() for character in hub)):
         raise ValueError("Use the CMS Setup entry with its final HTTPS hub address.")
     if not re.fullmatch(r"[a-zA-Z0-9_-]{16,128}", key):
-        raise ValueError("Invalid CMS server key.")
+        raise ValueError("Invalid CMS SERVER key.")
     return {"hub": hub.rstrip("/") + "/", "key": key,
             "data": str(host.CMS_SITE.parent), "content_only": True}
 
@@ -59,17 +59,17 @@ def verify_hub(config, *, control=False):
         with urllib.request.build_opener(*handlers).open(request, timeout=12) as response:
             report = json.loads(response.read(65536))
     except (OSError, ValueError) as error:
-        raise ValueError(f"Cannot verify the CMS connection ({error}). Check the address and server key.") from None
+        raise ValueError(f"Cannot verify the CMS connection ({error}). Check the address and SERVER key.") from None
     return server_info(report)
 
 
 def server_info(report):
     if not isinstance(report, dict):
-        raise ValueError("The CMS did not return server information. Check the hub address.")
+        raise ValueError("The CMS did not return SERVER information. Check the hub address.")
     server = report.get("server")
     if (not isinstance(server, dict) or report.get("protocol") != 1
             or type(server.get("id")) is not int or server["id"] < 1):
-        raise ValueError("The CMS did not return server information. Check the hub address.")
+        raise ValueError("The CMS did not return SERVER information. Check the hub address.")
     return server
 
 
@@ -144,12 +144,12 @@ def pair_browser(link):
             raise PairingError("The CMS refused the connection. Check the link and try again.") from None
         except urllib.error.URLError as error:
             if isinstance(error.reason, ssl.SSLCertVerificationError):
-                raise PairingError("The server could not verify the CMS certificate. Use the trusted HTTPS address of the CMS.") from None
-            raise PairingError("The server could not reach the CMS. Check the server’s network connection and try again.") from None
+                raise PairingError("The SERVER could not verify the CMS certificate. Use the trusted HTTPS address of the CMS.") from None
+            raise PairingError("The SERVER could not reach the CMS. Check the SERVER’s network connection and try again.") from None
         except (OSError, ValueError, KeyError, TypeError):
-            raise PairingError("Could not verify the connection to the CMS. Check the server’s network connection and try again.") from None
+            raise PairingError("Could not verify the connection to the CMS. Check the SERVER’s network connection and try again.") from None
         if str(server["id"]) != address.fragment.split("-", 1)[0]:
-            raise PairingError("The CMS returned a different server.")
+            raise PairingError("The CMS returned a different SERVER.")
         maintenance.grant_path().unlink(missing_ok=True)
         maintenance.control_path().unlink(missing_ok=True)
         if "controlKey" in server:
@@ -205,9 +205,9 @@ def connect(static):
     host.verify_host()
     host.load_site()
     if not sys.stdin.isatty():
-        raise ValueError("Run cms-connect in an interactive terminal on the server.")
-    print("In Signage → Devices, open your server → Advanced → Manual setup → Connect a server using the terminal.")
-    config = settings(getpass.getpass("Paste the Fluxo Server connection and press Enter: "))
+        raise ValueError("Run cms-connect in an interactive terminal on the SERVER.")
+    print("In Signage → Devices, open your SERVER → Advanced → Manual setup → Connect a SERVER using the terminal.")
+    config = settings(getpass.getpass("Paste the fluxo SERVER connection and press Enter: "))
     with pairing_lock():
         return connect_cli(static, config)
 
@@ -235,8 +235,8 @@ def connect_cli(static, config):
             host.run("systemctl", "disable", "--now", host.CMS_UNIT, check=False)
             host.CMS_CONFIG.unlink(missing_ok=True)
         raise
-    print(f"Connected to the CMS server {server.get('name') or server.get('id', '')}.")
-    print("In Signage → Devices, open that server and choose Publish to players.")
+    print(f"Connected to the CMS SERVER {server.get('name') or server.get('id', '')}.")
+    print("In Signage → Devices, open that SERVER and choose Publish to PLAYERS.")
     return 0
 
 

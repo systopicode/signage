@@ -43,7 +43,7 @@ size=$(xrandr --current | awk '/^Screen / {print $8 "," $10; exit}' | sed 's/,$/
 test -n "$size"
 # Refresh the desktop at the current orientation on every player start.
 if command -v xwallpaper >/dev/null; then
-  xwallpaper --zoom "$here/fluxo.png" || echo "Fluxo background unavailable" >&2
+  xwallpaper --zoom "$here/fluxo.png" || echo "fluxo background unavailable" >&2
 fi
 xset s off
 xset -dpms
@@ -51,9 +51,9 @@ xset -dpms
 # second compositor behind. A failed compositor must not blank the kiosk.
 if [ "${FLUXO_VSYNC:-1}" = 1 ] && [ "${FLUXO_PORTRAIT:-}" != weston ]; then
   if picom --config "$here/picom.conf" -b; then
-    echo "Fluxo display: XRender VSync enabled"
+    echo "fluxo display: XRender VSync enabled"
   else
-    echo "Fluxo display: could not start picom, continuing with existing X11 presentation" >&2
+    echo "fluxo display: could not start picom, continuing with existing X11 presentation" >&2
   fi
 fi
 python3 -B "$here/hide-cursor.py" &

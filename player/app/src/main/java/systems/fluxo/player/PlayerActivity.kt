@@ -338,7 +338,7 @@ class PlayerActivity : Activity() {
 
     private fun officeAction(action: String, fields: Map<String, String>, reply: (String?) -> Unit) {
         if (isFinishing || isDestroyed || pending != null || preparingPin || dialog != null) {
-            reply("The Player is busy. Try again.")
+            reply("The PLAYER is busy. Try again.")
             return
         }
         when (action) {
@@ -592,7 +592,7 @@ class PlayerActivity : Activity() {
                         val code = site.connectionCode(deviceId)
                         handler.post {
                             if (settingsUnlocked && screen == Screen.Settings && feedback.isAttachedToWindow) {
-                                feedback.text = if (code == null) "Check the server certificate, connection and registration." else ""
+                                feedback.text = if (code == null) "Check the SERVER certificate, connection and registration." else ""
                                 if (code != null) showPairing(deviceId, code)
                             }
                         }
@@ -1601,7 +1601,7 @@ class PlayerActivity : Activity() {
                 setSingleLine()
                 setAutoSizeTextTypeUniformWithConfiguration(16, 96, 2, android.util.TypedValue.COMPLEX_UNIT_SP)
             }, LinearLayout.LayoutParams.MATCH_PARENT, panels.dp(120))
-            addView(panels.text("Enter this code in the CMS or Server Config.", 16f).apply {
+            addView(panels.text("Enter this code in the CMS or SERVER Config.", 16f).apply {
                 gravity = Gravity.CENTER
                 setTextColor(android.graphics.Color.WHITE)
             })

@@ -24,7 +24,7 @@ final class Cli
             }
         }
         if ($found === null) {
-            fwrite(STDERR, "no server $server\n");
+            fwrite(STDERR, "no SERVER $server\n");
             return 1;
         }
         $siteUrl = rtrim($siteUrl, '/') . '/';

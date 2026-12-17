@@ -4,7 +4,7 @@
 
 ## Welcher Assistent passt?
 
-- **Android ohne SERVER** – Im Ordner player unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.82 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
+- **Android ohne SERVER** – Im Ordner `player` unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.83 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
 - **Android mit SERVER** – Zuerst den SERVER einrichten. Ab SERVER 0.1.70 hinterlegt der Assistent dabei den geprüften öffentlichen Projektschlüssel. Eine dafür gebaute und signierte Standort-APK auswählen. Ab 0.1.78 prüft das Setup vor der Installation den Projektschlüssel, den Wiedergabenamen und den Fingerabdruck der HTTPS-Stamm-CA. Alte Standort-APKs ohne diese Angaben neu bauen. Beim Aufruf mit `--apk` die freigegebene SHA-256-Prüfsumme bereithalten. Für den Import per CERT die Importvariante verwenden.
 - **Linux** – Der [PLAYER-Assistent](r1/EINRICHTUNG.md) verwendet die signierte DEB für das unterstützte ARM64-Gerät. Die [CMS-Anbindung](CMS-INTEGRATION.md) setzt eine passende Standortkonfiguration voraus.
 
@@ -16,8 +16,8 @@ Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID
 
 | Plattform | Stand | Einrichtung und Tests |
 |---|---|---|
-| Android · APK | Aktiver Player mit WebView und Player Config | [APK bauen und installieren](#bauen-und-installieren) |
-| Ubuntu ARM64 · DEB | Signierter Player für PLAYER mit CMS-Anbindung über den SERVER. Standortabnahme offen. | [Installation und Grafiktests](r1/README.md) und [Entwicklungsplan](PLAYER-PLAN.md) |
+| Android · APK | Aktiver PLAYER mit WebView und PLAYER Config | [APK bauen und installieren](#bauen-und-installieren) |
+| Ubuntu ARM64 · DEB | Signierter PLAYER für PLAYER mit CMS-Anbindung über den SERVER. Standortabnahme offen. | [Installation und Grafiktests](r1/README.md) und [Entwicklungsplan](PLAYER-PLAN.md) |
 
 Änderungen an Kopplung, Statusmeldungen und Wartungsaktionen für beide Plattformen prüfen. Welche Version am Standort eingesetzt wird, entscheidet der Test auf der jeweiligen Hardware.
 
@@ -25,14 +25,14 @@ Der [Büroablauf für alle Geräte](../EINRICHTUNG.md) beschreibt die Geräte-ID
 
 [Projektfreigabe und Wartungszugang](../EINRICHTUNG.md#projektfreigaben-für-wartung-und-veröffentlichung) vor dem Wechsel prüfen. Die signierte universelle APK ist für den Standalone-Betrieb. Für verwaltete Installationen eine passende Standort-APK mit dem geprüften Projektschlüssel bauen. Ältere Geräte ohne Device Owner vor der Migration einzeln prüfen.
 
-Das Büroprofil setzt auf verwalteten Geräten beim ersten App-Start und nach dem Drehen ein zentriertes Fluxo-Hintergrundbild. Es wird aus dem Vektorlogo für die sichtbare Fläche erzeugt, bei 16:9 mit 3840 × 2160 oder 2160 × 3840 Pixeln. Auf privaten Geräten ohne Geräteverwaltung bleibt der Hintergrund unverändert. Beim App-Start erscheint zunächst die petrolfarbene Fläche. Während die Demo oder die konfigurierte Wiedergabe lädt, zeichnet der PLAYER das Logo mit derselben Größe und Zentrierung wie auf dem Hintergrund. Beim Prüfen des Kaltstarts auf einen Größenwechsel achten. Hersteller-Bootlogo und Android-Bootanimation bleiben unverändert.
+Das Büroprofil setzt auf verwalteten Geräten beim ersten App-Start und nach dem Drehen ein zentriertes fluxo-Hintergrundbild. Es wird aus dem Vektorlogo für die sichtbare Fläche erzeugt, bei 16:9 mit 3840 × 2160 oder 2160 × 3840 Pixeln. Auf privaten Geräten ohne Geräteverwaltung bleibt der Hintergrund unverändert. Beim App-Start erscheint zunächst die petrolfarbene Fläche. Während die Demo oder die konfigurierte Wiedergabe lädt, zeichnet der PLAYER das Logo mit derselben Größe und Zentrierung wie auf dem Hintergrund. Beim Prüfen des Kaltstarts auf einen Größenwechsel achten. Hersteller-Bootlogo und Android-Bootanimation bleiben unverändert.
 
-Für die Grundausspielung genügt der Browser auf dem Player-Gerät. Dort
+Für die Grundausspielung genügt der Browser auf dem PLAYER-Gerät. Dort
 die veröffentlichte HTTPS-Kiosk-URL öffnen, etwa
 `https://fluxo-5873.local/player/?key=CMS_PLAYER_KEY`. Die App öffnet
 dieselbe Ausspielung und ergänzt unter anderem PIN-geschützte
 Einstellungen, lokalen Gerätestatus und verwalteten Kioskmodus.
-[Server-Einrichtung](../server/README.md)
+[SERVER-Einrichtung](../server/README.md)
 
 fluxo PLAYER verwendet für Telefone, Tablets, Android TV, Google TV und Android-Boxen dieselbe APK. Die Mindestversion ist Android 9 (API 28). Für die Ausspielung braucht das Gerät einen funktionsfähigen Android-WebView-Anbieter. Ein Touchscreen und Google Play-Dienste sind optional. Welche Auflösungen und Codecs flüssig laufen, hängt vom Gerät, dem WebView-Anbieter und dem Inhalt ab. Für 4K die vorgesehenen Videos und Animationen auf dem konkreten Gerät testen.
 
@@ -52,7 +52,7 @@ adb devices
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Für die USB-Installation das Gerät entsperren, **USB debugging** aktivieren und den Mac am Gerät bestätigen. Die Debug-App trägt die Android-Paketkennung `systems.fluxo.player.debug`. Eine bereits installierte Fluxo-Produktiv-App behält ihre eigene Paketkennung und Daten.
+Für die USB-Installation das Gerät entsperren, **USB debugging** aktivieren und den Mac am Gerät bestätigen. Die Debug-App trägt die Android-Paketkennung `systems.fluxo.player.debug`. Eine bereits installierte fluxo-Produktiv-App behält ihre eigene Paketkennung und Daten.
 
 ## Release als Download bereitstellen
 
@@ -81,14 +81,14 @@ The signing certificate SHA-256 must match the installed release:
 
 Die APK wird für den Direktdownload lokal signiert. Google führt für zertifizierte Geräte zusätzlich eine Entwicklerverifizierung mit Registrierung von Paketname und Signaturzertifikat ein. Für den Vertrieb ausschließlich per Download ist die Android Developer Console vorgesehen. Ein vorhandenes Play-Console-Konto kann bei der Identitätsverifizierung helfen. Die Verifizierung und eine Veröffentlichung im Play Store sind getrennte Vorgänge. [Android-Entwicklerverifizierung](https://developer.android.com/developer-verification)
 
-Zur Einrichtung den HTTPS-Link im Browser des Players öffnen, herunterladen und im Android-Paketinstaller bestätigen. Android kann vorher die Freigabe zur Installation aus dieser Quelle verlangen. In einem bereits isolierten Player-LAN muss die APK lokal erreichbar sein oder vorher auf das Gerät übertragen werden. Die Installation und die Freigabe für den verwalteten Kiosk sind zwei Einrichtungsschritte.
+Zur Einrichtung den HTTPS-Link im Browser des PLAYERS öffnen, herunterladen und im Android-Paketinstaller bestätigen. Android kann vorher die Freigabe zur Installation aus dieser Quelle verlangen. In einem bereits isolierten PLAYER-LAN muss die APK lokal erreichbar sein oder vorher auf das Gerät übertragen werden. Die Installation und die Freigabe für den verwalteten Kiosk sind zwei Einrichtungsschritte.
 
 [App-Verteilung über eine Website](https://developer.android.com/distribute/marketing-tools/alternative-distribution) · [Android-App-Signierung](https://developer.android.com/studio/publish/app-signing)
 
 ### Build a release for a site with a private CA
 
 Use the site's verified **public CA certificate** and the exact HTTPS
-hostname from the Player URL. Compare the public key from the CMS activation with the independently verified project record. Save its 64 lowercase hex characters as `public.key`. Run from `player/` in the Signage source checkout, including the shared `public/player/index.html` template.
+hostname from the PLAYER URL. Compare the public key from the CMS activation with the independently verified project record. Save its 64 lowercase hex characters as `public.key`. Run from `player/` in the Signage source checkout, including the shared `public/player/index.html` template.
 
 ```sh
 ./gradlew :app:assembleRelease \
@@ -99,69 +99,69 @@ hostname from the Player URL. Compare the public key from the CMS activation wit
 The APK accepts the site CA for this hostname only. Android still
 verifies the certificate chain and hostname. The standard release build
 uses the Android system trust store. Sign the site APK with the existing
-Player release key, then verify HTTPS discovery, playback and contact
+PLAYER release key, then verify HTTPS discovery, playback and contact
 with the appliance before shipping. Build and sign a fresh site APK when
-the site's CA or Player hostname changes.
+the site's CA or PLAYER hostname changes.
 
-Use the site build for updates to this Player as well. The updater
+Use the site build for updates to this PLAYER as well. The updater
 checks the existing APK's exact HTTPS hostname and refuses updates
 that drop its site CA. With a SERVER maintenance connection it compares
 the new CA with the public root certificate retrieved through verified SSH.
 
 ### Zertifikatsimport am verwalteten PLAYER
 
-1. Die öffentliche Stamm-CA aus **Server Config → Network and certificate → HTTPS root certificate** oder vom Exportstick nehmen und SHA-256 mit der bestätigten SERVER-Übergabe vergleichen. Ab SERVER 0.1.67 ist der Export direkt beim Setup oder später per CERT auf einen USB-Stick mit einer FAT32-Partition möglich. Bei Altständen kann CERT den Stick löschen. Ab APK 0.1.75 genügt ein einzelner USB-Massenspeicher. Standortprofil und HTTPS-Prüfung bleiben erforderlich.
+1. Die öffentliche Stamm-CA aus **SERVER Config → Network and certificate → HTTPS root certificate** oder vom Exportstick nehmen und SHA-256 mit der bestätigten SERVER-Übergabe vergleichen. Ab SERVER 0.1.67 ist der Export direkt beim Setup oder später per CERT auf einen USB-Stick mit einer FAT32-Partition möglich. Bei Altständen kann CERT den Stick löschen. Ab APK 0.1.75 genügt ein einzelner USB-Massenspeicher. Standortprofil und HTTPS-Prüfung bleiben erforderlich.
 2. Für den Import eine Standort-APK mit dem exakten Wiedergabenamen bauen. Im obigen Buildbefehl zusätzlich `-PfluxoSiteImport=true` angeben. Wie gewohnt signieren und die APK-Prüfsumme bestätigen. Diese Variante enthält den erwarteten Fingerabdruck und eine Bindung an den öffentlichen CA-Schlüssel. Die reguläre Standort-APK mit eingebauter CA benötigt keinen Import.
 3. Im gemeinsamen Starter **2 → Android** wählen und die CERT-Frage nur für einen geprüften PLAYER mit dieser APK bejahen. Alternativ `./setup-player.sh --r1-cert-button --apk /Pfad/zur/fluxo-player.apk` verwenden. Der Assistent vergleicht Standortname und CA mit dem über SSH bestätigten SERVER. Die App muss Device Owner sein. Für den Webupload allein kann die Taste deaktiviert bleiben.
-4. Bei laufendem Player den Stick einstecken und **CERT (Recovery)** etwa eine halbe Sekunde drücken und loslassen. Beim Einschalten freilassen. Alternativ in **Player Config** mit Einrichtungscode oder PIN anmelden, **Server certificate** öffnen, `fluxo-1234-ca.crt` auswählen und **Verify and import** drücken. Die Geräte-ID im Dateinamen muss beim USB-Import zum Server passen. Eine einzelne öffentliche CA in PEM oder DER bis 4 KiB ist zulässig.
-5. Meldung prüfen, Wiedergabe neu laden und die echte Startseite in der WebView kontrollieren. Bei neuem Servernamen oder neuer Stamm-CA die Freigabe und den Standort-Build erneuern. Der normale Updater verhindert einen unbeabsichtigten Wechsel zur Importvariante.
+4. Bei laufendem PLAYER den Stick einstecken und **CERT (Recovery)** etwa eine halbe Sekunde drücken und loslassen. Beim Einschalten freilassen. Alternativ in **PLAYER Config** mit Einrichtungscode oder PIN anmelden, **SERVER certificate** öffnen, `fluxo-1234-ca.crt` auswählen und **Verify and import** drücken. Die Geräte-ID im Dateinamen muss beim USB-Import zum SERVER passen. Eine einzelne öffentliche CA in PEM oder DER bis 4 KiB ist zulässig.
+5. Meldung prüfen, Wiedergabe neu laden und die echte Startseite in der WebView kontrollieren. Bei neuem SERVER-Namen oder neuer Stamm-CA die Freigabe und den Standort-Build erneuern. Der normale Updater verhindert einen unbeabsichtigten Wechsel zur Importvariante.
 
-Der automatische USB-Weg braucht ab Android 11 Zugriff auf SARADC-Kanal 1 und die Datei auf einem einzelnen eingehängten USB-Speicher. Wenn das Image den Zugriff blockiert, den Webupload verwenden. Nur die freigegebene CA wird nach erfolgreicher HTTPS-Prüfung über [Android-Geräteverwaltung](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#installCaCert(android.content.ComponentName,%20byte%5B%5D)) in den Benutzerspeicher aufgenommen. Andere Apps mit Vertrauen in diesen Speicher können sie ebenfalls verwenden. Die [Netzwerkkonfiguration](https://developer.android.com/privacy-and-security/security-config) der Import-APK erlaubt ihn nur für den hinterlegten Host mit passendem Schlüssel. Falls die zweite Prüfung fehlschlägt, fordert der Player die Entfernung der gerade neu installierten CA an. Bereits vorhandene Zertifikate bleiben erhalten.
+Der automatische USB-Weg braucht ab Android 11 Zugriff auf SARADC-Kanal 1 und die Datei auf einem einzelnen eingehängten USB-Speicher. Wenn das Image den Zugriff blockiert, den Webupload verwenden. Nur die freigegebene CA wird nach erfolgreicher HTTPS-Prüfung über [Android-Geräteverwaltung](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#installCaCert(android.content.ComponentName,%20byte%5B%5D)) in den Benutzerspeicher aufgenommen. Andere Apps mit Vertrauen in diesen Speicher können sie ebenfalls verwenden. Die [Netzwerkkonfiguration](https://developer.android.com/privacy-and-security/security-config) der Import-APK erlaubt ihn nur für den hinterlegten Host mit passendem Schlüssel. Falls die zweite Prüfung fehlschlägt, fordert der PLAYER die Entfernung der gerade neu installierten CA an. Bereits vorhandene Zertifikate bleiben erhalten.
 
-## Update a deployed Player
+## Update a deployed PLAYER
 
 Use the [maintenance update procedure](../server/FERNWARTUNG.md#update-fluxo-player)
-to verify and install a newer APK over an existing Fluxo release. The
+to verify and install a newer APK over an existing fluxo release. The
 script checks the installed signer, version and site trust before it
-installs the update in place. For a registered site Player it waits for
+installs the update in place. For a registered site PLAYER it waits for
 a new HTTPS contact after installation and for an existing CMS playback
 page to return. Check the page and version under
 **Screen → On screen** and confirm the physical display before updating
-more Players.
+more PLAYERS.
 
 ## Am Gerät ausprobieren
 
-1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Der orangefarbene Rahmen markiert den Bildrand. Das Referenzquadrat hat dieselbe Rahmenstärke und soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am Player die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
-2. Die vierstellige Player-ID, optional ein Gerätelabel, die Start-URL und eine Geräte-PIN hinterlegen. Bei der Ersteinrichtung sucht der Player im angeschlossenen LAN oder WLAN nach dem lokalen fluxo SERVER. Im isolierten Player-LAN schlägt die App den festen Namen `fluxo-<ID>.local` vor, sofern Android ihn auflösen kann und HTTPS verifiziert ist. Aus `Foyer links` wird zum Beispiel `https://fluxo-5873.local/foyer-links/`. Ohne Label schlägt sie `https://fluxo-5873.local/` vor. Den optionalen Standortalias kannst du manuell eintragen. Es muss einen entsprechenden veröffentlichten Inhaltspfad geben. Ohne erkannten Server bleibt das Feld leer. Eine manuelle Eingabe bleibt beim Ändern des Labels oder beim Netzwechsel erhalten. Kurzformen wie `google.de` oder `fluxo-5873.local/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
-3. Während der Wiedergabe **siebenmal rasch auf dieselbe freie Stelle** tippen. Die Geste funktioniert auf der ganzen Ausspielfläche. Mit einer Fernbedienung **Zurück etwa eine Sekunde gedrückt halten** oder die **Menütaste** verwenden, sofern das Gerät eine hat. Nach Eingabe der Geräte-PIN stoppt die Wiedergabe und die Einstellungen öffnen sich. **Speichern und schließen** übernimmt die Änderungen und lädt die Start-URL. **Zurück** lädt die bisherige Start-URL. **Player beenden** schließt die App nach einer Bestätigung.
-4. **Server-Zertifikat** zeigt die Anleitung und prüft nach Eingabe der Start-URL die HTTPS-Verbindung zum Server. Auf einem vorbereiteten PLAYER den [Import per CERT oder Webupload](#zertifikatsimport-am-verwalteten-r1) verwenden. Für die Standard-APK muss Android der Server-CA bereits über den Systemvertrauensspeicher vertrauen.
+1. **Demo abspielen** ist in der Einrichtung und unter **Wartung** im PIN-Menü verfügbar. Der orangefarbene Rahmen markiert den Bildrand. Das Referenzquadrat hat dieselbe Rahmenstärke und soll am Bildschirm quadratisch erscheinen. Fehlt eine Kante, am verwendeten HDMI-Eingang Bildformat ohne Zoom oder Overscan einstellen. Falls nötig, auch am PLAYER die HDMI-Ausgabeauflösung und Bildgröße prüfen. Die Demo zeigt den Android-Ausgabemodus in physischen Pixeln und die Browserfläche in CSS-Pixeln. Sie funktioniert auch ohne Internet in Hoch- und Querformat. **Demo beenden** oben im Bild oder einmal **Zurück** führt zur Einrichtung beziehungsweise zur eingerichteten Ausspielung.
+2. Die vierstellige PLAYER-ID, optional ein Gerätelabel, die Start-URL und eine Geräte-PIN hinterlegen. Bei der Ersteinrichtung sucht der PLAYER im angeschlossenen LAN oder WLAN nach dem lokalen fluxo SERVER. Im isolierten PLAYER-LAN schlägt die App den festen Namen `fluxo-<ID>.local` vor, sofern Android ihn auflösen kann und HTTPS verifiziert ist. Aus `Foyer links` wird zum Beispiel `https://fluxo-5873.local/foyer-links/`. Ohne Label schlägt sie `https://fluxo-5873.local/` vor. Den optionalen Standortalias kannst du manuell eintragen. Es muss einen entsprechenden veröffentlichten Inhaltspfad geben. Ohne erkannten SERVER bleibt das Feld leer. Eine manuelle Eingabe bleibt beim Ändern des Labels oder beim Netzwechsel erhalten. Kurzformen wie `google.de` oder `fluxo-5873.local/wall/` ergänzt die App um `https://`. Die Adresse wird erst nach erfolgreichem Laden gespeichert. Bei einer HTTPS-Weiterleitung zur zugehörigen `www`-Adresse oder von `google.de` zu `www.google.com` bindet die App die Wiedergabe an den Zielhost.
+3. Während der Wiedergabe **siebenmal rasch auf dieselbe freie Stelle** tippen. Die Geste funktioniert auf der ganzen Ausspielfläche. Mit einer Fernbedienung **Zurück etwa eine Sekunde gedrückt halten** oder die **Menütaste** verwenden, sofern das Gerät eine hat. Nach Eingabe der Geräte-PIN stoppt die Wiedergabe und die Einstellungen öffnen sich. **Speichern und schließen** übernimmt die Änderungen und lädt die Start-URL. **Zurück** lädt die bisherige Start-URL. **PLAYER beenden** schließt die App nach einer Bestätigung.
+4. **SERVER-Zertifikat** zeigt die Anleitung und prüft nach Eingabe der Start-URL die HTTPS-Verbindung zum SERVER. Auf einem vorbereiteten PLAYER den [Import per CERT oder Webupload](#zertifikatsimport-am-verwalteten-r1) verwenden. Für die Standard-APK muss Android der SERVER-CA bereits über den Systemvertrauensspeicher vertrauen.
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar. Wenn fluxo PLAYER selbst Androids Device Owner ist, steht dort ab 0.1.28 auch **Gerät neu starten**. Nach der Bestätigung startet Android neu und öffnet die gespeicherte Ausspielung im verwalteten Kiosk. [Android-API für den Geräteneustart](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName))
 
-Im PIN-Menü wird die Player-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der Player das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das Server-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/fluxo-signage/` im Player. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
+Im PIN-Menü wird die PLAYER-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der PLAYER das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das SERVER-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/fluxo-signage/` im PLAYER. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
 
 ### CMS-Ausspielung einrichten
 
-Ein für den Standort vorab eingerichteter Player im isolierten Player-LAN
-erscheint im CMS unter **Signage → Devices → Server → Discovered players**.
-Dort **Add player** wählen, am Player-Eintrag **Choose a page** öffnen und
+Ein für den Standort vorab eingerichteter PLAYER im isolierten PLAYER-LAN
+erscheint im CMS unter **Signage → Devices → SERVER → Discovered PLAYERS**.
+Dort **Add PLAYER** wählen, am PLAYER-Eintrag **Choose a page** öffnen und
 unter **Page to play** eine Seite auswählen. In derselben Ansicht
-**Publish all on this server** wählen. Das CMS zeigt, welche
-Version auf dem Server aktiv ist und welche der Player anzeigt. Ohne manuell gespeicherte
+**Publish all on this SERVER** wählen. Das CMS zeigt, welche
+Version auf dem SERVER aktiv ist und welche der PLAYER anzeigt. Ohne manuell gespeicherte
 Start-URL startet die App mit der CMS-Zuweisung. Bei einem im Büro eingerichteten
-Player kannst du die Start-URL auch im PIN-Menü unter **Geräteeinstellungen** leeren
-und speichern, um zur CMS-Zuweisung zurückzukehren. Der Player versucht es auch dann
+PLAYER kannst du die Start-URL auch im PIN-Menü unter **Geräteeinstellungen** leeren
+und speichern, um zur CMS-Zuweisung zurückzukehren. Der PLAYER versucht es auch dann
 erneut, wenn die erste Veröffentlichung noch aussteht.
 
 Für ältere APKs und für Geräte mit eigener Kiosk-Adresse bleibt die
 manuelle Einrichtung verfügbar.
 
-In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-Serveradresse lässt sich ändern. Den Key unter **Signage → Devices → Player → Manual kiosk setup** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt eine Adresse nach dem Muster `https://fluxo-5873.local/player/?key=<Player-Key>` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
+In der Einrichtung oder im PIN-Menü **CMS-Start-URL einrichten** öffnen. Das Formular übernimmt den Host aus der gefundenen oder eingetragenen Start-URL. Die HTTPS-SERVER-Adresse lässt sich ändern. Den Key unter **Signage → Devices → PLAYER → Manual kiosk setup** im CMS kopieren und in der App einfügen. **Start-URL übernehmen** setzt eine Adresse nach dem Muster `https://fluxo-5873.local/player/?key=<PLAYER-Key>` in das Start-URL-Feld. Dann wie gewohnt speichern und die Ausspielung starten.
 
-Der CMS-Player-Key bestimmt die zugewiesene Webseite. Die vierstellige Player-ID bleibt die Gerätekennung für die lokale Kontaktmeldung. Der HTTPS-Server muss eine aktive Fassung des CMS-Exports mit dem Web-Player bereitstellen. Nach einer neuen Seitenzuweisung im CMS den Export neu bauen und aktivieren. Der Web-Player verwendet beim nächsten vollständigen Laden die Zuweisung aus der aktiven Fassung. Über die Start-URL lässt sich weiterhin jede freigegebene HTTPS-Seite direkt einrichten.
+Der CMS-PLAYER-Key bestimmt die zugewiesene Webseite. Die vierstellige PLAYER-ID bleibt die Gerätekennung für die lokale Kontaktmeldung. Der HTTPS-SERVER muss eine aktive Fassung des CMS-Exports mit dem Web-PLAYER bereitstellen. Nach einer neuen Seitenzuweisung im CMS den Export neu bauen und aktivieren. Der Web-PLAYER verwendet beim nächsten vollständigen Laden die Zuweisung aus der aktiven Fassung. Über die Start-URL lässt sich weiterhin jede freigegebene HTTPS-Seite direkt einrichten.
 
 ## Verwalteter Kioskmodus
 
-fluxo PLAYER nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer dedizierten Box kann Fluxo selbst die Geräteverwaltung als **Device Owner** übernehmen. Bei einer vorhandenen Geräteverwaltung gibt diese den Player für Lock Task frei und richtet bei Bedarf den automatischen Start ein. [Android-Dokumentation zu Lock Task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode)
+fluxo PLAYER nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer dedizierten Box kann fluxo selbst die Geräteverwaltung als **Device Owner** übernehmen. Bei einer vorhandenen Geräteverwaltung gibt diese den PLAYER für Lock Task frei und richtet bei Bedarf den automatischen Start ein. [Android-Dokumentation zu Lock Task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode)
 
 ### Eine neue Box als verwaltetes Gerät einrichten
 
@@ -175,23 +175,23 @@ fluxo PLAYER nutzt Androids **Lock Task** für den gesperrten Kiosk. Auf einer d
 
    Für die Release-App ist die Komponente `systems.fluxo.player/systems.fluxo.player.FluxoDeviceAdmin`.
 
-3. fluxo PLAYER öffnen und Geräte-ID, Name, Start-URL und eine individuelle PIN einrichten. ID, Name und Start-URL im Geräteverzeichnis dokumentieren. Die PIN im Team-Tresor ablegen. Die App hat keinen vorgegebenen Master-PIN und lehnt bei der Einrichtung und bei PIN-Änderungen einfache Zahlenfolgen und wiederkehrende Muster ab. Anschließend im PIN-Menü **Verwalteter Kioskmodus aktiv** prüfen. Nach einem Neustart ohne manuelle Android-Entsperrung startet der konfigurierte Player automatisch.
+3. fluxo PLAYER öffnen und Geräte-ID, Name, Start-URL und eine individuelle PIN einrichten. ID, Name und Start-URL im Geräteverzeichnis dokumentieren. Die PIN im Team-Tresor ablegen. Die App hat keinen vorgegebenen Master-PIN und lehnt bei der Einrichtung und bei PIN-Änderungen einfache Zahlenfolgen und wiederkehrende Muster ab. Anschließend im PIN-Menü **Verwalteter Kioskmodus aktiv** prüfen. Nach einem Neustart ohne manuelle Android-Entsperrung startet der konfigurierte PLAYER automatisch.
 
 APKs als Update mit derselben Paketkennung und Signatur installieren. Geräte-ID, Label, Start-URL und PIN bleiben in den lokalen App-Daten erhalten. Die Geräte-PIN gehört in den Team-Tresor. Als Device Owner ist die App vor normaler Deinstallation durch den Gerätenutzer geschützt. Ist die PIN verloren, hängt der Wiederzugang vom vorgesehenen Administrations- oder Wiederherstellungsverfahren ab. Ein Werksreset löscht die lokale Konfiguration. [Android-Dokumentation zu Device Owner](https://developer.android.com/reference/android/app/admin/DevicePolicyManager)
 
 ### Bildschirm und Offline-Betrieb
 
-**Display → Output mode → Custom…** gleicht Breite, Höhe und Frequenz mit den Android-Modi ab. Für einen abweichenden LED-Aufbau das Eingangssignal am Controller prüfen. Der Player zeigt bei einer nicht verfügbaren Kombination eine Meldung und behält die Ausgabe bei.
+**Display → Output mode → Custom…** gleicht Breite, Höhe und Frequenz mit den Android-Modi ab. Für einen abweichenden LED-Aufbau das Eingangssignal am Controller prüfen. Der PLAYER zeigt bei einer nicht verfügbaren Kombination eine Meldung und behält die Ausgabe bei.
 
-Ohne gespeicherte Einrichtung startet eine neue App im Setup. Ein Büroprofil ohne Wiedergabeziel kann die Demo starten. Die PIN-Seite öffnet sich nach sieben schnellen Berührungen derselben Stelle bei eingerichtetem Player. Bei einem WAN-Ausfall bleiben die auf dem SERVER aktivierten Inhalte im Standortnetz erreichbar. Bei nicht erreichbarer Startadresse kann eine bereits geladene Seite sichtbar bleiben. Der Browsercache garantiert keine vollständige Offline-Kopie. Schlägt das Laden fehl, zeigt der Player eine Meldung und versucht die konfigurierte Adresse mit zunehmendem Abstand erneut.
+Ohne gespeicherte Einrichtung startet eine neue App im Setup. Ein Büroprofil ohne Wiedergabeziel kann die Demo starten. Die PIN-Seite öffnet sich nach sieben schnellen Berührungen derselben Stelle bei eingerichtetem PLAYER. Bei einem WAN-Ausfall bleiben die auf dem SERVER aktivierten Inhalte im Standortnetz erreichbar. Bei nicht erreichbarer Startadresse kann eine bereits geladene Seite sichtbar bleiben. Der Browsercache garantiert keine vollständige Offline-Kopie. Schlägt das Laden fehl, zeigt der PLAYER eine Meldung und versucht die konfigurierte Adresse mit zunehmendem Abstand erneut.
 
 ## Android im Büro einrichten
 
 Der Büroassistent installiert die APK, aktiviert die Geräteverwaltung,
-richtet das HTTPS-Webinterface ein und trägt den Player in der Server-Config ein.
+richtet das HTTPS-Webinterface ein und trägt den PLAYER in der SERVER-Config ein.
 
-1. **Android für die erste Einrichtung vorbereiten.** Das Gerät ins Player-LAN bringen. Auf einem Smartphone oder Tablet USB-Debugging in den Entwickleroptionen aktivieren, mit einem Datenkabel verbinden und den Einrichtungsrechner am entsperrten Gerät bestätigen. Die folgenden Menüpfade sind ein Beispiel für die frühere Orbsmart-Box.
-   - Netzteil an USB-C, Bildschirm an HDMI und Ethernet ins Player-LAN
+1. **Android für die erste Einrichtung vorbereiten.** Das Gerät ins PLAYER-LAN bringen. Auf einem Smartphone oder Tablet USB-Debugging in den Entwickleroptionen aktivieren, mit einem Datenkabel verbinden und den Einrichtungsrechner am entsperrten Gerät bestätigen. Die folgenden Menüpfade sind ein Beispiel für die frühere Orbsmart-Box.
+   - Netzteil an USB-C, Bildschirm an HDMI und Ethernet ins PLAYER-LAN
      stecken. Eine USB-Maus kommt an die **USB-Host-Buchse**. Die
      Orbsmart-Fernbedienung geht ebenfalls.
    - **Settings → Device Preferences → Inputs & Devices → USB** öffnen.
@@ -214,22 +214,22 @@ richtet das HTTPS-Webinterface ein und trägt den Player in der Server-Config ei
    zeigt er die Schritte für Maus und HDMI an. Nach der Freigabe mit Enter
    erneut nach der Box suchen.
    Beim ersten Durchlauf das SSH-Ziel und den freigegebenen SHA-256-Wert
-   der signierten APK angeben. Der Assistent findet die Server-Config selbst
+   der signierten APK angeben. Der Assistent findet die SERVER-Config selbst
    und speichert das SSH-Ziel und den Hash der geprüften APK. Für weitere
    Boxen denselben Starter öffnen und die gewünschte Box auswählen, falls
-   mehrere angeschlossen sind. Der Assistent registriert den Player und
+   mehrere angeschlossen sind. Der Assistent registriert den PLAYER und
    prüft, ob der Link bis zur PIN-Anmeldung funktioniert. Wenn der SERVER
    nach seinem Gerätepasswort fragt, dieses im Starter eingeben.
-3. **Player öffnen.** Die Einrichtung öffnet sich direkt. Optional unten
+3. **PLAYER öffnen.** Die Einrichtung öffnet sich direkt. Optional unten
    **Add to home screen** wählen und die Verknüpfung am Gerät bestätigen. Falls der Launcher keinen Dialog anbietet oder
    die Box schon eingerichtet ist, das App-Symbol aus der App-Übersicht auf
    den Startbildschirm ziehen, sofern der Launcher diese Funktion anbietet.
    Wenn Android einen Vollbildhinweis anzeigt, diesen bei der Einrichtung am
    Display mit **Got it** bzw. **Verstanden** bestätigen.
-   Die vom Assistenten geöffnete Server-Config mit dem Server-Config-Passwort entsperren.
-   Beim Eintrag **Player awaiting setup** auf **Open Player Config** klicken. Zugangscode aus dem
+   Die vom Assistenten geöffnete SERVER-Config mit dem SERVER-Config-Passwort entsperren.
+   Beim Eintrag **PLAYER awaiting setup** auf **Open PLAYER Config** klicken. Zugangscode aus dem
    Assistenten für die erste Anmeldung verwenden. Im Browser Geräte-ID,
-   Gerätenamen und Geräte-PIN eingeben und **Save player** wählen.
+   Gerätenamen und Geräte-PIN eingeben und **Save PLAYER** wählen.
    Die Seite anschließend im CMS zuweisen und veröffentlichen.
    Browser und lokales Menü verwenden danach dieselbe
    Geräte-PIN. Die Fehlversuche werden gemeinsam gezählt.
@@ -237,7 +237,7 @@ richtet das HTTPS-Webinterface ein und trägt den Player in der Server-Config ei
 Unter **Use a custom start URL** lässt sich bei Bedarf eine eigene
 freigegebene Webseite hinterlegen. [CMS-Verbindung und erste Auslieferung](../server/CMS-AGENT.md)
 
-Im Browser beendet **Sign out** oben in der Player Config die Sitzung.
+Im Browser beendet **Sign out** oben in der PLAYER Config die Sitzung.
 Direkt am Display sperrt **Back to playback** die Config und startet die
 eingerichtete Ausspielung. Mit der Geräte-PIN lassen sich Demo und Scrollen bedienen.
 Die Weboberfläche bietet auch **Reload page**. Der Zertifikatsimport setzt ein
@@ -245,24 +245,24 @@ passendes Standortprofil und die freigegebene Import-APK voraus. Änderungen
 der Start-URL und PIN sowie Screenshots erfordern das Web-Adminpasswort. Die Oberfläche zeigt die Geräte-ID als `fluxo-1002`. Das Eingabefeld
 unter **Device settings** erwartet die vier Ziffern.
 
-Im Player-LAN und über WireGuard öffnet **Open Player Config** die Box
-über den Server in einem neuen Tab. Der Link verwendet denselben Servernamen wie die
-Server-Config und einen Pfad wie `/config/1002/`. Von dort geht es
+Im PLAYER-LAN und über WireGuard öffnet **Open PLAYER Config** die Box
+über den SERVER in einem neuen Tab. Der Link verwendet denselben SERVER-Namen wie die
+SERVER-Config und einen Pfad wie `/config/1002/`. Von dort geht es
 zur HTTPS-Anmeldung auf Port 8443. Das funktioniert auch bei abgezogenem
 HDMI-Kabel. Der Einrichtungsrechner benötigt das Standortzertifikat einmal
-pro Server. Auf dem Mac den
+pro SERVER. Auf dem Mac den
 [Wartungszugang mit Safari einrichten](../server/FERNWARTUNG.md#open-server-config-over-wireguard).
-Für den manuellen Direktzugriff auf die Player-IP wird die geprüfte
+Für den manuellen Direktzugriff auf die PLAYER-IP wird die geprüfte
 Büro-CA `office-ca.crt` benötigt. Im Webinterface stehen Testbild,
 Ausspielung starten und Seite neu laden zur Verfügung.
 [Apple-Anleitung zum Zertifikatsvertrauen](https://support.apple.com/en-euro/guide/keychain-access/kyca11871/mac)
 
 Während das Webinterface eine Aktion verarbeitet, sind die Formulare kurz gesperrt.
-Die Player-Config prüft bei jedem Schreibzugriff die Player-Sitzung und die
-Herkunft des HTTPS-Formulars. Die Anmeldung an der Server-Config gilt für
-Server-Einstellungen wie Webseitenfreigaben und Live-Datenquellen. Geräteoptionen
-speicherst du in der Player-Config nach der Anmeldung mit der Geräte-PIN.
-Wenn ein Browser dieselbe Anfrage wiederholt, führt der Player die Aktion nur einmal aus.
+Die PLAYER-Config prüft bei jedem Schreibzugriff die PLAYER-Sitzung und die
+Herkunft des HTTPS-Formulars. Die Anmeldung an der SERVER-Config gilt für
+SERVER-Einstellungen wie Webseitenfreigaben und Live-Datenquellen. Geräteoptionen
+speicherst du in der PLAYER-Config nach der Anmeldung mit der Geräte-PIN.
+Wenn ein Browser dieselbe Anfrage wiederholt, führt der PLAYER die Aktion nur einmal aus.
 Nach dem Absenden lädt der Browser die Einstellungen neu. Die Rückmeldung erscheint einmalig.
 Beim Aktualisieren der Browserseite wird das Formular nicht erneut gesendet.
 
@@ -271,7 +271,7 @@ und Bildwiederholrate.
 Die Auswahl basiert auf den Modi, die Android für das aktuelle Display meldet.
 Im Webinterface **Auflösung** und **Bildwiederholrate** auswählen und
 **Übernehmen** drücken. Android kann den gewünschten Modus ablehnen. In diesem
-Fall stellt der Player die vorherige Einstellung wieder her. Über
+Fall stellt der PLAYER die vorherige Einstellung wieder her. Über
 **Automatisch** lässt sich die Ausgabe jederzeit wieder Android überlassen.
 Lokal ist dieselbe Auswahl unter **Wartung → Anzeige** verfügbar, auch auf
 Geräten ohne Geräteverwaltung. Bei nur einem gemeldeten Modus zeigt die App
@@ -283,7 +283,7 @@ angeschlossenen Bildschirm. Das Datenblatt des Monitors kann zusätzliche
 Auflösungen nennen. Unter **Webseite** ist **Seite scrollen erlauben**
 standardmäßig aktiv. Browserzoom bleibt gesperrt.
 
-Die Büro-CA für das Player-Webinterface und die CA der Start-URL können
+Die Büro-CA für das PLAYER-Webinterface und die CA der Start-URL können
 verschieden sein. Für Ausspielungen mit Standort-CA muss Android dieser
 weiterhin vertrauen.
 
@@ -320,7 +320,7 @@ der neuen Freigabe ab. Bei automatisierter Einrichtung den Hash mit
 `--apk-sha256` übergeben. Mit `--verify-only` kann der
 Einstellungslink später ohne Änderung an der Box geprüft werden. Bei
 mehreren registrierten Boxen zusätzlich `--address IP-DER-BOX` angeben. Die SSH-Verbindung zur Registrierung
-verwendet den bereits verifizierten und hinterlegten Server-Hostschlüssel.
+verwendet den bereits verifizierten und hinterlegten SERVER-Hostschlüssel.
 Ein Android Studio oder bereits eingerichtet gewesener Mac ist für den Ablauf
 über ADB nicht erforderlich. Um die Werkzeuge vor dem Anschließen der Box
 zu prüfen, den jeweiligen Starter im Terminal mit `--check-host` ausführen.
@@ -335,7 +335,7 @@ verwalteten App einmal per ADB die Android-Berechtigung für Gerätename und
 Systemrotation. Bei bereits eingerichteten Boxen den Büroassistenten mit
 der neuen APK erneut ausführen, um diese Freigabe zu ergänzen. Zum Branding
 des S89L gehört der petrolfarbene Android-Hintergrund mit fluxo-Logo.
-Der Player erzeugt ihn passend zur aktuellen Hoch- oder Querformatausrichtung.
+Der PLAYER erzeugt ihn passend zur aktuellen Hoch- oder Querformatausrichtung.
 Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
 
 #### Abnahme für den Betrieb nach Stromausfall
@@ -346,22 +346,22 @@ Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
    deaktivieren. Die Bezeichnungen hängen von der Firmware ab.
    [Orbsmart-Anleitung zur Stromwiederkehr und zum App-Autostart](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/)
 2. Die freigegebene Ausspielung am Standortserver aktivieren. Die dazugehörige
-   HTTPS-Start-URL am Player speichern und die zugewiesene Seite am Bildschirm
+   HTTPS-Start-URL am PLAYER speichern und die zugewiesene Seite am Bildschirm
    prüfen. Auf einem verwalteten Gerät darf der Start keine Android-Entsperrung
    erfordern.
 3. WAN trennen, beide Geräte stromlos machen und wieder einschalten. Einmal
-   den SERVER zuerst starten und einmal den Player zuerst. Die zugewiesene
+   den SERVER zuerst starten und einmal den PLAYER zuerst. Die zugewiesene
    Ausspielung muss jeweils ohne Klick oder PIN erscheinen. Prüfen, dass der
    Bildschirm bei Stromwiederkehr ebenfalls selbständig ein Bild zeigt.
-4. Bei laufender Ausspielung das Player-LAN kurz trennen und wieder verbinden.
+4. Bei laufender Ausspielung das PLAYER-LAN kurz trennen und wieder verbinden.
    Die Anzeige muss sich automatisch erholen. Bei unerreichbarer Startseite
    bleibt die Meldung während der automatischen Versuche sichtbar. **Retry playback**
    prüft die Webseitenfreigabe und startet den nächsten Versuch sofort.
-   Erst nach erfolgreichem Laden erscheint die Seite. **Open Player Config** soll sich wieder öffnen lassen.
+   Erst nach erfolgreichem Laden erscheint die Seite. **Open PLAYER Config** soll sich wieder öffnen lassen.
    Die Prüfung mit den Versionen und dem tatsächlichen Standortaufbau festhalten.
 
 Der Büroassistent kann vor der Übergabe die aktive Inhaltsversion, den
-aktuellen Player-Kontakt und die HTTPS-Einstellungen direkt aus dem Player-LAN
+aktuellen PLAYER-Kontakt und die HTTPS-Einstellungen direkt aus dem PLAYER-LAN
 prüfen. Die Bildschirmprobe bleibt Teil der Abnahme. Beispiel mit der zuvor
 verifizierten Standort-CA und abgezogenem WAN:
 
@@ -370,15 +370,15 @@ python3 setup-player.py --handover-check \
   --status-url https://fluxo-1001.local/config/ --site-ca /pfad/fluxo-1001-ca.crt
 ```
 
-Bei der Abfrage das Server-Webpasswort eingeben. Bei mehreren Playern `--address IP-DER-BOX` ergänzen.
+Bei der Abfrage das SERVER-Webpasswort eingeben. Bei mehreren PLAYER `--address IP-DER-BOX` ergänzen.
 
 #### Erster Test am Orbsmart S89L
 
-1. Auf der Statusseite den neuen Player öffnen und über **Testbild anzeigen**
+1. Auf der Statusseite den neuen PLAYER öffnen und über **Testbild anzeigen**
    die Anzeige am Monitor prüfen.
 2. Mit einer Test-ID und einer erreichbaren HTTPS-Testseite einrichten.
    Danach prüfen, ob der Android-Name der ID folgt und dieselbe Geräte-PIN
-   das Webinterface und das lokale Menü öffnet. Dort **Player beenden**
+   das Webinterface und das lokale Menü öffnet. Dort **PLAYER beenden**
    wählen und den Hintergrund auf der Android-Startoberfläche prüfen.
 3. Die Box neu starten. Die Ausspielung muss automatisch wieder anlaufen.
    Bei abgezogenem HDMI-Kabel prüfen, ob das Webinterface erreichbar bleibt.
@@ -407,33 +407,33 @@ scrcpy -s SERIAL --no-audio
 In der Spiegelung am Mac das lokale Setup mit ID, Start-URL und PIN
 abschließen. Nach dem Neustart `adb -s SERIAL shell dumpsys activity activities`
 prüfen. Es muss `mLockTaskModeState=LOCKED` melden und die App muss ohne
-Eingriff gestartet sein. Danach im Player-LAN am fluxo SERVER die
+Eingriff gestartet sein. Danach im PLAYER-LAN am fluxo SERVER die
 Statusseite prüfen und den Test mit abgezogenem HDMI-Kabel wiederholen.
 Den Orbsmart für den späteren Betrieb mit deaktiviertem Debugging
 übergeben. [scrcpy für macOS](https://github.com/Genymobile/scrcpy/blob/master/doc/macos.md)
 
 ### Ausspielung ohne Geräteverwaltung
 
-Die App startet im Vollbild, sobald sie geöffnet wird. Android-Navigation und Deinstallation bleiben verfügbar. Seit Android 10 kann eine gewöhnliche App nach der Boot-Meldung ihre Oberfläche grundsätzlich nur in den vom Betriebssystem erlaubten Fällen in den Vordergrund holen. Auf dem Orbsmart DS Player S89L kann die Firmware laut Hersteller eine ausgewählte App automatisch starten. In den App-Einstellungen der Box dazu fluxo PLAYER für den App-Autostart auswählen. Der Start und die Sperre von Home, App-Übersicht und Schnelleinstellungen sind auf der jeweiligen Firmware separat zu prüfen. [Android-Dokumentation zum Start aus dem Hintergrund](https://developer.android.com/guide/components/activities/secure-bal) · [Orbsmart S89L und App-Autostart](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/)
+Die App startet im Vollbild, sobald sie geöffnet wird. Android-Navigation und Deinstallation bleiben verfügbar. Seit Android 10 kann eine gewöhnliche App nach der Boot-Meldung ihre Oberfläche grundsätzlich nur in den vom Betriebssystem erlaubten Fällen in den Vordergrund holen. Auf dem Orbsmart DS PLAYER S89L kann die Firmware laut Hersteller eine ausgewählte App automatisch starten. In den App-Einstellungen der Box dazu fluxo PLAYER für den App-Autostart auswählen. Der Start und die Sperre von Home, App-Übersicht und Schnelleinstellungen sind auf der jeweiligen Firmware separat zu prüfen. [Android-Dokumentation zum Start aus dem Hintergrund](https://developer.android.com/guide/components/activities/secure-bal) · [Orbsmart S89L und App-Autostart](https://www.orbsmart.de/en/produkte/orbsmart-ds-player/)
 
 ### Unbeaufsichtigter Dauerbetrieb
 
 | Funktion | Verhalten |
 |---|---|
-| Android-Standby und TV-Ambient-Modus | Der Player hält das Display während der Wiedergabe, beim Laden und bei Wiedergabefehlern wach. Im verwalteten Kiosk gilt das auch in den Einstellungen und in Dialogen. |
-| Geräteweite Einstellung am Strom | Als Device Owner aktiviert der Player Androids Wachhalten am Netzteil, USB-Ladegerät, drahtlosen Ladegerät oder Dock. Beim PIN-geschützten Beenden stellt er den vorherigen Android-Wert wieder her. Das PIN-Menü zeigt, ob die geräteweite Einstellung aktiv ist. |
-| Sperrbildschirm und Systemoberfläche | Als Device Owner deaktiviert fluxo PLAYER per Lock Task Home, die App-Übersicht, Uhrzeit und Benachrichtigungsleiste. Die Sperre gilt während Wiedergabe, Ladefehlern und im PIN-Menü. **Player beenden** im PIN-Menü gibt die Android-Oberfläche frei. Für den unbeaufsichtigten Neustart muss das Gerät ohne manuelle Android-Entsperrung bis zur Boot-Meldung kommen. |
+| Android-Standby und TV-Ambient-Modus | Der PLAYER hält das Display während der Wiedergabe, beim Laden und bei Wiedergabefehlern wach. Im verwalteten Kiosk gilt das auch in den Einstellungen und in Dialogen. |
+| Geräteweite Einstellung am Strom | Als Device Owner aktiviert der PLAYER Androids Wachhalten am Netzteil, USB-Ladegerät, drahtlosen Ladegerät oder Dock. Beim PIN-geschützten Beenden stellt er den vorherigen Android-Wert wieder her. Das PIN-Menü zeigt, ob die geräteweite Einstellung aktiv ist. |
+| Sperrbildschirm und Systemoberfläche | Als Device Owner deaktiviert fluxo PLAYER per Lock Task Home, die App-Übersicht, Uhrzeit und Benachrichtigungsleiste. Die Sperre gilt während Wiedergabe, Ladefehlern und im PIN-Menü. **PLAYER beenden** im PIN-Menü gibt die Android-Oberfläche frei. Für den unbeaufsichtigten Neustart muss das Gerät ohne manuelle Android-Entsperrung bis zur Boot-Meldung kommen. |
 | Eingaben in der Wiedergabe | Browserzoom, Verschieben der Ausspielfläche, Vor und Zurück, Neuladen und Mediensteuerung über Hardwaretasten sind gesperrt. Touch, Richtungstasten und OK können die Webseite bedienen. Beim Wischen über Text und langen Drücken auf Bilder oder Links bleiben Auswahl, Ziehen und Kontextmenü in der Wiedergabe gesperrt. Scrollbare Bereiche im Inhalt und von der Webseite gesteuerte Animationen bleiben nutzbar. Langes Zurück öffnet die PIN-Abfrage. |
 | Lautstärke und Power | fluxo PLAYER fängt Lauter, Leiser und Stumm im verwalteten Kiosk bis zur PIN-Freigabe ab, sofern Android die Tasten an die App weitergibt. Lock Task sperrt das Android-Ausschaltmenü. Kurzer Power-Druck, Infrarot und HDMI-CEC können von Firmware oder Bildschirm verarbeitet werden und sind an der Installation zu prüfen. |
-| Wiederanlauf | Als Device Owner kehrt der Player nach Android-Start und APK-Update zur gespeicherten Start-URL zurück. Nach einem vorübergehenden Verbindungsfehler versucht die App die Ausspielung erneut. |
+| Wiederanlauf | Als Device Owner kehrt der PLAYER nach Android-Start und APK-Update zur gespeicherten Start-URL zurück. Nach einem vorübergehenden Verbindungsfehler versucht die App die Ausspielung erneut. |
 | Externer Bildschirm und Stromverlust | Am Zielgerät den Hardware-Autostart nach Stromzufuhr prüfen. Am Display den eigenen Abschalttimer, Energiesparmodus bei fehlendem Signal und gegebenenfalls HDMI-CEC prüfen. Diese Funktionen gehören zur Box-Firmware oder zum Bildschirm. |
 
-Für die Abnahme auf der Zielfirmware von oben und unten ins Bild wischen, Home, App-Übersicht und Zurück im Kiosk prüfen und den PIN-Ausstieg testen. Dazu Standby mit kurzem Android-Bildschirmtimeout und Wiederanlauf nach APK-Update und einem echten Stromausfall prüfen. Die Ausspielung auch mindestens über den längsten am Display eingestellten Inaktivitätszeitraum laufen lassen. Vor dem Entfernen der Geräteverwaltung den Player über das PIN-Menü beenden.
+Für die Abnahme auf der Zielfirmware von oben und unten ins Bild wischen, Home, App-Übersicht und Zurück im Kiosk prüfen und den PIN-Ausstieg testen. Dazu Standby mit kurzem Android-Bildschirmtimeout und Wiederanlauf nach APK-Update und einem echten Stromausfall prüfen. Die Ausspielung auch mindestens über den längsten am Display eingestellten Inaktivitätszeitraum laufen lassen. Vor dem Entfernen der Geräteverwaltung den PLAYER über das PIN-Menü beenden.
 
 [Android-Dokumentation zu Lock Task](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode) · [Display wach halten](https://developer.android.com/develop/background-work/background-tasks/awake/screen-on) · [Geräteweite Android-Einstellungen](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#setGlobalSetting(android.content.ComponentName,java.lang.String,java.lang.String))
 
 ## CMS und Betrieb
 
-Für die lokale Kontaktprüfung meldet der Player ab 0.1.24 seine Geräte-ID an einen unterstützten fluxo SERVER im selben LAN. Die Statusseite des Servers zeigt den Zeitpunkt der letzten Meldung. Voraussetzung sind eine gespeicherte HTTPS-Start-URL und eine auf dem Player vertrauenswürdige Standort-CA. Auf Servern ohne Kontakt-Endpunkt läuft die Ausspielung wie gewohnt.
+Für die lokale Kontaktprüfung meldet der PLAYER ab 0.1.24 seine Geräte-ID an einen unterstützten fluxo SERVER im selben LAN. Die Statusseite des SERVERS zeigt den Zeitpunkt der letzten Meldung. Voraussetzung sind eine gespeicherte HTTPS-Start-URL und eine auf dem PLAYER vertrauenswürdige Standort-CA. Auf SERVER ohne Kontakt-Endpunkt läuft die Ausspielung wie gewohnt.
 
-Der Server meldet eingerichtete Player und ihre laufende CMS-Version. Für die Zuweisung und Auslieferung gilt der [CMS-Ablauf](../server/CMS-AGENT.md). Der [Player-Plan](../.cursor/plans/fluxo-player.plan.md) enthält den Paketabgleich, die Zertifikatsumstellung und die Abnahme auf der Box.
+Der SERVER meldet eingerichtete PLAYER und ihre laufende CMS-Version. Für die Zuweisung und Auslieferung gilt der [CMS-Ablauf](../server/CMS-AGENT.md). Der [PLAYER-Plan](../.cursor/plans/fluxo-player.plan.md) enthält den Paketabgleich, die Zertifikatsumstellung und die Abnahme auf der Box.

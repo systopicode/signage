@@ -183,7 +183,7 @@ def watch():
     channels = [p for p in Path("/sys/bus/iio/devices").glob("iio:device*/in_voltage1_raw")
                 if "saradc" in (p.parent / "name").read_text().lower()]
     if len(channels) != 1:
-        raise ValueError("No unique PLAYER SARADC. Use Player Config.")
+        raise ValueError("No unique PLAYER SARADC. Use PLAYER Config.")
     button = Button()
     while True:
         if button.pressed(int(channels[0].read_text()), time.monotonic()):
@@ -197,7 +197,7 @@ def watch():
 
 def ask_pin():
     while True:
-        pin = getpass.getpass("Player-PIN für Player Config (6 bis 10 Ziffern)  ")
+        pin = getpass.getpass("PLAYER-PIN für PLAYER Config (6 bis 10 Ziffern)  ")
         if not re.fullmatch("[0-9]{6,10}", pin):
             print("Bitte 6 bis 10 Ziffern eingeben.")
         elif pin == getpass.getpass("PIN wiederholen  "):
@@ -208,7 +208,7 @@ def ask_pin():
 
 def pin_record(pin, salt=None):
     if not re.fullmatch(b"[0-9]{6,10}", pin):
-        raise ValueError("Invalid Player PIN.")
+        raise ValueError("Invalid PLAYER PIN.")
     salt = salt or secrets.token_bytes(16)
     return salt.hex() + ":" + hashlib.pbkdf2_hmac("sha256", pin, salt, 600000).hex()
 
@@ -240,16 +240,16 @@ def enroll_web():
 def load_pin():
     # Earlier installations can enroll once via the authenticated SSH terminal.
     if not PIN_FILE.exists() and sys.stdin.isatty():
-        print("Erste Player-PIN für dieses Gerät festlegen und in Passbolt sichern.")
+        print("Erste PLAYER-PIN für dieses Gerät festlegen und in Passbolt sichern.")
         record = pin_record(ask_pin().encode())
         with PIN_FILE.open("x") as stream:
             stream.write(record)
     info = PIN_FILE.lstat()
     if not PIN_FILE.is_file() or PIN_FILE.is_symlink() or info.st_uid or info.st_mode & 0o077:
-        raise ValueError("Check Player PIN file permissions.")
+        raise ValueError("Check PLAYER PIN file permissions.")
     record = PIN_FILE.read_text()
     if not re.fullmatch("[0-9a-f]{32}:[0-9a-f]{64}", record):
-        raise ValueError("Invalid Player PIN record.")
+        raise ValueError("Invalid PLAYER PIN record.")
     return record
 
 
@@ -356,7 +356,7 @@ class Config(BaseHTTPRequestHandler):
                 auth.retry_at = time.monotonic() + 60
                 auth.failures = 0
                 return self.reply(429, "Too many attempts. Wait one minute.")
-            return self.reply(403, "Incorrect Player PIN.")
+            return self.reply(403, "Incorrect PLAYER PIN.")
         try:
             data = config_status()
             if server.player:
@@ -400,7 +400,7 @@ class Config(BaseHTTPRequestHandler):
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
                 or not secrets.compare_digest(self.headers.get("Authorization", "").encode(),
                                               ("Bearer " + expected).encode())):
-            return self.reply(403, "Open Player Config from the setup assistant.")
+            return self.reply(403, "Open PLAYER Config from the setup assistant.")
         length = self.headers.get("Content-Length", "")
         if (not re.fullmatch("[1-9][0-9]{0,3}", length) or int(length) > LIMIT
                 or self.headers.get("Transfer-Encoding") or self.headers.get_content_type() != "application/octet-stream"):
@@ -427,7 +427,7 @@ class Config(BaseHTTPRequestHandler):
             return self.reply(403, "Sign in for maintenance first.")
         if self.path not in ("/certificate","/cursor"):
             if not self.server.player:
-                return self.reply(503, "Start the player first.")
+                return self.reply(503, "Start the PLAYER first.")
             try:
                 result = self.server.player.action(self.server, self.path, data)
                 if not admin and isinstance(result, dict):
@@ -440,7 +440,7 @@ class Config(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self.reply(400,str(exc) or "Invalid setting.")
             except (OSError, KeyError, subprocess.SubprocessError):
-                return self.reply(503,"Could not apply the change. Check the player.")
+                return self.reply(503,"Could not apply the change. Check the PLAYER.")
         if self.path == "/cursor":
             if data not in (b"0", b"1"):
                 return self.reply(400, "Invalid pointer setting.")
@@ -451,7 +451,7 @@ class Config(BaseHTTPRequestHandler):
                     if not visible and os.environ.get("WAYLAND_DISPLAY"):
                         cursor(b"!")
             except (OSError, ValueError):
-                return self.reply(503, "Reconnect when the player is running.")
+                return self.reply(503, "Reconnect when the PLAYER is running.")
             return self.reply(200, json.dumps(visible), "application/json")
         if not SITE.exists():
             return self.reply(409, "Confirm the SERVER in setup step 5 first.")
@@ -471,17 +471,17 @@ def web():
             with bridge.makefile("rb") as stream:
                 link = stream.readline(160).decode().strip()
                 if not re.fullmatch(r"http://127[.]0[.]0[.]1:18765/#[a-zA-Z0-9_-]{43}",link):
-                    raise SystemExit("Close the previous Player Config session first.")
-                print("Player Config · 10 min · "+link, flush=True)
+                    raise SystemExit("Close the previous PLAYER Config session first.")
+                print("PLAYER Config · 10 min · "+link, flush=True)
                 stream.read(1)
         return
     if (ASSETS/"controller.py").exists():
-        raise SystemExit("Player Config is starting. Check playback and retry.")
+        raise SystemExit("PLAYER Config is starting. Check playback and retry.")
     record = sys.stdin.read(98)
     if not re.fullmatch("[0-9a-f]{32}:[0-9a-f]{64}", record):
-        raise ValueError("Invalid Player PIN record.")
+        raise ValueError("Invalid PLAYER PIN record.")
     with ConfigServer(PORT, record) as server:
-        print(f"Player Config · 10 min · http://127.0.0.1:{PORT}/#{server.token}", flush=True)
+        print(f"PLAYER Config · 10 min · http://127.0.0.1:{PORT}/#{server.token}", flush=True)
         while time.monotonic() < server.deadline:
             server.handle_request()
 
@@ -493,7 +493,7 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["import"] and os.geteuid() != 0:
         print(install(sys.stdin.buffer.read(LIMIT+1)), flush=True)
     elif sys.argv[1:] == ["check"]:
-        load_pin() if PIN_FILE.exists() else print("Player-PIN beim ersten Aufruf von Menü 6 festlegen.")
+        load_pin() if PIN_FILE.exists() else print("PLAYER-PIN beim ersten Aufruf von Menü 6 festlegen.")
     elif sys.argv[1:] == ["enroll-web"] and os.geteuid() == 0:
         enroll_web()
     elif sys.argv[1:] == ["enroll"] and os.geteuid() == 0:

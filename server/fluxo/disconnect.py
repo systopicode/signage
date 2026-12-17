@@ -46,7 +46,7 @@ def disconnect(request):
     with cms.pairing_lock():
         status = cms.connection_status()
         if not status["connected"] or request != {"operation": "disconnect", "connection": status["connection"]}:
-            raise cms.PairingError("Connection changed. Reload Server Config.")
+            raise cms.PairingError("Connection changed. Reload SERVER Config.")
         if host.CMS_CONFIG.exists() and host.CMS_PAIRED_CONFIG.exists():
             raise cms.PairingError("Two CMS configurations found. Contact service.")
         watcher = host.CMS_PAIR_UNITS[2]

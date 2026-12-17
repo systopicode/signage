@@ -64,10 +64,10 @@
     && /^v[0-9]+\//.test(url.pathname.slice(base.pathname.length)) && url.pathname.endsWith(name);
   const again = attempt => {
     if (!onServer) {
-      notice('No content', 'This server has no active version yet.');
+      notice('No content', 'This SERVER has no active version yet.');
       return;
     }
-    notice('Waiting for content', 'The player will try again automatically.');
+    notice('Waiting for content', 'The PLAYER will try again automatically.');
     setTimeout(() => load(attempt + 1), Math.min(30000, 1000 * 2 ** attempt));
   };
   const load = async (attempt = 0) => {
@@ -96,7 +96,7 @@
       document.head.append(script);
     } catch (error) {
       if (pending) again(attempt);
-      else notice('No content', 'This server has no active version yet.');
+      else notice('No content', 'This SERVER has no active version yet.');
     }
   };
   load();

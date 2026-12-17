@@ -38,7 +38,7 @@ $panel = new class {
 $panel->devices = new Devices;
 $versions = new Versions;
 $views['empty'] = $panel->render($versions);
-verify(str_contains($views['empty'], 'No servers') && !str_contains($views['empty'], 'dashFigures'), 'empty dashboard');
+verify(str_contains($views['empty'], 'No SERVERS') && !str_contains($views['empty'], 'dashFigures'), 'empty dashboard');
 $server = Server::withId(1);
 $server->name = 'Foyer & Café';
 $server->lastSeen = new DateTimeImmutable;
@@ -64,7 +64,7 @@ $server->report = new Text('{"active":3,"integrity":"changed"}');
 $clean = $players[2]->report;
 $players[2]->report = new Text('{"online":true,"version":3,"url":"/island/","integrity":"changed"}');
 $alert = $panel->render($versions);
-verify(str_contains($alert, 'Server software change detected') && str_contains($alert, 'Player software change detected'), 'integrity alerts');
+verify(str_contains($alert, 'SERVER software change detected') && str_contains($alert, 'PLAYER software change detected'), 'integrity alerts');
 $server->report = $original;
 $players[2]->report = $clean;
 $players[2]->report = new Text('{"online":true,"version":3,"url":"/island/","temperatureC":82,"overview":{"memory":"100 / 1000 MiB"}}');

@@ -54,7 +54,7 @@ final class Pairing
             }
             $previous = self::read($path);
             if (($previous['used'] ?? false) && ($previous['until'] ?? 0) > time()) {
-                throw new RuntimeException('The link was already used. Wait for the server to check in before trying again.');
+                throw new RuntimeException('The link was already used. Wait for the SERVER to check in before trying again.');
             }
             $secret = bin2hex(random_bytes(24));
             $digits = sprintf('%012d', random_int(0, 999999999999));
@@ -144,7 +144,7 @@ final class Pairing
         $token = self::requests($server->reported['pairRequests'] ?? null)[$device] ?? null;
         if (!$server->contentOnly || !$token || !preg_match('~^[0-9]{8}$~D', $code)
             || !$server->lastSeen || time() - $server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS) {
-            throw new RuntimeException('Request a new code in Player Config.');
+            throw new RuntimeException('Request a new code in PLAYER Config.');
         }
         $dir = self::directory() . '/players/' . (int) $server->id;
         Files::exclusively($dir, static function () use ($dir, $device, $token, $code): void {

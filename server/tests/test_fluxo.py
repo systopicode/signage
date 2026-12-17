@@ -68,7 +68,7 @@ class ConfigTest(unittest.TestCase):
     def test_device_page_escapes_labels_and_shows_identity(self):
         template = Path(__file__).resolve().parents[1] / "status.html"
         page = host.device_page_html(replace(SITE, label='Foyer <script>'), template)
-        self.assertIn("<h1>Server Config</h1>", page)
+        self.assertIn("<h1>SERVER Config</h1>", page)
         self.assertIn("Foyer &lt;script&gt;", page)
         self.assertIn("Device ID · fluxo-5873", page)
         self.assertIn("led-wand-foyer.local", page)
@@ -671,10 +671,10 @@ class PasswordTest(unittest.TestCase):
         message = output.getvalue()
         self.assertTrue(message.startswith(f"\n{access.LOGO}\n"))
         self.assertLess(message.index("Geräteübergabe"), message.index("fluxo-5873-ca.crt"))
-        self.assertLess(message.index("Server Config password: 123456789012"),
+        self.assertLess(message.index("SERVER Config password: 123456789012"),
                         message.index("PENDING Debian package changes."))
         system.config_password.assert_called_once_with()
-        self.assertIn("The Server Config sign-in also authorizes changes to internet access.", message)
+        self.assertIn("The SERVER Config sign-in also authorizes changes to internet access.", message)
         self.assertIn("The button never formats the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 
@@ -758,7 +758,7 @@ class PasswordTest(unittest.TestCase):
               mock.patch.object(host, "wan_setup_open", return_value=False)):
             cli.handover(None)
         summary = output.getvalue()
-        self.assertIn("Server Config: https://led-wand-foyer.local/config/", summary)
+        self.assertIn("SERVER Config: https://led-wand-foyer.local/config/", summary)
         self.assertIn("Device VPN IP: 10.213.67.2", summary)
         self.assertIn("SSH account: fluxo-5873", summary)
         self.assertNotIn("peer-public-key", summary)
@@ -861,7 +861,7 @@ class PublishTest(unittest.TestCase):
             structure["players"]["fixture"]["url"] = "/fehlend/"
             (source / "structure.json").write_text(json.dumps(structure))
             write_manifest()
-            with self.assertRaisesRegex(ValueError, "Player mapping"):
+            with self.assertRaisesRegex(ValueError, "PLAYER mapping"):
                 publish(content, source, "paket-24-v2")
             for key, value, message in (
                 ("start", "/fehlend/", "start page"),

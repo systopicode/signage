@@ -281,7 +281,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.21"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.22"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -429,7 +429,7 @@ function systemctl {
         (dropin.parent/"fluxo-r1-preview.timer").write_text("[Timer]\nOnBootSec=15s\n")
         result=self.simulate("update",PREVIOUS="1")
         self.assertNotEqual(result.returncode,0)
-        self.assertIn("Player Config",result.stderr)
+        self.assertIn("PLAYER Config",result.stderr)
         self.assertIn("enable --now fluxo-r1-preview.timer",self.log.read_text(),result.stderr)
         self.assertFalse((dropin.parent/"fluxo-r1.service.d/emmc.conf").exists())
         self.assertEqual((self.root/"etc/fluxo-r1-pin").read_text(),"fixture")
@@ -638,13 +638,13 @@ function dpkg-deb {
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.21';;
+        Version) echo '0.1.22';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.21'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.22'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {

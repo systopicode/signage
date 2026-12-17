@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxo Server and Player Config
+Description=fluxo SERVER and PLAYER Config
 After=fluxo-status.service fluxo-lan.service
 Wants=fluxo-lan.service
 Wants=fluxo-internet.socket fluxo-enroll.socket

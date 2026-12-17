@@ -17,7 +17,7 @@ internal object Integrity {
     fun start(context: Context) {
         if (started) return
         started = true
-        thread(name = "Player integrity", isDaemon = true) {
+        thread(name = "PLAYER integrity", isDaemon = true) {
             state = try { inspect(context) } catch (_: Exception) { "unverified" }
         }
     }

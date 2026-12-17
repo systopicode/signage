@@ -27,7 +27,7 @@ use Systopic\Signage\Gui\ServerState;
                 <p class="pageScreenNotice"><?= Publication::NOTICE ?></p>
                 <button type="button" class="sideAction" data-cms-action <?= Publication::buttonAction($server, 'sidebar/publishSignage') ?>
                     data-server_id="<?= (int) $serverId ?>" data-node_id="<?= $node ?>">
-                    <i class="cmsIcon cmsIcon-paper-plane"></i>Publish all on this server
+                    <i class="cmsIcon cmsIcon-paper-plane"></i>Publish all on this SERVER
                 </button>
             <?php } ?>
         </section>

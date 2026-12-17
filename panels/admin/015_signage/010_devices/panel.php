@@ -148,7 +148,7 @@ class Panel extends CmsPanel
     /** @return array<string, string> event filter choices for the selected server */
     public function eventDevices(Server $server): array
     {
-        $devices = ['server' => 'Server only'];
+        $devices = ['server' => 'SERVER only'];
         foreach ($this->devices->playersOf($server) as $player) {
             $devices['p' . (int) $player->id] = (string) $player->name;
         }
@@ -276,7 +276,7 @@ class Panel extends CmsPanel
             $total = count($assigned);
             $playing = count(array_filter($assigned, static fn($p) => Intake::confirms($p, $active)));
             $waiting = count(array_filter($assigned, $updating));
-            $page = ['file', 'CMS', $total.' of '.count($this->devices->playersOf($server)).' players assigned',
+            $page = ['file', 'CMS', $total.' of '.count($this->devices->playersOf($server)).' PLAYERS assigned',
                 'All assigned pages in one version', $total ? 'done' : 'idle'];
             $screen = ['monitor-play', 'PLAYER playback', "$playing of $total confirmed",
                 $waiting ? "$waiting updating to v$active" : ($active ? "On v$active" : 'No confirmed playback'),

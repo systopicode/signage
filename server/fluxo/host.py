@@ -131,7 +131,7 @@ def out(*command, input_text=None):
 def cms_pairing_units():
     return {
         SYSTEMD / CMS_PAIR_UNITS[3]: """[Unit]
-Description=Fluxo CMS disconnection socket
+Description=fluxo CMS disconnection socket
 
 [Socket]
 ListenStream=/run/fluxo-disconnect.sock
@@ -162,7 +162,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 ReadWritePaths=/etc/fluxo-server /var/lib/fluxo-cms/connection
 """,
         SYSTEMD / CMS_PAIR_UNITS[0]: """[Unit]
-Description=Fluxo CMS pairing socket
+Description=fluxo CMS pairing socket
 
 [Socket]
 ListenStream=/run/fluxo-cms-pair.sock
@@ -176,7 +176,7 @@ RemoveOnStop=yes
 WantedBy=sockets.target
 """,
         SYSTEMD / CMS_PAIR_UNITS[1]: """[Unit]
-Description=Fluxo CMS pairing request
+Description=fluxo CMS pairing request
 
 [Service]
 Type=exec
@@ -196,7 +196,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 ReadWritePaths=/var/lib/fluxo-cms/connection
 """,
         SYSTEMD / CMS_PAIR_UNITS[2]: """[Unit]
-Description=Start Fluxo CMS delivery once paired
+Description=Start fluxo CMS delivery once paired
 
 [Path]
 PathExists=/var/lib/fluxo-cms/connection/agent.json
@@ -226,7 +226,7 @@ def service_active(unit):
 def load_site():
     path = CONFIG / "site.json"
     if not path.is_file():
-        raise ValueError("The server is not configured. Run sudo fluxo-server install.")
+        raise ValueError("The SERVER is not configured. Run sudo fluxo-server install.")
     return Site(**json.loads(path.read_text())).verify()
 
 
@@ -376,7 +376,7 @@ def verify_network(site, previous):
     if site.wan not in ports or site.lan not in ports:
         raise ValueError(f"WAN and LAN must use existing Ethernet interfaces: {', '.join(ports)}.")
     if previous and (previous.lan, previous.wan, previous.lan_address) != (site.lan, site.wan, site.lan_address):
-        raise ValueError("Setup cannot change the WAN or LAN interface or LAN IP on a configured server.")
+        raise ValueError("Setup cannot change the WAN or LAN interface or LAN IP on a configured SERVER.")
     for route in routes():
         dest = route.get("dst", "default")
         if route.get("dev") != site.lan and dest != "default":
@@ -442,13 +442,13 @@ def config_password(create=False, *, replace=None):
     path = CONFIG / "config-pin"
     if replace is not None:
         if not valid_config_password(replace):
-            raise ValueError("Invalid Server Config password.")
+            raise ValueError("Invalid SERVER Config password.")
         atomic_write(path, replace + "\n")
     if create and not path.exists():
         atomic_write(path, secrets.token_urlsafe(18) + "\n")
     credential = path.read_text().removesuffix("\n")
     if not valid_config_password(credential):
-        raise ValueError("Invalid Server Config password.")
+        raise ValueError("Invalid SERVER Config password.")
     return credential
 
 
@@ -983,7 +983,7 @@ def validate_caddy(site, stage, *, relay_secret=None):
             ):
                 continue
             print(line, file=sys.stderr)
-    print("HTTPS configuration validated for Player access.", flush=True)
+    print("HTTPS configuration validated for PLAYER access.", flush=True)
 
 
 def ensure_private_key():
@@ -1018,7 +1018,7 @@ def persist_vpn(site, private_key):
 def vpn_https_units(site, socket=VPN_HTTPS_SOCKET, port=443):
     return {
         socket: f"""[Unit]
-Description=Fluxo HTTPS over WireGuard
+Description=fluxo HTTPS over WireGuard
 {VPN_SOCKET_BOOT}Requires=wg-quick@fluxo.service fluxo-firewall.service
 After=wg-quick@fluxo.service fluxo-firewall.service
 PartOf=wg-quick@fluxo.service
@@ -1031,7 +1031,7 @@ BindToDevice=fluxo
 WantedBy=multi-user.target
 """,
         socket.with_suffix(".service"): f"""[Unit]
-Description=Proxy Fluxo HTTPS to the local web service
+Description=Proxy fluxo HTTPS to the local web service
 Requires=fluxo-web.service
 After=fluxo-web.service
 
@@ -1066,7 +1066,7 @@ def settings_access_files(site):
     files = {
         SYSTEMD / SETTINGS_FIREWALL: firewall,
         SYSTEMD / "fluxo-enroll.socket": """[Unit]
-Description=Local Fluxo player confirmation
+Description=Local fluxo PLAYER confirmation
 PartOf=fluxo-player-settings.service
 [Socket]
 ListenStream=/run/fluxo-enroll.sock
@@ -1077,7 +1077,7 @@ MaxConnections=4
 RemoveOnStop=yes
 """,
         SYSTEMD / "fluxo-enroll@.service": """[Unit]
-Description=Verify a single player connection
+Description=Verify a single PLAYER connection
 [Service]
 WorkingDirectory=/usr/local/lib/fluxo-server
 ExecStart=/usr/bin/python3 -BEs -m fluxo.enrollment
@@ -1102,7 +1102,7 @@ RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET
 UMask=0077
 """,
         SYSTEMD / INTERNET_UNITS[0]: """[Unit]
-Description=Local Fluxo device internet permissions
+Description=Local fluxo device internet permissions
 PartOf=fluxo-player-settings.service
 
 [Socket]

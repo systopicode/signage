@@ -262,7 +262,7 @@ final class Client
         }
         if ($differing !== []) {
             $notes[] = 'Layers whose html differs with the page shown (' . count($differing) . '): ' . implode('; ', array_slice($differing, 0, 5))
-                . (count($differing) > 5 ? '; …' : '') . '. The player shows the kept one on every page.';
+                . (count($differing) > 5 ? '; …' : '') . '. The PLAYER shows the kept one on every page.';
         }
 
         // 2. per page: the client data and the tree as references

@@ -110,7 +110,7 @@ try {
     await p.addScriptTag({path:'../system/public/js/core/server/server.js'});
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
     await p.evaluate(()=>{sys.core.server.showBusy=()=>window.busy++;window.tick()});
-    const preview=p.getByRole('link',{name:'Preview'}),publish=p.getByRole('button',{name:'Publish all on this server'});
+    const preview=p.getByRole('link',{name:'Preview'}),publish=p.getByRole('button',{name:'Publish all on this SERVER',exact:true});
     assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
     await p.context().route('https://fixture.invalid/preview/**',r=>r.fulfill({contentType:'text/html',body:'Preview fixture'}));
     const [tab]=await Promise.all([p.waitForEvent('popup'),preview.click()]);

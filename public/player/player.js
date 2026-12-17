@@ -88,7 +88,7 @@
         script.src = '/_debug/sysdebug.js';
         script.onload = () => resolve(typeof window.p === 'function');
         script.onerror = () => {
-            console.warn('signage: no debug tool at /_debug/ (only the DEV server has one)');
+            console.warn('signage: no debug tool at /_debug/ (only the DEV SERVER has one)');
             resolve(false);
         };
         document.head.append(script);
@@ -223,7 +223,7 @@
         if (target.origin !== location.origin) return 'other host';
         const path = target.pathname.endsWith('/') ? target.pathname : target.pathname + '/';
         const node = state.structure.urls[path];
-        if (node !== undefined) return allowed(node) ? 'page ' + node : 'blocked: page ' + node + ' is not for this player';
+        if (node !== undefined) return allowed(node) ? 'page ' + node : 'blocked: page ' + node + ' is not for this PLAYER';
         return outsidePage(href) ? 'blocked: not in the version' : 'file';
     }
 
@@ -462,7 +462,7 @@
     async function serve(method, href) {
         if (method !== 'get') {
             // an action or a form: nobody is there to carry it out. An empty answer, and a word in the debug tool.
-            say('signage: ' + method.toUpperCase() + ' ' + href + ' has no answer on a signage server');
+            say('signage: ' + method.toUpperCase() + ' ' + href + ' has no answer on a signage SERVER');
             return [200, '[]'];
         }
         const raw = String(href).replace(/^https?:\/\/[^/]+/, '');
@@ -550,7 +550,7 @@
             send(body) {
                 if (!this.#local) return super.send(body);
                 serve(this.#local.method, this.#local.href).catch(error => {
-                    say('signage: the local server failed', String(error));
+                    say('signage: the local SERVER failed', String(error));
                     return [500, ''];
                 }).then(([status, text]) => {
                     this.#status = status;
@@ -656,9 +656,9 @@
             state.player = Object.prototype.hasOwnProperty.call(players, key) ? players[key] : null;
             if (!state.player) {
                 if (/^fx-[0-9a-f]{28}$/.test(key)) {
-                    notice('Waiting for a page', 'In Signage, add this player, choose a page and publish it.');
+                    notice('Waiting for a page', 'In Signage, add this PLAYER, choose a page and publish it.');
                 } else {
-                    notice(key, 'Unknown player: assign this key in the CMS.');
+                    notice(key, 'Unknown PLAYER: assign this key in the CMS.');
                 }
                 return;
             }
@@ -676,7 +676,7 @@
             url = node !== undefined && allowed(node) ? wanted : url || state.structure.start;
         }
         if (!url) {
-            notice(state.player?.name || 'Player', 'No page assigned. Choose a page and publish it in Signage.');
+            notice(state.player?.name || 'PLAYER', 'No page assigned. Choose a page and publish it in Signage.');
             return;
         }
         if (clientMode()) {
@@ -694,10 +694,10 @@
         } catch (error) {
             say('signage: no content' + (attempt ? ' (attempt ' + (attempt + 1) + ')' : ''), String(error), current);
             if (root !== '/' || !(error instanceof ContentPending)) {
-                notice('Content unavailable', 'This server did not return a usable content version.');
+                notice('Content unavailable', 'This SERVER did not return a usable content version.');
                 return;
             }
-            notice('Waiting for content', 'The player will try again automatically.');
+            notice('Waiting for content', 'The PLAYER will try again automatically.');
             if (client.on) {
                 // the client of the website has begun to load: it starts once per document. A new
                 // document then, and the number of tries with it.
@@ -900,7 +900,7 @@
         const text = 'margin:0;padding:0;background:none;color:#fff;font-family:system-ui,sans-serif;line-height:1.2;';
         const name = document.createElement('div');
         name.style.cssText = text + 'font-size:7vmin;font-weight:700;';
-        name.textContent = state.player?.name || 'Unknown player';
+        name.textContent = state.player?.name || 'Unknown PLAYER';
         const line = document.createElement('div');
         line.style.cssText = text + 'font-size:3vmin;font-weight:400;opacity:.85;';
         line.textContent = key + (state.url ? '  ·  ' + state.url : '');

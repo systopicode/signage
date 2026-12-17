@@ -92,17 +92,17 @@ final class Maintenance
         $grant = self::target($player);
         if (in_array($action, ['scrollOn', 'scrollOff', 'reload', 'play', 'label'], true)
             && ($player->reported['playback_controls'] ?? false) !== true) {
-            throw new RuntimeException('This Player has not reported playback controls.');
+            throw new RuntimeException('This PLAYER has not reported playback controls.');
         }
         if ($action === 'label') {
             $name = trim((string) $player->name);
             if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\p{C}\p{Zl}\p{Zp}]/u', $name)) {
-                throw new RuntimeException('Use a saved player name with up to 80 printable characters.');
+                throw new RuntimeException('Use a saved PLAYER name with up to 80 printable characters.');
             }
             $parameters = ['name' => $name];
         }
         if ($server === null || $grant === null || !in_array($action, self::ACTIONS, true)) {
-            throw new RuntimeException('Open maintenance for this Player in Server Config first.');
+            throw new RuntimeException('Open maintenance for this PLAYER in SERVER Config first.');
         }
         $dir = self::directory($server);
         return Files::exclusively($dir, static function () use ($dir, $server, $player, $grant, $actor, $action, $parameters): string {
@@ -113,7 +113,7 @@ final class Maintenance
             }
             $existing = self::read($dir);
             if (($existing['state'] ?? null) === 'pending' && $existing['expires'] > $now) {
-                throw new RuntimeException('This server already has a maintenance request in progress.');
+                throw new RuntimeException('This SERVER already has a maintenance request in progress.');
             }
             $id = bin2hex(random_bytes(16));
             $expires = min($now + self::ORDER_SECONDS, $grant['until']);
@@ -125,7 +125,7 @@ final class Maintenance
                 ? ($reported['preferred_display_mode'] ?? 'auto') : null;
             if (isset($grant['routine']) && !\Systopic\System\Auth\ApprovalPolicy::routineOrder(
                 json_decode($payload, true, 8, JSON_THROW_ON_ERROR), $currentMode)) {
-                throw new RuntimeException('Open extended maintenance for this PLAYER in Server Config first.');
+                throw new RuntimeException('Open extended maintenance for this PLAYER in SERVER Config first.');
             }
             Approval::submit($payload, $currentMode);
             self::save($dir, ['id' => $id, 'player' => (int) $player->id, 'actor' => $actor, 'action' => $action,

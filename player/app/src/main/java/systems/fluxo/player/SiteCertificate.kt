@@ -75,7 +75,7 @@ internal class SiteCertificate(private val context: Context, private val profile
         if (!runCatching { probe(ca) }.getOrDefault(false)) return "Could not verify the configured SERVER over HTTPS."
         val manager = context.getSystemService(DevicePolicyManager::class.java)
             ?: return "Device management is unavailable."
-        if (!manager.isDeviceOwnerApp(context.packageName)) return "Managed Player required."
+        if (!manager.isDeviceOwnerApp(context.packageName)) return "Managed PLAYER required."
         val admin = ComponentName(context, FluxoDeviceAdmin::class.java)
         val server = StartAddress.parse("https://$host/") ?: return "Check the site address."
         if (Thread.currentThread().isInterrupted || PlayerOfficeProfile.read(context)?.caHash != profile.caHash)
@@ -136,7 +136,7 @@ internal class SiteCertificate(private val context: Context, private val profile
     }
 
     private fun usb(): String? {
-        if (Build.VERSION.SDK_INT < 30) return "Use the certificate upload in Player Config."
+        if (Build.VERSION.SDK_INT < 30) return "Use the certificate upload in PLAYER Config."
         val usb = context.getSystemService(UsbManager::class.java) ?: return null
         val storage = usb.deviceList.values.filter { device ->
             device.deviceClass == UsbConstants.USB_CLASS_MASS_STORAGE ||

@@ -21,8 +21,8 @@ android {
         buildConfigField("String", "APPROVAL_KEY", "\"$approvalKey\"")
         minSdk = 28
         targetSdk = 36
-        versionCode = 83
-        versionName = "0.1.82"
+        versionCode = 84
+        versionName = "0.1.83"
         resValue("string", "configured_site_host", providers.gradleProperty("fluxoSiteHost").orElse("").get())
     }
 
@@ -62,7 +62,7 @@ if (siteCa.isPresent) {
     val hostname = siteHost.get().lowercase()
     val dnsName = Regex("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
     if (hostname.length > 253 || !dnsName.matches(hostname)) {
-        throw GradleException("fluxoSiteHost must be the exact DNS name used in the Player URL.")
+        throw GradleException("fluxoSiteHost must be the exact DNS name used in the PLAYER URL.")
     }
     val certificateFile = file(siteCa.get())
     val generated = layout.buildDirectory.dir("generated/fluxo-site-ca/release-res")

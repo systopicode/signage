@@ -63,7 +63,7 @@ internal class PlayerWeb(
             object : TempFileManager {
                 override fun clear() = Unit
                 override fun createTempFile(filenameHint: String?): TempFile =
-                    throw IOException("The Player Config accepts forms in memory only.")
+                    throw IOException("The PLAYER Config accepts forms in memory only.")
             }
         }
         setAsyncRunner(object : AsyncRunner {
@@ -214,7 +214,7 @@ internal class PlayerWeb(
             when {
                 !adminSession && path !in setOf("/play", "/reload", "/demo", "/certificate", "/playback-scroll") -> "Sign in with the admin password."
                 fields["_submission"] !in formTokens -> "This form was already submitted or has expired."
-                actionInProgress -> "The Player is applying another change. Try again."
+                actionInProgress -> "The PLAYER is applying another change. Try again."
                 else -> {
                     formTokens.remove(fields["_submission"])
                     actionInProgress = true
@@ -232,7 +232,7 @@ internal class PlayerWeb(
             }
             return synchronized(this) {
                 if (!authenticated(cookies)) redirect("Sign in again.")
-                else if (code == null) redirect("Check the server certificate, connection and registration.", cookies)
+                else if (code == null) redirect("Check the SERVER certificate, connection and registration.", cookies)
                 else {
                     showCode(requireNotNull(device), code)
                     redirect("Read the code on the PLAYER display.", cookies, "good")
@@ -255,17 +255,17 @@ internal class PlayerWeb(
             val error = result.get(28, TimeUnit.SECONDS)
             val message = when {
                 authenticated(cookies) -> "Applied."
-                settings.startAddress == null && profile.server != null -> "Player saved. Add it and choose a page in the CMS. Use the device PIN to open Config again."
+                settings.startAddress == null && profile.server != null -> "PLAYER saved. Add it and choose a page in the CMS. Use the device PIN to open Config again."
                 else -> "Saved. Sign in with the device PIN."
             }
             redirect(error ?: message, cookies, style = if (error == null) "good" else "error")
         } catch (_: java.util.concurrent.ExecutionException) {
             redirect("Could not finish the action.", cookies)
         } catch (_: TimeoutException) {
-            redirect("The Player did not respond. Check its status.", cookies)
+            redirect("The PLAYER did not respond. Check its status.", cookies)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            reply(Response.Status.SERVICE_UNAVAILABLE, "Player unreachable.")
+            reply(Response.Status.SERVICE_UNAVAILABLE, "PLAYER unreachable.")
         }
     }
 
@@ -275,7 +275,7 @@ internal class PlayerWeb(
             if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
             if (!adminSession) return reply(Response.Status.FORBIDDEN, "Sign in with the admin password.")
             if (token !in formTokens) return reply(Response.Status.FORBIDDEN, "Reload Config and try again.")
-            if (actionInProgress) return reply(Response.Status.CONFLICT, "The Player is busy. Try again.")
+            if (actionInProgress) return reply(Response.Status.CONFLICT, "The PLAYER is busy. Try again.")
             actionInProgress = true
         }
         val frame = try {
@@ -306,7 +306,7 @@ internal class PlayerWeb(
 
     private fun siteAction(ticket: String): Response {
         synchronized(this) {
-            if (siteRequestInProgress || actionInProgress) return reply(Response.Status.CONFLICT, "The Player is busy.")
+            if (siteRequestInProgress || actionInProgress) return reply(Response.Status.CONFLICT, "The PLAYER is busy.")
             siteRequestInProgress = true
         }
         return try {
@@ -449,12 +449,12 @@ internal class PlayerWeb(
                 <label>Web admin password<input name="admin" type="password" minlength="16" maxlength="96" required autocomplete="new-password"></label>
                 <label>Confirm web admin password<input name="repeatAdmin" type="password" minlength="16" maxlength="96" required autocomplete="new-password"></label>
                 <p>Save a unique password in Passbolt. Use 16 to 96 printable ASCII characters without spaces.</p>""" else ""}
-              <button class="primary">${if (managedSetup) "Save player" else if (current == null) "Save and start" else "Save"}</button>
-              ${if (managedSetup) "<p>Choose the page for this player in the CMS.</p>$startSetting" else ""}
+              <button class="primary">${if (managedSetup) "Save PLAYER" else if (current == null) "Save and start" else "Save"}</button>
+              ${if (managedSetup) "<p>Choose the page for this PLAYER in the CMS.</p>$startSetting" else ""}
             </form>
         """
         val content = if (!authenticated) """
-            <h1>Sign in to Player</h1>
+            <h1>Sign in to PLAYER</h1>
             $feedback
             <form method="post" action="./login">
               $token
@@ -465,7 +465,7 @@ internal class PlayerWeb(
             </form>
         """ else """
             <div class="config-heading">
-              <div><h1>${if (current == null) "Set up Player" else "Player Config"}</h1>
+              <div><h1>${if (current == null) "Set up PLAYER" else "PLAYER Config"}</h1>
               ${if (current == null) "" else """<p class="device-identity"><strong>${escape(settings.label)}</strong> <span>Device ID · $prefix${escape(current)}</span></p>"""}
               </div>
               <form method="post" action="./logout">$token<button>Sign out</button></form>
@@ -473,7 +473,7 @@ internal class PlayerWeb(
             $feedback
             ${if (current == null && admin) certificateForm(token) else ""}
             ${if (admin && current != null && managedAvailable && settings.startAddress == null) """
-                <section><h2>Connect player</h2>
+                <section><h2>Connect PLAYER</h2>
                 <form method="post" action="./enroll">$token<button class="primary">Show code on PLAYER</button></form>
                 </section>
             """ else ""}
@@ -511,7 +511,7 @@ internal class PlayerWeb(
                 <button class="primary">Take screenshot</button>
               </form>
               <p id="screenshot-status" role="status" hidden></p>
-              <img id="screenshot-image" alt="Current Player output" hidden>
+              <img id="screenshot-image" alt="Current PLAYER output" hidden>
             </section>
 """}"""}
         """
@@ -541,11 +541,11 @@ internal class PlayerWeb(
             android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
 
     private fun certificateForm(token: String): String {
-        if (!certificate.available) return "<p class='note'>Server certificate import requires the matching site import APK and office profile.</p>"
+        if (!certificate.available) return "<p class='note'>SERVER certificate import requires the matching site import APK and office profile.</p>"
         val button = if (certificate.buttonReady) "Insert the exported USB drive and briefly press CERT (Recovery) while running. Or upload the certificate here."
             else "USB button unavailable. Upload the exported certificate here."
         return """
-            <details id="certificate"><summary>Server certificate</summary><div class="detail-body">
+            <details id="certificate"><summary>SERVER certificate</summary><div class="detail-body">
               <p>$button</p>
               <p>Expected SHA-256</p><code class="certificate-hash">${profile.caHash}</code>
               <form id="certificate-upload" method="post" action="./certificate">

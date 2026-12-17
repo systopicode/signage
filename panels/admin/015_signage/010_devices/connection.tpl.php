@@ -9,9 +9,9 @@ $restricted = Approval::required();
 $eligible = $mayOperate && (!$restricted || Approval::link() !== null);
 ?>
 <section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
-    <header><h2>Connect this server</h2></header>
+    <header><h2>Connect this SERVER</h2></header>
     <main class="fieldGrid is-stack">
-        <?= Field::text('Server name', 'name', $server->name) ?>
+        <?= Field::text('SERVER name', 'name', $server->name) ?>
         <?php if ($this->pairingLink === null) { ?>
             <?php if (!$eligible) { ?>
                 <p class="cmsHint"><?= $pending
@@ -22,9 +22,9 @@ $eligible = $mayOperate && (!$restricted || Approval::link() !== null);
             <?php } else { ?>
                 <p class="cmsHint"><?= $restricted
                     ? (LocalApprovals::enabled()
-                        ? 'Confirm with your passkey to get a one-time link. Paste it into Server Config.'
+                        ? 'Confirm with your passkey to get a one-time link. Paste it into SERVER Config.'
                         : 'Request a link, open approvals and confirm the request. Select Get connection link again within two minutes.')
-                    : 'Get a one-time link and paste it into Server Config to connect this SERVER to the CMS.' ?></p>
+                    : 'Get a one-time link and paste it into SERVER Config to connect this SERVER to the CMS.' ?></p>
             <?php } ?>
             <div class="cmsBoxActions is-start">
                 <?php if ($eligible && $pending) { ?>
@@ -35,7 +35,7 @@ $eligible = $mayOperate && (!$restricted || Approval::link() !== null);
                 <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check connection</span></button>
             </div>
         <?php } else { ?>
-            <p class="cmsHint"><span>Open the <strong>Server Config</strong> address from your setup. Paste the link, choose <strong>Connect to CMS</strong> and return here to check the connection.</span></p>
+            <p class="cmsHint"><span>Open the <strong>SERVER Config</strong> address from your setup. Paste the link, choose <strong>Connect to CMS</strong> and return here to check the connection.</span></p>
             <label class="field"><span>Connection link</span>
                 <input type="text" readonly value="<?= $e($this->pairingLink) ?>" onclick="this.select()" autocomplete="off" spellcheck="false">
             </label>
@@ -48,7 +48,7 @@ $eligible = $mayOperate && (!$restricted || Approval::link() !== null);
             <details class="cmsBox">
                 <summary><h2>Use a code instead</h2></summary>
                 <div class="cmsBoxBody fieldGrid is-stack">
-                    <p class="cmsHint">Enter the CMS address and code in Server Config. Using either option invalidates both.</p>
+                    <p class="cmsHint">Enter the CMS address and code in SERVER Config. Using either option invalidates both.</p>
                     <label class="field"><span>CMS address</span><input type="text" readonly value="<?= $e(HubEndpoint::url()) ?>"></label>
                     <label class="field"><span>One-time code</span><input type="text" readonly autocomplete="off" value="<?= $e($this->pairingCode) ?>"></label>
                 </div>

@@ -181,7 +181,7 @@ final class Builder
         $pages = PageChoice::of($this->scope);
         $players = Devices::of($this->scope)->assignedPlayers($server, $pages);
         if ($players === []) {
-            throw new RuntimeException('No player of this server has a page.');
+            throw new RuntimeException('No PLAYER of this SERVER has a page.');
         }
         $latest = Versions::fresh($this->scope)->latest($server);
         $number = (int) ($latest?->number ?? 0) + 1;
@@ -455,7 +455,7 @@ final class Builder
         }
         $structure = &$source['structure'];
         if ($structure['pages'] === []) {
-            throw new RuntimeException('No page of the players could be rendered.');
+            throw new RuntimeException('No page of the PLAYERS could be rendered.');
         }
         // the start page of the version: the page of its first player
         $structure['start'] = $structure['pages'][(int) $players[0]->relationId('node')]['url'] ?? $structure['start'];
@@ -583,7 +583,7 @@ final class Builder
         $page = $commands === null ? null : Client::page($commands);
         if ($recipe === null || $page === null) {
             $this->client = false;
-            $this->notes[] = "Without the client of the website (the player swaps the body): $url "
+            $this->notes[] = "Without the client of the website (the PLAYER swaps the body): $url "
                 . ($recipe === null ? 'does not load it.' : "gave no layers ($status).");
             return;
         }
@@ -656,7 +656,7 @@ final class Builder
             $this->notes[] = 'Scripts of the client not found (' . count($missing) . '): ' . implode(', ', array_slice(array_unique($missing), 0, 5)) . '.';
         }
         if ($scripts === []) {
-            $this->notes[] = 'Without the client of the website (the player swaps the body): its scripts were not found.';
+            $this->notes[] = 'Without the client of the website (the PLAYER swaps the body): its scripts were not found.';
             return null;
         }
         return [
@@ -756,7 +756,7 @@ final class Builder
             $node = $player->relationId('node');
             $url = $node !== null ? ($byNode[$node] ?? null) : null;
             if ($node !== null && $url === null) {
-                $this->notes[] = "Player {$player->name}: its page " . $pages->label($node) . ' is not in the version.';
+                $this->notes[] = "PLAYER {$player->name}: its page " . $pages->label($node) . ' is not in the version.';
             }
             $out[(string) $player->key] = [
                 'name' => (string) $player->name,

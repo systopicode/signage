@@ -61,7 +61,7 @@ final class Intake
         };
 
         if (($report['integrity'] ?? null) === 'changed' && ($before['integrity'] ?? null) !== 'changed') {
-            $event('error', 'Server software change detected');
+            $event('error', 'SERVER software change detected');
         }
         if ($lastSeen === null) {
             $event('online', 'First report (agent ' . ($report['agent'] ?? '?') . ')');
@@ -100,7 +100,7 @@ final class Intake
             $message = self::text($done['message'] ?? null, 2000) ?? '';
             CommandOperator::settle($command, $ok, $message, $now);
             $save[] = $command;
-            $target = $command->player?->name ?? ($command->player === null && isset(Command::PLAYER[(string) $command->command]) ? 'all players' : '');
+            $target = $command->player?->name ?? ($command->player === null && isset(Command::PLAYER[(string) $command->command]) ? 'all PLAYERS' : '');
             $event($ok ? 'done' : 'failed', $command->label . ($target !== '' ? " ($target)" : '') . ($message !== '' ? ": $message" : ''), $command->player);
         }
 
@@ -111,9 +111,9 @@ final class Intake
             $player = $command->player;
             $problem = match (true) {
                 CommandOperator::expired($command, $now) => 'Command expired without confirmation.',
-                $server->contentOnly => 'Device actions are disabled on this server.',
+                $server->contentOnly => 'Device actions are disabled on this SERVER.',
                 $command->relationId('player') !== null && $player?->relationId('server') !== (int) $server->id
-                    => 'Player is no longer assigned to this server.',
+                    => 'PLAYER is no longer assigned to this SERVER.',
                 default => null,
             };
             if ($problem !== null) {
@@ -153,7 +153,7 @@ final class Intake
             // the time of its last word alone is nothing new: it says the same every minute
             $old = $player->reported;
             if (($info['integrity'] ?? null) === 'changed' && ($old['integrity'] ?? null) !== 'changed') {
-                $event('error', 'Player software change detected', $player);
+                $event('error', 'PLAYER software change detected', $player);
             }
             $since = $old['playingSince'] ?? null;
             if ($info['online'] && $info['version'] && $info['url'] && !$info['error'] && $info['screen'] !== 'off') {
@@ -170,9 +170,9 @@ final class Intake
             $same = self::shown($old) === self::shown($info);
             if (!empty($info['online'])) {
                 if ($was === null) {
-                    $event('online', 'Player online for the first time', $player);
+                    $event('online', 'PLAYER online for the first time', $player);
                 } elseif ($now->getTimestamp() - $was->getTimestamp() > self::ONLINE_SECONDS) {
-                    $event('online', 'Player back after ' . self::duration($now->getTimestamp() - $was->getTimestamp()), $player);
+                    $event('online', 'PLAYER back after ' . self::duration($now->getTimestamp() - $was->getTimestamp()), $player);
                 }
             }
             if ($same && !isset($told[spl_object_id($player)])) {

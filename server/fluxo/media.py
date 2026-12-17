@@ -158,7 +158,7 @@ def verify_cms_export(stage):
     required = {"index.html", "player/index.html", "player/player.js", "structure.json"}
     missing_player = required - actual.keys()
     if missing_player:
-        raise ValueError(f"The CMS export is missing a Player file: {min(missing_player)}.")
+        raise ValueError(f"The CMS export is missing a PLAYER file: {min(missing_player)}.")
     for name, metadata in files.items():
         if not isinstance(metadata, dict):
             raise ValueError(f"Invalid file record in the CMS manifest: {name}.")
@@ -177,7 +177,7 @@ def verify_cms_export(stage):
     addresses = {address_prefix + name: path for name, path in actual.items()}
     structure = json.loads(actual["structure.json"].read_text(encoding="utf-8"))
     if not isinstance(structure, dict):
-        raise ValueError("structure.json has no Player structure.")
+        raise ValueError("structure.json has no PLAYER structure.")
     pages, urls = structure.get("pages"), structure.get("urls")
     if not isinstance(pages, dict) or not pages or not isinstance(urls, dict) or not urls:
         raise ValueError("structure.json has no pages or addresses.")
@@ -201,13 +201,13 @@ def verify_cms_export(stage):
         raise ValueError("An address in the CMS export refers to a missing page.")
     players = structure.get("players", {})
     if players != [] and not isinstance(players, dict):
-        raise ValueError("structure.json has an invalid Player mapping.")
+        raise ValueError("structure.json has an invalid PLAYER mapping.")
     for player in players.values() if isinstance(players, dict) else ():
         if not isinstance(player, dict):
-            raise ValueError("structure.json has an invalid Player mapping.")
+            raise ValueError("structure.json has an invalid PLAYER mapping.")
         address = player.get("url")
         if address is not None and (not isinstance(address, str) or address not in urls):
-            raise ValueError("A CMS Player mapping refers to a missing page.")
+            raise ValueError("A CMS PLAYER mapping refers to a missing page.")
     if version is None:
         return
     for kind in ("css", "js"):

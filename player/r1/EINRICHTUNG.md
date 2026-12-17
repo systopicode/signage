@@ -11,7 +11,7 @@ Strom und LAN bis zur Erfolgsmeldung angeschlossen lassen. Der Assistent schreib
 
 **Bedienung prüfen**
 
-Auf „Ready for setup“, in der Demo oder auf „Page unavailable“ über die Überschrift ziehen und den Finger kurz darauf halten. Der Text darf sich weder markieren lassen noch ein Kontextmenü öffnen. „Retry playback“ und siebenmaliges Tippen für Player Config müssen weiter funktionieren. In den Einstellungen bleiben die Eingabefelder bearbeitbar.
+Auf „Ready for setup“, in der Demo oder auf „Page unavailable“ über die Überschrift ziehen und den Finger kurz darauf halten. Der Text darf sich weder markieren lassen noch ein Kontextmenü öffnen. „Retry playback“ und siebenmaliges Tippen für PLAYER Config müssen weiter funktionieren. In den Einstellungen bleiben die Eingabefelder bearbeitbar.
 
 Für die manuelle CMS-Kopplung prüft der Assistent beide Geräte vor der Änderung. SERVER und PLAYER müssen über den jeweiligen Wartungszugang erreichbar sein und denselben öffentlichen Projektschlüssel besitzen. Bei einem Fehler zuerst Geräte-ID, Wartungszugang und Projektzuordnung prüfen. Die Schritte für **trust-project** stehen in der übergeordneten Einrichtung. Die eigenständige HTTPS-Wiedergabe und der Import des HTTPS-Zertifikats bleiben getrennt verfügbar.
 
@@ -21,7 +21,7 @@ Der PLAYER bleibt am isolierten PLAYER-LAN. Am Wartungsrechner den Tunnel aktivi
 
 1. **Verbindung und Version prüfen** fragt das installierte Paket und den laufenden Dienst direkt am PLAYER ab.
 2. **Update** überträgt die signierte DEB und vergleicht die Installation. Die Wiedergabe startet kurz neu. Danach Version und Wiedergabe prüfen.
-3. **SSH-Anmeldung** öffnet die Shell im Wartungskonto des PLAYERs.
+3. **SSH-Anmeldung** öffnet die Shell im Wartungskonto des PLAYERS.
 4. **Dateivergleich** prüft die installierten Dateien gegen eine gleich versionierte signierte DEB ohne Neustart.
 
 Voraussetzungen sind ein SERVER ab 0.1.74, eine aktuelle, eindeutige Registrierung und der persönliche SSH-Zugang an beiden Geräten. Das Setup merkt sich den am Direktanschluss geprüften öffentlichen SSH-Schlüssel unter `~/.ssh/fluxo-maintenance/players/fluxo-1002.known_hosts`. Diese Datei für die Übergabe im geschützten Geräteverzeichnis hinterlegen. Bei Bestandsgeräten die bereits geprüfte Ed25519-Zeile mit dem Hostnamen `fluxo-1002` aus der Übergabe übernehmen. Fehlt der Nachweis oder weicht der Schlüssel ab, zuerst die Gerätekennung vor Ort prüfen. Keine unbekannten Schlüssel vom Netz übernehmen. Für sudo am PLAYER gilt weiterhin dessen Wartungspasswort bzw. Touch ID.
@@ -38,8 +38,8 @@ Ohne aktuelle Meldung zuerst Strom, Kabel und Registrierung prüfen. Bei einem v
 
 ## Bildschirmanzeigen ab 0.1.10
 
-Der PLAYER bringt Logo, Schrift und Farben für Fluxo-Statusmeldungen lokal mit.
-Auch ältere Fluxo-Veröffentlichungen zeigen beim Warten auf eine Seite und bei
+Der PLAYER bringt Logo, Schrift und Farben für fluxo-Statusmeldungen lokal mit.
+Auch ältere fluxo-Veröffentlichungen zeigen beim Warten auf eine Seite und bei
 der Geräteerkennung das neue Design. Für die optische Änderung genügt das
 signierte PLAYER-Update. Die bestehende CMS-Verbindung bleibt unverändert.
 Eine externe Webseite behält ihr eigenes Design. **Screen off** bleibt schwarz.
@@ -59,7 +59,7 @@ das mit älteren macOS-Versionen ausgelieferte LibreSSL wird nicht als OpenSSL 3
 Windows/WSL und Ubuntu sind noch nicht als vollständiger Ablauf auf frisch installierten Rechnern abgenommen.
 Die USB-Neuinstallation unter WSL benötigt zusätzlich eine gezielte USB-Weitergabe; der CMD-Starter richtet diese nicht ein.
 
-**Keine microSD erforderlich.** Die USB-Neuinstallation verwendet [Armbian Ubuntu 26.04 Minimal für PLAYER](https://armbian.com/boards/youyeetoo-r1-v3), Vendor-Kernel 6.1.172. Die Debian-Referenz bleibt per LAN nutzbar. Die native Chromium-DEB kommt aus Armbians Desktop-Paketquelle. Bei fehlendem Paket stoppt der Assistent. Dieser Assistent ist für den vorhandenen PLAYER mit 32 GB eMMC und Armbian vorgesehen. Die Player-Software startet mit der gewählten HTTPS-Seite. Für die CMS-Kopplung nach der Installation die Schritte unter **Player mit Einmalcode verbinden** ausführen.
+**Keine microSD erforderlich.** Die USB-Neuinstallation verwendet [Armbian Ubuntu 26.04 Minimal für PLAYER](https://armbian.com/boards/youyeetoo-r1-v3), Vendor-Kernel 6.1.172. Die Debian-Referenz bleibt per LAN nutzbar. Die native Chromium-DEB kommt aus Armbians Desktop-Paketquelle. Bei fehlendem Paket stoppt der Assistent. Dieser Assistent ist für den vorhandenen PLAYER mit 32 GB eMMC und Armbian vorgesehen. Die PLAYER-Software startet mit der gewählten HTTPS-Seite. Für die CMS-Kopplung nach der Installation die Schritte unter **PLAYER mit Einmalcode verbinden** ausführen.
 
 ## Anschluss am Mac
 
@@ -69,45 +69,45 @@ Der Assistent prüft das vorhandene PLAYER-Armbian-Layout. Bei fabrikneuem Andro
 
 ## Startbild und Desktop
 
-### Fluxo-Logo beim Start
+### fluxo-Logo beim Start
 
-Ab dem Setup für 0.1.13 wird das Startlogo auch beim Update eines bereits eingerichteten PLAYER auf interner eMMC vorbereitet. Monitor, LAN mit Zugriff auf die Paketquellen und Strom angeschlossen lassen. Auf unterstützten Armbian-Systemen installiert das Setup bei Bedarf Plymouth, setzt das Fluxo-Motiv aus der signierten DEB und prüft das Startabbild. Es nutzt unter Ubuntu die Systemauswahl für das Startmotiv und unter Debian den vorhandenen Plymouth-Assistenten.
+Ab dem Setup für 0.1.13 wird das Startlogo auch beim Update eines bereits eingerichteten PLAYER auf interner eMMC vorbereitet. Monitor, LAN mit Zugriff auf die Paketquellen und Strom angeschlossen lassen. Auf unterstützten Armbian-Systemen installiert das Setup bei Bedarf Plymouth, setzt das fluxo-Motiv aus der signierten DEB und prüft das Startabbild. Es nutzt unter Ubuntu die Systemauswahl für das Startmotiv und unter Debian den vorhandenen Plymouth-Assistenten.
 
-Nach der Erfolgsmeldung einmal neu starten. Ab dem ersten Grafikbild des Kernels auf das zentrierte Logo achten. Danach unter **Player Config** die Version und die Wiedergabe prüfen. Bei einem Fehler im Startabbild stellt das Setup die Startdateien aus dem angezeigten Sicherungsordner unter `/boot/fluxo-start.*` wieder her. Vor einem Neustart die Fehlermeldung prüfen. Bei einem getrennten Startmedium bleibt das Startmotiv beim Update unverändert.
+Nach der Erfolgsmeldung einmal neu starten. Ab dem ersten Grafikbild des Kernels auf das zentrierte Logo achten. Danach unter **PLAYER Config** die Version und die Wiedergabe prüfen. Bei einem Fehler im Startabbild stellt das Setup die Startdateien aus dem angezeigten Sicherungsordner unter `/boot/fluxo-start.*` wieder her. Vor einem Neustart die Fehlermeldung prüfen. Bei einem getrennten Startmedium bleibt das Startmotiv beim Update unverändert.
 
-Die Einrichtung auf eMMC sichert die ursprüngliche Startkonfiguration unter `/boot/armbianEnv.txt.before-fluxo`. Das Setup unterdrückt die systemd-Statuszeilen wie `[ OK ]` und blendet den Textcursor aus. Beim Update greift diese Einstellung auch bei bereits installiertem Fluxo-Logo. Auf unterstützten Boards mit HDMI und serieller Konsole wechselt das Setup von `console=both` auf `console=serial`. Die serielle Wartung bleibt verfügbar. Eine manuell aktivierte Statusausgabe bleibt erhalten. Bei der Abnahme beide Übergänge bis zur Wiedergabe beobachten und bei Bedarf das Startprotokoll mit `journalctl -b` prüfen. Meldungen des Bootloaders und wichtige Fehler können weiterhin sichtbar sein. Die Protokolle bleiben zugänglich. Die X11-Sitzung von `signage` setzt das Fluxo-Motiv zentriert als Hintergrund. Beim Start der Player-Software wird es an die aktuelle Ausrichtung angepasst. Das Startmotiv und der Hintergrund skalieren dieselbe quadratische Vorlage an der längeren Bildschirmseite und schneiden sie mittig zu. Für bestehende Geräte das aktualisierte Setup mit der signierten DEB 0.1.21 im Modus Update ausführen und neu starten. Bei gleichbleibender HDMI-Auflösung muss das Logo an derselben Stelle und in derselben Größe bleiben.
+Die Einrichtung auf eMMC sichert die ursprüngliche Startkonfiguration unter `/boot/armbianEnv.txt.before-fluxo`. Das Setup unterdrückt die systemd-Statuszeilen wie `[ OK ]` und blendet den Textcursor aus. Beim Update greift diese Einstellung auch bei bereits installiertem fluxo-Logo. Auf unterstützten Boards mit HDMI und serieller Konsole wechselt das Setup von `console=both` auf `console=serial`. Die serielle Wartung bleibt verfügbar. Eine manuell aktivierte Statusausgabe bleibt erhalten. Bei der Abnahme beide Übergänge bis zur Wiedergabe beobachten und bei Bedarf das Startprotokoll mit `journalctl -b` prüfen. Meldungen des Bootloaders und wichtige Fehler können weiterhin sichtbar sein. Die Protokolle bleiben zugänglich. Die X11-Sitzung von `signage` setzt das fluxo-Motiv zentriert als Hintergrund. Beim Start der PLAYER-Software wird es an die aktuelle Ausrichtung angepasst. Das Startmotiv und der Hintergrund skalieren dieselbe quadratische Vorlage an der längeren Bildschirmseite und schneiden sie mittig zu. Für bestehende Geräte das aktualisierte Setup mit der signierten DEB 0.1.22 im Modus Update ausführen und neu starten. Bei gleichbleibender HDMI-Auflösung muss das Logo an derselben Stelle und in derselben Größe bleiben.
 
 ## PLAYER mit frischem Ubuntu einrichten
 
-Den Player per LAN direkt an den Mac anschließen. Für die Ersteinrichtung nur den Direktanschluss mit Internetfreigabe oder ein isoliertes Testnetz verwenden. Monitor und Netzteil anschließen. Am Mac sucht der Assistent ein persönliches Ed25519-Schlüsselpaar zuerst unter `~/.ssh/id_ed25519`, dann unter `~/.ssh/fluxo_admin`. Die zugehörige `.pub`-Datei muss vorhanden sein. Den angezeigten Schlüssel vor dem Start prüfen und dasselbe Schlüsselpaar für die Wartung behalten.
+Den PLAYER per LAN direkt an den Mac anschließen. Für die Ersteinrichtung nur den Direktanschluss mit Internetfreigabe oder ein isoliertes Testnetz verwenden. Monitor und Netzteil anschließen. Am Mac sucht der Assistent ein persönliches Ed25519-Schlüsselpaar zuerst unter `~/.ssh/id_ed25519`, dann unter `~/.ssh/fluxo_admin`. Die zugehörige `.pub`-Datei muss vorhanden sein. Den angezeigten Schlüssel vor dem Start prüfen und dasselbe Schlüsselpaar für die Wartung behalten.
 
-1. **R1 einrichten.command** öffnen und **Enter** drücken. Die vier Ziffern des Player-Etiketts eingeben. Die Nummer muss im Geräteverzeichnis für diesen Player reserviert sein. Aus den Ziffern entstehen der Gerätename und das Administratorkonto, beispielsweise `fluxo-1002`. Den Anzeigenamen kannst du mit Enter überspringen. Danach die **Start-URL** eingeben. Verwende eine erreichbare HTTPS-Adresse ohne Passwörter oder geheime Links. Bei einer neuen eMMC-Einrichtung ohne URL erscheint die lokale Einrichtung. Siebenmal auf dieselbe Stelle tippen und mit der PIN anmelden. Bei nicht erreichbarer Startadresse versucht es der Player nach 15 Sekunden erneut. Bei **W** und **U** behält Enter die bisherige Adresse.
-2. Der Mac sucht bis zu 90 Sekunden nach genau einem PLAYER mit erreichbarem SSH-Zugang. Die Adresse prüfen und mit Enter bestätigen. Ohne Vorschlag startet Enter eine neue Suche. Alternativ die lokale IP eingeben. Schlüssel und Player bestätigen. Den SSH-Fingerabdruck des PLAYER bei der ersten Verbindung mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` an der Gerätekonsole vergleichen. Bei unerwarteten Änderungen abbrechen. Bei einem frischen Image das [Armbian-Startpasswort](https://docs.armbian.com/getting-started/first-boot-and-login/) `1234` eingeben.
-3. **Enter** schlägt ein **Wartungspasswort** für das Konto mit der Geräte-ID und eine achtstellige **Player-PIN** für die Weboberfläche vor. Mit **E** kannst du beides verdeckt eingeben. Die PIN darf 6 bis 10 Ziffern haben. Das zusätzliche Web-Adminpasswort erzeugt der Assistent automatisch. Alle drei Angaben unter der Geräte-ID getrennt in Passbolt sichern und erst dann **j** drücken. Keine Bildschirmfotos der Vorschläge teilen. Der Assistent hat keinen Zugriff auf Passbolt.
-4. Der Assistent richtet die deutsche Tastatur, die Zeitzone Europe/Berlin und den öffentlichen Schlüssel des Mac ein. Das Wartungspasswort gilt für die lokale Konsole und für Administratoraufgaben mit sudo. Armbian erhält intern ein zufälliges Root-Passwort, das niemand aufbewahren muss. Nach erfolgreicher Anmeldung mit Schlüssel und sudo schaltet der Assistent SSH auf Schlüsselzugang für das Wartungskonto um. Nach einem zweiten erfolgreichen Zugangstest sperrt er das Root-Passwort und prüft die Sperre. Strom und LAN angeschlossen lassen, bis die Player-Software und der Autostart installiert und geprüft sind und der PLAYER neu startet.
+1. **R1 einrichten.command** öffnen und **Enter** drücken. Die vier Ziffern des PLAYER-Etiketts eingeben. Die Nummer muss im Geräteverzeichnis für diesen PLAYER reserviert sein. Aus den Ziffern entstehen der Gerätename und das Administratorkonto, beispielsweise `fluxo-1002`. Den Anzeigenamen kannst du mit Enter überspringen. Danach die **Start-URL** eingeben. Verwende eine erreichbare HTTPS-Adresse ohne Passwörter oder geheime Links. Bei einer neuen eMMC-Einrichtung ohne URL erscheint die lokale Einrichtung. Siebenmal auf dieselbe Stelle tippen und mit der PIN anmelden. Bei nicht erreichbarer Startadresse versucht es der PLAYER nach 15 Sekunden erneut. Bei **W** und **U** behält Enter die bisherige Adresse.
+2. Der Mac sucht bis zu 90 Sekunden nach genau einem PLAYER mit erreichbarem SSH-Zugang. Die Adresse prüfen und mit Enter bestätigen. Ohne Vorschlag startet Enter eine neue Suche. Alternativ die lokale IP eingeben. Schlüssel und PLAYER bestätigen. Den SSH-Fingerabdruck des PLAYER bei der ersten Verbindung mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` an der Gerätekonsole vergleichen. Bei unerwarteten Änderungen abbrechen. Bei einem frischen Image das [Armbian-Startpasswort](https://docs.armbian.com/getting-started/first-boot-and-login/) `1234` eingeben.
+3. **Enter** schlägt ein **Wartungspasswort** für das Konto mit der Geräte-ID und eine achtstellige **PLAYER-PIN** für die Weboberfläche vor. Mit **E** kannst du beides verdeckt eingeben. Die PIN darf 6 bis 10 Ziffern haben. Das zusätzliche Web-Adminpasswort erzeugt der Assistent automatisch. Alle drei Angaben unter der Geräte-ID getrennt in Passbolt sichern und erst dann **j** drücken. Keine Bildschirmfotos der Vorschläge teilen. Der Assistent hat keinen Zugriff auf Passbolt.
+4. Der Assistent richtet die deutsche Tastatur, die Zeitzone Europe/Berlin und den öffentlichen Schlüssel des Mac ein. Das Wartungspasswort gilt für die lokale Konsole und für Administratoraufgaben mit sudo. Armbian erhält intern ein zufälliges Root-Passwort, das niemand aufbewahren muss. Nach erfolgreicher Anmeldung mit Schlüssel und sudo schaltet der Assistent SSH auf Schlüsselzugang für das Wartungskonto um. Nach einem zweiten erfolgreichen Zugangstest sperrt er das Root-Passwort und prüft die Sperre. Strom und LAN angeschlossen lassen, bis die PLAYER-Software und der Autostart installiert und geprüft sind und der PLAYER neu startet.
 5. Nach dem Neustart bis zu zwei Minuten auf die neue Startkennung warten. Der Mac prüft über den bestätigten Geräteschlüssel die installierten Dateien, den Zugang, die Root-Sperre, die PIN-Datei, den Start von eMMC und den Grafikdienst. Die technische **Geräteübergabe** ins Geräteverzeichnis kopieren. Das Wartungspasswort, die PIN und den lokalen Anmeldelink nur vertraulich verwenden. Die Startseite am Monitor und die Touch-Bedienung separat testen.
 
-**Fortsetzen** · Nach einem Verbindungsabbruch beim Neustart zuerst **4** wählen. Adresse und Wartungskonto wie `fluxo-1002` eingeben, bei der sudo-Abfrage das Wartungspasswort verwenden. Bei einer unvollständigen Installation mit bestehendem Konto und bestätigtem Schlüssel **W** wählen. Dieser Schritt wiederholt die Einrichtung der Player-Software und startet das Gerät neu. Wartungspasswort und bestehende PIN bleiben erhalten. **6** öffnet die Player Config. Bei einer älteren Installation ohne PIN zuerst mit **W** aktualisieren. Beim ersten Öffnen der Player Config die PIN im Terminal festlegen. Die Anzeigeeinstellungen sind bereits vor der Kopplung verfügbar.
+**Fortsetzen** · Nach einem Verbindungsabbruch beim Neustart zuerst **4** wählen. Adresse und Wartungskonto wie `fluxo-1002` eingeben, bei der sudo-Abfrage das Wartungspasswort verwenden. Bei einer unvollständigen Installation mit bestehendem Konto und bestätigtem Schlüssel **W** wählen. Dieser Schritt wiederholt die Einrichtung der PLAYER-Software und startet das Gerät neu. Wartungspasswort und bestehende PIN bleiben erhalten. **6** öffnet die PLAYER Config. Bei einer älteren Installation ohne PIN zuerst mit **W** aktualisieren. Beim ersten Öffnen der PLAYER Config die PIN im Terminal festlegen. Die Anzeigeeinstellungen sind bereits vor der Kopplung verfügbar.
 
 **Manuelle Anmeldung** · Der geführte Ablauf ist auf das mitgelieferte Armbian-Image beschränkt. Keine parallele Anmeldung im alten Ubuntu-Fenster starten. **M** öffnet die manuelle Anmeldung für andere unterstützte Armbian-Versionen. Dort fragt Armbian selbst nach Root und Administrator. Den Namen `signage` für den Kiosk freilassen. Mit `exit` zurückkehren. Die manuelle Variante richtet den SSH-Schlüssel, die Root-Sperre und die Zugriffsbeschränkung des geführten Ablaufs nicht ein.
 
-## Player Config öffnen
+## PLAYER Config öffnen
 
 1. Am Mac **R1 einrichten.command → 6** wählen. Für Ubuntu die Frage nach dem alten Debian-Gerät mit **Enter** verneinen. IP-Adresse und Wartungskonto aus der Geräteübergabe eingeben. Im Terminal das Wartungspasswort verwenden.
-2. Der Mac öffnet den Standardbrowser. Dort die **Player-PIN** eingeben. Falls der Browser geschlossen bleibt, den vollständigen Link im Terminal mit **⌘ + Klick** öffnen. Der Zugang gilt zehn Minuten. Den Link vertraulich behandeln. Nach einem Neuladen die Verbindung mit **Strg+C** beenden und **6** erneut wählen.
+2. Der Mac öffnet den Standardbrowser. Dort die **PLAYER-PIN** eingeben. Falls der Browser geschlossen bleibt, den vollständigen Link im Terminal mit **⌘ + Klick** öffnen. Der Zugang gilt zehn Minuten. Den Link vertraulich behandeln. Nach einem Neuladen die Verbindung mit **Strg+C** beenden und **6** erneut wählen.
 
 **Am Touchscreen** auf einem geführten PLAYER siebenmal zügig auf dieselbe freie Stelle tippen. Zwischen zwei Tipps dürfen höchstens 649 ms liegen. Wischen, längeres Drücken oder ein zweiter Finger unterbrechen die Folge. Die Geräte-PIN über das Zahlenfeld eingeben. **Cancel** kehrt zum Inhalt zurück. Die Anmeldung endet nach einer Minute, die lokale Konfiguration nach drei Minuten. Über **Sign out** die Ansicht jederzeit verlassen.
 
 - **Playback** zeigt Wiedergabestatus, Temperatur, Speicher und das Ergebnis der Paketprüfung beim Start. **Start playback** öffnet die gespeicherte Startseite, **Reload page** lädt die Seite neu.
 - **Allow page scrolling** speichert die Auswahl direkt nach der PIN. Sie gilt ab der nächsten Wiedergabe. **Start demo** öffnet das Testbild. Zum Beenden wieder siebenmal tippen und nach der PIN **Start playback** wählen.
-- **Server certificate** erlaubt nach der PIN nur den Import des im Setup bestätigten SERVER-Zertifikats.
+- **SERVER certificate** erlaubt nach der PIN nur den Import des im Setup bestätigten SERVER-Zertifikats.
 - **Maintenance** mit dem Web-Adminpasswort freischalten. Am PLAYER öffnet sich beim Antippen des Felds die Bildschirmtastatur. **⇧** schaltet Großbuchstaben um, **#+=** öffnet Sonderzeichen und **Done** schließt die Tastatur. **Unlock for 10 minutes** bestätigt die Eingabe.
 - **Device settings** ändert nach Wartungsfreigabe Anzeigename, HTTPS-Startseite und Geräte-PIN. Mit **Save** speichern und die neue Startseite mit **Start playback** aufrufen. Eine neue PIN in Passbolt nachtragen. Die Geräte-ID ist an das Wartungskonto gebunden und bleibt schreibgeschützt.
-- **Show mouse pointer** schaltet den standardmäßig ausgeblendeten Zeiger nach der PIN sofort um. Die Auswahl bleibt nach dem Neustart erhalten. Zum Testen im Hochformat einmal ein- und wieder ausschalten. Nach Wartungsfreigabe unter **Display** Auflösung, Bildfrequenz und Drehung mit **Apply** testen und innerhalb von 15 Sekunden bestätigen. Sonst stellt der Player die vorherige Ausgabe wieder her. Beim ersten Test alle vier Touch-Ecken prüfen. Bei aktiviertem Scrollen über Text wischen und einen Link lange berühren. Es dürfen weder Markierungen noch ein Kontextmenü erscheinen. Normales Tippen und sieben Tipps für die PIN weiter prüfen.
+- **Show mouse pointer** schaltet den standardmäßig ausgeblendeten Zeiger nach der PIN sofort um. Die Auswahl bleibt nach dem Neustart erhalten. Zum Testen im Hochformat einmal ein- und wieder ausschalten. Nach Wartungsfreigabe unter **Display** Auflösung, Bildfrequenz und Drehung mit **Apply** testen und innerhalb von 15 Sekunden bestätigen. Sonst stellt der PLAYER die vorherige Ausgabe wieder her. Beim ersten Test alle vier Touch-Ecken prüfen. Bei aktiviertem Scrollen über Text wischen und einen Link lange berühren. Es dürfen weder Markierungen noch ein Kontextmenü erscheinen. Normales Tippen und sieben Tipps für die PIN weiter prüfen.
 - **Display → Resolution → Custom…** für Sonderformate am HDMI-Ausgang. Breite und Höhe des Eingangssignals in Pixeln sowie die Bildrate in Hz laut LED-Controller eintragen. **Apply** drücken. Nur bei korrektem Bild **Keep changes** wählen. Bei schwarzem Bild abwarten. **Automatic** wählt wieder den bevorzugten Monitormodus.
 - **Screenshot** zeigt am Mac die aktuelle Wiedergabe. Auf dem Touchscreen zeigt **Show last playback image** das Bild unmittelbar vor dem Öffnen der Einstellungen. Die PIN-Eingabe wird so von der Aufnahme ausgenommen.
 
-**Ubuntu-Player aktualisieren** · Bei laufendem Player mit eingerichteter PIN im neuen Installationspaket **U** wählen. IP, Wartungskonto und die gewünschte Start-URL eingeben. **U** installiert dabei die mitgelieferte Player-Software. Die Wiedergabe startet kurz neu. Danach öffnet sich der Zugang wie in Schritt 2. Die Installation auf der eMMC, die PIN und die Standortdaten bleiben erhalten. Bei einem Fehler mit **4** die Installation prüfen.
+**Ubuntu-PLAYER aktualisieren** · Bei laufendem PLAYER mit eingerichteter PIN im neuen Installationspaket **U** wählen. IP, Wartungskonto und die gewünschte Start-URL eingeben. **U** installiert dabei die mitgelieferte PLAYER-Software. Die Wiedergabe startet kurz neu. Danach öffnet sich der Zugang wie in Schritt 2. Die Installation auf der eMMC, die PIN und die Standortdaten bleiben erhalten. Bei einem Fehler mit **4** die Installation prüfen.
 
 ## Ubuntu über USB neu installieren
 
@@ -126,7 +126,7 @@ Den Player per LAN direkt an den Mac anschließen. Für die Ersteinrichtung nur 
 - Bei einer unerwarteten Gerätekennung oder fehlender eMMC-Erkennung anhalten. Die USB-Kennung identifiziert nur die Chipfamilie. Der Starter verlangt zusätzlich PLAYER-Merkmale im Bootbereich und das bekannte GPT-/ext4-Layout. Leere oder anders eingerichtete Boards werden abgewiesen.
 - Bei Schreib- oder Lesefehlern USB und Strom angeschlossen lassen. Meldung und Sicherung aufheben. Keine weiteren Löschversuche starten. Die Sicherung unter `~/Library/Application Support/Fluxo/R1-Backups/` enthält private Gerätedaten und Schlüssel. Sie liegt als unverschlüsseltes Rohabbild in einem privaten lokalen Ordner. Ausschließlich auf einem geschützten Mac aufbewahren. Vollständig geprüfte Sicherungen enthalten `R1-emmc.img` und `SHA256SUMS`. Eine Datei mit Endung `.partial` ist keine abgeschlossene Sicherung.
 - Die Sicherung umfasst den adressierbaren eMMC-Nutzerspeicher einschließlich der dortigen Bootdaten. Separate Hardware-Bootpartitionen und SPI sind ausgenommen. Die Rücksicherung und das Aufspielen über das USB-Flashkabel stehen noch aus. Der Start von der eMMC wurde nach Installation über ein temporäres RAM-System geprüft. Das Schreiben des neuen Images ist keine sichere Löschung aller alten Speicherblöcke.
-- Nach dem Start zeigt `journalctl -b -u fluxo-r1 -u lightdm -n 60` die letzten Meldungen. Kühlung vor längeren Tests montieren. Bei einer nicht erreichbaren Startseite zeigt der Player die lokale Offline-Seite und versucht die Verbindung erneut.
+- Nach dem Start zeigt `journalctl -b -u fluxo-r1 -u lightdm -n 60` die letzten Meldungen. Kühlung vor längeren Tests montieren. Bei einer nicht erreichbaren Startseite zeigt der PLAYER die lokale Offline-Seite und versucht die Verbindung erneut.
 
 ## Lokale Prüfung und Herkunft
 
@@ -137,7 +137,7 @@ Das Mac-Paket enthält den mit dem NanoPi-Buildverfahren aus [Rockchip 304f073](
 ## Gemeinsamer Mac-Start
 
 Im Testordner **Fluxo einrichten.command** öffnen. **1** startet den PLAYER-Assistenten.
-Dort startet **2** die USB-Neuinstallation mit Sicherung. **3** richtet frisches Ubuntu über LAN ein. **4** vergleicht die Player-Software und die Dienstdatei mit der geprüften DEB. Beim geführten Konto `fluxo-XXXX` prüft der Assistent zusätzlich den Systemzustand und zeigt die Übergabe erneut. Bei einem abweichenden manuellen Konto bleibt es beim Dateivergleich. Die Prüfung verändert keine Dienste.
+Dort startet **2** die USB-Neuinstallation mit Sicherung. **3** richtet frisches Ubuntu über LAN ein. **4** vergleicht die PLAYER-Software und die Dienstdatei mit der geprüften DEB. Beim geführten Konto `fluxo-XXXX` prüft der Assistent zusätzlich den Systemzustand und zeigt die Übergabe erneut. Bei einem abweichenden manuellen Konto bleibt es beim Dateivergleich. Die Prüfung verändert keine Dienste.
 
 Im ersten Menü startet **2** die APK-Einrichtung auf einem Android-Gerät mit
 autorisiertem USB-Debugging. Android muss bereits installiert sein. **3** führt
@@ -152,30 +152,30 @@ Für die CMS-Abnahme zusätzlich die Verbindung und die Wartungsbefehle am Stand
 ### Prüfung beim Start
 
 Die Einrichtung erstellt die SHA-256-Prüfliste aus der geprüften DEB.
-Vor jedem Start der Player-Software prüft systemd die ausgelieferten Dateien.
+Vor jedem Start der PLAYER-Software prüft systemd die ausgelieferten Dateien.
 Ergebnisse stehen in `journalctl -b -u fluxo-r1`. Eine Warnung
-blockiert die Player-Software nicht. Bei einer Abweichung die separate Prüfung
-im Einrichtungsmenü ausführen. Die Zertifikatsseite läuft getrennt von der Player-Software.
+blockiert die PLAYER-Software nicht. Bei einer Abweichung die separate Prüfung
+im Einrichtungsmenü ausführen. Die Zertifikatsseite läuft getrennt von der PLAYER-Software.
 
 ## CMS über SSH verbinden oder trennen (Alternative)
 
-1. Im PLAYER-Assistenten **5** wählen und das Standortzertifikat wie unten beschrieben importieren. Stabile LAN-Adressen für PLAYER und SERVER reservieren. Den PLAYER ins Player-Netz des SERVER umstecken. Vom Wartungsrechner müssen beide per SSH erreichbar sein. Bei einer geänderten IP die SSH-Gerätekennung erneut mit dem Gerät abgleichen.
-2. **C** wählen, die vierstellige Player-ID, die IP des PLAYER, die SERVER-ID und dessen LAN-IP eingeben. Die CMS-Zuordnung hat Vorrang vor der gespeicherten Startseite. Der Dienst akzeptiert auf TCP 8765 nur Anfragen von dieser Serveradresse. Der Assistent registriert den Fingerabdruck des Player-Zertifikats beim SERVER. Die lokale Player Config bleibt über Menü **6** und sieben Berührungen erreichbar.
-3. Im CMS unter **Discovered players** den Player übernehmen, eine Seite zuweisen und alle Seiten des Servers veröffentlichen. Wiedergabe, Seitenpfad, Version und Messwerte kontrollieren. Für die Fernwartung die zeitlich begrenzte Freigabe am SERVER aktivieren. Screenshot, Demo, Neuladen und die vom Player gemeldeten HDMI-Modi prüfen.
-4. Zum Trennen **C** und statt der SERVER-ID **AUS** eingeben. Der Player verwendet wieder seine manuelle Startseite. Die Registrierung auf dem SERVER getrennt entfernen. Beim Standortwechsel zuerst trennen.
+1. Im PLAYER-Assistenten **5** wählen und das Standortzertifikat wie unten beschrieben importieren. Stabile LAN-Adressen für PLAYER und SERVER reservieren. Den PLAYER ins PLAYER-Netz des SERVER umstecken. Vom Wartungsrechner müssen beide per SSH erreichbar sein. Bei einer geänderten IP die SSH-Gerätekennung erneut mit dem Gerät abgleichen.
+2. **C** wählen, die vierstellige PLAYER-ID, die IP des PLAYER, die SERVER-ID und dessen LAN-IP eingeben. Die CMS-Zuordnung hat Vorrang vor der gespeicherten Startseite. Der Dienst akzeptiert auf TCP 8765 nur Anfragen von dieser SERVER-Adresse. Der Assistent registriert den Fingerabdruck des PLAYER-Zertifikats beim SERVER. Die lokale PLAYER Config bleibt über Menü **6** und sieben Berührungen erreichbar.
+3. Im CMS unter **Discovered PLAYERS** den PLAYER übernehmen, eine Seite zuweisen und alle Seiten des SERVERS veröffentlichen. Wiedergabe, Seitenpfad, Version und Messwerte kontrollieren. Für die Fernwartung die zeitlich begrenzte Freigabe am SERVER aktivieren. Screenshot, Demo, Neuladen und die vom PLAYER gemeldeten HDMI-Modi prüfen.
+4. Zum Trennen **C** und statt der SERVER-ID **AUS** eingeben. Der PLAYER verwendet wieder seine manuelle Startseite. Die Registrierung auf dem SERVER getrennt entfernen. Beim Standortwechsel zuerst trennen.
 
 ## Zertifikat des SERVER
 
-1. Am SERVER unter **Server Config → Network and certificate → HTTPS root certificate** die öffentliche CA herunterladen oder ab SERVER 0.1.67 beim Setup bzw. mit **USER/CRT** auf einen FAT32-Stick am SERVER exportieren. Bei Altständen kann der Taster den Stick löschen. Den Fingerabdruck mit der bestätigten Übergabe abgleichen.
-2. Am bereits eingerichteten PLAYER mit Debian 13 oder Ubuntu 26.04 im PLAYER-Assistenten **5** wählen. PLAYER-Adresse und SERVER-ID eingeben, den Host für die Wiedergabe prüfen und die Fingerabdrücke für HTTPS und CMS mit der SERVER-Übergabe vergleichen. Nach Bestätigung installiert der Assistent den öffentlichen CMS-Projektschlüssel vom SERVER. Fehlt der Schlüssel am SERVER oder gehört der PLAYER zu einem anderen Projekt, bricht die Einrichtung ab. Die CERT-Taste und der Webupload ändern den Projektschlüssel nicht. Die SSH-Schlüssel beider Geräte müssen bereits bestätigt sein. Der Assistent installiert bei Bedarf `libnss3-tools` und richtet den Importdienst separat von der Player-Software-DEB ein.
+1. Am SERVER unter **SERVER Config → Network and certificate → HTTPS root certificate** die öffentliche CA herunterladen oder ab SERVER 0.1.67 beim Setup bzw. mit **USER/CRT** auf einen FAT32-Stick am SERVER exportieren. Bei Altständen kann der Taster den Stick löschen. Den Fingerabdruck mit der bestätigten Übergabe abgleichen.
+2. Am bereits eingerichteten PLAYER mit Debian 13 oder Ubuntu 26.04 im PLAYER-Assistenten **5** wählen. PLAYER-Adresse und SERVER-ID eingeben, den Host für die Wiedergabe prüfen und die Fingerabdrücke für HTTPS und CMS mit der SERVER-Übergabe vergleichen. Nach Bestätigung installiert der Assistent den öffentlichen CMS-Projektschlüssel vom SERVER. Fehlt der Schlüssel am SERVER oder gehört der PLAYER zu einem anderen Projekt, bricht die Einrichtung ab. Die CERT-Taste und der Webupload ändern den Projektschlüssel nicht. Die SSH-Schlüssel beider Geräte müssen bereits bestätigt sein. Der Assistent installiert bei Bedarf `libnss3-tools` und richtet den Importdienst separat von der PLAYER-Software-DEB ein.
 3. Einen der beiden Wege wählen.
    - **Stick** am vollständig gestarteten PLAYER anschließen. **CERT (Recovery)** etwa eine halbe Sekunde drücken und loslassen. Der Dienst liest die Datei `fluxo-1234-ca.crt` mit der tatsächlichen SERVER-ID aus dem Hauptverzeichnis der einzigen FAT32-Partition (beliebiger Name ab PLAYER 0.1.13). Der Stick wird nur lesend eingehängt. Bereits eingehängte oder mehrdeutige Datenträger werden übersprungen.
-   - **Webupload** über Menüpunkt **6** öffnen. Im Browser mit der **Player-PIN** entsperren, **Server certificate** öffnen, die öffentliche Datei auswählen und **Verify and import** drücken. Die Verbindung läuft für bis zu zehn Minuten über SSH. Den Link vertraulich behandeln. Nach fünf falschen Eingaben ist die Anmeldung für eine Minute gesperrt. Der PLAYER speichert für die PIN nur einen gesalzenen Prüfwert unter `/etc/fluxo-r1-pin` mit Dateimodus 0600. Nach einem Neuladen oder bei Zeitablauf die Verbindung mit Strg+C schließen und **6** erneut starten.
-4. Unter **6 → Server certificate** den Eintrag **Imported** prüfen. Bei Problemen Uhrzeit, Gerätenamen, Netzwerk und `journalctl -b -u fluxo-r1-cert` prüfen. Chromium nach dem ersten Import neu starten. Die Start-URL bleibt unverändert. Den Abruf der eigentlichen SERVER-Seite separat prüfen.
+   - **Webupload** über Menüpunkt **6** öffnen. Im Browser mit der **PLAYER-PIN** entsperren, **SERVER certificate** öffnen, die öffentliche Datei auswählen und **Verify and import** drücken. Die Verbindung läuft für bis zu zehn Minuten über SSH. Den Link vertraulich behandeln. Nach fünf falschen Eingaben ist die Anmeldung für eine Minute gesperrt. Der PLAYER speichert für die PIN nur einen gesalzenen Prüfwert unter `/etc/fluxo-r1-pin` mit Dateimodus 0600. Nach einem Neuladen oder bei Zeitablauf die Verbindung mit Strg+C schließen und **6** erneut starten.
+4. Unter **6 → SERVER certificate** den Eintrag **Imported** prüfen. Bei Problemen Uhrzeit, Gerätenamen, Netzwerk und `journalctl -b -u fluxo-r1-cert` prüfen. Chromium nach dem ersten Import neu starten. Die Start-URL bleibt unverändert. Den Abruf der eigentlichen SERVER-Seite separat prüfen.
 
 Beide Wege prüfen genau eine öffentliche CA (PEM oder DER bis 4 KiB), den freigegebenen Fingerabdruck und die HTTPS-Antwort des SERVER. Die CA gilt im [Chromium-Zertifikatsspeicher](https://chromium.googlesource.com/chromium/src/+/main/docs/linux/cert_management.md) des Kioskbenutzers `signage` für TLS. Bei Standortwechsel alte Vertrauenseinträge prüfen und die Freigabe über **5** erneuern.
 
-Beim normalen Einschalten **Recovery freilassen**. Im laufenden System verarbeitet der Dienst nur einen kurzen Druck nach vorherigem Ruhezustand. Ohne geeigneten Stick bleibt die Taste im Player ohne Funktion. Für Android gilt die [Anleitung zur Standort-APK](../README.md#zertifikatsimport-am-verwalteten-r1).
+Beim normalen Einschalten **Recovery freilassen**. Im laufenden System verarbeitet der Dienst nur einen kurzen Druck nach vorherigem Ruhezustand. Ohne geeigneten Stick bleibt die Taste im PLAYER ohne Funktion. Für Android gilt die [Anleitung zur Standort-APK](../README.md#zertifikatsimport-am-verwalteten-r1).
 
 ## Installation und Wartung
 
@@ -187,29 +187,29 @@ Ein vollständiges, vertrauenswürdig bezogenes Kit enthält die DEB, die gleich
 
 Auf Ubuntu und Windows die IP im isolierten Einrichtungsnetz angeben. Auf allen Systemen Menü 3 für die Ersteinrichtung mit vorbereitetem Ubuntu, U für Updates, 4 für die Übergabe, 5 für das Standortzertifikat und 6 für die Wartung wählen. Den vollständigen temporären Link aus dem Terminal im Browser öffnen. Vor einem Rechnerwechsel den neuen persönlichen Wartungsschlüssel autorisieren und die bestätigte Gerätekennung übernehmen.
 
-Der Assistent prüft die DEB lokal und der PLAYER erneut vor der Installation. Der erste signierte Lauf hinterlegt den öffentlichen Schlüssel auf dem PLAYER. Ein Schlüsselwechsel und ältere Versionen werden abgewiesen. Bei Fehlern während eines Updates versucht der PLAYER das letzte passende signierte Paket wieder zu starten. Beim ersten Wechsel von der unsignierten Player-Software ist das noch nicht möglich. Der Rückfall betrifft das Softwarepaket und die Prüfliste. Ein Stromausfall oder ein defektes Betriebssystem erfordert eine separate Wiederherstellung.
+Der Assistent prüft die DEB lokal und der PLAYER erneut vor der Installation. Der erste signierte Lauf hinterlegt den öffentlichen Schlüssel auf dem PLAYER. Ein Schlüsselwechsel und ältere Versionen werden abgewiesen. Bei Fehlern während eines Updates versucht der PLAYER das letzte passende signierte Paket wieder zu starten. Beim ersten Wechsel von der unsignierten PLAYER-Software ist das noch nicht möglich. Der Rückfall betrifft das Softwarepaket und die Prüfliste. Ein Stromausfall oder ein defektes Betriebssystem erfordert eine separate Wiederherstellung.
 
-## Player mit Einmalcode verbinden
+## PLAYER mit Einmalcode verbinden
 
-Ablauf mit SERVER 0.1.61 und PLAYER 0.1.8 bzw. Android 0.1.69 im isolierten Player-LAN.
+Ablauf mit SERVER 0.1.61 und PLAYER 0.1.8 bzw. Android 0.1.69 im isolierten PLAYER-LAN.
 Am PLAYER zuerst das geprüfte Standortzertifikat importieren. Android benötigt
 das Office-Profil des Standorts und eine leere manuelle Start-URL.
 
-1. In der angemeldeten Server Config oder im CMS unter **Devices** beim
+1. In der angemeldeten SERVER Config oder im CMS unter **Devices** beim
    gewünschten Gerät neben **Unverified** auf **Connect** klicken. Die ID wird übernommen. Alternativ am PLAYER
    siebenmal tippen, die PIN eingeben und **Show code on PLAYER** wählen.
    Nur der Bildschirm des PLAYER zeigt den Code. Die Screenshot-Funktion
    ist während der Anzeige gesperrt. Den Code nicht fotografieren oder
    an unbekannte Anrufer weitergeben.
-2. In **Server Config** oder im CMS unter **Devices** den richtigen Server
-   und die Geräte-ID prüfen. Den achtstelligen Code unter **Connect player**
-   bestätigen. Alternativ am Server z. B. `sudo fluxo-server confirm-player 1002`
+2. In **SERVER Config** oder im CMS unter **Devices** den richtigen SERVER
+   und die Geräte-ID prüfen. Den achtstelligen Code unter **Connect PLAYER**
+   bestätigen. Alternativ am SERVER z. B. `sudo fluxo-server confirm-player 1002`
    ausführen und den Code bei der Abfrage eingeben.
 3. Der Code gilt zwei Minuten, einmalig und für höchstens fünf Fehlversuche.
    Bei Fehlern die Geräte-ID und den Standort prüfen. Der PLAYER verbindet sich automatisch und schließt die Codeanzeige nach der Rückmeldung.
-   Im CMS hat der SERVER 40 Sekunden zum Abholen der Anfrage. Server Config wartet nach der Codeannahme bis zu 60 Sekunden auf die Rückmeldung des PLAYER. Bleibt sie aus, Netzwerk und Gerätestatus prüfen.
-4. Im CMS **Add player** wählen, Seite zuweisen und **Publish all on this server**
-   wählen. Das veröffentlicht alle zugewiesenen Seiten dieses Servers.
+   Im CMS hat der SERVER 40 Sekunden zum Abholen der Anfrage. SERVER Config wartet nach der Codeannahme bis zu 60 Sekunden auf die Rückmeldung des PLAYER. Bleibt sie aus, Netzwerk und Gerätestatus prüfen.
+4. Im CMS **Add PLAYER** wählen, Seite zuweisen und **Publish all on this SERVER**
+   wählen. Das veröffentlicht alle zugewiesenen Seiten dieses SERVERS.
 
 ## Wenn die Seite nicht erreichbar ist
 

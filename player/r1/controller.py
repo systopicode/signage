@@ -403,7 +403,7 @@ if __name__ == "__main__":
         try:
             subprocess.run(["picom","--config",str(HERE/"picom.conf"),"-b"], check=True, timeout=5)
         except (OSError, subprocess.SubprocessError):
-            print("Fluxo display: could not start picom", flush=True)
+            print("fluxo display: could not start picom", flush=True)
     player = Player(Browser(args),seed)
     web = Path(os.environ["CREDENTIALS_DIRECTORY"])/"player-web"
     player.web_record = web.read_text() if web.is_file() else ""

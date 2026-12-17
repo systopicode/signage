@@ -31,11 +31,11 @@ foreach ($servers as $server) {
 <section class="cms signage signageOverview">
     <h1>Overview</h1>
     <?= \message::flush() ?>
-    <p class="tagsHint"><?= $problems->serversOnline ?> of <?= $problems->servers ?> server<?= $problems->servers === 1 ? '' : 's' ?> online, <?= $problems->playersOnline ?> of <?= $problems->players ?> player<?= $problems->players === 1 ? '' : 's' ?>.</p>
+    <p class="tagsHint"><?= $problems->serversOnline ?> of <?= $problems->servers ?> SERVER<?= $problems->servers === 1 ? '' : 'S' ?> online, <?= $problems->playersOnline ?> of <?= $problems->players ?> PLAYER<?= $problems->players === 1 ? '' : 'S' ?>.</p>
     <section class="widget is-list">
         <header><h2><?= $problems->list === [] ? 'All is well' : 'Needs a look' ?></h2></header>
         <?php if ($problems->list === []) { ?>
-            <main><p class="tagsHint">Every server reports, plays its latest version and sees its players.</p></main>
+            <main><p class="tagsHint">Every SERVER reports, plays its latest version and sees its PLAYERS.</p></main>
         <?php } else { ?>
             <div class="tableScroll">
                 <table class="hover">
@@ -54,11 +54,11 @@ foreach ($servers as $server) {
         <?php } ?>
     </section>
     <section class="widget is-list">
-        <header><h2><?= $servers === [] ? 'No servers yet' : 'Servers' ?></h2></header>
+        <header><h2><?= $servers === [] ? 'No SERVERS yet' : 'SERVERS' ?></h2></header>
         <?php if ($servers !== []) { ?>
             <div class="tableScroll">
                 <table class="hover">
-                    <thead><tr><th></th><th>Server</th><th>Plays</th><th>Latest</th><th>Players</th><th>Last report</th></tr></thead>
+                    <thead><tr><th></th><th>SERVER</th><th>Plays</th><th>Latest</th><th>PLAYERS</th><th>Last report</th></tr></thead>
                     <tbody>
                     <?php foreach ($servers as $server) {
                         $players = $this->devices->playersOf($server);

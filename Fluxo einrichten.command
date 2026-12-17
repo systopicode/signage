@@ -17,7 +17,7 @@ case "$choice" in
        read -r -p "Enter zum Beenden  " done_cert ;;
     5) exec /usr/bin/python3 -B server/assign-screen.py ;;
     4) exec /bin/sh player/setup-player.sh --standalone ;;
-    3) printf '\nSERVER · nur diesen Server anschließen\n\n  2   Debian über USB neu installieren · ersetzt das bisherige System\n  3   Frisches Debian per WAN am Mac einrichten · Werkzugang pi erforderlich\n  0   Beenden\n\n'
+    3) printf '\nSERVER · nur diesen SERVER anschließen\n\n  2   Debian über USB neu installieren · ersetzt das bisherige System\n  3   Frisches Debian per WAN am Mac einrichten · Werkzugang pi erforderlich\n  0   Beenden\n\n'
        read -r -p "Auswahl [0]  " mode
        case "$mode" in
            2) exec /bin/sh server/setup.sh ;;

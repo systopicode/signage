@@ -15,25 +15,25 @@ $limit = 4;
 ?>
 <header><h2><i class="cmsIcon cmsIcon-monitor-play"></i>Signage</h2></header>
 <?php if (!$status->servers) { ?>
-    <main><p class="hint">No servers connected yet.</p></main>
+    <main><p class="hint">No SERVERS connected yet.</p></main>
 <?php } else { ?>
     <div class="dashFigures">
         <a class="ajax" href="<?= $e($overview) ?>">
             <i class="cmsIcon cmsIcon-cube" aria-hidden="true"></i>
             <strong><?= $status->serversOnline ?> / <?= $status->servers ?></strong>
-            <span>Servers online</span>
+            <span>SERVERS online</span>
         </a>
         <a class="ajax" href="<?= $e($devices ?: $overview) ?>">
             <i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i>
             <strong><?= $status->playersOnline ?> / <?= $status->players ?></strong>
-            <span>Players online</span>
+            <span>PLAYERS online</span>
         </a>
     </div>
     <main>
         <dl class="dashFacts">
             <dt>Playback confirmed</dt>
             <dd><?= $status->assigned ? "$status->confirmed of $status->assigned assigned" : 'No pages assigned' ?></dd>
-            <dt>Last server report</dt>
+            <dt>Last SERVER report</dt>
             <dd><?= $e(Activity::when($status->lastReport)) ?></dd>
             <?php if ($issues) { ?>
                 <dt>Needs attention</dt>

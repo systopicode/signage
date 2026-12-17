@@ -36,7 +36,7 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 <strong>fluxo-<?= $e($enabled['player']) ?> · <?= isset($enabled['routine']) ? 'Remote control on' : 'Extended access until '.$e(Activity::when(new DateTimeImmutable('@'.$enabled['until']))) ?></strong>
             </p>
             <?php if (isset($enabled['routine'])) { ?>
-                <p class="tagsHint">For output changes, renaming, reload or resume, open extended maintenance in Server Config → CMS maintenance.</p>
+                <p class="tagsHint">For output changes, renaming, reload or resume, open extended maintenance in SERVER Config → CMS maintenance.</p>
             <?php } ?>
             <?php if (!$remotePlayer) { ?>
                 <div class="cmsBoxActions is-start">
@@ -50,9 +50,9 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 <strong><?= $window ? 'Maintenance reported for fluxo-'.$e($window['player']).'. Check the PLAYER and maintenance key.' : 'Remote control locked' ?></strong>
             </p>
             <div data-kind="server" data-object_id="<?= (int)$server->id ?>">
-                <p>In <strong>Server Config → CMS maintenance</strong>, enable remote control once with the SERVER password.</p>
+                <p>In <strong>SERVER Config → CMS maintenance</strong>, enable remote control once with the SERVER password.</p>
                 <details<?= $this->maintenanceKey !== null ? ' open' : '' ?>><summary>Older SERVER or temporary maintenance only</summary>
-                <p>Copy the key for <strong><?= $e($server->name) ?></strong> into <strong>Server Config → CMS maintenance</strong>.
+                <p>Copy the key for <strong><?= $e($server->name) ?></strong> into <strong>SERVER Config → CMS maintenance</strong>.
                     Select <?= $remotePlayer ? '<strong>'.$e(($seen['label'] ?? '') ?: $remotePlayer->name).'</strong>' : 'one PLAYER' ?> and confirm with the SERVER password. Access lasts 10 minutes.</p>
                 <?php if ($this->maintenanceKey !== null) { ?>
                     <?= Field::readonly('CMS maintenance key', $this->maintenanceKey) ?>
@@ -66,7 +66,7 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                 </div></details>
                 <div class="cmsBoxActions is-start">
                     <?php if ($remoteOrigin !== null) { ?>
-                        <a class="button" href="<?= $e($remoteOrigin.'/config/#cms-maintenance') ?>" target="_blank" rel="noopener noreferrer"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Server Config</span></a>
+                        <a class="button" href="<?= $e($remoteOrigin.'/config/#cms-maintenance') ?>" target="_blank" rel="noopener noreferrer"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open SERVER Config</span></a>
                     <?php } ?>
                 </div>
             </div>
@@ -81,7 +81,7 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                         <?php } else { ?>
                             Confirm each action with your passkey.
                         <?php } ?>
-                        Requests expire after 40 seconds. End access in Server Config.
+                        Requests expire after 40 seconds. End access in SERVER Config.
                     </p>
                 <?php } ?>
                 <div class="cmsBoxActions is-start">
@@ -100,7 +100,7 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
                         'pending' => $capture ? 'Waiting for the PLAYER to send the screenshot.' : 'Waiting for approval or a response from the PLAYER.',
                         'applied' => $hasImage ? 'Screenshot captured.' : 'The PLAYER applied the change.',
                         'expired' => $capture ? 'Screenshot request expired. Take a new screenshot.' : 'The PLAYER did not confirm the action in time.',
-                        default => $capture ? 'Capture failed. Check Player Config and try again.' : 'The PLAYER could not apply the change. Check Player Config.',
+                        default => $capture ? 'Capture failed. Check PLAYER Config and try again.' : 'The PLAYER could not apply the change. Check PLAYER Config.',
                     };
                     ?>
                     <p role="status" class="tagsHint" data-maintenance-status><?= $e($message) ?>
@@ -145,12 +145,12 @@ if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteC
         <?php } ?>
         <p class="tagsHint">
             <?php if ($remotePlayer && $playerConfig !== null) { ?>
-                On site or via the tunnel, use <a href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener noreferrer">Player Config</a> for all settings or
+                On site or via the tunnel, use <a href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener noreferrer">PLAYER Config</a> for all settings or
                 <a href="<?= $e($screenshot) ?>" target="_blank" rel="noopener noreferrer">open Screenshot locally</a>.
             <?php } elseif ($remotePlayer) { ?>
                 The local PLAYER link appears when the SERVER reports a verified route for the active version.
             <?php } else { ?>
-                Use Server Config on the local network or through the maintenance tunnel for network and security settings.
+                Use SERVER Config on the local network or through the maintenance tunnel for network and security settings.
             <?php } ?>
         </p>
     </main>

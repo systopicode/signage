@@ -12,17 +12,17 @@ $servers = $this->devices->servers();
 ?>
 <h1>Devices</h1>
 <p class="tagsHint"><?= $servers === []
-    ? 'Add a server and connect it in Server Config. Then add the players it finds and choose a page for each screen.'
-    : 'Expand a hub to see its servers, then expand a server to see its players. Open a server to add players or publish content.' ?></p>
+    ? 'Add a SERVER and connect it in SERVER Config. Then add the PLAYERS it finds and choose a page for each screen.'
+    : 'Expand a hub to see its SERVERS, then expand a SERVER to see its PLAYERS. Open a SERVER to add PLAYERS or publish content.' ?></p>
 <section class="widget is-list">
     <header>
-        <h2><?= $servers === [] ? 'No servers yet' : 'Servers' ?></h2>
-        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-focus-id="overview-add-server"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add server</span></button>
+        <h2><?= $servers === [] ? 'No SERVERS yet' : 'SERVERS' ?></h2>
+        <button type="button" data-cms-action class="button submit" data-on_click="addServer" data-focus-id="overview-add-server"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add SERVER</span></button>
     </header>
     <?php if ($servers !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th></th><th>Server</th><th>Hub</th><th>Active version</th><th>Players</th></tr></thead>
+                <thead><tr><th></th><th>SERVER</th><th>Hub</th><th>Active version</th><th>PLAYERS</th></tr></thead>
                 <tbody>
                 <?php foreach ($servers as $server) {
                     $players = $this->devices->playersOf($server);

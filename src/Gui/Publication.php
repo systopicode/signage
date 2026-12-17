@@ -17,7 +17,7 @@ use Systopic\System\Auth\Session;
 /** Pages and Devices publish through the same export and activation checks. */
 final class Publication
 {
-    public const NOTICE = 'Publishing includes all assigned pages for all players on this server.';
+    public const NOTICE = 'Publishing includes all assigned pages for all PLAYERS on this SERVER.';
 
     /** The passkey review already confirms the target and version. */
     public static function buttonAction(Server $server, string $action): string
@@ -26,7 +26,7 @@ final class Publication
             return 'data-on_click="' . htmlspecialchars($action, ENT_QUOTES) . '"';
         }
         return 'data-on_click="userConfirm" data-action="' . htmlspecialchars($action, ENT_QUOTES)
-            . '" data-confirm="Publish all assigned pages for all players on ' . htmlspecialchars((string)$server->name, ENT_QUOTES) . '?"';
+            . '" data-confirm="Publish all assigned pages for all PLAYERS on ' . htmlspecialchars((string)$server->name, ENT_QUOTES) . '?"';
     }
 
     public static function allowed(): bool
@@ -64,11 +64,11 @@ final class Publication
             $active = (int) ($server->reported['active'] ?? 0);
             $requested = (int) ($server->activateVersion?->number ?? 0);
             if ($active === $number && ($requested === 0 || $requested === $number)) {
-                \message::info("The current content is already active on the server (v$number).");
+                \message::info("The current content is already active on the SERVER (v$number).");
                 return;
             }
             if ($requested === $number && !\Systopic\Signage\Hub\PublicationApproval::required($server)) {
-                \message::info("v$number is already queued. The server checks and activates it when ready.");
+                \message::info("v$number is already queued. The SERVER checks and activates it when ready.");
                 return;
             }
             $problem = ServerOperator::activate($server, $version);
@@ -82,7 +82,7 @@ final class Publication
                 \message::info("Confirm v$number with your passkey within two minutes to publish to all assigned screens.");
                 return;
             }
-            \message::info("v$number is queued. The server checks and activates it when ready.");
+            \message::info("v$number is queued. The SERVER checks and activates it when ready.");
         } : null;
         $builder = Builder::forProject($scope, (string) \http::$siteUrl);
         $notesOf = static fn(Builder $b): string => implode('<br>', array_map(static fn(string $n): string => htmlspecialchars($n, ENT_QUOTES), $b->notes));

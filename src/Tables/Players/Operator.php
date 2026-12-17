@@ -15,7 +15,7 @@ final class Operator
     public static function create(Server $server): Model
     {
         $player = new Model();
-        $player->name = 'New player';
+        $player->name = 'New PLAYER';
         $player->server = $server;
         $player->key = self::newKey();
         return $player;
@@ -38,13 +38,13 @@ final class Operator
         switch ($field) {
             case 'name':
                 if ($value === '') {
-                    return 'A player needs a name.';
+                    return 'A PLAYER needs a name.';
                 }
                 $player->name = mb_substr($value, 0, 120);
                 return null;
             case 'server':
                 if (!isset($servers[(int) $value])) {
-                    return 'Choose a server.';
+                    return 'Choose a SERVER.';
                 }
                 $player->server = $servers[(int) $value];
                 return null;

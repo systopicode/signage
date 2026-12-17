@@ -199,7 +199,7 @@ print('written:', agent_file, '→ hub', agent['hub'])
 PY
 chmod 640 "$ETC/agent.json" "$ETC/centrifugo.json"
 
-say "web server, services"
+say "web SERVER, services"
 mkdir -p "$(dirname "$CADDYFILE")" "$UNITS"
 sed "s/bind 127\.0\.0\.1/bind $BIND/" "$HERE/caddy/Caddyfile" > "$CADDYFILE"
 chmod 644 "$CADDYFILE"

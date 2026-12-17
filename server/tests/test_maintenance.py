@@ -65,7 +65,7 @@ class MaintenanceTest(unittest.TestCase):
                         self.assertEqual(json.loads(write.call_args.args[1])["key"], key)
                         self.assertEqual(cms.maintenance.control().get("key"), reply.get("server", {}).get("controlKey"))
                     else:
-                        with self.assertRaisesRegex(cms.PairingError, "different server"):
+                        with self.assertRaisesRegex(cms.PairingError, "different SERVER"):
                             cms.pair_browser(link)
                         write.assert_not_called()
                     self.assertEqual(verify.called, verifies)
@@ -476,7 +476,7 @@ class MaintenanceTest(unittest.TestCase):
                         entry.size = len(content)
                         bundle.addfile(entry, io.BytesIO(content))
                 run(sign, check=True)
-                with self.assertRaisesRegex(ValueError, "older Server release"):
+                with self.assertRaisesRegex(ValueError, "older SERVER release"):
                     release.apply_release(args)
                 self.assertEqual(len(activations), 1)
 
@@ -496,7 +496,7 @@ class MaintenanceTest(unittest.TestCase):
                   patch("sys.argv", ["update_runtime.py", "--signed-release"]),
                   patch.object(host, "verify_host"), patch.object(host, "load_site"),
                   patch.object(updater, "install_runtime") as install):
-                with self.assertRaisesRegex(ValueError, "older Server release"):
+                with self.assertRaisesRegex(ValueError, "older SERVER release"):
                     updater.main()
                 install.assert_not_called()
 

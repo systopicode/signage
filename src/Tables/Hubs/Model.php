@@ -29,7 +29,7 @@ final class Model extends TableRow
     /** A hub run by someone else. */
     public const REMOTE = 'remote';
 
-    public const TYPES = [self::LOCAL => 'Local', self::SERVER => 'Server', self::REMOTE => 'Remote'];
+    public const TYPES = [self::LOCAL => 'Local', self::SERVER => 'SERVER', self::REMOTE => 'Remote'];
 
     #[Col(length: 120)]
     public ?string $name = '' {

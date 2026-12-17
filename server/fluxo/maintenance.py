@@ -81,7 +81,7 @@ def configure(request, connected):
     if request.get("operation") == "maintenance-status":
         return {"grant": grant() or None}
     if not connected:
-        raise ValueError("Connect this server to the CMS first.")
+        raise ValueError("Connect this SERVER to the CMS first.")
     player = request.get("player")
     source = control() or request
     key, server = source.get("key"), source.get("server")
@@ -91,7 +91,7 @@ def configure(request, connected):
             or not isinstance(player, str) or re.fullmatch(r"[0-9]{4}", player) is None
             or player not in routes() or not any(isinstance(row, dict) and row.get("id") == player
                                                  and row.get("site_maintenance") is True for row in verified_players)):
-        raise ValueError("Paste the CMS maintenance key and select an online Player's four-digit ID.")
+        raise ValueError("Paste the CMS maintenance key and select an online PLAYER's four-digit ID.")
     value = {"id": secrets.token_hex(16), "player": player, "key": key,
              "until": int(time.time()) + GRANT_SECONDS, "server": server}
     atomic_write(grant_path(), json.dumps(value))

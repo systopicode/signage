@@ -64,12 +64,12 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <h1><i class="cmsIcon cmsIcon-cube"></i><span title="<?= $e($server->name) ?>"><?= $e($server->name) ?></span></h1>
     <span class="signageState"><?= Signage::serverDot($server) ?><?= $e($canPair ? 'Waiting for connection' : $status) ?></span>
     <?php if ($siteOrigin !== null) { ?>
-        <a class="button" href="<?= $e($siteOrigin . '/config/') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Server Config</span></a>
+        <a class="button" href="<?= $e($siteOrigin . '/config/') ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open SERVER Config</span></a>
     <?php } ?>
 </header>
 <?php if (!$canPair) { ?>
 <section class="widget">
-    <header><h2>Server status</h2></header>
+    <header><h2>SERVER status</h2></header>
     <main class="fieldGrid is-stack">
         <?= Field::deviceMetrics($server->reported, $statusClass === 'is-online') ?>
         <?php if ($server->lastSeen !== null) { ?>
@@ -84,12 +84,12 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <?php if (!$canPair || $players !== []) { ?>
 <section class="widget is-list" data-kind="server" data-object_id="<?= (int) $server->id ?>">
     <header>
-        <h2><?= $players === [] ? 'Connect a player' : 'Players' ?></h2>
+        <h2><?= $players === [] ? 'Connect a PLAYER' : 'PLAYERS' ?></h2>
     </header>
     <?php if ($players !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>Player</th><th>Software version</th><th>Assigned page</th><th>Playback</th></tr></thead>
+                <thead><tr><th>PLAYER</th><th>Software version</th><th>Assigned page</th><th>Playback</th></tr></thead>
                 <tbody>
                 <?php foreach ($players as $player) {
                     $playerLink = $this->link('player', (int) $player->id);
@@ -137,7 +137,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     ?>
                     <?php if (($server->reported['factoryAssigned'] ?? false) === true) { ?>
                         <p><strong><?= $e($label) ?></strong> · Unverified</p>
-                        <p class="tagsHint">Only factory-assigned players connect automatically. Check the assignment with fluxo.</p>
+                        <p class="tagsHint">Only factory-assigned PLAYERS connect automatically. Check the assignment with fluxo.</p>
                     <?php } elseif ($mayOperate && ($pending || $available)) { ?>
                         <form class="fieldGrid is-stack" method="put" action="<?= $pending ? 'confirmPlayer' : 'startPlayer' ?>" data-signal>
                             <input type="hidden" name="device" value="<?= $e($device) ?>">
@@ -146,7 +146,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                                 <label class="field"><span>One-time code · <?= $e($label) ?></span>
                                     <input name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required>
                                 </label>
-                                <button class="button submit">Connect player</button>
+                                <button class="button submit">Connect PLAYER</button>
                                 <span class="tagsHint">Enter the code within two minutes. The PLAYER connects automatically.</span>
                             <?php } else { ?>
                                 <button class="button submit" aria-label="Connect <?= $e($label) ?>">Connect</button>
@@ -161,15 +161,15 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     <?php } ?>
                 <?php } ?>
             <?php } elseif (!$online) { ?>
-                <p class="tagsHint">Waiting for the server to reconnect. Discovery needs a current report.</p>
+                <p class="tagsHint">Waiting for the SERVER to reconnect. Discovery needs a current report.</p>
             <?php } elseif ($server->contentOnly && !isset($server->reported['playerHints'])) { ?>
-                <p class="tagsHint">Only registered players are reported. Check the player network in Server Config. Discovery by name requires Server 0.1.53 or later on an isolated player network.</p>
+                <p class="tagsHint">Only registered PLAYERS are reported. Check the PLAYER network in SERVER Config. Discovery by name requires SERVER 0.1.53 or later on an isolated PLAYER network.</p>
             <?php } elseif ($managed === [] && $unknown === []) { ?>
-                <p class="tagsHint">No new players in the latest report. Connect the player and allow up to a minute for discovery.</p>
+                <p class="tagsHint">No new PLAYERS in the latest report. Connect the PLAYER and allow up to a minute for discovery.</p>
             <?php } ?>
             <button type="button" class="button" data-cms-action data-on_click="discoverPlayers"><i class="cmsIcon cmsIcon-magnifying-glass" aria-hidden="true"></i><span>Check for players</span></button>
             <?php if ($this->action === 'discoverPlayers' && $online) { ?>
-                <p class="tagsHint" role="status">Last server report <?= $e(ActivityView::when($server->lastSeen)) ?> · <?= count($hints) ?> unverified · <?= count($managed) + count($unknown) ?> ready to add</p>
+                <p class="tagsHint" role="status">Last SERVER report <?= $e(ActivityView::when($server->lastSeen)) ?> · <?= count($hints) ?> unverified · <?= count($managed) + count($unknown) ?> ready to add</p>
             <?php } ?>
         </main>
     <?php } ?>
@@ -177,11 +177,11 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <?php } ?>
 <?php if ($managed !== [] || $unknown !== []) { ?>
     <section class="widget is-list">
-        <header><h2>Discovered players</h2></header>
-        <p class="tagsHint">Add the players you want to manage. Then choose a page for each screen.</p>
+        <header><h2>Discovered PLAYERS</h2></header>
+        <p class="tagsHint">Add the PLAYERS you want to manage. Then choose a page for each screen.</p>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>Player</th><th></th></tr></thead>
+                <thead><tr><th>PLAYER</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($managed as $key => $player) { ?>
                     <tr>
@@ -190,13 +190,13 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                                 <small> · fluxo-<?= $e($player['id']) ?></small>
                             <?php } ?>
                         </td>
-                        <td class="rightAlign" data-table-inline><button type="button" class="button submit" data-cms-action data-on_click="addManagedPlayer" data-server_id="<?= (int) $server->id ?>" data-key="<?= $e($key) ?>" aria-label="Add player <?= $e($player['name']) ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i> Add player</button></td>
+                        <td class="rightAlign" data-table-inline><button type="button" class="button submit" data-cms-action data-on_click="addManagedPlayer" data-server_id="<?= (int) $server->id ?>" data-key="<?= $e($key) ?>" aria-label="Add PLAYER <?= $e($player['name']) ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i> Add PLAYER</button></td>
                     </tr>
                 <?php } ?>
                 <?php foreach ($unknown as $key) { ?>
                     <tr>
                         <td data-table-subject><code><?= $e($key) ?></code></td>
-                        <td class="rightAlign" data-table-inline><button type="button" data-cms-action class="button" data-on_click="addUnknownPlayer" data-server_id="<?= (int) $server->id ?>" data-key="<?= $e($key) ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i> Add player</button></td>
+                        <td class="rightAlign" data-table-inline><button type="button" data-cms-action class="button" data-on_click="addUnknownPlayer" data-server_id="<?= (int) $server->id ?>" data-key="<?= $e($key) ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i> Add PLAYER</button></td>
                     </tr>
                 <?php } ?>
                 </tbody>
@@ -208,7 +208,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
     <header>
         <h2>Publish</h2>
-        <button type="button" data-cms-action class="button submit" <?= \Systopic\Signage\Gui\Publication::buttonAction($server, 'publish') ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
+        <button type="button" data-cms-action class="button submit" <?= \Systopic\Signage\Gui\Publication::buttonAction($server, 'publish') ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this SERVER</span></button>
     </header>
     <main class="fieldGrid is-stack">
         <p class="tagsHint"><?= \Systopic\Signage\Gui\Publication::NOTICE ?></p>
@@ -221,38 +221,38 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     include __DIR__ . '/maintenance.tpl.php';
 } ?>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
-    <summary><h2>Server settings</h2></summary>
+    <summary><h2>SERVER settings</h2></summary>
     <main class="fieldGrid is-stack">
-        <?php if (!$canPair) { ?><?= Field::text('Server name', 'name', $server->name) ?><?php } ?>
+        <?php if (!$canPair) { ?><?= Field::text('SERVER name', 'name', $server->name) ?><?php } ?>
         <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
         <?= Field::select('Activate', 'autoActivate', $server->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged'], '', 'Choose when a verified version starts playing.') ?>
         <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
         <?php if ($server->contentOnly) { ?>
             <?= Field::readonly('Mode', 'Content delivery') ?>
-            <p class="tagsHint">To reconnect, choose Disconnect from CMS in Server Config. Keep this entry and reload it to get a new connection link. Remove server deletes the CMS entry.</p>
+            <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove SERVER deletes the CMS entry.</p>
         <?php } ?>
         <?= Field::textarea('Notes', 'notes', $server->notes, '') ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"
-            <?= $players !== [] ? 'disabled title="Remove its players first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this server?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove server</span></button>
+            <?= $players !== [] ? 'disabled title="Remove its PLAYERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this SERVER?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove SERVER</span></button>
     </footer>
 </details>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
     <summary><h2>Versions</h2></summary>
     <main class="fieldGrid is-stack">
         <?php if ($server->contentOnly) { ?>
-            <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the server downloads and checks the files it needs.</p>
+            <p class="tagsHint">Roll back restores an older version from the CMS. The current version plays while the SERVER downloads and checks the files it needs.</p>
         <?php } ?>
         <div class="cmsBoxActions is-start">
             <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="build"
-                data-confirm="Build a new version of this server? It exports the pages of its players. The first build copies all media and can take minutes." title="Prepare a version to preview before publishing"<?= $players === [] ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-hammer" aria-hidden="true"></i><span>Build version</span></button>
+                data-confirm="Build a new version of this SERVER? It exports the pages of its PLAYERS. The first build copies all media and can take minutes." title="Prepare a version to preview before publishing"<?= $players === [] ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-hammer" aria-hidden="true"></i><span>Build version</span></button>
             <?php if (($n = $state->activatable()) !== null) { ?>
-                <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this server now? All players on this server reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
+                <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this SERVER now? All PLAYERS on this SERVER reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
             <?php } ?>
             <?php if (($n = $state->rollBackTo()) !== null) { ?>
                 <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-number="<?= $n ?>"
-                    data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?> for all players on this server? The server downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
+                    data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?> for all PLAYERS on this SERVER? The SERVER downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
             <?php } ?>
             <?php if ($consolidatable) { ?>
                 <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="consolidate"
@@ -309,18 +309,18 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                                         $start = Preview::baseOf((int) $server->id, $n) . 'player/'; ?>
                                         <a href="<?= $e($start) ?>" target="_blank" rel="noopener noreferrer" title="The start page of the version">Start</a>
                                         <?php foreach ($this->playersIn($server, $version) as $key => $name) { ?>
-                                            · <a href="<?= $e($start . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener noreferrer" title="As player <?= $e($name) ?>"><?= $e($name) ?></a>
+                                            · <a href="<?= $e($start . '?key=' . rawurlencode($key)) ?>" target="_blank" rel="noopener noreferrer" title="As PLAYER <?= $e($name) ?>"><?= $e($name) ?></a>
                                         <?php } ?>
                                     <?php } else { echo '—'; } ?>
                                 </td>
                             <?php } ?>
                             <td class="icons" data-table-inline><ul>
                                 <?php $confirm = $server->autoActivate
-                                    ? "Deliver v$n for all players on this server? It plays it as soon as it is checked."
-                                    : "Deliver v$n for all players on this server? It fetches it; Activate plays it."; ?>
+                                    ? "Deliver v$n for all PLAYERS on this SERVER? It plays it as soon as it is checked."
+                                    : "Deliver v$n for all PLAYERS on this SERVER? It fetches it; Activate plays it."; ?>
                                 <?php if ($server->contentOnly && $n < $activeNumber && !$requested) { ?>
                                     <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>" aria-label="Restore v<?= $n ?>" data-focus-id="restore-v<?= $n ?>"
-                                        data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?> for all players on this server? The server verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
+                                        data-on_click="userConfirm" data-action="rollBack" data-confirm="Restore v<?= $n ?> for all PLAYERS on this SERVER? The SERVER verifies the content before switching playback."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Restore</span></button></li>
                                 <?php } elseif (!$isActive && !$onServer && !$requested) { ?>
                                     <li><button type="button" data-cms-action class="button" data-number="<?= $n ?>"
                                         data-on_click="userConfirm" data-action="deliver" data-confirm="<?= $e($confirm) ?>"><i class="cmsIcon cmsIcon-download" aria-hidden="true"></i><span>Deliver</span></button></li>
@@ -348,9 +348,9 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-manual"<?= $this->advancedGroup === 'server-manual' ? ' open' : '' ?>>
     <summary><h2>Manual setup</h2></summary>
     <main class="fieldGrid is-stack">
-        <p class="tagsHint">For a kiosk browser or older player, add it manually. fluxo Players appear under Players on this server page.</p>
+        <p class="tagsHint">For a kiosk browser or older PLAYER, add it manually. fluxo PLAYERS appear under PLAYERS on this SERVER page.</p>
         <div class="cmsBoxActions is-start">
-            <button type="button" data-cms-action class="button" data-on_click="addPlayer" data-server_id="<?= (int) $server->id ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add player manually</span></button>
+            <button type="button" data-cms-action class="button" data-on_click="addPlayer" data-server_id="<?= (int) $server->id ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add PLAYER manually</span></button>
         </div>
     </main>
 </details>
@@ -359,22 +359,22 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <main class="fieldGrid is-stack">
         <h3>fluxo SERVER</h3>
         <?php if (str_starts_with($hubUrl, 'https://')) { ?>
-            <p class="tagsHint">For a server that needs terminal setup, run <code>sudo fluxo-server cms-connect</code> and paste this line at the prompt.</p>
+            <p class="tagsHint">For a SERVER that needs terminal setup, run <code>sudo fluxo-server cms-connect</code> and paste this line at the prompt.</p>
             <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_UNESCAPED_SLASHES)) ?></pre>
         <?php } else { ?>
-            <p class="tagsHint">Configure an HTTPS hub address to connect a fluxo Server.</p>
+            <p class="tagsHint">Configure an HTTPS hub address to connect a fluxo SERVER.</p>
         <?php } ?>
-        <h3>Separate DEV server</h3>
+        <h3>Separate DEV SERVER</h3>
         <p class="tagsHint">On the DEV host, run this from <code>vendor/systopic/signage/server/</code>.</p>
         <pre class="signageCode"><?= $e('bash install.sh --hub ' . $hubUrl . ' --key ' . $server->key) ?></pre>
         <?php if (DevServer::applies($server)) { ?>
             <h3>On this machine</h3>
-            <p class="tagsHint">Run a local test server with Python 3, or use <em>Start</em> under Activity. Press Ctrl+C to stop the command.</p>
+            <p class="tagsHint">Run a local test SERVER with Python 3, or use <em>Start</em> under Activity. Press Ctrl+C to stop the command.</p>
             <pre class="signageCode"><?= $e(DevServer::command($server)) ?></pre>
             <?php if ($players !== []) { ?>
-                <p class="tagsHint">Open the test players in a separate browser window.</p>
+                <p class="tagsHint">Open the test PLAYERS in a separate browser window.</p>
                 <pre class="signageCode"><?= $e(implode("\n", array_map(static fn($p): string => DevServer::playerUrl($server, $p), $players))) ?></pre>
-                <p class="tagsHint">Append <code>&amp;debug=1</code> to a player URL to open its debug tools.</p>
+                <p class="tagsHint">Append <code>&amp;debug=1</code> to a PLAYER URL to open its debug tools.</p>
             <?php } ?>
         <?php } ?>
     </main>
@@ -387,19 +387,19 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
             <?php if ($mayOperate && !$server->contentOnly && DevServer::emulated($server)) { ?>
                 <?php // played on this machine by server/dev/dev-server-daemon.py: start here, restart and stop are commands to it ?>
                 <?php if ($statusClass === 'is-online') { ?>
-                    <?= $commandButton('restart', 'Restart', 'Restart the DEV server on this machine (agent and web server of the players)? It starts anew with the current code; its players reconnect.') ?>
-                    <?= $commandButton('stop', 'Stop', 'Stop the DEV server on this machine (agent and web server of the players)?') ?>
+                    <?= $commandButton('restart', 'Restart', 'Restart the DEV SERVER on this machine (agent and web SERVER of the PLAYERS)? It starts anew with the current code; its PLAYERS reconnect.') ?>
+                    <?= $commandButton('stop', 'Stop', 'Stop the DEV SERVER on this machine (agent and web SERVER of the PLAYERS)?') ?>
                 <?php } else { ?>
                     <button type="button" data-cms-action class="button" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-on_click="startDev"
-                        title="Start the DEV server on this machine, without a console (output: <?= $e(DevServer::logFile($server)) ?>)"><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start</span></button>
+                        title="Start the DEV SERVER on this machine, without a console (output: <?= $e(DevServer::logFile($server)) ?>)"><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start</span></button>
                 <?php } ?>
             <?php } elseif ($mayOperate && !$server->contentOnly) { ?>
-                <?= $commandButton('restart', 'Restart services', 'Restart the web server and Centrifugo on this server? Its players reconnect.') ?>
-                <?= $commandButton('reboot', 'Reboot', 'Reboot this server? Its players lose the connection for a minute or two.') ?>
+                <?= $commandButton('restart', 'Restart services', 'Restart the web SERVER and Centrifugo on this SERVER? Its PLAYERS reconnect.') ?>
+                <?= $commandButton('reboot', 'Reboot', 'Reboot this SERVER? Its PLAYERS lose the connection for a minute or two.') ?>
             <?php } ?>
             <?php if ($mayOperate && $players !== [] && !$server->contentOnly) { ?>
-                <?= $commandButton('identify', 'Identify all', 'Show name and key on every screen of this server for 15 seconds?') ?>
-                <?= $commandButton('reload', 'Reload all', 'Reload every player of this server?') ?>
+                <?= $commandButton('identify', 'Identify all', 'Show name and key on every screen of this SERVER for 15 seconds?') ?>
+                <?= $commandButton('reload', 'Reload all', 'Reload every PLAYER of this SERVER?') ?>
             <?php } ?>
             <?= ActivityView::commands(Activity::commandsOf($this->scope, (int) $server->id), $link) ?>
         </div>

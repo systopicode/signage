@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Fluxo HTTPS after a clock change
+Description=Check fluxo HTTPS after a clock change
 After=fluxo-web.service
 
 [Service]

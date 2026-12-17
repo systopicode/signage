@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check an approved release APK and update one explicitly selected Player."""
+"""Check an approved release APK and update one explicitly selected PLAYER."""
 import argparse
 import contextlib
 import filecmp
@@ -145,17 +145,17 @@ def sdk_tool(name):
 
 def registered_address(ssh, player_id):
     if not re.fullmatch(r"[0-9]{4}", player_id):
-        raise ValueError("Use the four-digit Player ID displayed on the Server status page.")
+        raise ValueError("Use the four-digit PLAYER ID displayed on the SERVER status page.")
     status = json.loads(output(*ssh, "cat", STATUS))
     updated = status.get("updated_at", 0) if isinstance(status, dict) else 0
     if type(updated) is not int or abs(time.time() - updated) > 95:
-        raise ValueError("The Server status is out of date. Wait for a fresh report before updating.")
+        raise ValueError("The SERVER status is out of date. Wait for a fresh report before updating.")
     if status.get("lan_mode") != "isoliert":
-        raise ValueError("Selection by Player ID needs a Server with an isolated Player LAN.")
+        raise ValueError("Selection by PLAYER ID needs a SERVER with an isolated PLAYER LAN.")
     matches = [row.get("address") for row in status.get("player_admin", [])
                if isinstance(row, dict) and row.get("id") == player_id]
     if len(matches) != 1:
-        raise ValueError("The registered Player ID must appear exactly once on the current Server status page.")
+        raise ValueError("The registered PLAYER ID must appear exactly once on the current SERVER status page.")
     return str(ipaddress.IPv4Address(matches[0]))
 
 
@@ -163,11 +163,11 @@ def registered_address(ssh, player_id):
 def selected_device(args):
     if not args.via:
         if args.player_id:
-            raise ValueError("Provide the Server SSH alias with --via when selecting a Player ID.")
+            raise ValueError("Provide the SERVER SSH alias with --via when selecting a PLAYER ID.")
         yield (args.adb, "-s", args.serial), None
         return
     if not re.fullmatch(r"fluxo-[0-9]{4}", args.via):
-        raise ValueError("Use the configured Fluxo maintenance SSH alias.")
+        raise ValueError("Use the configured fluxo maintenance SSH alias.")
     options = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
                "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"]
     if args.ssh_config:
@@ -178,16 +178,16 @@ def selected_device(args):
     else:
         address, separator, port = args.serial.partition(":")
         if not separator or port != "5555":
-            raise ValueError("Use the Player LAN IPv4 address followed by :5555.")
+            raise ValueError("Use the PLAYER LAN IPv4 address followed by :5555.")
         address = str(ipaddress.IPv4Address(address))
         if args.lan_ip is None:
-            raise ValueError("Provide the SERVER Player-LAN address with --lan-ip.")
+            raise ValueError("Provide the SERVER PLAYER-LAN address with --lan-ip.")
     serial = f"{address}:5555"
     routes = json.loads(output(*ssh, shlex.join(("ip", "-j", "-4", "route", "get", address))))
     if (not routes or routes[0].get("gateway") or routes[0].get("dev") in (None, "lo")
             or not routes[0].get("prefsrc")
             or (args.lan_ip is not None and routes[0]["prefsrc"] != str(args.lan_ip))):
-        raise ValueError("The Player must be directly reachable on the SERVER's Player LAN.")
+        raise ValueError("The PLAYER must be directly reachable on the SERVER's PLAYER LAN.")
     output(*ssh, "adb", "connect", serial)
     remote = ".fluxo-player-update-" + uuid.uuid4().hex
     # SSH passes its operands as one command to the server's shell. The caller
@@ -241,13 +241,13 @@ def wait_for_player_contact(remote, player_id, since, expect_cms_page=False):
                             for contact in status.get("player_contacts", []))
         if fresh_contact and (not expect_cms_page or reports_cms_page(status, player_id)):
             suffix = " and reported its playback page" if expect_cms_page else ""
-            print(f"PASS the updated Player contacted the server over local HTTPS{suffix}.")
+            print(f"PASS the updated PLAYER contacted the SERVER over local HTTPS{suffix}.")
             return
         if time.monotonic() >= deadline:
             if fresh_contact:
-                raise ValueError("The Player returned over HTTPS, but its CMS playback page did not. "
+                raise ValueError("The PLAYER returned over HTTPS, but its CMS playback page did not. "
                                  "Stop the rollout and check the display.")
-            raise ValueError("The Player did not report over local HTTPS after installation. "
+            raise ValueError("The PLAYER did not report over local HTTPS after installation. "
                              "Stop the rollout and check the display and site certificate.")
         time.sleep(3)
 
@@ -258,7 +258,7 @@ def check_admin_migration(old_code, new_code, adb, remote):
         owners = output(*device_call(adb, remote, "shell", "dpm", "list-owners"))
         if not any(PACKAGE + "/" in line and "DeviceOwner" in line for line in owners.splitlines()):
             raise ValueError("Update stopped. This older PLAYER needs a managed migration "
-                             "to retain admin access. Preserve its settings and contact Fluxo.")
+                             "to retain admin access. Preserve its settings and contact fluxo.")
         print("After the update use setup-player.py --provision-admin via local USB for missing admin access.")
 
 
@@ -266,10 +266,10 @@ def check_update(args, adb, remote):
     if output(*device_call(adb, remote, "get-state")).strip() != "device":
         raise ValueError("The selected Android device has not authorized ADB.")
     if remote and output(*device_call(adb, remote, "shell", "getprop", "ro.adb.secure")).strip() != "1":
-        raise ValueError("Remote updates require authenticated ADB on the Player. Use approved local installation.")
+        raise ValueError("Remote updates require authenticated ADB on the PLAYER. Use approved local installation.")
     path = output(*device_call(adb, remote, "shell", "pm", "path", PACKAGE)).splitlines()
     if len(path) != 1 or not path[0].startswith("package:/"):
-        raise ValueError("Expected one installed Fluxo release APK. Use normal setup for a new Player.")
+        raise ValueError("Expected one installed fluxo release APK. Use normal setup for a new PLAYER.")
     with tempfile.TemporaryDirectory(prefix="fluxo-player-update-") as work:
         installed = Path(work) / "installed.apk"
         update = Path(work) / "approved.apk"
@@ -278,10 +278,10 @@ def check_update(args, adb, remote):
         old_name, old_code = package(args.aapt2, installed)
         new_name, new_code = package(args.aapt2, update)
         if old_name != PACKAGE or new_name != PACKAGE:
-            raise ValueError("The APK must use the Fluxo release package name.")
+            raise ValueError("The APK must use the fluxo release package name.")
         approved = signers(args.apksigner, update)
         if approved != {"ed9c7d44b24326bd3b98d8d0562b085a88e5639e745fbb897a6a520114392e96"}:
-            raise ValueError("Unexpected Fluxo release signing certificate.")
+            raise ValueError("Unexpected fluxo release signing certificate.")
         if signers(args.apksigner, installed) != approved:
             raise ValueError("The update signing certificate differs from the installed release.")
         trust = verify_site_trust(args.aapt2, installed, update, remote)
@@ -315,8 +315,8 @@ def check_update(args, adb, remote):
             started = output(*device_call(adb, remote, "shell", "am", "start", "-W", "-n",
                                           PACKAGE + "/.PlayerActivity"))
             if not re.search(r"^Status:\s+ok\s*$", started, re.MULTILINE):
-                raise ValueError("The APK was installed, but Android did not confirm the Player activity started.")
-            print(f"PASS Android reports version code {new_code} and started the Player.")
+                raise ValueError("The APK was installed, but Android did not confirm the PLAYER activity started.")
+            print(f"PASS Android reports version code {new_code} and started the PLAYER.")
             if since is not None:
                 wait_for_player_contact(remote, args.player_id, since, expect_cms_page)
 
@@ -325,19 +325,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--player-id", help="registered four-digit Player ID from Server Config, with --via")
-    target.add_argument("--serial", help="exact Player shown by adb devices, or LAN IPv4:5555 with --via")
+    target.add_argument("--player-id", help="registered four-digit PLAYER ID from SERVER Config, with --via")
+    target.add_argument("--serial", help="exact PLAYER shown by adb devices, or LAN IPv4:5555 with --via")
     parser.add_argument("--adb", default=sdk_tool("adb"))
     parser.add_argument("--aapt2", default=sdk_tool("aapt2"))
     parser.add_argument("--apksigner", default=sdk_tool("apksigner"))
     parser.add_argument("--via", help="run ADB on the site SERVER through its maintenance SSH alias")
-    parser.add_argument("--lan-ip", type=ipaddress.IPv4Address, help="known SERVER Player-LAN IPv4 address with --via")
+    parser.add_argument("--lan-ip", type=ipaddress.IPv4Address, help="known SERVER PLAYER-LAN IPv4 address with --via")
     parser.add_argument("--ssh-config", type=Path, help="use a dedicated maintenance SSH profile with --via")
     parser.add_argument("--apply", action="store_true", help="install after the checks pass")
     args = parser.parse_args()
     try:
         if not args.apk.is_file():
-            raise ValueError("Choose the signed Fluxo release APK first.")
+            raise ValueError("Choose the signed fluxo release APK first.")
         with selected_device(args) as (adb, remote):
             check_update(args, adb, remote)
     except subprocess.CalledProcessError as error:

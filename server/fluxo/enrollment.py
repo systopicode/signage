@@ -1,4 +1,4 @@
-"""One-use player confirmation. The site issues the code over its own TLS connection."""
+"""One-use PLAYER confirmation. The site issues the code over its own TLS connection."""
 import hashlib
 import hmac
 import json
@@ -171,7 +171,7 @@ def process(site, request, *, cms=False, local_status=False):
                            check=True, timeout=2, stdout=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             logging.warning("PLAYER registered, waiting for scheduled status refresh")
-        logging.info("Player registered device=%s via=%s", device, "cms" if cms else "server")
+        logging.info("PLAYER registered device=%s via=%s", device, "cms" if cms else "server")
         return {"ok": True}
 
 

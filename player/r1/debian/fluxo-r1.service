@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxo PLAYER
+Description=fluxo PLAYER
 After=graphical.target
 ConditionPathExists=/home/signage/.Xauthority
 ConditionPathExists=!/run/fluxo-insel02-test

@@ -20,7 +20,7 @@ import ipaddress
 import re
 import sys
 if re.fullmatch(r"fluxo-[0-9]{4}\.local", sys.argv[1]) is None:
-    sys.exit("Use a Fluxo hostname such as fluxo-1001.local.")
+    sys.exit("Use a fluxo hostname such as fluxo-1001.local.")
 ipaddress.IPv4Address(sys.argv[2])
 if sys.argv[3] and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local", sys.argv[3]) is None:
     sys.exit("Enter the approved alias with .local, for example dekarium.local.")
@@ -88,5 +88,5 @@ if result != original:
         os.chown(candidate, metadata.st_uid, metadata.st_gid)
         candidate.replace(hosts)
 PYTHON
-printf 'Open Server Config in Safari with WireGuard active: https://%s/config/\n' "$host_name"
-printf 'Open Server Config in Safari on the isolated Player LAN: https://%s/config/\n' "${alias_name:-$lan_status_host}"
+printf 'Open SERVER Config in Safari with WireGuard active: https://%s/config/\n' "$host_name"
+printf 'Open SERVER Config in Safari on the isolated PLAYER LAN: https://%s/config/\n' "${alias_name:-$lan_status_host}"
