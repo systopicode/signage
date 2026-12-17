@@ -1087,6 +1087,10 @@ class PlayerActivity : Activity() {
             playFallback()
             return
         }
+        if (screen == Screen.Error && draft == null && retryAddress == address) {
+            if (playback != null) return
+            handler.removeCallbacks(retry)
+        }
         val ticket = ++proxyRequest
         val managedLocal = external == null && officeProfile != null
         if (external == null && !managedLocal && !proxyActive) {
@@ -1129,19 +1133,23 @@ class PlayerActivity : Activity() {
         detachPlayback()
         handler.removeCallbacks(retry)
         pending = draft
-        retryAddress = null
+        // Keep the existing notice and its focus until the replacement page is ready.
+        val behindNotice = screen == Screen.Error && draft == null && retryAddress == address
         if (!reconnecting) retrySeconds = 2
-        playbackStatus = R.string.state_loading
-        playbackMessage = null
-        val loading = when {
-            address == demoAddress -> panels.splash(::endDemo)
-            draft == null && settings.deviceId != null -> panels.splash()
-            else -> panels.notice(getString(R.string.app_name),
-                getString(if (draft == null) R.string.state_loading else R.string.state_checking)) {
-                panels.button(this, R.string.cancel) { cancelLoading(address) }
+        if (!behindNotice) {
+            retryAddress = null
+            playbackStatus = R.string.state_loading
+            playbackMessage = null
+            val loading = when {
+                address == demoAddress -> panels.splash(::endDemo)
+                draft == null && settings.deviceId != null -> panels.splash()
+                else -> panels.notice(getString(R.string.app_name),
+                    getString(if (draft == null) R.string.state_loading else R.string.state_checking)) {
+                    panels.button(this, R.string.cancel) { cancelLoading(address) }
+                }
             }
+            show(Screen.Checking, loading)
         }
-        show(Screen.Checking, loading)
         val view = createPlaybackView(address, playbackCallbacks, externalHosts = external?.hosts,
                                       restrictToOrigin = officeProfile != null && external == null) ?: run {
             pending = null
@@ -1158,6 +1166,7 @@ class PlayerActivity : Activity() {
             return
         }
         playback = view
+        if (behindNotice) view.visibility = View.INVISIBLE
         root.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         view.setPageScrolling(settings.pageScrolling)
         playbackTimeout = Runnable { playbackCallbacks.failed(view, R.string.state_timeout) }.also {
@@ -1183,7 +1192,9 @@ class PlayerActivity : Activity() {
             if (view !== playback) return
             view.updateDemoResolution(DeviceProfile.displayMode(this@PlayerActivity))
             clearPlaybackTimeout()
+            retryAddress = null
             retrySeconds = 2
+            view.visibility = View.VISIBLE
             val draft = pending
             pending = null
             draft?.let {
@@ -1266,8 +1277,14 @@ class PlayerActivity : Activity() {
     }
 
     private fun showError(reason: Int, address: StartAddress?, vararg arguments: Any) {
+        val message = getString(reason, *arguments)
+        if (address != null && screen == Screen.Error && retryAddress == address &&
+            playbackStatus == reason && playbackMessage == message) {
+            scheduleRetry()
+            return
+        }
         playbackStatus = reason
-        playbackMessage = getString(reason, *arguments)
+        playbackMessage = message
         retryAddress = address
         val title = if (reason == R.string.state_waiting_for_cms) "Waiting for content" else "Playback unavailable"
         show(Screen.Error, panels.notice(title, playbackMessage) {
@@ -1284,7 +1301,7 @@ class PlayerActivity : Activity() {
     private fun scheduleRetry() {
         handler.removeCallbacks(retry)
         val address = retryAddress ?: return
-        if (!foreground || playbackStatus == R.string.state_origin) return
+        if (!foreground || playback != null || playbackStatus == R.string.state_origin) return
         // A saved destination may become available again after certificate renewal or clock sync.
         if (playbackStatus == R.string.state_tls && address != configuredPlayback()) return
         handler.postDelayed(retry, retrySeconds * 1000)

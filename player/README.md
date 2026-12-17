@@ -345,9 +345,10 @@ Der Launcher muss Android-Hintergrundbilder unterstützen, damit er ihn anzeigt.
    Ausspielung muss jeweils ohne Klick oder PIN erscheinen. Prüfen, dass der
    Bildschirm bei Stromwiederkehr ebenfalls selbständig ein Bild zeigt.
 4. Bei laufender Ausspielung das Player-LAN kurz trennen und wieder verbinden.
-   Die Anzeige muss sich automatisch erholen. **Retry playback** startet
-   bei unerreichbarer Ausspielung sofort einen weiteren Versuch und
-   prüft die Webseitenfreigabe. **Open Player Config** soll sich wieder öffnen lassen.
+   Die Anzeige muss sich automatisch erholen. Bei unerreichbarer Startseite
+   bleibt die Meldung während der automatischen Versuche sichtbar. **Retry playback**
+   prüft die Webseitenfreigabe und startet den nächsten Versuch sofort.
+   Erst nach erfolgreichem Laden erscheint die Seite. **Open Player Config** soll sich wieder öffnen lassen.
    Die Prüfung mit den Versionen und dem tatsächlichen Standortaufbau festhalten.
 
 Der Büroassistent kann vor der Übergabe die aktive Inhaltsversion, den

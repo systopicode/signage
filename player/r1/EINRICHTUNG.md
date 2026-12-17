@@ -180,6 +180,6 @@ das Office-Profil des Standorts und eine leere manuelle Start-URL.
 
 ## Wenn die Seite nicht erreichbar ist
 
-Bei **Page unavailable** bleibt der Hinweis sichtbar. Der PLAYER prüft die HTTPS-Seite im Hintergrund alle 15 Sekunden. **Retry playback** startet sofort einen neuen Ladeversuch. Bei Seiten ohne Unterstützung für automatische Prüfungen den Button verwenden. Für lokale Inhalte das Standortzertifikat prüfen, für externe Inhalte die Freigabe am SERVER. Die Konfiguration bleibt über sieben Berührungen und die Geräte-PIN erreichbar.
+Bei **Page unavailable** bleibt der Hinweis sichtbar. Auch wenn der eingerichtete SERVER beim Start fehlt, steht **Retry playback** bereit. **Ready for setup** erscheint auf einem noch nicht eingerichteten PLAYER. Der PLAYER lädt die HTTPS-Seite nach 15 Sekunden in einem Hintergrundtab. Erst nach erfolgreichem Laden wechselt die Anzeige. Eine Weiterleitung allein reicht dafür nicht. **Retry playback** stößt die Prüfung sofort an. Es läuft immer nur ein Versuch, nach spätestens 20 Sekunden wird er verworfen. Für lokale Inhalte das Standortzertifikat prüfen, für externe Inhalte die Freigabe am SERVER. Die Konfiguration bleibt über sieben Berührungen und die Geräte-PIN erreichbar.
 
 Für Wartungsänderungen nach der PIN unter **Maintenance** das separate Web-Adminpasswort eingeben. [Nachrüstung und Abnahme](../../EINRICHTUNG.md#freigaben-und-wartung)

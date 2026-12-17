@@ -218,25 +218,38 @@ HDMI-2 disconnected
             controller.Player(browser,"seed")
             apply.assert_called_once_with(new["mode"],"normal")
 
-    def test_background_retry_checks_only_saved_https_and_rejects_error_responses(self):
-        for status in (200, 403, 503):
-            with self.subTest(status=status), patch.object(controller.http.client, "HTTPSConnection") as https:
-                response = https.return_value.getresponse.return_value
-                response.status = status
-                ready = controller.threading.Event()
-                controller.check_playback("http://fixture.invalid/", ready)
-                https.assert_not_called()
-                controller.check_playback("https://fixture.invalid/screen?q=1#section", ready)
-                https.return_value.request.assert_called_once_with("HEAD", "/screen?q=1")
-                https.return_value.close.assert_called_once()
-                self.assertEqual(ready.is_set(), status == 200)
+    def test_disconnected_site_keeps_retry_until_page_is_ready(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
+                patch.object(controller, "integrity", return_value="fixture"), \
+                patch.object(controller.site_link, "ROOT", Path(work)), \
+                patch.object(controller.site_link, "connect", side_effect=[
+                    OSError(), OSError(), OSError(), Mock(url="https://example.org/player/")]) as connect:
+            (Path(work)/"enabled").touch()
+            browser = Mock(unreachable=False, retry=False, candidate=None)
+            browser.finish_retry.return_value = False
+            player = controller.Player(browser, "seed")
+            self.assertTrue(browser.show.call_args.args[0].endswith("/offline.html"))
+            player.connection(player.retry_link)
+            self.assertEqual(connect.call_count, 2)
+            for attempt in (3, 4):
+                browser.retry = True
+                player.connection(1)
+                self.assertFalse(browser.retry)
+                self.assertEqual(connect.call_count, attempt)
+            browser.start_retry.assert_called_once_with("https://example.org/player/", True, 1)
+            browser.finish_retry.return_value = True
+            player.connection(2)
+            self.assertIsNone(player.retry_page)
+            self.assertIsNone(player.retry_link)
+            self.assertEqual(browser.show.call_count, 1)
 
     def test_wait_for_setup_and_retry_only_failed_navigation(self):
         with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
                 patch.object(controller, "integrity", return_value="fixture"), \
                 patch.object(certificate, "START_URL", Path(work)/"start-url"):
             certificate.START_URL.write_text("")
-            browser = Mock(unreachable=False, retry=False)
+            browser = Mock(unreachable=False, retry=False, candidate=None)
+            browser.finish_retry.return_value = False
             player = controller.Player(browser, "seed")
             player.default = certificate.START_URL
             player.play()
@@ -254,18 +267,20 @@ HDMI-2 disconnected
             player.connection(18)
             self.assertEqual(browser.show.call_count, 1)
             player.local = None
-            with patch.object(controller, "check_playback") as probe:
-                player.connection(20)
-                player.probe.join(1)
-                probe.assert_called_once()
-                self.assertEqual(browser.show.call_count, 1)
-                browser.retry = True
-                player.connection(21)
-                browser.show.assert_called_with("https://example.org/", True)
-                player.connection(22)
-                player.reachable.set()
-                player.connection(23)
-                browser.show.assert_called_with("https://example.org/", True)
+            player.connection(20)
+            browser.start_retry.assert_called_once_with("https://example.org/", True, 20)
+            browser.candidate = object()
+            browser.retry = True
+            player.connection(21)
+            self.assertEqual(browser.start_retry.call_count, 1)
+            browser.candidate = None
+            browser.retry = True
+            player.connection(22)
+            self.assertEqual(browser.start_retry.call_count, 2)
+            browser.finish_retry.return_value = True
+            player.connection(23)
+            self.assertIsNone(player.retry_page)
+            self.assertEqual(browser.show.call_count, 1)
 
     def test_saved_settings(self):
         with tempfile.TemporaryDirectory() as work, patch.object(Path,"home",return_value=Path(work)), \

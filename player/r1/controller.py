@@ -1,7 +1,4 @@
 """Temporary loopback sessions, opened by the SSH helper or seven taps."""
-import hashlib
-import http.client
-import ssl
 import shlex
 import secrets
 import threading
@@ -24,33 +21,6 @@ import site_link
 import display
 
 
-def check_playback(address, result):
-    # No cookies, credentials, redirects or response body. Never relax TLS.
-    try:
-        url = urlsplit(address)
-        if url.scheme != "https" or not url.hostname:
-            return
-        tls = ssl.create_default_context()
-        if config.SITE.is_file():
-            _, host, digest = config.site()
-            if url.hostname == host:
-                der = config.nss(config.kiosk_db(), "-L", "-n", "Fluxo "+digest, "-r").stdout
-                if hashlib.sha256(der).hexdigest() != digest:
-                    return
-                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                tls.load_verify_locations(cadata=der)
-        conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=5, context=tls)
-        try:
-            conn.request("HEAD", (url.path or "/") + ("?"+url.query if url.query else ""))
-            status = conn.getresponse().status
-            if 200 <= status < 400 or status == 405:
-                result.set()
-        finally:
-            conn.close()
-    except (OSError, ValueError, http.client.HTTPException, subprocess.SubprocessError):
-        pass
-
-
 def metrics():
     temp = device_metrics.temperature_c()
     disk = device_metrics.storage("/")
@@ -70,8 +40,6 @@ def integrity():
 class Player:
     def __init__(self, browser, seed):
         self.browser = browser
-        self.probe = None
-        self.reachable = threading.Event()
         self.integrity = integrity()
         self.path = Path.home()/".config/fluxo-r1/settings.json"
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -133,8 +101,9 @@ class Player:
 
     def play(self, demo=False):
         self.retry_page = None
-        self.reachable = threading.Event()
-        address = self.url or (HERE/"welcome.html").as_uri()
+        # A configured site with no route is offline, not an unconfigured PLAYER.
+        notice = "offline.html" if self.retry_link is not None else "welcome.html"
+        address = self.url or (HERE/notice).as_uri()
         self.browser.show((HERE/"demo.html").as_uri() if demo else address,
                           demo or self.settings.get("scroll", True))
         self.demo = demo
@@ -219,23 +188,23 @@ class Player:
                 self.poll_at = now+15
                 self.polling = True
                 threading.Thread(target=self.poll_invite,daemon=True).start()
-        if self.retry_link is not None and now >= self.retry_link:
+        if self.retry_link is not None and (now >= self.retry_link or self.browser.retry):
+            self.browser.retry = False
             self.connect_site()
             if self.link and not self.local and not self.demo:
-                self.play()
+                # The local listener is ready. Keep the notice until HTTPS succeeds.
+                self.retry_page = now
         if self.local or self.demo or not self.url:
             return
         if self.retry_page is not None:
-            if self.browser.retry or self.reachable.is_set():
+            if self.browser.finish_retry(self.url, now):
+                self.retry_page = None
+            elif self.browser.retry or now >= self.retry_page:
                 self.browser.retry = False
-                self.play()
-            elif now >= self.retry_page:
-                self.retry_page = now + 15
-                if not self.probe or not self.probe.is_alive():
-                    self.probe = threading.Thread(target=check_playback, args=(self.url, self.reachable), daemon=True)
-                    self.probe.start()
+                if not self.browser.candidate:
+                    self.browser.start_retry(self.url, self.settings.get("scroll", True), now)
+                    self.retry_page = now + 15
         elif self.browser.unreachable:
-            self.reachable = threading.Event()
             self.browser.show((HERE/"offline.html").as_uri())
             self.retry_page = now + 15
 
@@ -250,10 +219,10 @@ class Player:
             playback = "Test pattern"
         elif self.local:
             playback = "Device settings open"
+        elif self.retry_link is not None or self.retry_page is not None:
+            playback = "Page unavailable"
         elif not self.url:
             playback = "Waiting for setup"
-        elif self.retry_page is not None:
-            playback = "Page unavailable"
         else:
             frame = self.browser.call("Page.getFrameTree")["frameTree"]["frame"]
             playback = "Page unavailable" if frame.get("unreachableUrl") else "Playback running"
@@ -395,7 +364,7 @@ class Player:
                 if self.retry_link is not None:
                     deadlines.append(self.retry_link)
                 if self.retry_page is not None and not self.local:
-                    deadlines.append(min(self.retry_page, now+1) if self.probe else self.retry_page)
+                    deadlines.append(now+0.5 if self.browser.candidate else self.retry_page)
                 if self.trial.previous:
                     deadlines.append(self.trial.until)
                 timeout = max(0, min(deadlines)-time.monotonic()) if deadlines else None
