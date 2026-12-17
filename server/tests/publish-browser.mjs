@@ -24,10 +24,15 @@ try {
     p.setDefaultTimeout(4000);
     p.on('pageerror',err=>problems.push(err.message));
     p.on('console',m=>{if(m.type()==='error')problems.push(m.text())});
-    let remote=false, usbAllowed=false;
+    let remote=false, usbAllowed=false, access='basic';
     await p.route('**/*',async r=>{
         const url=new URL(r.request().url()), path=url.pathname;
-        if(path==='/config/')return r.fulfill({contentType:'text/html',body:server});
+        if(path==='/config/')return r.fulfill({contentType:'text/html',body:access ? server.replace('<main>', '<main data-access="'+access+'">') : server});
+        if(path==='/config/unlock'||path==='/config/lock'){
+            if(path.endsWith('unlock')) assert.equal(r.request().postDataJSON().password,'fixture-admin');
+            access=path.endsWith('unlock')?'admin':'basic';
+            return r.fulfill({json:{}});
+        }
         if(path==='/config/inter.woff2')return r.fulfill({path:'player/app/src/main/assets/inter.woff2'});
         if(path==='/config/player-ui.js')return r.fulfill({path:'player/app/src/main/assets/player-ui.js'});
         if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',address:'172.27.73.194',label:'Insel 02',site_maintenance:true}]}});
@@ -68,6 +73,18 @@ try {
         return r.fulfill({status:200,body:''});
     });
     await p.goto('https://fixture.invalid/config/#cms-maintenance');
+    await p.locator('#admin-toggle').click();
+    const adminDialog=p.locator('#server-confirm');
+    await adminDialog.locator('input[type=password]').fill('fixture-admin');
+    await adminDialog.locator('button.primary').click();
+    await p.locator('main[data-access=admin]').waitFor();
+    await p.screenshot({path:out+'/admin'+width+'.png'});
+    await p.locator('#admin-toggle').click();
+    await p.locator('main[data-access=basic]').waitFor();
+    assert(await p.locator('#cms-pairing').isHidden());
+    await p.screenshot({path:out+'/basic'+width+'.png'});
+    access='';
+    await p.goto('https://fixture.invalid/config/?legacy#cms-maintenance');
     const pairing=p.locator('#cms-pairing');
     await pairing.locator('[name=link]').fill('https://example.invalid/#fixture');
     const dialog=p.locator('#server-confirm');
@@ -99,6 +116,14 @@ try {
     const usb=settings.locator('#usb-form');
     await usb.waitFor();
     assert.equal(await p.locator('#player-contacts a[href="/1002/config/"]').count(),1);
+    const card=p.locator('#player-contacts > li').first();
+    const website=card.locator('details');
+    await website.locator('summary').click();
+    assert.equal(await card.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+    assert.equal(await website.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 243, 244)');
+    assert(await card.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await card.screenshot({path:out+'/player-card'+width+'.png'});
+    await website.locator('summary').click();
     await usb.locator('button').click();
     await dialog.screenshot({path:out+'/prompt'+width+'.png'});
     await dialog.getByText('Cancel').click();
@@ -160,7 +185,7 @@ try {
     });
     await p.addScriptTag({path:'../system/public/js/core/server/server.js'});
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
-    await p.evaluate(()=>{sys.core.server.showBusy=()=>window.busy++;window.tick()});
+    await p.evaluate(()=>{sys.core.server.showBusy=()=>window.busy++;window.tick?.()});
     const preview=p.getByRole('link',{name:'Preview'}),publish=p.getByRole('button',{name:'Publish all on this SERVER',exact:true});
     assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
     const first=p.locator('.signageFlow li:first-child');
@@ -208,17 +233,17 @@ try {
     assert.equal(await p.evaluate(()=>window.ticks),1);
     for(const enabled of [false,true]){
         await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,enabled?states.pending:states.expired);
-        await p.evaluate(enabled=>{sys.singletons.relay.__data.enabled=enabled;window.tick()},enabled);
+        await p.evaluate(enabled=>{sys.singletons.relay.__data.enabled=enabled;window.tick?.()},enabled);
         await p.waitForFunction(()=>sys.core.server.inFlight===0);
-        assert.equal(calls.length,enabled?2:1);
-        assert.equal(calls.at(-1).dataset.object_id,'1');
+        assert.equal(calls.length,0);
+        assert.equal(await p.evaluate(()=>typeof window.tick),'undefined');
         assert.equal(await p.evaluate(()=>window.busy),0);
         assert.equal(await search.inputValue(),'Nord & "Süd"');
     }
     await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states.expired);
     await p.locator('cms-live-status').evaluate(el=>el.refresh(true));
     await p.waitForFunction(()=>sys.core.server.inFlight===0);
-    assert.equal(calls.length,3,'refresh after review even with Relay and no timer');
+    assert.equal(calls.length,1,'refresh after review even with Relay and no timer');
     assert.equal(await p.evaluate(()=>window.busy),0);
     assert.equal(await search.inputValue(),'Nord & "Süd"');
     await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states.empty);

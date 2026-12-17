@@ -21,6 +21,7 @@ namespace Systopic\Signage\Tables\Hubs {
 namespace Systopic\Signage\Tables\Servers {
     final class Model {
         public int $id=1;
+        public bool $standalone=false;
         public string $name='fluxo-1001', $key='test-fixture-only';
         public ?int $lastSeen=null;
         public function __construct(public object $hub=new \Systopic\Signage\Tables\Hubs\Model) {}

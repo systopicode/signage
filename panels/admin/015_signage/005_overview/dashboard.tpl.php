@@ -47,7 +47,7 @@ $limit = 4;
                 $player = $problem['player'];
                 $server = $problem['server'];
                 $href = $this->deviceLink($player ? 'player' : 'server', (int) ($player ?? $server)->id);
-                $label = $player ? "$player->name · $server->name" : $server->name;
+                $label = $player ? ($server->standalone ? "$player->name · Standalone" : "$player->name · $server->name") : $server->name;
                 ?>
                 <li><a class="ajax" href="<?= $e($href ?: $overview) ?>">
                     <i class="cmsIcon <?= $problem['level'] === 'error' ? 'cmsIcon-circle-exclamation is-error' : 'cmsIcon-triangle-exclamation is-warning' ?>" aria-label="<?= $e($problem['level']) ?>"></i>
@@ -55,10 +55,10 @@ $limit = 4;
                 </a></li>
             <?php } ?>
         <?php } else { ?>
-            <?php foreach (array_slice($this->devices->servers(), 0, $limit) as $server) {
-                $state = new ServerState($server);
+            <?php foreach (array_slice(array_filter($this->devices->servers(), static fn($s) => !$s->standalone), 0, $limit) as $server) {
+                $deliveryState = new ServerState($server);
                 $data = DeviceMetrics::validated($server->reported);
-                $detail = ['Active ' . $state->plays()];
+                $detail = ['Active ' . $deliveryState->plays()];
                 if (isset($data['temperatureC'])) $detail[] = $data['temperatureC'] . ' °C';
                 if (isset($data['disk'])) $detail[] = round(100 * $data['disk']['used'] / $data['disk']['total']) . '% disk used';
                 ?>

@@ -25,11 +25,13 @@ if (playback) {
       showMetrics(null);
       playback.className = "status-badge status-warning";
       if (playback.textContent !== "Status unavailable") playback.textContent = "Status unavailable";
-    } finally {
-      window.setTimeout(refreshPlayback, 15000);
     }
   }
-  window.setTimeout(refreshPlayback, 15000);
+  const refresh = document.createElement("button");
+  refresh.type = "button";
+  refresh.textContent = "Refresh status";
+  refresh.onclick = refreshPlayback;
+  playback.after(refresh);
 }
 const loginForm = document.querySelector('form[action="./login"]');
 function showConfigSection() {

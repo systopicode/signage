@@ -437,6 +437,16 @@ def valid_config_password(value):
     return 12 <= len(value) <= 128 and value == value.strip() and value.isprintable()
 
 
+def device_pin(create=False):
+    path = CONFIG / "device-pin"
+    if create and not path.exists():
+        atomic_write(path, f"{secrets.randbelow(10**10):010d}\n")
+    pin = path.read_text().removesuffix("\n")
+    if not re.fullmatch("[0-9]{10}", pin):
+        raise ValueError("Invalid SERVER device PIN.")
+    return pin
+
+
 def config_password(create=False, *, replace=None):
     # Keep the existing file so upgrades preserve the Server Config password.
     path = CONFIG / "config-pin"
@@ -1203,6 +1213,7 @@ def write_runtime(site, previous, static, setup_ssh=""):
         atomic_write(CONFIG / "factory-required", "1\n", 0o644)
         assignment.provision()
     config_password(create=True)
+    device_pin(create=True)
     keys = relay_keys()
     artifacts = {
         "Caddyfile": caddy_config(site, relay_secret=keys["token"]),

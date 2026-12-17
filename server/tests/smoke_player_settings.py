@@ -82,7 +82,7 @@ def linux_config(folder, routes, registered, settings_hosts, request, name, port
                               record=auth.pin_record(b"123456"), web_record=auth.web_record(b"fixture-pin-1234"))
     fixture.status = lambda: dict(managed=True, label="Insel 02", good=True, playback="Playback running",
                                   scroll=True, url="https://fixture.invalid/player/", display=None)
-    fixture.action = Mock(return_value={})
+    fixture.action = Mock(side_effect=lambda state, action, data: data == b"1" if action == "/scroll" else {})
     with site_link.Link(("127.0.0.1",0),"127.0.0.1","fixture","1002","unused",tls,None) as link, \
          patch.object(player_admin,"PORT",link.server_port), \
          patch.object(auth,"config_status",side_effect=lambda: dict(player="fluxo-1002",cursor=False)):
@@ -110,10 +110,20 @@ def linux_config(folder, routes, registered, settings_hosts, request, name, port
             assert "403" in post("login","999999").splitlines()[0]
             login = post("login","123456")
             assert "HttpOnly" in login and "Path="+prefix in login and "session" not in login.splitlines()[-1], login[:120]
+            assert "403" in post("usb","null").splitlines()[0]
             assert "403" in post("save").splitlines()[0]
             assert "200" in post("unlock","fixture-pin-1234").splitlines()[0]
+            with patch.object(auth, "SITE", folder), patch.object(auth, "install", return_value="Imported") as install:
+                assert "Imported" in post("certificate", "test-certificate")
+                install.assert_called_once_with(b"test-certificate")
+                install.side_effect = ValueError("Fingerprint mismatch")
+                assert "400" in post("certificate", "wrong-certificate").splitlines()[0]
             assert "200" in post("save","{}").splitlines()[0]
             assert fixture.action.call_args.args[1] == "/save"
+            with patch("usb_controls.request",return_value=[{"operation":"Allow USB input"}]):
+                assert "Allow USB input" in post("usb","null")
+            assert "200" in post("lock").splitlines()[0]
+            assert "403" in post("usb","null").splitlines()[0]
             assert "Max-Age=0" in post("logout")
             assert "401" in post("demo").splitlines()[0]
             if os.environ.get("FLUXO_CONFIG_BROWSER"):

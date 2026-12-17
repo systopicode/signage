@@ -191,6 +191,45 @@ class DeviceInternetTest(unittest.TestCase):
                 self.policy.update("device", dict(name=self.key, enabled=True))
             connect.assert_not_called()
 
+    def test_session_levels_rotate_and_deny_pin_usb(self):
+        from email.message import Message
+        from io import BytesIO
+        from urllib.parse import urlsplit
+        cfg = ServerConfig("admin-fixture-secret", pin="0123456789")
+        cookie = ""
+        def post(action, data):
+            nonlocal cookie
+            payload = (data if isinstance(data, str) else json.dumps(data)).encode()
+            headers = Message()
+            headers["Host"] = "fixture.local"
+            headers["Origin"] = "https://fixture.local"
+            headers["Cookie"] = cookie
+            headers["Content-Type"] = "application/x-www-form-urlencoded" if action=="login" else "application/json"
+            headers["Content-Length"] = str(len(payload))
+            def reply(code, body, response, *args, **kwargs):
+                nonlocal cookie
+                if "Set-Cookie" in response:
+                    cookie = response["Set-Cookie"].split(";")[0]
+                return code
+            req = SimpleNamespace(command="POST", headers=headers, rfile=BytesIO(payload), reply=reply)
+            return cfg.serve(req,urlsplit(host.CONFIG_URL_PATH+action))
+        self.assertEqual(post("login","password=0123456789"),303)
+        basic = cookie
+        usb = dict(operation="Allow USB input", instance="a"*64, password="session")
+        with patch("fluxo.usb_controls.request", side_effect=[True,[]]) as apply:
+            self.assertEqual(post("usb",usb),403)
+            apply.assert_not_called()
+            self.assertEqual(post("unlock",dict(password="admin-fixture-secret")),303)
+            admin = cookie
+            self.assertNotEqual(basic,admin)
+            self.assertEqual(post("usb",usb),200)
+            self.assertEqual(post("lock",{}),303)
+            self.assertEqual(post("usb",usb),403)
+            for stale in (basic,admin):
+                cookie = stale
+                self.assertEqual(post("usb",usb),401)
+            self.assertEqual(apply.call_count,2)
+
     def test_password_limit_never_prevents_revoke_or_enters_audit(self):
         config = ServerConfig("fixture-admin-9", self.policy)
         request = Mock()

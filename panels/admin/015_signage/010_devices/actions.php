@@ -9,6 +9,7 @@ use Systopic\Signage\Gui\Publication;
 use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Hub\ManagedPlayers;
 use Systopic\Signage\Hub\Pairing;
+use Systopic\Signage\Hub\Standalone;
 use Systopic\Signage\Hub\Push;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 use Systopic\Signage\Queries\Activity\Activity;
@@ -33,7 +34,17 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
     $this->advancedGroup = (string) \http::dataset('advanced_group', '');
 }
 
+// The private delivery target has no SERVER settings, pairing or additional screens.
+$targetId = (int)\http::dataset('server_id', 0);
+if (($kind === 'server' && $object?->standalone)
+    || ($targetId && $devices->server($targetId)?->standalone
+        && !in_array($this->action, ['publish','retryPublication','publicationStatus'], true))) return;
+if ($kind === 'player' && $object?->server?->standalone && in_array($this->action,
+    ['command','usbInput','maintenanceOrder','maintenanceLabel','maintenanceDisplay'], true)) return;
+
 $changes = [
+    'addStandalone'=>'Add standalone PLAYER', 'linkStandalone'=>'Create or replace PLAYER playback link',
+    'revokeStandalone'=>'Revoke PLAYER playback link',
     'addHub'=>'Add a hub', 'addServer'=>'Add a SERVER',
     'addPlayer'=>'Create a PLAYER', 'addManagedPlayer'=>'Add a verified PLAYER',
     'addUnknownPlayer'=>'Add a discovered PLAYER', 'confirmPlayer'=>'Connect a PLAYER', 'remove'=>'Remove device',
@@ -234,6 +245,21 @@ switch ($this->action) {
         $this->redraw();
         break;
 
+    case 'linkStandalone':
+    case 'revokeStandalone':
+        if ($kind !== 'player' || !$object?->server?->standalone || $this->kind !== 'player'
+            || $id !== (int)$this->state->id) break;
+        try {
+            $this->standaloneLink = Standalone::link($object->server, $this->action === 'revokeStandalone');
+            Activity::prepare($this->scope);
+            $this->scope->save(EventOperator::create('command', $changes[$this->action], $object->server, $object, Signage::userId()));
+        } catch (\RuntimeException $error) {
+            \message::error($error->getMessage());
+        }
+        $this->redraw();
+        break;
+
+    case 'addStandalone':
     case 'addServer':
         $hubId = (int) \http::dataset('hub_id', 0);
         $hub = $devices->hub($hubId);
@@ -254,6 +280,19 @@ switch ($this->action) {
             break;
         }
         $server = ServerOperator::create($hub);
+        if ($this->action === 'addStandalone') {
+            if ($hub->type !== $hub::LOCAL) break;
+            $server->key = 'solo-'.bin2hex(random_bytes(13));
+            $server->name = 'Standalone PLAYER '.bin2hex(random_bytes(6));
+            $server->autoActivate = true;
+            $player = PlayerOperator::create($server);
+            $player->name = 'Standalone PLAYER';
+            $this->scope->save($server, $player);
+            $this->select('player', (int)$player->id);
+            \client::pushState($this->link('player', (int)$player->id));
+            $this->redraw();
+            break;
+        }
         $folders = array_map(static fn($existing): string => $existing->folder, $devices->servers());
         for ($i = 2; in_array($server->folder, $folders, true); $i++) {
             $server->name = "New SERVER $i";
@@ -351,6 +390,7 @@ switch ($this->action) {
                 }
             }
         }
+        if ($server->standalone) Standalone::release($server);
         \client::replaceInner("#publication-$kind-$id > [role=status]", $this->publicationStatus($server, $kind === 'player' ? $object : null));
         break;
 
@@ -385,6 +425,11 @@ switch ($this->action) {
                 'value'=>in_array($field,['key','endpoint'],true)?hash('sha256',$value):$value])) {
             $this->redraw();
             return;
+        }
+        if (($kind === 'player' && $field === 'server' && $object->server?->standalone)
+            || ($kind === 'hub' && $field === 'type' && array_filter($devices->serversOf($object), static fn($s) => $s->standalone))) {
+            \message::error('Standalone PLAYERS must stay on the local CMS hub.');
+            break;
         }
         $folder = $kind === 'server' ? $object->folder : '';
         $problem = match ($kind) {
@@ -684,7 +729,14 @@ switch ($this->action) {
             'player' => ['server', $object->relationId('server')],
             default => ['', 0],
         };
-        $this->scope->remove($object);
+        if ($kind === 'player' && $object->server?->standalone) {
+            $target = $object->server;
+            $parent = ['hub', $target->relationId('hub')];
+            Standalone::link($target, true);
+            $this->scope->remove($object, $target);
+        } else {
+            $this->scope->remove($object);
+        }
         $this->select($parent[0], (int) $parent[1]);
         \client::pushState($this->link($parent[0], (int) $parent[1]));
         $this->redraw();

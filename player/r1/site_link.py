@@ -148,7 +148,7 @@ def apply_order(player, order, device):
     return b""
 
 
-CONFIG_ACTIONS = {"login", "unlock", "logout", "play", "demo", "reload", "cursor",
+CONFIG_ACTIONS = {"login", "resume", "lock", "usb", "certificate", "unlock", "logout", "play", "demo", "reload", "cursor",
                   "scroll", "status", "save", "output", "keep", "restore", "screenshot"}
 
 

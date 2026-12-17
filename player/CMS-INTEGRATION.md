@@ -29,11 +29,11 @@ Die Geräte-PIN und die Signaturprüfung bleiben erforderlich. Die lokale
 Verwaltung darf nicht ins Internet weitergeleitet werden. Eine externe
 Startseite stellt noch keine Verbindung zur Geräteverwaltung im CMS her.
 
-Für eine direkte CMS-Anbindung ist ein eigener, widerrufbarer Zugang pro
-PLAYER vorgesehen. Der PLAYER soll die Verbindung ausgehend aufbauen und nur
-den eigenen Status melden. Keine SERVER-Schlüssel auf dem PLAYER speichern.
-Bei einem Verbindungsfehler darf ein verwalteter PLAYER nicht automatisch
-in den Einzelbetrieb wechseln.
+Für die CMS-Wiedergabe erhält jeder Standalone-PLAYER einen eigenen,
+widerrufbaren HTTPS-Link. Die Einrichtung ist in EINRICHTUNG.md beschrieben.
+Der Browser meldet Kontakt und geladene Version. Der Link erlaubt keine
+Geräteverwaltung. Der Wechsel vom verwalteten Betrieb bleibt lokal und
+erfolgt nie automatisch bei einer Verbindungsstörung.
 
 ## Verbindung und Identität
 

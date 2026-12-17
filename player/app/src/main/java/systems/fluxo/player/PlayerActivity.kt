@@ -394,6 +394,10 @@ class PlayerActivity : Activity() {
             "/save" -> {
                 val current = settings.deviceId
                 val id = fields["id"].orEmpty()
+                if (current != null && id != current) {
+                    reply("Device ID cannot be changed.")
+                    return
+                }
                 val label = fields["label"].orEmpty().trim()
                 val url = fields["url"].orEmpty().trim()
                 val managed = usesManagedPlayback(url)
@@ -459,7 +463,15 @@ class PlayerActivity : Activity() {
         if (officeProfile != null) {
             show(Screen.Setup, panels.page(R.string.setup, footerVersion = DeviceProfile.appVersion(this)) {
                 panels.body(this, getString(R.string.office_setup_hint))
-                panels.button(this, R.string.open_demo, action = ::startDemo)
+                if (SystemClock.elapsedRealtime() < maintenanceUntil) {
+                panels.button(this, R.string.lock_admin) {
+                    maintenanceUntil = 0L
+                    handler.removeCallbacks(lockSettings)
+                    handler.postDelayed(lockSettings, 180_000L)
+                    showSettings()
+                }
+            } else panels.button(this, R.string.unlock_admin) { requestMenu(true) }
+            panels.button(this, R.string.open_demo, action = ::startDemo)
             })
             return
         }
@@ -571,6 +583,14 @@ class PlayerActivity : Activity() {
             panels.body(this, message ?: getString(summary.label)).setTextColor(getColor(summary.color))
             panels.button(this, R.string.lock_config, primary = true, action = ::returnToPlayback)
 
+            if (SystemClock.elapsedRealtime() < maintenanceUntil) {
+                panels.button(this, R.string.lock_admin) {
+                    maintenanceUntil = 0L
+                    handler.removeCallbacks(lockSettings)
+                    handler.postDelayed(lockSettings, 180_000L)
+                    showSettings()
+                }
+            } else panels.button(this, R.string.unlock_admin) { requestMenu(true) }
             panels.button(this, R.string.open_demo, action = ::startDemo)
             panels.button(this, R.string.cert_title) { showCertificateCheck(configuredPlayback()?.url.orEmpty()) }
             addView(CheckBox(this@PlayerActivity).apply {
@@ -957,7 +977,8 @@ class PlayerActivity : Activity() {
         }
     }
 
-    private fun requestMenu() {
+    private fun requestMenu(elevate: Boolean = false) {
+        if (elevate && !settingsUnlocked) return
         if (dialog != null) return
         if (settings.deviceId == null) {
             detachPlayback()
@@ -965,14 +986,13 @@ class PlayerActivity : Activity() {
             return
         }
         lateinit var input: EditText
-        lateinit var admin: EditText
         lateinit var unlock: Button
         val prompt = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
         prompt.setContentView(panels.page(R.string.settings, footerVersion = DeviceProfile.appVersion(this), linkWebsite = false) {
-            input = panels.field(this, R.string.pin_prompt, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
-            admin = panels.field(this, R.string.admin_login, R.string.admin_hint,
+            input = if (elevate) panels.field(this, R.string.admin_login, R.string.admin_hint,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 96)
-            input.imeOptions = EditorInfo.IME_ACTION_NEXT
+            else panels.field(this, R.string.pin_prompt, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+            input.imeOptions = EditorInfo.IME_ACTION_DONE
             unlock = panels.button(this, R.string.unlock, true) {}
             panels.button(this, R.string.cancel) { prompt.cancel() }
         })
@@ -986,18 +1006,17 @@ class PlayerActivity : Activity() {
             if (!button.isEnabled) return@setOnClickListener
             button.isEnabled = false
             val value = input.text.toString()
-            val password = admin.text.toString()
-            admin.text.clear()
+            input.text.clear()
             pinWorker.execute {
-                val result = settings.checkPin(value, password)
+                val result = if (elevate) settings.checkAdmin(value) else settings.checkPin(value)
                 handler.post {
                     if (dialog !== prompt) return@post
                     button.isEnabled = true
                     if (result.accepted) {
                         settingsUnlocked = true
-                        maintenanceUntil = if (password.isNotEmpty()) SystemClock.elapsedRealtime() + 600_000L else 0L
+                        maintenanceUntil = if (elevate) SystemClock.elapsedRealtime() + 600_000L else 0L
                         handler.removeCallbacks(lockSettings)
-                        handler.postDelayed(lockSettings, if (password.isNotEmpty()) 600_000L else 180_000L)
+                        handler.postDelayed(lockSettings, if (elevate) 600_000L else 180_000L)
                         hideKeyboard(input)
                         prompt.dismiss()
                         showSettings()
@@ -1009,7 +1028,7 @@ class PlayerActivity : Activity() {
                 }
             }
         }
-        admin.setOnEditorActionListener { _, action, event ->
+        input.setOnEditorActionListener { _, action, event ->
             when {
                 event != null && (event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) unlock.performClick()

@@ -198,11 +198,18 @@ internal class PlayerWeb(
         val fields = form(request) ?: return reply(Response.Status.BAD_REQUEST, "Invalid form data.")
         if (path == "/login") return login(fields["code"].orEmpty(), fields["admin"].orEmpty(), fields["_submission"], cookies)
         if (path == "/screenshot") return screenshot(fields["_submission"], cookies)
-        if (path !in ACTIONS && path != "/logout") {
+        if (path !in ACTIONS && path !in setOf("/logout", "/lock", "/unlock")) {
             return reply(Response.Status.NOT_FOUND, "Action not found.")
         }
         val rejection = synchronized(this) {
             if (!authenticated(cookies)) return redirect("Sign in again.")
+            if (path == "/unlock" || path == "/lock") {
+                if (actionInProgress || !formTokens.remove(fields["_submission"]) || settings.deviceId == null)
+                    return redirect("This form expired.", cookies)
+                if (path == "/unlock" && !settings.checkAdmin(fields["admin"].orEmpty()).accepted)
+                    return redirect("Check the admin password and try again.", cookies)
+                return beginSession(path == "/unlock", SystemClock.elapsedRealtime())
+            }
             if (path == "/logout") {
                 if (!formTokens.remove(fields["_submission"])) return redirect("This form expired.", cookies)
                 adminSession = false
@@ -386,7 +393,12 @@ internal class PlayerWeb(
         } else if (settings.deviceId != null || !MessageDigest.isEqual(profile.accessCode.toByteArray(), code.toByteArray())) {
             return redirect("Incorrect setup code.", cookies)
         }
-        adminSession = revision == null || password.isNotEmpty()
+        return beginSession(revision == null || password.isNotEmpty(), now)
+    }
+
+    private fun beginSession(elevated: Boolean, now: Long): Response {
+        val revision = settings.pinRevision
+        adminSession = elevated
         session = randomToken(32)
         formTokens.clear()
         loginTokens.clear()
@@ -437,7 +449,7 @@ internal class PlayerWeb(
             <form method="post" action="./save">
               $token
               <label>Device ID<span class="identity-input"><span>$prefix</span><input name="id"
-                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" value="${escape(current.orEmpty())}" required></span></label>
+                inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1002" value="${escape(current.orEmpty())}" ${if (current == null) "" else "readonly"} required></span></label>
               <label>Device name (optional)<input name="label" maxlength="80" value="${escape(settings.label)}"></label>
               ${if (managedSetup) "" else startSetting}
               ${if (current == null) "" else """
@@ -455,21 +467,27 @@ internal class PlayerWeb(
             </form>
         """
         val content = if (!authenticated) """
-            <h1>Sign in to PLAYER</h1>
+            <div class="config-heading"><h1>PLAYER Config</h1></div><section><h2>Sign in</h2>
             $feedback
             <form method="post" action="./login">
               $token
               <label>${if (current == null) "Setup code" else "Device PIN"}<input name="code" type="password"
               $loginInput required autofocus></label>
-              ${if (current != null) """<label>Admin password (optional for playback)<input name="admin" type="password" maxlength="96" autocomplete="current-password"></label>""" else ""}
+
               <button class="primary">Sign in</button>
-            </form>
+            </form></section>
         """ else """
             <div class="config-heading">
               <div><h1>${if (current == null) "Set up PLAYER" else "PLAYER Config"}</h1>
               ${if (current == null) "" else """<p class="device-identity"><strong>${escape(settings.label)}</strong> <span>Device ID · $prefix${escape(current)}</span></p>"""}
               </div>
+              <div class="session-actions">
               <form method="post" action="./logout">$token<button>Sign out</button></form>
+              ${if (current == null) "" else if (admin) """<form method="post" action="./lock">$token<button>Lock admin settings</button></form>"""
+              else """<details><summary>Unlock admin settings</summary><form method="post" action="./unlock">$token
+              <label>Admin password<input name="admin" type="password" maxlength="96" required autocomplete="current-password"></label>
+              <button class="primary">Unlock for 10 minutes</button></form></details>"""}
+              </div>
             </div>
             $feedback
             ${if (current == null && admin) certificateForm(token) else ""}
@@ -502,7 +520,7 @@ internal class PlayerWeb(
             </form>"""}
             </section>
             ${if (certificate.available) certificateForm(token) else ""}
-            ${if (!admin) "<p>Sign out and enter the PIN and admin password for maintenance.</p>" else """
+            ${if (!admin) "" else """
             <details id="device-settings"><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
             ${displaySettings(display(), token)}
             <section id="screenshot" aria-labelledby="screenshot-heading">

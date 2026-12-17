@@ -406,7 +406,7 @@ class Config(BaseHTTPRequestHandler):
     def do_POST(self):
         login = self.path in ("/login", "/cancel")
         expected = self.server.token if login else self.server.session
-        if (not self.valid() or not expected or self.path not in ("/unlock", "/enroll", "/login", "/certificate", "/cursor","/scroll", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
+        if (not self.valid() or not expected or self.path not in ("/resume", "/lock", "/usb", "/unlock", "/enroll", "/login", "/certificate", "/cursor","/scroll", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
                 or time.monotonic() >= self.server.deadline
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
                 or not secrets.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -432,6 +432,23 @@ class Config(BaseHTTPRequestHandler):
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 return self.reply(503, "Unable to load the current settings.")
         admin = time.monotonic() < self.server.admin_until
+        if self.path in ("/resume", "/lock"):
+            server = self.server
+            try:
+                state = config_status()
+                if server.player:
+                    state.update(server.player.status())
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                return self.reply(503, "Unable to load the current settings.")
+            if self.path == "/lock":
+                server.admin_until = 0
+                server.session = state["session"] = secrets.token_urlsafe(32)
+                admin = False
+            if not admin:
+                state.pop("url", None)
+            state["admin"] = admin
+            state["remaining"] = max(0, server.deadline - time.monotonic())
+            return self.reply(200, json.dumps(state), "application/json")
         if self.path == "/logout":
             self.server.session = None
             self.server.admin_until = self.server.deadline = 0
@@ -439,6 +456,18 @@ class Config(BaseHTTPRequestHandler):
                 return self.reply(200, "{}", "application/json")
         if not admin and self.path not in ("/logout","/cancel","/play","/reload","/status","/cursor","/scroll","/demo","/certificate"):
             return self.reply(403, "Sign in for maintenance first.")
+        if self.path == "/usb":
+            import usb_controls
+            try:
+                decision = json.loads(data)
+                if decision is not None and not isinstance(decision, dict):
+                    raise ValueError()
+            except (ValueError, RecursionError):
+                return self.reply(400, "Invalid USB request.")
+            result = usb_controls.request(decision, address=usb_controls.CONFIG_SOCKET)
+            if result is None:
+                return self.reply(409, "Check USB protection and refresh the device list.")
+            return self.reply(200, json.dumps(result), "application/json")
         if self.path not in ("/certificate","/cursor"):
             if not self.server.player:
                 return self.reply(503, "Start the PLAYER first.")

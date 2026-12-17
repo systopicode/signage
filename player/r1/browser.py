@@ -205,9 +205,12 @@ class Browser:
         w, h = rect["clientWidth"], rect["clientHeight"]
         if not w or not h:
             raise ValueError("No visible image.")
-        data = self.call("Page.captureScreenshot", format="jpeg", quality=78,
-                         clip=dict(x=rect["pageX"], y=rect["pageY"], width=w, height=h,
-                                   scale=min(1,1280/max(w,h))))["data"]
-        if len(data) > 1048576:
+        # Scaling a CDP clip can resize the live kiosk during capture.
+        for quality in (78, 55, 32):
+            data = self.call("Page.captureScreenshot", format="jpeg", quality=quality,
+                             fromSurface=True, captureBeyondViewport=False)["data"]
+            if len(data) <= 1048576:
+                break
+        else:
             raise ValueError("Screenshot too large.")
         return base64.b64decode(data)

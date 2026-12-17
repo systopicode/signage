@@ -37,7 +37,11 @@ def json_input(request):
 
 
 class ServerConfig:
-    def __init__(self, password, network=None, *, display_name=None, name_file=None):
+    def __init__(self, password, network=None, *, pin=None, display_name=None, name_file=None):
+        if pin is not None and (not re.fullmatch("[0-9]{10}", pin) or pin == password):
+            raise ValueError("Invalid device PIN")
+        self.pin = pin.encode() if pin else None
+        self.admin = set()
         self.password = password.encode()
         self.lock = threading.Lock()
         self.sessions = {}
@@ -46,14 +50,14 @@ class ServerConfig:
         self.display_name = display_name
         self.name_file = name_file
 
-    def authenticate(self, supplied):
+    def authenticate(self, supplied, *, login=False):
         # Sign-in and confirmation share the same attempt limit. Never rate
         # limit a signed-in administrator's request to *remove* access.
         with self.lock:
             now = time.monotonic()
             if now < self.next_attempt:
                 return 429
-            if not hmac.compare_digest(supplied, self.password):
+            if not hmac.compare_digest(supplied, self.pin if login and self.pin else self.password):
                 self.next_attempt = now + 3
                 return 401
             return 200
@@ -73,6 +77,33 @@ class ServerConfig:
             now = time.monotonic()
             self.sessions = {key: expiry for key, expiry in self.sessions.items() if expiry > now}
             signed_in = session in self.sessions
+            self.admin.intersection_update(self.sessions)
+            elevated = signed_in and session in self.admin
+        request.admin_config = elevated
+        if self.pin and request.command == "POST" and action not in ("login", "logout"):
+            if not signed_in:
+                return json_reply(request, 401, {"error": "Sign in first."})
+            if action in ("unlock", "lock"):
+                if action == "unlock":
+                    try:
+                        data = json_input(request)
+                        result = self.confirm_access(data) if isinstance(data, dict) else 403
+                    except (ValueError, RecursionError):
+                        result = 403
+                    if result != 200:
+                        return json_reply(request, result, {"error": "Wait and try again." if result == 429 else "Incorrect admin password."})
+                with self.lock:
+                    if self.sessions.pop(session, 0) <= time.monotonic():
+                        return json_reply(request, 401, {"error": "Session expired."})
+                    self.admin.discard(session)
+                    key = secrets.token_urlsafe(32)
+                    self.sessions[key] = time.monotonic() + LIFETIME
+                    if action == "unlock":
+                        self.admin.add(key)
+                logging.info("SERVER Config admin %s", action)
+                return self.redirect(request, key, LIFETIME)
+            if not elevated:
+                return json_reply(request, 403, {"error": "Unlock admin settings first."})
         if action == "enroll" and request.command == "POST":
             if not signed_in:
                 return json_reply(request, 401, {"error": "Sign in first."})
@@ -143,7 +174,7 @@ class ServerConfig:
                 supplied = (fields.get("password") or fields["pin"])[0].encode()
             except (ValueError, KeyError):
                 return self.page(request, False, 400, "Enter your SERVER password.")
-            result = self.authenticate(supplied)
+            result = self.authenticate(supplied, login=True)
             if result == 200:
                 with self.lock:
                     self.sessions.pop(session, None)
@@ -156,8 +187,10 @@ class ServerConfig:
                              "Wait a moment and try again." if result == 429 else "Incorrect SERVER password.")
         return request.reply(404, b"Page not found.", HEADERS)
 
-    def confirm_access(self, payload):
+    def confirm_access(self, payload, request=None):
         password = payload.pop("password", None)
+        if getattr(request, "admin_config", False) is True:
+            return 200
         if not isinstance(password, str) or not 1 <= len(password) <= 128:
             return 403
         result = self.authenticate(password.encode())
@@ -174,7 +207,7 @@ class ServerConfig:
                     raise ValueError
             except (TypeError, ValueError, RecursionError):
                 return json_reply(request, 400, {"error": "Invalid USB selection."})
-            status = self.confirm_access(payload)
+            status = self.confirm_access(payload, request)
             if status != 200:
                 return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Check your SERVER password."})
             if usb_controls.request(payload, address=usb_controls.CONFIG_SOCKET) is not True:
@@ -199,7 +232,7 @@ class ServerConfig:
                 token = payload.get("connection")
                 if not isinstance(password, str) or not isinstance(token, str) or not re.fullmatch("[a-f0-9]{64}", token):
                     return json_reply(request, 400, {"error": "Check the connection and password."})
-                status = self.authenticate(password.encode())
+                status = 200 if getattr(request, "admin_config", False) is True else self.authenticate(password.encode())
                 if status != 200:
                     return json_reply(request, 429 if status == 429 else 403,
                                       {"error": "Wait and try again." if status == 429 else "Incorrect SERVER password."})
@@ -207,7 +240,7 @@ class ServerConfig:
             link = payload.get("link") if isinstance(payload, dict) else None
             if not isinstance(link, str) or not 1 <= len(link) <= 2048:
                 return json_reply(request, 400, {"error": "Paste the complete pairing link from the CMS."})
-            status = self.confirm_access(payload)
+            status = self.confirm_access(payload, request)
             if status != 200:
                 return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Confirm with your SERVER password."})
             values = {"operation": "connect", "link": link}
@@ -227,7 +260,7 @@ class ServerConfig:
         except (ValueError, RecursionError, TypeError):
             return json_reply(request, 400, {"error": "Invalid maintenance request."})
         if payload["operation"] != "maintenance-off":
-            status = self.confirm_access(payload)
+            status = self.confirm_access(payload, request)
             if status != 200:
                 return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Confirm with your SERVER password."})
         else:
@@ -317,7 +350,7 @@ class ServerConfig:
                          request.peer_address(), key[:12], action, status)
             return json_reply(request, status, data)
 
-        if enabled:
+        if enabled and getattr(request, "admin_config", False) is not True:
             password = supplied.pop("password", None)
             if not isinstance(password, str) or not password.isprintable() or not 1 <= len(password) <= 128:
                 return finish(403, {"error": "Confirm with your SERVER password."})
@@ -340,26 +373,31 @@ class ServerConfig:
                   f"SameSite=Strict; Max-Age={max_age}")
         return request.reply(303, b"", HEADERS | {"Set-Cookie": cookie, "Location": host.CONFIG_URL_PATH})
 
-    @staticmethod
-    def page(request, signed_in, status=200, error=""):
+    def page(self, request, signed_in, status=200, error=""):
         try:
             html = host.DEVICE_PAGE.read_bytes()
         except OSError:
             return request.reply(503, b"SERVER Config is unavailable.", HEADERS)
+        if signed_in and self.pin:
+            mode = b"admin" if request.admin_config else b"basic"
+            html = html.replace(b"<main>", b'<main data-access="' + mode + b'">', 1)
         if not signed_in:
             # The fixed header contains the shared CSS and logo. The protected body stays on the server.
+            if self.pin:
+                error = error.replace("SERVER password", "device PIN")
             feedback = f'<p class="status-error" role="status">{error}</p>' if error else ""
             _, footer_start, footer_and_rest = html.partition(b"<footer>")
             footer_content, footer_end, _ = footer_and_rest.partition(b"</footer>")
             html = html.partition(b"<main>")[0] + f"""
   <main>
-    <h1>Sign in to SERVER</h1>
+    <div class="config-heading"><h1>SERVER Config</h1></div>
+    <section><h2>Sign in</h2>
     {feedback}
     <form method="post" action="./login">
-      <label>SERVER password<input name="password" type="password" maxlength="128"
+      <label>{'Device PIN' if self.pin else 'SERVER password'}<input name="password" type="password" maxlength="{10 if self.pin else 128}" {'inputmode="numeric" pattern="[0-9]{10}"' if self.pin else ''}
                                   required autofocus autocomplete="current-password"></label>
       <button class="primary">Sign in</button>
-    </form>
+    </form></section>
   </main>
 """.encode() + footer_start + footer_content + footer_end + b"\n</body></html>"
         return request.reply(status, html, HEADERS, "text/html", server_page=True)

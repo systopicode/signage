@@ -209,12 +209,13 @@ def config_access_handover(site, *, first_setup):
     print("\nSERVER Config: " + ", ".join(f"https://{name}/config/" for name in site.https_names))
     print("Open this address from the PLAYER LAN before pairing this SERVER with the CMS.")
     print("SSH uses your key. sudo and the device console use the device account password.")
-    print("The SERVER Config sign-in also authorizes changes to internet access.")
+    print("Use the device PIN to sign in and the SERVER password to unlock admin settings.")
     if first_setup and sys.stdin.isatty() and sys.stdout.isatty():
+        print(f"Device PIN: {host.device_pin()}")
         print(f"SERVER Config password: {host.config_password()}")
         print("Save the SERVER Config password in the team's password vault for the site.")
     else:
-        print("Retrieve the SERVER Config password with sudo fluxo-server config-password.")
+        print("Retrieve the PIN with sudo fluxo-server config-pin and the SERVER Config password with sudo fluxo-server config-password.")
 
 
 def setup_certificate(site, apt_env):
@@ -492,7 +493,7 @@ def handover(_args):
         ("DNS-Alias", site.alias),
         ("Hostname", site.name),
         ("SERVER Config", f"https://{web_host}/config/"),
-        ("Config sign-in", "SERVER password from sudo fluxo-server config-password"),
+        ("Config sign-in", "Device PIN from sudo fluxo-server config-pin"),
         ("LAN", f"{site.lan_address} ({CHOICE_LABELS[site.mode]})"),
         ("DHCP range", f"{site.pool_first} – {site.pool_last}" if site.pool_first else "Customer network"),
         ("VPN-Peer", site.name if site.vpn_enabled else "not paired"),
@@ -747,7 +748,7 @@ def check_config_access(site, port):
             "--resolve", f"{site.name}:{port}:{site.lan_ip}", "--output", "/dev/null",
             "--write-out", "%{http_code}")
     url = f"https://{site.name}:{port}{host.CONFIG_URL_PATH}"
-    login = 'data = "' + urlencode({"password": host.config_password()}) + '"\n'
+    login = 'data = "' + urlencode({"pin": host.device_pin()}) + '"\n'
     protected = (url + "status.json", url + "network")
     anonymous = [host.run(*curl, path, capture=True, check=False) for path in protected]
     if any(response.returncode or response.stdout != "401" for response in anonymous):
@@ -858,7 +859,8 @@ def main():
     check_parser.add_argument("--lan-only", action="store_true",
                               help="verify local services with WAN and WireGuard disconnected")
     commands.add_parser("status", help="show the device and service status")
-    password_parser = commands.add_parser("config-password", aliases=["config-pin"], help="manage the SERVER Config password")
+    commands.add_parser("config-pin", help="show the SERVER device PIN")
+    password_parser = commands.add_parser("config-password", help="manage the SERVER Config password")
     credential_action = password_parser.add_mutually_exclusive_group()
     credential_action.add_argument("--rotate", action="store_true", help="generate a new credential and end Config sessions")
     credential_action.add_argument("--set", dest="set_password", action="store_true", help="choose the SERVER Config password interactively")
@@ -914,7 +916,7 @@ def main():
     handlers = {"trust-assignment-key": assignment.trust, "assign-screen": assignment.install,
                 "install": lambda args: configure(args, release_key=args.release_key, project_key=args.project_key),
                 "check": check, "status": status, "handover": handover, "uebergabe": handover, "wireguard": wireguard,
-                "config-password": show_config_password, "config-pin": show_config_password, "recovery": recovery,
+                "config-password": show_config_password, "config-pin": lambda args: print(host.device_pin()), "recovery": recovery,
                 "peer-info": lambda _: peer_info(host.load_site()), "ping": ping,
                 "export-cert": run_export, "cert-status": cert_status, "format-usb": lambda args: usb.format_fat32(args.device),
                 "publish": serve_package, "cms-connect": connect_cms, "close-wan": close_wan,

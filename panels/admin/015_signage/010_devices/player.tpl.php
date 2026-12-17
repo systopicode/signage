@@ -88,7 +88,13 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         </footer>
     <?php } ?>
 </section>
-<?php if ($server?->contentOnly && $actor !== null) {
+<?php if ($server?->standalone) {
+    $this->withView('standaloneConnection', function () use ($e, $player, $server, $mayOperate) {
+        include __DIR__.'/standaloneConnection.tpl.php';
+    });
+    return;
+}
+if ($server?->contentOnly && $actor !== null) {
     $this->withView('maintenance', function () use ($busy, $controls, $e, $grant, $maintenance, $player, $routine) {
         $remotePlayer = $player;
         include __DIR__ . '/maintenance.tpl.php';

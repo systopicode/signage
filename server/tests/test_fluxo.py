@@ -232,6 +232,7 @@ class ConfigTest(unittest.TestCase):
                   mock.patch.object(host, "atomic_write") as write,
                   mock.patch.object(host, "relay_keys", return_value={"token": "test", "api": "test"}),
                   mock.patch.object(host, "config_password", return_value="123456789012"),
+                  mock.patch.object(host, "device_pin", return_value="1234567890"),
                   mock.patch.object(host, "prepare_lan"),
                   mock.patch.object(host, "set_hostname"),
                   mock.patch("fluxo.assignment.provision") as provision,
@@ -674,7 +675,7 @@ class PasswordTest(unittest.TestCase):
         self.assertLess(message.index("SERVER Config password: 123456789012"),
                         message.index("PENDING Debian package changes."))
         system.config_password.assert_called_once_with()
-        self.assertIn("The SERVER Config sign-in also authorizes changes to internet access.", message)
+        self.assertIn("Use the device PIN to sign in and the SERVER password to unlock admin settings.", message)
         self.assertIn("The button never formats the drive.", message)
         self.assertIn("sudo fluxo-server recovery", message)
 

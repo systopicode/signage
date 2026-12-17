@@ -29,10 +29,10 @@ $consolidatable = $latestManifest !== null && $latestManifest->isVersioned() && 
         <div class="cmsBoxActions is-start">
             <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="build"
                 data-confirm="Build a new version of this SERVER? It exports the pages of its PLAYERS. The first build copies all media and can take minutes." title="Prepare a version to preview before publishing"<?= $players === [] ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-hammer" aria-hidden="true"></i><span>Build version</span></button>
-            <?php if (($n = $state->activatable()) !== null) { ?>
+            <?php if (($n = $deliveryState->activatable()) !== null) { ?>
                 <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="activate" data-number="<?= $n ?>" data-confirm="Play v<?= $n ?> on this SERVER now? All PLAYERS on this SERVER reload."><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Activate v<?= $n ?></span></button>
             <?php } ?>
-            <?php if (($n = $state->rollBackTo()) !== null) { ?>
+            <?php if (($n = $deliveryState->rollBackTo()) !== null) { ?>
                 <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="rollBack" data-number="<?= $n ?>"
                     data-focus-id="rollback-<?= (int) $server->id ?>" data-confirm="Restore v<?= $n ?> for all PLAYERS on this SERVER? The SERVER downloads any missing files and switches playback once the version is verified."><i class="cmsIcon cmsIcon-rotate-left" aria-hidden="true"></i><span>Roll back to v<?= $n ?></span></button>
             <?php } ?>

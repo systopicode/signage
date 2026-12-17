@@ -1,7 +1,7 @@
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-bottom:4rem}
 body[data-local] { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none; }
 body[data-local] :is(input,textarea) { -webkit-user-select:text; user-select:text; }
-footer{position:sticky;bottom:0;z-index:1;overflow-wrap:anywhere}
+footer{overflow-wrap:anywhere}
 @media(max-height:540px){footer{position:static}}
 #keys {display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:1rem}
 #keys button{text-align:center;font:inherit;font-weight:600;font-variant-numeric:tabular-nums}

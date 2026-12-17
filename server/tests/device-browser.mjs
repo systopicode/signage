@@ -85,7 +85,7 @@ try {
     const render=async name=>{
         await root.evaluate((el,html)=>{el.innerHTML=html},views[name]);
         await root.locator('.tableScroll').evaluateAll(boxes=>boxes.forEach(sys.fitTables.fit));
-        await root.locator('.summaryToggle').first().waitFor({state:'attached'});
+        if(await root.locator('details > summary').count()) await root.locator('.summaryToggle').first().waitFor({state:'attached'});
         await p.waitForTimeout(100);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+name);
     };
@@ -165,6 +165,12 @@ try {
         }
         assert(await widget.evaluate(el=>el.scrollWidth<=el.clientWidth));
     }
+    await render('directPlayback');
+    const direct=root.locator('section.widget').filter({hasText:'Standalone PLAYER'}).last();
+    assert(await direct.getByRole('button',{name:'Create playback link'}).isVisible());
+    assert.equal(await root.getByText('Manual kiosk setup').count(),0);
+    assert(await direct.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await direct.screenshot({path:out+'/direct'+width+'.png'});
     await render('standalone');
     assert.equal(await root.locator('cms-live-status').count(),0);
     assert.equal(await statusValue('Last reported on screen'),'Insel 03');
@@ -375,8 +381,8 @@ try {
     assert.equal(await preview.locator('[download]').count(),0);
     await p.screenshot({path:out+'/capturing'+width+'.png'});
     assert.equal(await root.locator('[data-operation]:enabled').count(),0);
-    await p.waitForFunction(()=>window.calls.length===1);
-    assert.deepEqual(await p.evaluate(()=>window.calls),[['maintenanceResult','8',true]]);
+    await p.waitForTimeout(3200);
+    assert.deepEqual(await p.evaluate(()=>window.calls),[]);
     await render('result');
     await preview.locator('[download]:visible').waitFor();
     const image=preview.locator('img[alt="Current PLAYER output"]');
@@ -549,7 +555,7 @@ try {
     assert(await connection.getByText(/fluxo-1003 · Until/).isVisible());
     await shot('serverOpen');
     assert(await root.evaluate(el=>el.scrollWidth<=el.clientWidth));
-    assert.deepEqual(await p.evaluate(()=>window.calls),[['maintenanceResult','8',true]]);
+    assert.deepEqual(await p.evaluate(()=>window.calls),[]);
     await render('locked');
     assert.deepEqual(await states(),['player-display','player-manual']);
     await p.close();

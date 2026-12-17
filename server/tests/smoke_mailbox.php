@@ -103,6 +103,7 @@ if (($argv[3] ?? '') === 'rollout') {
     if ($state->progress()['pending']) throw new RuntimeException('Activation not reflected.');
     $report([8], 8);
     $confirm(Operator::deliver($server,$version), true);
+    require __DIR__.'/standalone-release.php';
     echo "PASS signed manual delivery, retry after policy change, activation and automatic playback\n";
     exit;
 }

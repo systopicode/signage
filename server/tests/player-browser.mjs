@@ -174,16 +174,14 @@ try {
     await kiosk.getByRole('heading', { name: 'Version 1' }).waitFor();
     active = 2;
     available = false;
-    const offline = kiosk.waitForResponse(response => response.url().endsWith('/current.json') && response.status() === 503);
-    await kiosk.clock.fastForward(61000);
-    await offline;
+    const beforeIdle = pointerRequests;
+    await kiosk.clock.fastForward(180000);
+    assert.equal(pointerRequests,beforeIdle);
     assert.equal(await kiosk.getByRole('heading', { name: 'Version 1' }).isVisible(), true);
     available = true;
-    await kiosk.clock.fastForward(61000);
-    await kiosk.getByRole('heading', { name: 'Version 2' }).waitFor();
     assert.equal(socketCount, 0);
     assert.deepEqual(kioskErrors, []);
-    console.log('PASS appliance keeps playing offline and loads the newly active version without a relay');
+    console.log('PASS appliance keeps playing offline without polling when no relay is configured');
 
     await kiosk.close();
     active = 1;

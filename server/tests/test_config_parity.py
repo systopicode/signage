@@ -23,9 +23,10 @@ COVERAGE = {
         "confirmPlayer": "code",
         "End extended maintenance": "cms-maintenance-close",
         "Disable remote control": "remote-control",
-        "local": "./logout cms-pairing accessCode link password cms-disconnect cms-pairing-retry cms-maintenance-form",
+        "local": "refresh-status admin-toggle ./logout cms-pairing accessCode link password cms-disconnect cms-pairing-retry cms-maintenance-form",
     },
     "Linux": {
+        "Allow USB input": "usb-refresh usb-form instance",
         "maintenanceDisplay": "output resolution rate width height hz rotation",
         "pointerOn": "cursor",
         "scrollOn": "scroll",
@@ -35,7 +36,7 @@ COVERAGE = {
         "play": "play",
         "reload": "reload",
         "startPlayer": "enroll",
-        "local": "login code admin-password player pin url cancel logout unlock upload keep restore",
+        "local": "login code admin-toggle admin-password player pin url cancel logout unlock upload keep restore",
     },
     "Android": {
         "maintenanceDisplay": "./display-output mode display-mode display-rate display-resolution rotation",
@@ -46,12 +47,19 @@ COVERAGE = {
         "play": "./play",
         "reload": "./reload",
         "startPlayer": "./enroll",
-        "local": "./login ./logout ./certificate certificate-upload _submission admin certificate code id pin repeatAdmin url web_page",
+        "local": "./login ./logout ./lock ./unlock ./certificate certificate-upload _submission admin certificate code id pin repeatAdmin url web_page",
     },
 }
 
 
 class ConfigParity(unittest.TestCase):
+    def test_standalone_playback(self):
+        # The local website field stays password protected. CMS access is revocable.
+        cms = (PANELS / 'standaloneConnection.tpl.php').read_text()
+        for action in ('linkStandalone', 'revokeStandalone'):
+            self.assertIn(action, cms)
+        self.assertNotIn('maintenanceOrder', cms)
+
     def test_device_controls(self):
         cms = "\n".join(path.read_text() for path in PANELS.glob("*.php"))
         cms += (ROOT / "src/Hub/Maintenance.php").read_text()

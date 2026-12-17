@@ -11,7 +11,7 @@ use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
                 <div><?= $e($reportedPage) ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
             </div>
         <?php } ?>
-        <?= Field::deviceMetrics($seen, $statusClass === 'is-online', DeviceMetrics::deviceId($server?->reported ?? [], (string) $player->key)) ?>
+        <?php if (!$server?->standalone) echo Field::deviceMetrics($seen, $statusClass === 'is-online', DeviceMetrics::deviceId($server?->reported ?? [], (string) $player->key)) ?>
         <?php if ($player->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
         <?php } ?>

@@ -19,14 +19,19 @@ ob_end_clean();
 require dirname(__DIR__,2).'/panels/admin/015_signage/panel.php';
 require __DIR__.'/device-diff.php';
 $panel = new class extends DeviceDiff {
+    public ?string $standaloneLink = null;
     public $player, $server, $devices, $pages, $versions, $scope, $action, $screenshotOrder;
     public string $href = '/test/admin/signage/devices/', $advancedGroup = '';
     function render($name): string {
+        // PanelNode::render binds the legacy template variable by reference.
+        $state = &$GLOBALS['state'];
+        $state = new stdClass();
         ob_start();
         include dirname(__DIR__,2).'/panels/admin/015_signage/010_devices/'.$name.'.tpl.php';
         return ob_get_clean();
     }
     function withView($name, $render=null) {
+        $GLOBALS['state'] = new stdClass();
         if ($render && $this->layers) $this->slot($name, $render);
         elseif ($render) $render($this);
         elseif (!in_array($name, ['events','denials'], true)) echo $this->render($name);
@@ -205,4 +210,13 @@ $stop=Maintenance::revoke($server,5,$many['remoteControl']['id']);
 $views['revokePending']=$panel->render('server');
 if (!Maintenance::complete($server,$stop,true,'')) throw new RuntimeException('Revocation response');
 $views['revokeApplied']=$panel->render('server');
+$server->key = 'solo-'.bin2hex(random_bytes(13));
+$server->report = null;
+$player->report = null;
+putenv('SIGNAGE_PREVIEW_ORIGIN=https://content.example.net');
+putenv('SIGNAGE_PREVIEW_SIGNING_KEY='.bin2hex(random_bytes(32)));
+$views['directPlayback'] = $panel->render('player');
+if (!str_contains($views['directPlayback'], 'Standalone PLAYER') || str_contains($views['directPlayback'], 'Manual kiosk setup')) {
+    throw new RuntimeException('Unexpected standalone controls');
+}
 echo json_encode($views,JSON_THROW_ON_ERROR);

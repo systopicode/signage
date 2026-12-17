@@ -13,7 +13,7 @@ use Systopic\Signage\Gui\ServerState;
         $state = new ServerState($server);
         ?>
         <section>
-            <strong><i class="cmsIcon cmsIcon-sitemap" aria-hidden="true"></i> <?= $e($server->name) ?></strong>
+            <strong><i class="cmsIcon cmsIcon-<?= $server->standalone ? 'monitor-play' : 'sitemap' ?>" aria-hidden="true"></i> <?= $server->standalone ? 'Standalone PLAYER' : $e($server->name) ?></strong>
             <?php if ($state->plays() !== '—') { ?><small>Active version · <?= $e($state->plays()) ?></small><?php } ?>
             <?php if ($state->wanted() !== '—') { ?><small>Pending · <?= $e($state->wanted()) ?></small><?php } ?>
             <?php foreach ($players as $player) { ?>
@@ -24,10 +24,10 @@ use Systopic\Signage\Gui\ServerState;
                 </p>
             <?php } ?>
             <?php if ($admin && $editable) { ?>
-                <p class="pageScreenNotice"><?= Publication::NOTICE ?></p>
+                <p class="pageScreenNotice"><?= $server->standalone ? 'Only this PLAYER is updated.' : Publication::NOTICE ?></p>
                 <button type="button" class="sideAction" data-cms-action <?= Publication::buttonAction($server, 'sidebar/publishSignage') ?>
                     data-server_id="<?= (int) $serverId ?>" data-node_id="<?= $node ?>">
-                    <i class="cmsIcon cmsIcon-paper-plane"></i>Publish all on this SERVER
+                    <i class="cmsIcon cmsIcon-paper-plane"></i><?= $server->standalone ? 'Publish to PLAYER' : 'Publish all on this SERVER' ?>
                 </button>
             <?php } ?>
         </section>

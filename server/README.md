@@ -318,12 +318,12 @@ Dateikopien und einzelne SSH-Kommandos behalten ihre normale Ausgabe.
 | WireGuard peer | Register the device public key on the hub and test the tunnel. |
 | Allow HTTPS from the WireGuard hub | Choose **yes** if the hub is configured for maintenance HTTPS. The default on a new SERVER is **no**. |
 
-The first interactive setup displays the generated **SERVER Config
-password** as soon as the web service is ready. Save it in the team
-password vault under the SERVER ID. Authorized administrators can
-retrieve it with `sudo fluxo-server config-password`. The SERVER Config
-session authorizes device name changes, external website rules and live data
-sources. The **PLAYER PIN** unlocks the individual PLAYER’s Config, which
+The first interactive setup displays the **Device PIN** and the **SERVER Config
+password**. Save both in the team vault under the SERVER ID. Sign in with
+the PIN (`sudo fluxo-server config-pin`). Choose **Unlock admin settings** and
+enter the password (`sudo fluxo-server config-password`) for device changes,
+CMS pairing, USB input, external website rules and live data sources.
+Use **Lock admin settings** to return to basic access immediately. The **PLAYER PIN** unlocks the individual PLAYER’s Config, which
 is also accessible from the SERVER Config.
 Copy the connection link from the CMS and paste it into **Connect to CMS**
 in SERVER Config. [CMS setup steps](CMS-AGENT.md)

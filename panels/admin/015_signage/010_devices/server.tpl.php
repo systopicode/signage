@@ -26,8 +26,8 @@ $canPair = Pairing::available($server);
 $published = $server->activeVersion !== null ? $this->publishedPlayers($server, $server->activeVersion) : [];
 $hubs = array_map(static fn($hub): string => (string) $hub->name, $this->hubsById());
 $versions = $this->versions->forServer($server);
-$state = new ServerState($server, array_map(static fn($v): int => (int) $v->number, $versions));
-$activeVersion = $state->plays();
+$deliveryState = new ServerState($server, array_map(static fn($v): int => (int) $v->number, $versions));
+$activeVersion = $deliveryState->plays();
 $activeNumber = (int) ($server->reported['active'] ?? 0);
 $link = $this->link(...);
 $previewAvailable = Preview::available();
@@ -54,7 +54,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <?php $this->withView('serverPublish', function () use ($canPair, $hasAssignments, $server) {
     include __DIR__ . '/serverPublish.tpl.php';
 }); ?>
-<?php $this->withView('serverStatus', function () use ($activeNumber, $activeVersion, $canPair, $e, $players, $report, $server, $state, $status, $statusClass) {
+<?php $this->withView('serverStatus', function () use ($activeNumber, $activeVersion, $canPair, $e, $players, $report, $server, $deliveryState, $status, $statusClass) {
     include __DIR__ . '/serverStatus.tpl.php';
 }); ?>
 <?php if ($canPair) { ?>
@@ -192,7 +192,7 @@ if ($mayOperate && $server->contentOnly && !$canPair) {
 <?php if ($settings) $this->withView('network', function () use ($e, $server, $settingButton, $settingFields, $settings) {
     include __DIR__.'/network.tpl.php';
 }); ?>
-<?php $this->withView('serverVersions', function () use ($activeNumber, $activeVersion, $e, $mayOperate, $players, $previewAvailable, $server, $state, $versions) {
+<?php $this->withView('serverVersions', function () use ($activeNumber, $activeVersion, $e, $mayOperate, $players, $previewAvailable, $server, $deliveryState, $versions) {
     include __DIR__ . '/serverVersions.tpl.php';
 }); ?>
 <?php $this->withView('serverTerminal', function () use ($e, $hubUrl, $players, $server) {

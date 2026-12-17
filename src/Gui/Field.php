@@ -38,7 +38,7 @@ final class Field
 
     public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId, string $pageAction = ''): string
     {
-        $steps = [$page, ['sitemap', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
+        $steps = [$page, [!empty($state['standalone']) ? 'crosshairs' : 'sitemap', !empty($state['standalone']) ? 'CMS hub' : 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
         $action = '';
         if (!empty($state['canActivate']) && $mayOperate) {
             $number = (int) $state['next'];
@@ -52,7 +52,7 @@ final class Field
                 .' data-on_click="retryPublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'
                 .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Retry saved v'.$number.'</span></button>'
                 .'<small>Reuses the saved build. Later edits are excluded.</small></div>';
-        } elseif ($state['status'] === 'pending' && $mayOperate && $state['online']) {
+        } elseif ($state['status'] === 'pending' && $mayOperate && ($state['online'] || !empty($state['standalone']))) {
             $url = \Systopic\System\Auth\Approval::reviewUrl();
             $action = '<div class="signageRetry" data-awaiting-approval>'
                 .($url ? '<a class="button" href="'.self::e($url).'" target="_blank" rel="noopener noreferrer">'
@@ -85,7 +85,7 @@ final class Field
         return '<div class="signageRetry"><button class="button submit" type="button" data-cms-action '
             .Publication::buttonAction($server, 'publish').' data-server_id="'.(int)$server->id.'"'
             .($player ? ' data-node="'.$node.'"' : '').'><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i>'
-            .'<span>Publish all on this SERVER</span></button>'
+            .'<span>'.($server->standalone ? 'Publish to PLAYER' : 'Publish all on this SERVER').'</span></button>'
             .($node ? '<span>'.self::pageLinks($node).'</span>' : '').'</div>';
     }
 

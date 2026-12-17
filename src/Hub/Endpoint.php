@@ -72,6 +72,9 @@ final class Endpoint
     {
         $call = substr(ltrim($path, '/'), strlen(self::PREFIX));
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        if (preg_match('~^standalone/([1-9][0-9]{0,9})/$~D', $call, $match)) {
+            Standalone::handle((int) $match[1], $method);
+        }
         if ($call === 'pair' && $method === 'POST') {
             if (!str_starts_with(self::url(), 'https://')
                 || !preg_match('~^application/json(?:;|$)~i', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))) {
@@ -99,7 +102,7 @@ final class Endpoint
         }
         $scope = Scope::default();
         $server = Devices::of($scope)->serverByKey($key);
-        if ($server === null) {
+        if ($server === null || $server->standalone) {
             Send::json(['error' => 'unknown server'], 403);
         }
         if ($call === 'disconnect' && $method === 'POST') {
@@ -131,6 +134,10 @@ final class Endpoint
             $event = EventOperator::create($ok ? 'done' : 'failed', $result['action'] . ' · ' . $id[1], $server,
                 $player?->relationId('server') === (int) $server->id ? $player : null, (int) $result['actor']);
             $scope->save($event);
+            // The result itself lives off-table. Wake device views without exposing its contents.
+            if (class_exists(\Systopic\Relay\Relay::class)) {
+                \Systopic\Relay\Relay::touch('signage_servers', 'signage_players');
+            }
             Send::json(['ok' => true]);
         }
 

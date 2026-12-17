@@ -6,7 +6,7 @@ use Systopic\Signage\Hub\Intake;
 ?>
 <?php if (!$canPair) {
     $connected = $statusClass === 'is-online';
-    $delivery = $connected ? $state->progress() : null;
+    $delivery = $connected ? $deliveryState->progress() : null;
     $onlinePlayers = count(array_filter($players, static fn($player) => Intake::playerOnline($player)));
 ?>
 <section class="widget">

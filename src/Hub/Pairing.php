@@ -17,7 +17,7 @@ final class Pairing
 
     public static function available(Server $server): bool
     {
-        return $server->hub?->type === Hub::LOCAL && $server->lastSeen === null
+        return !$server->standalone && $server->hub?->type === Hub::LOCAL && $server->lastSeen === null
             && str_starts_with(Endpoint::url(), 'https://');
     }
 

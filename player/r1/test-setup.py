@@ -292,7 +292,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.26"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.27"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -428,6 +428,14 @@ function systemctl {
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.log.read_text().splitlines(), ["install", "stop", "restart"])
         self.assertFalse((self.root/"boot/armbianEnv.txt.before-fluxo").exists())
+        # Missing config socket on an active USB service must roll back both services.
+        usb_unit = self.root / "etc/systemd/system/fluxo-usb-input.service"
+        usb_unit.touch()
+        result = self.simulate("update", VERIFY="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("USB-Eingabesteuerung", result.stderr)
+        self.assertEqual(self.log.read_text().splitlines().count("restart"), 4, result.stderr)
+        usb_unit.unlink()
         result = self.simulate("update", VERIFY="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.log.read_text().splitlines().count("install"), 2, result.stderr)
@@ -649,13 +657,13 @@ function dpkg-deb {
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.26';;
+        Version) echo '0.1.27';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.26'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.27'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {

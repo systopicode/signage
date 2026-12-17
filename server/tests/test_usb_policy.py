@@ -58,6 +58,14 @@ class UsbPolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             usb_controls.Controls(policy, Mock(), "PLAYER", "1002").local(order)
 
+    def test_only_main_player_process_can_decide(self):
+        with patch.object(Path, "stat", return_value=Mock(st_uid=42)), \
+             patch.object(usb_controls.subprocess, "check_output", return_value="500"):
+            self.assertTrue(usb_controls.player_controller(500,42))
+            self.assertFalse(usb_controls.player_controller(501,42))
+            self.assertFalse(usb_controls.player_controller(500,41))
+            self.assertFalse(usb_controls.player_controller(500,0))
+
     def test_signed_usb_attachment(self):
         authority = Mock()
         controls = usb_controls.Controls(policy, authority, "PLAYER", "1003")

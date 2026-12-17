@@ -111,7 +111,7 @@ final class Publication
             $active = (int) ($server->reported['active'] ?? 0);
             $requested = (int) ($server->activateVersion?->number ?? 0);
             if ($active === $number && ($requested === 0 || $requested === $number)) {
-                \message::info("The current content is already active on the SERVER (v$number).");
+                \message::info($server->standalone ? "v$number is already active." : "The current content is already active on the SERVER (v$number).");
                 return;
             }
             if ($server->autoActivate && $requested === $number && !\Systopic\Signage\Hub\PublicationApproval::required($server)) {

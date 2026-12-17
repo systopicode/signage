@@ -24,10 +24,10 @@ from .theme import config_template, player_config_assets
 ASSETS = {"/inter.woff2": "font/woff2", "/player-ui.css": "text/css", "/player-ui.js": "application/javascript"}
 ASSETS.update({"/config.js": "application/javascript", "/config.css": "text/css", "/fluxo-logo.svg": "image/svg+xml"})
 LINUX_ACTIONS = {"/device-" + name for name in (
-    "login", "unlock", "logout", "play", "demo", "reload", "cursor", "scroll", "status",
+    "login", "resume", "lock", "usb", "certificate", "unlock", "logout", "play", "demo", "reload", "cursor", "scroll", "status",
     "save", "output", "keep", "restore", "screenshot")}
 LINUX_COOKIE = "__Secure-fluxo-linux"
-ACTIONS = {"/certificate", "/login", "/logout", "/save", "/demo", "/play", "/reload",
+ACTIONS = {"/lock", "/unlock", "/certificate", "/login", "/logout", "/save", "/demo", "/play", "/reload",
            "/display-output", "/display-rotation", "/playback-scroll"}
 SCREENSHOT = "/screenshot"
 PLAYBACK_STATUS = "/playback-status"
@@ -277,6 +277,8 @@ class SettingsHandler(BaseHTTPRequestHandler):
         kind = response.headers.get_content_type()
         if response.status in (400, 403, 409, 429, 503) and kind == "text/plain":
             return self.reply(response.status, content)
+        if response.status == 200 and path == "/device-certificate" and kind == "text/plain":
+            return self.reply(200, content)
         if response.status == 200 and path == "/device-screenshot":
             return self.reply(200, content, kind="image/jpeg")
         if response.status != 200 or kind != "application/json":
@@ -284,7 +286,7 @@ class SettingsHandler(BaseHTTPRequestHandler):
         headers = {}
         try:
             result = json.loads(content)
-            if path in ("/device-login", "/device-unlock", "/device-logout"):
+            if path in ("/device-login", "/device-unlock", "/device-lock", "/device-logout"):
                 token = "" if path == "/device-logout" else result.pop("session")
                 if path != "/device-logout" and not SESSION.fullmatch(token):
                     raise ValueError
@@ -380,7 +382,7 @@ if __name__ == "__main__":
     if policy.isolated:
         egress = EgressServer((site.lan_ip, host.PLAYER_EGRESS_PORT), policy)
         threading.Thread(target=egress.serve_forever, daemon=True).start()
-    config = ServerConfig(password, policy, display_name=site.label, name_file=policy.directory / "device-name")
+    config = ServerConfig(password, policy, pin=(credentials / "device-pin").read_text().strip(), display_name=site.label, name_file=policy.directory / "device-name")
     if policy.isolated:
         from . import config_orders
         threading.Thread(target=config_orders.serve, args=(config, site.device_id), daemon=True).start()

@@ -89,6 +89,7 @@ def install_runtime(site):
     settings_socket = host.SYSTEMD / host.VPN_SETTINGS_SOCKET.name
     https_socket = host.SYSTEMD / host.VPN_HTTPS_SOCKET.name
     host.config_password(create=True)
+    host.device_pin(create=True)
     host.prepare_cms_pairing()
     rendered = {
         **host.settings_access_files(site),
@@ -280,7 +281,7 @@ def main():
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Debian package cache cleanup deferred: {error}", file=sys.stderr)
         print(f"PASS fluxo SERVER {__version__} installed and checked")
-        print("Open SERVER Config at /config/. Use sudo fluxo-server config-password to retrieve its password.")
+        print("Open SERVER Config at /config/. Use sudo fluxo-server config-pin for sign-in. The existing password unlocks admin settings.")
 
 
 if __name__ == "__main__":

@@ -157,6 +157,18 @@ internal class PlayerSettings(context: Context) {
     }
 
     @Synchronized
+    fun checkAdmin(password: String): PinCheck {
+        val now = System.currentTimeMillis()
+        if (preferences.getLong("admin_retry", 0) > now) return PinCheck(waitSeconds = 3)
+        val hash = preferences.getString("admin_hash", null)
+        val salt = preferences.getString("admin_salt", null)
+        if (hash != null && salt != null && PinCredential.adminValid(password) &&
+            PinCredential(salt, hash).matches(password)) return PinCheck(accepted = true)
+        preferences.edit().putLong("admin_retry", now + 3000).apply()
+        return PinCheck()
+    }
+
+    @Synchronized
     fun checkPin(pin: String, password: String = ""): PinCheck {
         val now = System.currentTimeMillis()
         val blockedUntil = preferences.getLong("pin_blocked_until", 0)

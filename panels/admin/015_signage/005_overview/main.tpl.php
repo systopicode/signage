@@ -22,11 +22,12 @@ $events = Activity::events($this->scope, $eventType,
     str_starts_with($device, 'p') ? (int) substr($device, 1) : 0);
 $eventDevices = [];
 foreach ($servers as $server) {
-    $eventDevices['s' . (int) $server->id] = (string) $server->name;
+    if (!$server->standalone) $eventDevices['s' . (int) $server->id] = (string) $server->name;
     foreach ($this->devices->playersOf($server) as $player) {
-        $eventDevices['p' . (int) $player->id] = $server->name . ' ▸ ' . $player->name;
+        $eventDevices['p' . (int) $player->id] = ($server->standalone ? 'Standalone' : $server->name) . ' ▸ ' . $player->name;
     }
 }
+$servers = array_filter($servers, static fn($s) => !$s->standalone);
 ?>
 <section class="cms signage signageOverview">
     <h1>Overview</h1>
@@ -44,7 +45,7 @@ foreach ($servers as $server) {
                     <?php foreach ($problems->list as $problem) { ?>
                         <tr>
                             <td class="signageDotCell"><i class="cmsIcon <?= $problem['level'] === 'error' ? 'cmsIcon-circle-exclamation is-error' : 'cmsIcon-triangle-exclamation is-warning' ?>" aria-label="<?= $e($problem['level']) ?>"></i></td>
-                            <td><?= implode(' ▸ ', array_filter([ActivityView::device($problem['server'], $link), ActivityView::device($problem['player'], $link)])) ?></td>
+                            <td><?= implode(' ▸ ', array_filter([$problem['server']?->standalone ? null : ActivityView::device($problem['server'], $link), ActivityView::device($problem['player'], $link)])) ?></td>
                             <td data-table-subject><?= $e($problem['text']) ?></td>
                         </tr>
                     <?php } ?>

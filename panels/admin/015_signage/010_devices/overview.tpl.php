@@ -9,6 +9,8 @@ use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
 
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $servers = $this->devices->servers();
+$direct = array_filter($servers, static fn($s) => $s->standalone);
+$servers = array_filter($servers, static fn($s) => !$s->standalone);
 ?>
 <h1>Devices</h1>
 <p class="tagsHint"><?= $servers === []
@@ -41,3 +43,4 @@ $servers = $this->devices->servers();
         </div>
     <?php } ?>
 </section>
+<?php include __DIR__.'/standaloneList.tpl.php'; ?>

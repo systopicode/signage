@@ -139,8 +139,7 @@ update, it must still identify the same SERVER afterward. If the site was
 already offline, verify playback locally and check the hub when WAN returns.
 
 Verify a second maintenance SSH connection and SERVER Config in the browser
-after the update. Retrieve the SERVER Config password with
-`sudo fluxo-server config-password` and record it in the team vault. Check
+after the update. Record the device PIN from `sudo fluxo-server config-pin` and the admin password from `sudo fluxo-server config-password` separately in the team vault. Check
 **Software version**, **CMS delivery** and **Open PLAYER Config**. Verify that
 the PLAYER resumes the assigned content. The pilot may keep its existing manually installed
 VPN HTTPS policy during this routine update.
@@ -281,8 +280,8 @@ installed version in the PLAYER's settings.
    your administrator to apply the browser's trust policy. Keep TLS
    validation enabled.
 4. Open [SERVER Config](https://fluxo-1001.local/config/) and enter the
-   SERVER password from the team vault. An authorized technician can
-   retrieve it with `sudo fluxo-server config-password`. The authenticated page offers
+   device PIN from the team vault. Choose **Unlock admin settings** and enter
+   the SERVER password for changes. The authenticated page offers
    a copy of the public certificate for another device.
 
 Choose **Open PLAYER Config** in SERVER Config. The link opens a new tab and keeps the

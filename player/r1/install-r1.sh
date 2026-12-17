@@ -5,7 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 fail() { printf 'Stopp – %s\n' "$*" >&2; exit 1; }
 mode=$1
 unit=fluxo-r1
-version='0.1.26'
+version='0.1.27'
 old=fluxo-insel02-test
 [ "$(id -u)" = 0 ] || fail 'Administratorrechte fehlen.'
 grep -qx 'BOARD=youyeetoo-r1-v3' /etc/armbian-release &&
@@ -369,6 +369,14 @@ cache_release() {
     trap 'rm -rf -- "$work"' EXIT
     find "$cache" -mindepth 1 -maxdepth 1 -type d -name 'release.*' ! -path "$next" -exec rm -rf -- {} +
 }
+usb_running=no
+if [ "$mode" = update ] && [ -f /etc/systemd/system/fluxo-usb-input.service ] &&
+    systemctl is-active --quiet fluxo-usb-input.service; then
+    usb_running=yes
+fi
+restart_usb_input() {
+    [ "$usb_running" = no ] || systemctl restart fluxo-usb-input.service
+}
 rollback() {
     status=$?
     trap - EXIT
@@ -385,7 +393,7 @@ rollback() {
         [ "$(dpkg-deb -f "$cache/current/package.deb" Version)" = "$installed" ]; then
         dpkg -i "$cache/current/package.deb" &&
         install -m 644 "$cache/current/reference" "/etc/$unit.sha256" &&
-        systemctl daemon-reload && systemctl restart "$unit" &&
+        systemctl daemon-reload && systemctl restart "$unit" && restart_usb_input &&
         echo 'Vorheriges signiertes Paket wieder gestartet.' >&2
     fi
     rm -rf -- "$work"
@@ -454,10 +462,15 @@ if systemctl is-active --quiet "$old"; then
     systemctl stop "$old"
 fi
 systemctl restart "$unit"
+restart_usb_input
 sleep 5
 systemctl is-active --quiet "$unit" && [ "$(systemctl show -p NRestarts --value "$unit")" = 0 ] ||
     fail 'PLAYER-Software nicht stabil gestartet. Bitte das Journal von fluxo-r1 prüfen.'
 if [ "$mode" = update ]; then
+    if [ "$usb_running" = yes ]; then
+        systemctl is-active --quiet fluxo-usb-input.service && [ -S /run/fluxo-usb/config.sock ] ||
+            fail 'USB-Eingabesteuerung nicht gestartet. Journal prüfen.'
+    fi
     [ -S "/run/$unit/config.sock" ] || fail 'PLAYER Config nicht gestartet. Journal prüfen.'
     [ -S "/run/$unit/cursor.sock" ] || fail 'Mauszeigersteuerung nicht gestartet. Journal prüfen.'
 fi

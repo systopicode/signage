@@ -36,18 +36,18 @@ final class Problems
         $out = new self();
         $known = array_map(static fn(Player $p): string => (string) $p->key, $devices->players());
         foreach ($devices->servers() as $server) {
-            $out->servers++;
+            if (!$server->standalone) $out->servers++;
             if ($server->lastSeen !== null && ($out->lastReport === null || $server->lastSeen > $out->lastReport)) {
                 $out->lastReport = $server->lastSeen;
             }
             $players = $devices->playersOf($server);
             $out->players += count($players);
             // a DEV server: whether its daemon runs now (relay), not two minutes later
-            $dev = DevServer::status($server);
+            $dev = $server->standalone ? null : DevServer::status($server);
             $up = $dev !== null ? $dev[0] === 'is-online' : $online($server->lastSeen);
-            if (!$up) {
+            if (!$up && !$server->standalone) {
                 $out->add('error', $server, null, $dev !== null ? $dev[1] : ($server->lastSeen === null ? 'Has never reported' : 'Offline since ' . Activity::when($server->lastSeen)));
-            } else {
+            } elseif (!$server->standalone) {
                 $out->serversOnline++;
                 $out->readings($server);
             }
@@ -61,17 +61,18 @@ final class Problems
             }
             $latest = $versions->latest($server);
             $active = (int) ($reported['active'] ?? 0);
+            $recipient = $server->standalone ? ($players[0] ?? null) : null;
             if ($latest === null) {
-                $out->add('warning', $server, null, 'No version built yet');
+                $out->add('warning', $server, $recipient, 'No version built yet');
             } elseif ($active !== (int) $latest->number) {
-                $out->add('warning', $server, null, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest is v' . (int) $latest->number);
+                $out->add('warning', $server, $recipient, ($active > 0 ? "Plays v$active" : 'Plays nothing yet') . ', the latest is v' . (int) $latest->number);
             }
             foreach ($players as $player) {
                 $onlinePlayer = $up && Intake::playerOnline($player, $now);
                 if ($onlinePlayer) {
                     $out->playersOnline++;
                     $out->readings($server, $player);
-                } elseif ($up) {
+                } elseif ($up || $server->standalone) {
                     // a server offline says nothing about its players
                     $out->add('warning', $server, $player, $player->lastSeen === null ? 'Has never been online' : 'Offline since ' . Activity::when($player->lastSeen));
                 }

@@ -80,10 +80,11 @@ final class ServerState
         $ready = $manual && $pending && in_array($next, $this->heldKnown(), true);
         $status = $ready ? 'ready' : ($pending && !$issue && !$transfer ? PublicationApproval::status($server) : '');
         $canActivate = $ready && $online && !$issue && !$transfer && $this->error() === '';
-        $retry = $online && in_array($status, ['expired','declined','cancelled'], true);
+        $retry = ($server->standalone || $online) && in_array($status, ['expired','declined','cancelled'], true);
         $detail = $active ? ($online ? 'Active' : 'Last seen') . " · v$active" : 'No active version reported';
         [$tone, $label, $note] = match (true) {
-            !$online => ['error', 'SERVER offline', 'Check the SERVER connection. '.$detail],
+            !$online && $server->standalone && !$pending => ['idle', 'Waiting for PLAYER', $detail],
+            !$online && !$server->standalone => ['error', 'SERVER offline', 'Check the SERVER connection. '.$detail],
             $transfer !== '' => ['busy', 'Downloading', $transfer],
             $issue !== null => ['error', 'Check project key', $issue],
             $status === 'cancelled' => ['warning', 'Publication cancelled', "v$next not published. ".($active ? "v$active remains active." : $detail)],
@@ -95,7 +96,7 @@ final class ServerState
             $ready => ['warning', "v$next ready to activate", "Verified · ".$detail],
             $pending && $manual => ['queued', "v$next queued for delivery", $detail],
             $pending => ['queued', "v$next queued", ($status === 'approved' ? 'Approved · ' : '').$detail],
-            $active > 0 => ['done', "v$active active", 'SERVER confirmed this version'],
+            $active > 0 => ['done', "v$active active", $server->standalone ? 'Available from the CMS' : 'SERVER confirmed this version'],
             default => ['idle', 'Ready to publish', $detail],
         };
         return compact('tone','label','note','pending','next','active','retry','online','status','manual','canActivate');

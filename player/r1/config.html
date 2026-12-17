@@ -15,7 +15,11 @@
 <div id="config" hidden>
 <div class="config-heading"><div><h1>PLAYER Config</h1>
 <p class="device-identity"><strong id="name"></strong><span id="identity"></span></p></div>
-<button id="logout">Sign out</button></div>
+<div class="session-actions"><button id="logout">Sign out</button><button id="admin-toggle">Unlock admin settings</button></div></div>
+<section id="admin-access" hidden><h2>Maintenance</h2>
+<form id="unlock"><label>Web admin password<input id="admin-password" type="password" minlength="16" maxlength="96" required autocomplete="current-password"></label>
+<button class="primary">Unlock for 10 minutes</button><p role="status" hidden></p></form></section>
+
 <section><h2>Playback</h2>
 <p><span id="playback-state" class="status-badge" role="status"></span></p>
 <dl class="device-metrics">
@@ -30,9 +34,9 @@
 <button data-action="reload">Reload page</button>
 <button data-action="demo">Start demo</button></div><p role="status" hidden></p>
 </section>
-<label class="check"><input id="cursor" type="checkbox" disabled>Show mouse pointer</label>
+<div class="interaction"><label class="check"><input id="cursor" type="checkbox" disabled>Show mouse pointer</label>
 <label class="check"><input type="checkbox" id="scroll">Allow page scrolling</label>
-<p id="feedback" aria-live="polite"></p>
+</div><p id="feedback" role="status" hidden></p>
 <details id="certificate"><summary>SERVER certificate</summary><div class="detail-body">
 <p id="missing">Confirm the SERVER in step 5 of the setup assistant to enable certificate import.</p>
 <form id="upload" hidden><p><strong id="host"></strong> · <span id="state"></span></p>
@@ -40,9 +44,6 @@
 <label><span id="filename"></span><input type="file" accept=".crt,.pem,.cer" required></label>
 <button class="primary">Verify and import</button><p role="status" hidden></p></form>
 </div></details>
-<section id="admin-access"><h2>Maintenance</h2>
-<form id="unlock"><label>Web admin password<input id="admin-password" type="password" minlength="16" maxlength="96" required autocomplete="current-password"></label>
-<button class="primary">Unlock for 10 minutes</button><p role="status" hidden></p></form></section>
 <div id="restricted" hidden>
 <section id="pair-player" hidden><h2>Connect PLAYER</h2>
 <p>Enter the code in the CMS or SERVER Config. Confirmation switches playback to the CMS.</p>
@@ -52,7 +53,13 @@
 <label>Device name (optional)<input id="label" maxlength="80"></label>
 <label>Start URL<input type="url" id="url" required maxlength="2048" placeholder="https://"></label>
 <label>New device PIN (optional)<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password"></label>
-<button class="primary">Save</button><p role="status" hidden></p></form></div></details>
+<button class="primary">Save</button><p role="status" hidden></p></form>
+<form id="usb-form"><h3>USB input</h3>
+<p>Changes apply only while the device is connected.</p>
+<button type="button" id="usb-refresh">Refresh USB devices</button>
+<label>Keyboard or mouse<select id="instance" disabled></select></label>
+<button class="primary" disabled>Apply</button><p role="status" hidden></p>
+</form></div></details>
 <details id="display"><summary>Display</summary><div class="detail-body">
 <p class="display-signal"><strong>Display signal</strong><span id="signal" class="status-badge"></span></p>
 <form id="output" hidden><div class="monitor-size">

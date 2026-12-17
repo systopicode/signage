@@ -9,6 +9,8 @@ use Systopic\Signage\Tables\Hubs\Model as Hub;
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES);
 $hub = $this->hub;
 $servers = $this->devices->serversOf($hub);
+$direct = array_filter($servers, static fn($s) => $s->standalone);
+$servers = array_filter($servers, static fn($s) => !$s->standalone);
 [, $status] = Signage::status($hub->lastSeen);
 ?>
 <header class="signageHead">
@@ -56,3 +58,4 @@ $servers = $this->devices->serversOf($hub);
         </div>
     <?php } ?>
 </section>
+<?php if ($hub->type === Hub::LOCAL) include __DIR__.'/standaloneList.tpl.php'; ?>

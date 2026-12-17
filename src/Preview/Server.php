@@ -60,13 +60,21 @@ final class Server
         if (!$previewHost) {
             self::openFromCms($access, $base, $rest, $serverId, $number);
         }
-        if ($access === null || !preg_match('~^/([^/]+)(/.*)?$~D', $rest, $preview)
-            || !$access->accepts($base, $preview[1], time())) {
+        if ($access === null || !preg_match('~^/([^/]+)(/.*)?$~D', $rest, $preview)) {
+            Send::fail(403, 'Invalid content link');
+        }
+        if (str_starts_with($preview[1], 'live.')) {
+            $target = Devices::of(Scope::default())->server($serverId);
+            $ancestor = $target ? \Systopic\Signage\Hub\Standalone::frameOrigin($target, $number, $base, $preview[1]) : null;
+            if (!$ancestor) Send::fail(403, 'Playback link revoked');
+            header_remove('X-Frame-Options');
+            self::isolateResponse($ancestor);
+        } elseif (!$access->accepts($base, $preview[1], time())) {
             Send::fail(403, 'Preview link is invalid or expired. Open it again from the CMS.');
         }
         $base .= $preview[1] . '/';
         $rest = $preview[2] ?? '';
-        $server = Devices::of(Scope::default())->server($serverId);
+        $server = $target ?? Devices::of(Scope::default())->server($serverId);
         $manifest = $server === null ? null : Builder::manifestOf($server, $number);
         if ($manifest === null) {
             Send::fail(404, 'No such preview version');
@@ -140,7 +148,7 @@ final class Server
         exit;
     }
 
-    private static function isolateResponse(): void
+    private static function isolateResponse(string $ancestor = "'none'"): void
     {
         header_remove('Set-Cookie');
         header_remove('Access-Control-Allow-Origin');
@@ -154,7 +162,7 @@ final class Server
         // embedding, workers and form submissions are unavailable in preview.
         header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; "
             . "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; "
-            . "font-src 'self' data:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; "
+            . "font-src 'self' data:; connect-src 'self'; frame-src 'none'; frame-ancestors $ancestor; "
             . "object-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'");
     }
 

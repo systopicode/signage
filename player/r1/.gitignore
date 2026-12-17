@@ -1,6 +1,7 @@
 *.known_hosts
 *.known_hosts.old
 *.deb
+*.deb.sig
 *.img.xz
 *.dmg
 rkdeveloptool-*

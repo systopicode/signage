@@ -111,8 +111,13 @@ final class Model extends TableRow
         }
     }
 
+    /** Internal single-PLAYER publication target. Never a SERVER credential. */
+    public bool $standalone {
+        get => str_starts_with((string) $this->key, 'solo-');
+    }
+
     public bool $contentOnly {
-        get => ($this->reported['contentOnly'] ?? false) === true;
+        get => $this->standalone || ($this->reported['contentOnly'] ?? false) === true;
     }
 
     /** The last report, decoded; [] before the first. */

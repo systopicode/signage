@@ -9,7 +9,7 @@ Die Einrichtung betrifft nur dieses Benutzerkonto auf diesem Mac.
   Bei abweichendem Schlüsselordner FLUXO_KEYS setzen. Für die APK werden
   Android Build Tools 36.0.0 und Java benötigt. Für die anderen Pakete OpenSSL 3.
 - **Wartung** — Beim signierten SERVER-Update, beim PLAYER-Update und beim Öffnen
-  der PLAYER PLAYER Config über SSH wird das Wartungspasswort einmalig abgefragt.
+  der PLAYER Config über SSH wird das Wartungspasswort einmalig abgefragt.
   Der Mac prüft es am Gerät. Anschließend den Touch-ID-Dialog für das angezeigte
   Gerät bestätigen. Der Zugang setzt ein bekanntes SSH-Gerät mit Ed25519,
   IPv4, direktem SSH-Zugriff und passendem Wartungskonto voraus.

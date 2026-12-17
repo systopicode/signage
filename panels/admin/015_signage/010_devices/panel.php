@@ -39,6 +39,7 @@ class Panel extends CmsPanel
     // Relay watches whole tables. Only replace widgets whose own markup changed.
     public bool $compareRenderedViews = true;
     public ?string $pairingCode = null;
+    public ?string $standaloneLink = null;
     public ?string $pairingLink = null;
     public ?string $screenshotOrder = null;
     public string $advancedGroup = '';
@@ -68,7 +69,10 @@ class Panel extends CmsPanel
     }
 
     public ?Server $server {
-        get => $this->kind === 'server' ? $this->devices->server((int) $this->state->id) : null;
+        get {
+            $row = $this->kind === 'server' ? $this->devices->server((int) $this->state->id) : null;
+            return $row?->standalone ? null : $row;
+        }
     }
 
     public ?Player $player {
@@ -171,7 +175,7 @@ class Panel extends CmsPanel
     {
         $out = [];
         foreach ($this->devices->servers() as $server) {
-            $out[(int) $server->id] = $server;
+            if (!$server->standalone) $out[(int) $server->id] = $server;
         }
         return $out;
     }
@@ -259,6 +263,9 @@ class Panel extends CmsPanel
     public function publicationStatus(Server $server, ?Player $player): string
     {
         $state = (new ServerState($server))->progress();
+        if ($server->standalone) {
+            $state['standalone'] = true;
+        }
         $active = $state['active'];
         $updating = static fn(Player $p): bool => $state['tone'] === 'done' && Intake::catchingUp($p, $active);
         $version = $server->activeVersion;

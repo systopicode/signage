@@ -1,11 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" class="signage-loading">
+<html lang="en" class="signage-loading" data-fluxo-player>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>fluxo Signage</title>
 <style>
+  /* Remove browser defaults without overriding page-specific margins or scrolling. */
+  :where(html[data-fluxo-player] body) { margin:0 }
+  html[data-fluxo-player] { scrollbar-width:none; scrollbar-gutter:auto }
+  html[data-fluxo-player]::-webkit-scrollbar { display:none }
   html.signage-loading, html.signage-loading *, html > #signage-identify, html > #signage-identify * {
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none;
   }

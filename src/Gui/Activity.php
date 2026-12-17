@@ -143,6 +143,7 @@ final class Activity
         if ($device === null || $device->id === null || (string) $device->name === '') {
             return '';
         }
+        if ($device instanceof Server && $device->standalone) return 'Standalone PLAYER';
         $href = $link($device instanceof Server ? 'server' : 'player', (int) $device->id);
         return $href === ''
             ? self::e($device->name)

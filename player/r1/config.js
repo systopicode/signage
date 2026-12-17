@@ -1,9 +1,15 @@
 "use strict";
 const $ = id => document.getElementById(id);
-let key = location.hash.slice(1), image, poll, modes, trial;
+let key = location.hash.slice(1), image, expiry, modes, trial;
 const viaServer = document.body.hasAttribute("data-site");
 history.replaceState(null, "", location.pathname);
-if(viaServer) $("certificate").hidden=true;
+const storageKey="fluxo.config:"+location.pathname;
+function remember() {
+  try {
+    if(key) sessionStorage.setItem(storageKey,key);
+    else sessionStorage.removeItem(storageKey);
+  } catch {}
+}
 const local = location.port !== "18765" && location.search === "" && document.body.hasAttribute("data-local");
 async function post(action, body="1") {
   const r = await fetch((viaServer?"./device-":"/")+action, {method:"POST", headers:{
@@ -28,10 +34,10 @@ function clearImage(){
   }
 }
 function end(){
-  clearInterval(poll);
+  clearTimeout(expiry);
   clearTimeout(trial);
   clearImage();
-  key="";
+  key="";remember();
   document.activeElement?.blur();
   $("config")?.remove();
   message($("notice"),local?"Returning to playback…":"Signed out. Reopen PLAYER Config to sign in.");
@@ -98,7 +104,7 @@ function bind(node,fn) {
     message(out,"");
     try {const result=await fn(); if(result) message(out,result);}
     catch(err){message(out,err.message||"Reopen PLAYER Config.",true);}
-    finally {button.disabled=false;}
+    finally {button.disabled=node.id==="usb-form" && $("instance").disabled;}
   };
 }
 if (local) {
@@ -116,15 +122,20 @@ if (local) {
 bind($("login"),async()=>{
   const code=$("code").value;
   $("code").value="";
-  const data=await post("login",code);
-  key=viaServer?"open":data.session;
+  render(await post("login",code));
+});
+function render(data,admin=data.admin===true){
+  key=viaServer?"open":data.session||key;
+  remember();
+  clearTimeout(expiry);
+  expiry=setTimeout(end,1000*(data.remaining??(local&&!admin?180:600)));
   $("login").hidden=true;
   $("config").hidden=false;
   $("scroll").checked=data.scroll!==false;
   $("cursor").disabled=data.cursor===null;
   $("cursor").checked=data.cursor===true;
   if(data.cursor===null) $("feedback").textContent="Mouse pointer control unavailable.";
-  if(data.host && !viaServer){
+  if(data.host){
     for(const id of ["host","digest","filename","state"]) $(id).textContent=data[id];
     $("upload").hidden=false;$("missing").hidden=true;
   }
@@ -132,33 +143,52 @@ bind($("login"),async()=>{
   $("identity").textContent="Device ID · "+data.player;
   $("name").textContent=data.label;
   status(data);
-  poll=setInterval(async()=>{
-    try {status(await post("status"));} catch {if(key) end();}
-  },15000);
-});
-bind($("unlock"),async()=>{
-  const password=$("admin-password").value;
-  $("admin-password").value="";
-  const data=await post("unlock",password);
-  key=viaServer?"open":data.session;
   $("admin-access").hidden=true;
-  $("restricted").hidden=false;
+  $("admin-toggle").textContent=admin?"Lock admin settings":"Unlock admin settings";
+  $("restricted").hidden=!admin;
+  if(!admin){
+    clearImage();
+    for(const id of ["label","url","player","pin","admin-password"]) $(id).value="";
+    return;
+  }
   $("pair-player").hidden=!data.host || !!data.managed;
   $("url").readOnly=!!data.managed;
   for(const id of ["label","url","player"]) $(id).value=data[id]||"";
   display(data.display);status(data);
   if(local) $("take").textContent="Show last playback image";
-  setTimeout(()=>{if(key)end()},600000);
+}
+$("admin-toggle").onclick=async()=>{
+  if(!$("restricted").hidden){
+    try {render(await post("lock"));} catch {end();}
+    return;
+  }
+  $("admin-access").hidden=!$("admin-access").hidden;
+  $("admin-password").value="";
+  if(!$("admin-access").hidden) $("admin-password").focus();
+};
+bind($("unlock"),async()=>{
+  const password=$("admin-password").value;
+  $("admin-password").value="";
+  render(await post("unlock",password),true);
 });
+if(!key){
+  try {key=sessionStorage.getItem(storageKey)||"";} catch {}
+  if(key){
+    $("login").hidden=true;
+    post("resume").then(data=>render(data)).catch(()=>{
+      key="";remember();$("login").hidden=false;
+    });
+  }
+}
 $("logout").onclick=async()=>{try{await post("logout");}finally{end();}};
 for (const id of ["cursor","scroll"]) $(id).onchange=async()=>{
   const c=$(id);c.disabled=true;
   try {
     c.checked=await post(id,c.checked?"1":"0");
-    $("feedback").textContent=id==="scroll" ? "Saved · Applies on next playback" :
-      (c.checked?"Saved · Pointer visible":"Saved · Pointer hidden");
+    message($("feedback"),id==="scroll" ? "Saved · Applies on next playback" :
+      (c.checked?"Saved · Pointer visible":"Saved · Pointer hidden"));
   }
-  catch(e){c.checked=!c.checked;$("feedback").textContent=e.message;}
+  catch(e){c.checked=!c.checked;message($("feedback"),e.message,true);}
   finally{c.disabled=false;}
 };
 bind($("save"),async()=>{
@@ -196,4 +226,27 @@ bind($("upload"),async()=>{
   const text=await post("certificate",file);
   $("state").textContent="Imported";
   return text;
+});
+
+const usbApply=$("usb-form").querySelector("button.primary");
+async function usbList(){
+  const select=$("instance");
+  select.disabled=usbApply.disabled=true;
+  select.replaceChildren();
+  const rows=await post("usb","null");
+  for(const {operation,instance,port,model} of rows){
+    select.add(new Option(operation+" · "+model+" · "+port,JSON.stringify({operation,instance})));
+  }
+  select.disabled=usbApply.disabled=!rows.length;
+  return rows.length?"":"No USB input devices available for changes.";
+}
+$("usb-refresh").onclick=async()=>{
+  const out=$("usb-form").querySelector("p[role=status]");
+  try {message(out,await usbList());} catch(e){message(out,e.message,true);}
+};
+bind($("usb-form"),async()=>{
+  if(!$("instance").value) return;
+  await post("usb",$("instance").value);
+  await usbList();
+  return "USB input updated.";
 });

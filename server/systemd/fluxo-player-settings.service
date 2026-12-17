@@ -10,6 +10,7 @@ WorkingDirectory=/usr/local/lib/fluxo-server
 ExecStart=/usr/bin/python3 -BEs -m fluxo.player_settings
 DynamicUser=yes
 SupplementaryGroups=fluxo-pairing fluxo-internet fluxo-enroll
+LoadCredential=device-pin:/etc/fluxo-server/device-pin
 LoadCredential=config-password:/etc/fluxo-server/config-pin
 LoadCredential=site:/etc/fluxo-server/site.json
 RuntimeDirectory=fluxo-network

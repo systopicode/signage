@@ -21,6 +21,17 @@ try {
       const req=route.request(), path=new URL(req.url()).pathname;
       if(req.method()==='POST') {
         actions.push([path,req.postData()]);
+        if(path==='/unlock') data.admin=true;
+        if(path==='/lock') data.admin=false;
+        if(path==='/usb') {
+          if(req.postData()!=='null') {
+            assert(data.admin);
+            assert.equal(JSON.parse(req.postData()).instance,'a'.repeat(64));
+            data.allowed=!data.allowed;
+            return route.fulfill({json:true});
+          }
+          return route.fulfill({json:[{operation:data.allowed?'Block USB input':'Allow USB input',instance:'a'.repeat(64),port:'2-1',model:'abcd:1234'}]});
+        }
         return route.fulfill({json:['/cursor','/scroll'].includes(path)? req.postData()==='1': data});
       }
       if(path==='/') {
@@ -39,7 +50,9 @@ try {
     if(local) for(const n of '123456') await page.locator('#keys').getByText(n,{exact:true}).tap();
     else await page.fill('#code','123456');
     await tap('#login .primary');
-    await page.waitForSelector('#admin-password');
+    await page.waitForSelector('#admin-toggle');
+    await page.reload();
+    await page.waitForSelector('#admin-toggle');
     assert.equal(await page.isVisible('#restricted'),false);
     assert.ok(await page.isVisible('[data-action=demo]'));
     await tap('#certificate summary');
@@ -55,6 +68,8 @@ try {
       assert.deepEqual(actions.at(-1),['/scroll',value]);
       assert.equal(await page.isChecked('#scroll'),value==='1');
     }
+    assert.equal(await page.locator('#feedback').getAttribute('class'),'status-good');
+    await tap('#admin-toggle');
     await tap('#admin-password');
     if(local) {
       await page.waitForSelector('#keyboard');
@@ -103,6 +118,18 @@ try {
       await key('h'); await key('t'); await key('Done');
       assert.equal(await page.inputValue('#url'),'ht');
     }
+    await page.reload();
+    await page.waitForSelector('#restricted');
+    await tap('#device-settings summary');
+    await tap('#usb-refresh');
+    await page.waitForSelector('#instance:enabled');
+    await tap('#usb-form .primary');
+    await page.waitForFunction(()=>document.querySelector('#instance').textContent.includes('Block USB'));
+    await tap('#usb-form .primary');
+    await page.waitForFunction(()=>document.querySelector('#instance').textContent.includes('Allow USB'));
+    if(process.env.FLUXO_SCREEN_DIR) await page.screenshot({path:join(process.env.FLUXO_SCREEN_DIR,'usb-local'+width+'.png'),fullPage:true});
+    await tap('#admin-toggle');
+    await page.waitForSelector('#restricted',{state:'hidden'});
     assert.deepEqual(errors,[]);
     console.log('PASS',width,local?'touch':'remote');
     await page.close();

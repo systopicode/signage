@@ -87,11 +87,14 @@ class Controls:
     def local(self, decision):
         if self.role != "SERVER":
             raise ValueError("SERVER required")
+        return self.config_decision(decision)
+
+    def config_decision(self, decision):
         if decision is None:
             return self.handle(None)
         for number, row in self.choices().items():
             if decision == {"operation": row["operation"], "instance": row["instance"]}:
-                return self.change(number, row, "SERVER-Config")
+                return self.change(number, row, self.role + "-Config")
         raise ValueError("USB attachment changed")
 
     def change(self, number, row, uid):
@@ -103,6 +106,15 @@ class Controls:
             self.open.discard(row["instance"])
         print(row["operation"], self.role, self.device, row["port"], uid, flush=True)
         return True
+
+
+def player_controller(pid, uid):
+    # The browser also runs as signage. Only the systemd main process may decide.
+    if pid <= 1 or not uid or uid != Path("/run/fluxo-r1").stat().st_uid:
+        return False
+    main = subprocess.check_output(["/usr/bin/systemctl", "show", "fluxo-r1.service",
+                                    "--property=MainPID", "--value"], timeout=2, text=True)
+    return main.strip() == str(pid)
 
 
 def install(player):
@@ -151,12 +163,16 @@ if __name__ == "__main__":
             try:
                 handler = controls.handle
                 if self.server.server_address == CONFIG_SOCKET:
-                    # Only SERVER Config owns this systemd runtime directory.
                     peer = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                    uid = struct.unpack("3i", peer)[1]
-                    if not uid or uid != Path("/run/fluxo-network").stat().st_uid:
-                        return
-                    handler = controls.local
+                    pid, uid, _ = struct.unpack("3i", peer)
+                    if role == "PLAYER":
+                        if not player_controller(pid, uid):
+                            return
+                        handler = controls.config_decision
+                    else:
+                        if not uid or uid != Path("/run/fluxo-network").stat().st_uid:
+                            return
+                        handler = controls.local
                 result = handler(json.loads(self.rfile.readline(4096)))
             except (ValueError, KeyError, IndexError, TypeError, RecursionError, OSError, subprocess.SubprocessError):
                 result = None
@@ -165,16 +181,14 @@ if __name__ == "__main__":
     Path(SOCKET).unlink(missing_ok=True)
     with socketserver.UnixStreamServer(SOCKET, Handler) as service:
         os.chmod(SOCKET, 0o660)
-        if role == "PLAYER":
-            service.serve_forever()
-        else:
-            Path(CONFIG_SOCKET).unlink(missing_ok=True)
-            with socketserver.UnixStreamServer(CONFIG_SOCKET, Handler) as config, selectors.DefaultSelector() as ready:
-                os.chown(CONFIG_SOCKET, -1, grp.getgrnam("fluxo-pairing").gr_gid)
-                os.chmod(CONFIG_SOCKET, 0o660)
+        Path(CONFIG_SOCKET).unlink(missing_ok=True)
+        with socketserver.UnixStreamServer(CONFIG_SOCKET, Handler) as config, selectors.DefaultSelector() as ready:
+            os.chown(CONFIG_SOCKET, -1, grp.getgrnam("signage" if role == "PLAYER" else "fluxo-pairing").gr_gid)
+            os.chmod(CONFIG_SOCKET, 0o660)
+            if role == "SERVER":
                 os.chmod(Path(SOCKET).parent, 0o711)
-                for listener in (service, config):
-                    ready.register(listener, selectors.EVENT_READ)
-                while True:
-                    for key, _ in ready.select():
-                        key.fileobj.handle_request()
+            for listener in (service, config):
+                ready.register(listener, selectors.EVENT_READ)
+            while True:
+                for key, _ in ready.select():
+                    key.fileobj.handle_request()

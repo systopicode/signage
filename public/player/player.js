@@ -932,14 +932,15 @@
     window.signagePlayer = {state, show, client};
     if (contentEvents && 'EventSource' in window) {
         if (assignedPlayer) listenForContent();
-    } else if (pollOnly) {
-        if (assignedPlayer) setInterval(checkCurrentVersion, 60000);
-    } else {
+    } else if (!pollOnly) {
         setInterval(sendStatus, STATUS_SECONDS * 1000);
         document.addEventListener('signage:page', sendStatus);
         listen();
     }
     document.documentElement.classList.add('signage-loading');
+    if (root.includes('/live.') && window.parent !== window) {
+        document.addEventListener('signage:page', () => window.parent.postMessage('fluxo:page-ready', '*'));
+    }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => start(), {once: true});
     else start();
 })();

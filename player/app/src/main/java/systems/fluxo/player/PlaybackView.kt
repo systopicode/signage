@@ -48,6 +48,8 @@ internal class PlaybackView(
 
     init {
         setBackgroundColor(Color.WHITE)
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
         if (lockViewport) {
             overScrollMode = OVER_SCROLL_NEVER
             setOnLongClickListener { true }

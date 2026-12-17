@@ -5,9 +5,9 @@
 
 ## Set up a fluxo appliance before shipping
 
-1. Set up the SERVER. The setup shows the SERVER Config address and its
-   password. From a computer on the PLAYER LAN, open that HTTPS address,
-   for example `https://fluxo-1001.local/config/`, and sign in. The page is
+1. Set up the SERVER. The setup shows the SERVER Config address, device PIN and
+   admin password. From a computer on the PLAYER LAN, open that HTTPS address,
+   for example `https://fluxo-1001.local/config/`, and sign in with the PIN. Choose **Unlock admin settings** and enter the admin password. The page is
    available before CMS pairing. Use the site CA and verify its fingerprint
    from the setup handover. For remote access, use the site's configured
    [WireGuard maintenance route](FERNWARTUNG.md#open-server-config-over-wireguard).
@@ -81,7 +81,7 @@ is issued before the first report of the new entry.
 1. In **Signage → Devices**, choose **Add SERVER** in the overview or open the
    local hub and add the SERVER there. Give the test entry a distinct name.
    Choose **Get connection link → Copy connection link**.
-2. Open **SERVER Config** for the test SERVER and sign in with its web password.
+2. Open **SERVER Config** for the test SERVER and sign in with the device PIN. Choose **Unlock admin settings** and enter the admin password.
    Paste the full link under **Connect to CMS** and submit it. The link can be used
    once within ten minutes. If it expires, choose **Get a new link** in the CMS.
 3. When **SERVER Config** shows **Connected**, return to the CMS and choose

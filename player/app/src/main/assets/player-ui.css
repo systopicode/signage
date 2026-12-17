@@ -218,7 +218,10 @@ button:disabled, .submitting button { opacity: .65; cursor: progress; }
 .setting-row .check { flex: 1; min-width: 13rem; margin-bottom: 0; }
 .monitor-size label { flex: 1; min-width: min(100%, 9rem); }
 .check { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
-.check input { width: 1.2rem; height: 1.2rem; accent-color: var(--petrol); }
+.session-actions { margin-inline-start:auto; display:grid; gap:.5rem; justify-items:end; }
+.interaction { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; margin-block:1rem; }
+label.check { margin:0; padding:0; line-height:1.35; }
+.check input[type=checkbox] { margin:0; flex:none; width: 1.2rem; height: 1.2rem; accent-color: var(--petrol); }
 p[role=status] {
   border-left: .25rem solid var(--status-ink, var(--mango));
   padding: .45rem .65rem;
