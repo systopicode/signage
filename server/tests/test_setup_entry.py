@@ -136,6 +136,9 @@ class Entry(unittest.TestCase):
                                      ("2\nj", "player/setup-player.sh --r1-cert-button"), ("3\n", ""), ("", "")):
                 result = subprocess.run(["/bin/bash", str(menu)], input=answer+"\n", text=True,
                                         capture_output=True, check=True, timeout=4)
+                self.assertIn("fluxo einrichten · Gerät auswählen", result.stdout)
+                self.assertIn("PLAYER · Ubuntu", result.stdout)
+                self.assertIn("SERVER · Debian", result.stdout)
                 started = [line for line in result.stdout.splitlines() if line.startswith("START ")]
                 self.assertEqual(len(started), int(bool(expected)))
                 if expected:
