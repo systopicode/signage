@@ -168,6 +168,7 @@ def main():
                       patch.object(instance.security_log, 'ACK', path/'receipt'),
                       patch.object(instance, 'local_status', return_value=local)):
                     instance.report()
+                    assert reports[-1]['projectFingerprint'] == hashlib.sha256(public[-32:]).hexdigest()
                     assert reports[-1]['integrity'] == 'changed'
                     assert reports[-1]['denials'] == {'id': batch['id'], 'rows': batch['rows']}
                     assert not (path/'receipt').exists()

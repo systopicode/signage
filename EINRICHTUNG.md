@@ -89,7 +89,7 @@ den Status neu laden und die Trennung gegebenenfalls wiederholen.
 
 Im CMS **Signage → Devices** neu laden, beim selben SERVER **Get connection link**
 wählen. Bei lokaler Freigabe den SERVER-Namen prüfen und mit dem Passkey bestätigen.
-Der Link erscheint im selben Fenster. In Server Config einfügen und **Connect to CMS** drücken.
+Der Link erscheint im selben Fenster. In Server Config einfügen, das SERVER-Webpasswort bestätigen und **Connect to CMS** drücken.
 Über **Check connection** einen neuen Statusbericht prüfen. Der Wechsel zu einem
 anderen Projekt oder SERVER-Eintrag erfordert eine getrennte Inhaltsmigration.
 
@@ -130,6 +130,14 @@ Bei einer direkt zugewiesenen Seite zeigt das Display-Symbol am Titel die letzte
 3. Für Android den öffentlichen Schlüssel beim Bau der Projekt-APK mit `-PfluxoApprovalKey=<64 kleine Hexzeichen>` setzen. Bei Schlüsselwechsel alle Geräte koordiniert aktualisieren und die APK neu bauen. Ohne gültigen Schlüssel sind die signaturpflichtigen Aufträge gesperrt.
 4. Zeigt **Connect this server** noch **Set up approvals**, zuerst die Einrichtung im Profil abschließen. Bei lokaler Freigabe die Aktion im CMS starten, Ziel und Auftrag prüfen und im selben Fenster mit dem Passkey bestätigen. Bei getrennter Freigabe die Anfrage unter **Profil → Sign-in & Security → Trusted people and devices → Open approvals** prüfen. Wartungsaufträge gelten höchstens 40 Sekunden, Auslieferung und Veröffentlichung zwei Minuten. Nach Ablauf neu anfordern.
 5. Vor Versand im Testnetz eine freigegebene und eine abgelehnte Aktion sowie die Veröffentlichung und den Neustart prüfen. Test ohne Schlüssel an einem separaten Testgerät durchführen. Bei fehlender Freigabe darf der SERVER keine neue Version aktivieren.
+
+### Veröffentlichung prüfen
+
+Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zeigt die Seitenzuordnung, die aktive SERVER-Version und die letzte bestätigte Wiedergabe. Die Anzeige aktualisiert sich alle zehn Sekunden. Erst wenn der PLAYER die gewünschte Version meldet, ist die Wiedergabe bestätigt.
+
+- Bei **Check project key** den öffentlichen Projektschlüssel wie in Schritt 2 prüfen. Eine bestehende abweichende Zuordnung vor Ort klären. Der SERVER übernimmt keinen Schlüssel aus dem CMS-Status.
+- Bei **Approve v…** die Anfrage unter **Profil → Sign-in & Security** prüfen. Nach Ablauf oder Ablehnung mit **Approve v… for all screens** eine neue Freigabe für dieselbe Version anfordern. Die SERVER-ID und Version mit **Signage → Devices** abgleichen und den Passkey bestätigen. Änderungen seit dem letzten Export erfordern **Publish all on this server**.
+- In **Server Config** das eigene SERVER-Webpasswort beim Verbinden oder Trennen des CMS, Öffnen der Wartung und Freigeben des Internetzugangs erneut eingeben. **End maintenance** schließt den Zugriff sofort. Die PLAYER-PIN gilt nur am PLAYER.
 
 ## Freigaben und Wartung
 

@@ -10,7 +10,7 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
-from . import host, lan_access
+from . import approval, host, lan_access
 from .media import atomic_write
 
 COOKIE = "__Secure-fluxo-server-config"
@@ -152,6 +152,13 @@ class ServerConfig:
                              "Wait a moment and try again." if result == 429 else "Incorrect Server password.")
         return request.reply(404, b"Page not found.", HEADERS)
 
+    def confirm_access(self, payload):
+        password = payload.pop("password", None)
+        if not isinstance(password, str) or not 1 <= len(password) <= 128:
+            return 403
+        result = self.authenticate(password.encode())
+        return 403 if result == 401 else result
+
     def cms_connection(self, request):
         if request.command == "GET":
             values = {"operation": "status"}
@@ -173,13 +180,15 @@ class ServerConfig:
             link = payload.get("link") if isinstance(payload, dict) else None
             if not isinstance(link, str) or not 1 <= len(link) <= 2048:
                 return json_reply(request, 400, {"error": "Paste the complete pairing link from the CMS."})
+            status = self.confirm_access(payload)
+            if status != 200:
+                return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Confirm with your SERVER password."})
             values = {"operation": "connect", "link": link}
         else:
             return json_reply(request, 405, {"error": "Unsupported method."})
         return ServerConfig.cms_helper(request, values)
 
-    @staticmethod
-    def cms_maintenance(request):
+    def cms_maintenance(self, request):
         if request.command == "GET":
             return ServerConfig.cms_helper(request, {"operation": "maintenance-status"})
         if request.command != "POST":
@@ -190,6 +199,12 @@ class ServerConfig:
                 raise ValueError("Invalid maintenance request.")
         except (ValueError, RecursionError, TypeError):
             return json_reply(request, 400, {"error": "Invalid maintenance request."})
+        if payload["operation"] == "maintenance-on":
+            status = self.confirm_access(payload)
+            if status != 200:
+                return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Confirm with your SERVER password."})
+        else:
+            payload = {"operation": "maintenance-off"}
         return ServerConfig.cms_helper(request, payload)
 
     @staticmethod
@@ -204,6 +219,8 @@ class ServerConfig:
                     result = json.loads(stream.readline(2049))
         except (OSError, ValueError):
             return json_reply(request, 503, {"error": "CMS pairing is unavailable. Try again shortly."})
+        if values["operation"] in ("status", "connect") and result.get("connected"):
+            result["projectFingerprint"] = approval.project_fingerprint()
         return json_reply(request, 400 if "error" in result else 200, result)
 
     def device_name(self, request):

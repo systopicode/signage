@@ -1,0 +1,89 @@
+/** Run from signage with FLUXO_WEBAUTHN_AUTOLOAD and a disposable output directory. */
+import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+const {chromium} = await import(process.env.FLUXO_PLAYWRIGHT_MODULE || 'playwright');
+const out = process.argv[2];
+const read = file=>readFileSync(file,'utf8');
+execFileSync('php',['server/tests/smoke_publication.php',process.env.FLUXO_WEBAUTHN_AUTOLOAD,out+'/states.json']);
+const states=JSON.parse(read(out+'/states.json'));
+const cssDir='../system/public/css/';
+const css = readdirSync(cssDir).filter(x=>x.endsWith('.css')).sort().map(x=>read(cssDir+x)).join('\n')
+    + read('panels/admin/015_signage/signage.css');
+const server=execFileSync('python3',['-c',`
+from fluxo.host import device_page_html
+from fluxo.config import Site
+from pathlib import Path
+print(device_page_html(Site("1001","Fixture","","eth0","eth1","isoliert","127.0.0.1/24"),Path("status.html")))
+`],{cwd:'server',encoding:'utf8'});
+const browser=await chromium.launch({channel:'chrome'});
+const problems=[];
+try {
+ for(const width of [1366,820,390]){
+    const p=await browser.newPage({viewport:{width,height:900},hasTouch:width<1000});
+    p.setDefaultTimeout(4000);
+    p.on('pageerror',err=>problems.push(err.message));
+    p.on('console',m=>{if(m.type()==='error')problems.push(m.text())});
+    await p.route('**/*',async r=>{
+        const url=new URL(r.request().url()), path=url.pathname;
+        if(path==='/config/')return r.fulfill({contentType:'text/html',body:server});
+        if(path==='/config/inter.woff2')return r.fulfill({path:'player/app/src/main/assets/inter.woff2'});
+        if(path==='/config/player-ui.js')return r.fulfill({path:'player/app/src/main/assets/player-ui.js'});
+        if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',label:'Insel 02',site_maintenance:true}]}});
+        if(path==='/config/cms')return r.fulfill({json:{connected:r.request().method()==='POST',projectFingerprint:'missing'}});
+        if(path==='/config/cms-maintenance')return r.fulfill({json:{grant:r.request().method()==='POST'?{player:'1002',until:Date.now()/1000+600}:null}});
+        if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
+        if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
+        if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
+         <body class="cms"><section class="signage"><section class="widget"><header><h2>Publish</h2></header><main>
+         <cms-live-status><div role="status">${states.expired}</div><button data-on_click="publicationStatus" data-feedback="none" class="button transparent"><i class="cmsIcon cmsIcon-arrows-rotate"></i>Refresh status</button></cms-live-status>
+         <label class="field"><span>Page to display</span><input value="Insel 02"></label></main></section></section></body>`});
+        if(path.includes('/icons/tabler/')&&/^[\w-]+\.svg$/.test(path.split('/').pop()))
+            return r.fulfill({path:'../system/public/icons/tabler/'+path.split('/').pop()});
+        return r.fulfill({status:200,body:''});
+    });
+    await p.goto('https://fixture.invalid/config/');
+    const pairing=p.locator('#cms-pairing');
+    await pairing.locator('[name=link]').fill('https://example.invalid/#fixture');
+    assert(await pairing.locator('[name=password]').evaluate(el=>!el.checkValidity()));
+    await pairing.locator('[name=password]').fill('test');
+    await pairing.locator('button').click();
+    await p.getByText(/Publishing is blocked/).waitFor();
+    assert.equal(await pairing.locator('[name=password]').inputValue(),'');
+    await p.locator('#cms-maintenance summary').click();
+    await p.screenshot({path:out+'/access'+width+'.png'});
+    const form=p.locator('#cms-maintenance-form');
+    await form.locator('[name=key]').fill('{}');
+    await form.locator('select').selectOption('1002');
+    await form.locator('[name=password]').fill('test');
+    await form.locator('button').click();
+    await p.getByText(/can be maintained/).waitFor();
+    assert.equal(await form.locator('[name=password]').inputValue(),'');
+    const cert=p.getByText('Download root certificate');
+    await cert.evaluate(el=>{for(let node=el;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;el.scrollIntoView({block:'center'})});
+    await cert.waitFor();
+    assert.equal(await cert.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(252, 182, 12)');
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await p.screenshot({path:out+'/cert'+width+'.png'});
+    await p.goto('https://fixture.invalid/cms/');
+    await p.evaluate(()=>window.$=()=>({keydown(){}}));
+    await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
+    await p.evaluate(()=>{window.ticks=0;document.querySelector('cms-live-status > button').onclick=()=>window.ticks++});
+    if(width===1366)await p.waitForFunction(()=>window.ticks===1,null,{timeout:13000});
+    for(const state of ['expired','busy','done','missing']){
+        await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states[state]);
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await p.screenshot({path:out+'/'+state+width+'.png'});
+        if(state==='busy'){
+            const animation=()=>p.locator('[data-state=busy]').evaluate(el=>getComputedStyle(el,'::after').animationName);
+            assert.equal(await animation(),'signageTransfer');
+            await p.emulateMedia({reducedMotion:'reduce'});
+            assert.equal(await animation(),'none');
+            await p.emulateMedia({reducedMotion:'no-preference'});
+        }
+    }
+    await p.close();
+    console.log('PASS access, key warning, maintenance, download, status and reduced motion',width);
+ }
+ assert.deepEqual(problems,[]);
+} finally { await browser.close(); }

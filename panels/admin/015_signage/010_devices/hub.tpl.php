@@ -22,7 +22,7 @@ $servers = $this->devices->serversOf($hub);
         <?= Field::text('Name', 'name', $hub->name) ?>
         <?= Field::select('Type', 'type', $hub->type, Hub::TYPES, '', match ($hub->type) {
             Hub::LOCAL => 'This CMS supplies published content to the servers below.',
-            Hub::SERVER => 'A separate Fluxo hub supplies content to the servers below.',
+            Hub::SERVER => 'A separate fluxo hub supplies content to the servers below.',
             default => 'An external hub supplies content to the servers below.',
         }) ?>
         <?php if ($hub->type !== Hub::LOCAL) { ?>

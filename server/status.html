@@ -59,29 +59,31 @@
     <p class="status-error" id="network-error" role="status" hidden>Internet access settings are unavailable. The page will retry.</p>
     <section>
       <h2>CMS connection</h2>
-      <form id="cms-pairing" hidden>
+      <form id="cms-pairing" method="post" hidden>
         <p class="note">In Signage, select this server. Paste its connection link or enter the CMS address and one-time code.</p>
         <label>Connection link or CMS address<input name="link" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="Paste the link or CMS hub address"></label>
         <label>One-time code (for CMS address only)<input name="accessCode" maxlength="23" autocomplete="off" placeholder="ID-123456789012"></label>
+        <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
         <button class="primary">Connect to CMS</button>
       </form>
       <p id="cms-pairing-status" role="status">Checking CMS connection…</p>
       <button id="cms-disconnect" type="button" hidden>Disconnect from CMS</button>
-      <form id="cms-disconnect-confirm" hidden>
+      <form id="cms-disconnect-confirm" method="post" hidden>
         <p>Disconnect this SERVER and revoke its CMS access? Playback and PLAYER assignments stay in place. To reconnect, get a new link from the same SERVER entry in Signage.</p>
         <label>SERVER password<input name="password" type="password" required autocomplete="current-password"></label>
         <button class="primary">Confirm disconnect</button>
         <button type="button">Cancel</button>
       </form>
-      <button id="cms-pairing-retry" type="button" hidden>Try again</button>
+      <button class="primary" id="cms-pairing-retry" type="button" hidden>Try again</button>
     </section>
     <details id="cms-maintenance">
       <summary>CMS maintenance</summary>
       <div class="detail-body">
         <p>Allow the CMS to capture the screen, run a test pattern or change the display of one Player for ten minutes.</p>
-        <form id="cms-maintenance-form">
+        <form id="cms-maintenance-form" method="post">
           <label>CMS maintenance key<input name="key" required maxlength="240" autocomplete="off" spellcheck="false"></label>
           <label>Player<select name="player" required></select></label>
+          <label>Confirm SERVER password<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
           <button class="primary" disabled>Open maintenance</button>
         </form>
         <p id="cms-maintenance-status" role="status">Checking maintenance …</p>
@@ -150,7 +152,7 @@
         <div class="detail-body">
           <p class="note">Compare the SHA-256 fingerprint with the setup handover before trusting this certificate. To export, connect one FAT32 USB drive to this SERVER and briefly press CERT (USER/CRT). Three short flashes mean you can remove it. Two long flashes mean the export failed. CERT never formats the drive or replaces a different file.</p>
           <p class="note">On a prepared PLAYER, insert the exported drive and briefly press CERT while the Player is running. Alternatively, upload $ca_filename in Player Config → Server certificate. Never hold Recovery during power-up for this procedure.</p>
-          <a class="action" href="/$ca_filename" download>Download root certificate</a>
+          <a class="action primary" href="/$ca_filename" download>Download root certificate</a>
         </div>
       </details>
       </div>
@@ -332,7 +334,7 @@
           options.headers = {'Content-Type': 'application/json'};
           const code = pairing.elements.accessCode.value.trim();
           if (code && (field.value.includes('#') || !/^[1-9][0-9]{0,9}-[0-9]{12}$$/.test(code))) throw Error('Enter the CMS address and code, or paste just the full link.');
-          options.body = JSON.stringify({link: field.value.trim() + (code ? '#' + code : '')});
+          options.body = JSON.stringify({password: pairing.elements.password.value, link: field.value.trim() + (code ? '#' + code : '')});
           pairing.elements.accessCode.value = '';
         }
         const response = await fetch('./cms', options);
@@ -355,6 +357,10 @@
           maintenanceForm.reset();
           cmsMaintenance();
         }
+        if (result.connected && result.projectFingerprint === 'missing') {
+          pairingStatus.className = 'status-warning';
+          pairingStatus.textContent = 'CMS connected. Publishing is blocked until the installer verifies and installs the public project key on this SERVER.';
+        }
         if (result.connected) { field.value = ''; pairing.elements.accessCode.value = ''; }
       } catch (error) {
         pairingStatus.hidden = false;
@@ -363,6 +369,7 @@
           : error instanceof TypeError || error.name === 'TimeoutError' ? 'The connection stopped responding. Try again.' : error.message;
         pairingRetry.hidden = false;
       } finally {
+        if (method === 'POST') pairing.elements.password.value = '';
         field.disabled = button.disabled = false;
       }
     }
@@ -384,7 +391,9 @@
           const fields = operation === 'maintenance-on' ? JSON.parse(maintenanceForm.elements.key.value) : {};
           options.method = 'POST';
           options.headers = {'Content-Type': 'application/json'};
-          options.body = JSON.stringify({...fields, player: maintenanceForm.elements.player.value, operation});
+          options.body = JSON.stringify(operation === 'maintenance-on'
+            ? {...fields, player: maintenanceForm.elements.player.value, password: maintenanceForm.elements.password.value, operation}
+            : {operation});
         }
         const response = await fetch('./cms-maintenance', options);
         if (response.status === 401) return window.location.replace('./');
@@ -403,6 +412,8 @@
       } catch (error) {
         maintenanceStatus.className = 'status-error';
         maintenanceStatus.textContent = error instanceof SyntaxError ? 'Paste the complete maintenance key from the CMS.' : error.message;
+      } finally {
+        if (operation === 'maintenance-on') maintenanceForm.elements.password.value = '';
       }
     }
     maintenanceForm.addEventListener('submit', event => { event.preventDefault(); cmsMaintenance('maintenance-on'); });
@@ -781,7 +792,7 @@
           row.className = 'player-header';
           row.append(identity);
           if (status.factory_assigned === true) {
-            note.append(' Only factory-assigned players connect automatically. Check the assignment with Fluxo.');
+            note.append(' Only factory-assigned players connect automatically. Check the assignment with fluxo.');
           } else row.append(connect);
           candidates.append(row);
         }

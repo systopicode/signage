@@ -16,15 +16,30 @@ final class Field
         return htmlspecialchars((string) $value, ENT_QUOTES);
     }
 
-    /** @param list<array{string,string,string,string}> $steps */
+    /** @param list<array{string,string,string,string,4?:string}> $steps */
     public static function publication(array $steps, bool $transferring): string
     {
-        $html = '<ol aria-label="Publication status" class="signageFlow' . ($transferring ? ' is-transferring' : '') . '">';
-        foreach ($steps as [$icon, $label, $value, $detail]) {
-            $html .= '<li><span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
+        $html = '<ol aria-label="Publication status" class="signageFlow">';
+        foreach ($steps as $i => $step) {
+            [$icon, $label, $value, $detail] = $step;
+            $tone = $step[4] ?? ($transferring && $i === 1 ? 'busy' : 'idle');
+            $html .= '<li data-state="' . self::e($tone) . '"><span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
                 . self::e($label) . '</span><strong>' . self::e($value) . '</strong><small>' . self::e($detail) . '</small></li>';
         }
         return $html . '</ol>';
+    }
+
+    public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId): string
+    {
+        $steps = [$page, ['server', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
+        $html = self::publication($steps, false);
+        if ($state['retry'] && $mayOperate) {
+            $number = (int) $state['next'];
+            $html .= '<div class="cmsBoxActions is-start"><button type="button" class="button submit" data-cms-action'
+                .' data-on_click="retryPublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'
+                .'<i class="cmsIcon cmsIcon-shield-check" aria-hidden="true"></i><span>Approve v'.$number.' for all screens</span></button></div>';
+        }
+        return $html;
     }
 
     private static function wrap(string $label, string $control, string $class = '', string $hint = ''): string

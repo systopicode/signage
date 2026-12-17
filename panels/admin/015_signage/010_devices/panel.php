@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Systopic\Signage\Panels\Root\Admin\Signage\Devices;
 
+use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
+use Systopic\Signage\Gui\ServerState;
+use Systopic\Signage\Gui\Field;
+use Systopic\Signage\Gui\Publication;
+use Systopic\Signage\Hub\Intake;
+use Systopic\Signage\Gui\Activity;
 use Systopic\Signage\Export\Builder;
 use Systopic\Signage\Export\Manifest;
 use Systopic\Signage\Queries\Devices\Devices;
@@ -226,7 +232,7 @@ class Panel extends CmsPanel
     /** @return array<string, array<string, mixed>> */
     public function publishedPlayers(Server $server, Version $version): array
     {
-        return \Systopic\Signage\Gui\Publication::players($server, $version);
+        return Publication::players($server, $version);
     }
 
     /** A reported address can differ from the assignment, including after a new publication. */
@@ -246,6 +252,34 @@ class Panel extends CmsPanel
             return $this->pages->label((int) $published['node']);
         }
         return $path;
+    }
+
+    public function publicationStatus(Server $server, ?Player $player): string
+    {
+        $state = (new ServerState($server))->progress();
+        $active = $state['active'];
+        if ($player) {
+            $node = $player->relationId('node');
+            $published = $server->activeVersion ? ($this->publishedPlayers($server, $server->activeVersion)[(string)$player->key] ?? null) : null;
+            $page = ['file', 'Assigned page', $this->pages->label($node) ?: 'Choose a page',
+                $node ? 'Last edited · '.Activity::reported($this->pages->pages[$node]['modified'] ?? null) : '',
+                $node ? 'done' : 'idle'];
+            [$class,$label] = Signage::playbackStatus($player, isset($published['node']) ? (int)$published['node'] : null);
+            $confirmed = Intake::confirms($player, $active);
+            $screen = ['desktop', 'PLAYER · '.$player->name, $confirmed ? "Playing v$active" : $label,
+                $this->reportedPage($player, $published) ?: 'No confirmed playback',
+                $class === 'error' ? 'error' : ($confirmed ? 'done' : ($label === 'Player is updating' ? 'busy' : 'idle'))];
+        } else {
+            $assigned = $this->devices->assignedPlayers($server,$this->pages);
+            $total = count($assigned);
+            $playing = count(array_filter($assigned, static fn($p) => Intake::confirms($p, $active)));
+            $page = ['file', 'CMS', $total.' of '.count($this->devices->playersOf($server)).' players assigned',
+                'All assigned pages in one version', $total ? 'done' : 'idle'];
+            $screen = ['desktop', 'PLAYER playback', "$playing of $total confirmed",
+                $active ? "On v$active" : 'No confirmed playback', $total && $playing === $total ? 'done' : 'idle'];
+        }
+        return Field::progress($state,(string)$server->name,$page,$screen,
+            Publication::allowed(),(int)$server->id);
     }
 
     /** Redraw what shows devices: main, and the tree in the pylon. */

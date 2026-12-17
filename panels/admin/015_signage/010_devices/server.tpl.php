@@ -30,7 +30,6 @@ $versions = $this->versions->forServer($server);
 $state = new ServerState($server, array_map(static fn($v): int => (int) $v->number, $versions));
 $activeVersion = $state->plays();
 $activeNumber = (int) ($server->reported['active'] ?? 0);
-$nextVersion = $server->activateVersion === null ? null : 'v' . (int) $server->activateVersion->number;
 $changes = $this->changes($server, $versions);
 $manifests = $this->manifests($server, $versions);
 // per version: kept, used by another (link), or removable with the versions whose folders it uses
@@ -137,7 +136,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     ?>
                     <?php if (($server->reported['factoryAssigned'] ?? false) === true) { ?>
                         <p><strong><?= $e($label) ?></strong> · Unverified</p>
-                        <p class="tagsHint">Only factory-assigned players connect automatically. Check the assignment with Fluxo.</p>
+                        <p class="tagsHint">Only factory-assigned players connect automatically. Check the assignment with fluxo.</p>
                     <?php } elseif ($mayOperate && ($pending || $available)) { ?>
                         <form class="fieldGrid is-stack" method="put" action="<?= $pending ? 'confirmPlayer' : 'startPlayer' ?>" data-signal>
                             <input type="hidden" name="device" value="<?= $e($device) ?>">
@@ -213,19 +212,12 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     </header>
     <main class="fieldGrid is-stack">
         <p class="tagsHint"><?= \Systopic\Signage\Gui\Publication::NOTICE ?></p>
-        <?= Field::publication([
-            ['file', 'CMS', count($assignedPlayers) . ' of ' . count($players) . ' players assigned', 'All assigned pages in one version'],
-            ['server', $statusClass === 'is-online' ? 'Active on server' : 'Last reported on server',
-                $activeVersion === '—' ? 'No active version reported' : $activeVersion,
-                isset($server->reported['activeSince']) ? 'Observed since ' . ActivityView::reported($server->reported['activeSince']) : ''],
-            ['desktop', 'Playback confirmed', count(array_filter($assignedPlayers, static fn($p) => Intake::confirms($p, $activeNumber)))
-                . ' of ' . count($assignedPlayers), 'Assigned players on the active version'],
-        ], $state->transfer() !== '') ?>
-        <?php if ($nextVersion !== null && $nextVersion !== $activeVersion) { ?>
-            <div class="field"><span>Waiting to activate</span><div><?= $e($nextVersion) ?></div></div>
-        <?php } ?>
-        <?php if ($state->transfer() !== '') { ?><div class="field"><span>Downloading to server</span><div><?= $e($state->transfer()) ?></div></div><?php } ?>
-        <?php if ($state->error() !== '') { ?><p class="cmsHint"><?= Signage::playbackIcon('error') ?><span><?= $e($state->error()) ?></span></p><?php } ?>
+        <cms-live-status id="publication-server-<?= (int) $server->id ?>">
+            <div role="status"><?= $this->publicationStatus($server, null) ?></div>
+            <button type="button" data-cms-action data-on_click="publicationStatus" data-feedback="none" class="button transparent">
+                <i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Refresh status</span>
+            </button>
+        </cms-live-status>
     </main>
 </section>
 <?php } ?>
@@ -368,19 +360,19 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
         <details class="cmsBox" data-kind="server" data-object_id="<?= (int) $server->id ?>">
             <summary><h2>Manual setup</h2></summary>
             <div class="cmsBoxBody fieldGrid is-stack">
-                <p class="tagsHint">For a kiosk browser or older player, add it manually. Fluxo Players appear under Players on this server page.</p>
+                <p class="tagsHint">For a kiosk browser or older player, add it manually. fluxo Players appear under Players on this server page.</p>
                 <div class="cmsBoxActions is-start">
                     <button type="button" data-cms-action class="button" data-on_click="addPlayer" data-server_id="<?= (int) $server->id ?>"><i class="cmsIcon cmsIcon-plus" aria-hidden="true"></i><span>Add player manually</span></button>
                 </div>
                 <details class="cmsBox">
                     <summary><h2>Connect a server using the terminal</h2></summary>
                     <div class="cmsBoxBody">
-                        <h3>Fluxo Server</h3>
+                        <h3>fluxo Server</h3>
                         <?php if (str_starts_with($hubUrl, 'https://')) { ?>
                             <p class="tagsHint">For a server that needs terminal setup, run <code>sudo fluxo-server cms-connect</code> and paste this line at the prompt.</p>
                             <pre class="signageCode"><?= $e((string) json_encode(['hub' => $hubUrl, 'key' => (string) $server->key], JSON_UNESCAPED_SLASHES)) ?></pre>
                         <?php } else { ?>
-                            <p class="tagsHint">Configure an HTTPS hub address to connect a Fluxo Server.</p>
+                            <p class="tagsHint">Configure an HTTPS hub address to connect a fluxo Server.</p>
                         <?php } ?>
                         <h3>Separate DEV server</h3>
                         <p class="tagsHint">On the DEV host, run this from <code>vendor/systopic/signage/server/</code>.</p>

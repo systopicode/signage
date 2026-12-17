@@ -69,4 +69,43 @@ foreach ([['error' => 'failed'], ['stopped' => true], []] as $flags) {
         checkPublication($state->transfer() === '', 'failed or stopped transfer');
     }
 }
+$version = \Systopic\Signage\Tables\Versions\Model::withId(9);
+$version->number = 9;
+if (!class_exists('str', false)) {
+    class str { public static function formatbytes($n) { return "$n B"; } }
+}
+if (!class_exists('fs', false)) {
+    class fs {
+        public static string $projectRoot = '/nonexistent/fluxo-publication-fixture';
+        public static function toNative($path) { return $path; }
+    }
+}
+$server->deliverVersion = $server->activateVersion = $version;
+$server->name = 'fluxo-1001';
+$progress = static function(array $report, int $age=0) use ($server,$state) {
+    $time = new DateTimeImmutable("-$age seconds");
+    Intake::take($server,$report+['active'=>8,'contentOnly'=>true],static fn(int $n)=>null,[],[],$time);
+    return $state->progress();
+};
+$missing = $progress(['projectFingerprint'=>'missing']);
+checkPublication(!$missing['retry'] && $missing['tone']==='error', 'missing SERVER key');
+$wrong = $progress(['projectFingerprint'=>str_repeat('f',64)]);
+checkPublication(!$wrong['retry'] && $wrong['tone']==='error', 'different project');
+$expired = $progress([]);
+checkPublication($expired['retry'] && $expired['next']===9 && $expired['active']===8,'renew expired v9 without rebuilding');
+$offline = $progress([],3600);
+checkPublication(!$offline['retry'] && $offline['tone']==='error','offline');
+$busy = $progress(['transfer'=>['version'=>9,'files'=>12,'filesDone'=>4,'bytes'=>100,'bytesDone'=>30]]);
+checkPublication(!$busy['retry'] && $busy['tone']==='busy','transfer');
+$done = $progress(['active'=>9]);
+checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
+$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','Assigned page','Insel 02','All assigned pages','done'],
+    ['desktop','PLAYER · Insel 02',$s['active']===9?'Playing v9':'Waiting for server','fluxo-1002',$s['active']===9?'done':'idle'],$may,1);
+checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
+checkPublication(str_contains($render($expired,true),'Approve v9'),'renewal button');
+if (isset($argv[2])) {
+    $states = [];
+    foreach (compact('missing','wrong','expired','offline','busy','done') as $key=>$state) $states[$key]=$render($state,true);
+    file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
+}
 echo "PASS server publication scope, observation times, controls and escaping\n";

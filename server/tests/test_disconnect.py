@@ -92,3 +92,31 @@ class DisconnectTest(unittest.TestCase):
             app.next_attempt = 0
             self.assertEqual(post("fixture"),200)
             self.assertEqual(helper.call_args.args[1], self.request)
+
+        with patch.object(server_config.ServerConfig, "cms_helper", return_value=200) as helper:
+            for endpoint, fields in [("cms", {"link": "https://example.invalid/#fixture"}),
+                                     ("cms-maintenance", {"operation": "maintenance-on", "player": "1002"})]:
+                self.request = fields
+                url.path = host.CONFIG_URL_PATH + endpoint
+                self.assertEqual(post(None), 403)
+                self.assertEqual(post("wrong"), 403)
+                self.assertEqual(post("fixture"), 429)
+                helper.assert_not_called()
+                app.next_attempt = 0
+                self.assertEqual(post("fixture"), 200)
+                self.assertNotIn("password", helper.call_args.args[1])
+                helper.reset_mock()
+            self.request = {"operation": "maintenance-off"}
+            self.assertEqual(post(None), 200)
+            self.assertEqual(helper.call_args.args[1], self.request)
+
+    def test_project_fingerprint(self):
+        import hashlib
+        from fluxo import approval
+        with patch.object(approval, "PUBLIC", self.folder / "public.key") as key:
+            self.assertEqual(approval.project_fingerprint(), "missing")
+            for value in ("0"*64, "invalid"):
+                key.write_text(value)
+                self.assertEqual(approval.project_fingerprint(), "missing")
+            key.write_text("ab"*32 + "\n")
+            self.assertEqual(approval.project_fingerprint(), hashlib.sha256(bytes.fromhex("ab"*32)).hexdigest())

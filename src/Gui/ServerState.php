@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage\Gui;
 
 use Systopic\Signage\Hub\Intake;
+use Systopic\Signage\Hub\PublicationApproval;
 use Systopic\Signage\Tables\Servers\Model as Server;
 use Systopic\Signage\Tables\Servers\Operator as ServerOperator;
 
@@ -62,6 +63,36 @@ final class ServerState
             \str::formatbytes((int) ($t['bytesDone'] ?? 0)),
             \str::formatbytes((int) ($t['bytes'] ?? 0)),
         );
+    }
+
+    /** A release waiting for approval has not reached the SERVER yet. */
+    public function progress(): array
+    {
+        $server = $this->server;
+        $active = (int) ($server->reported['active'] ?? 0);
+        $next = (int) $server->activateVersion?->number;
+        $pending = $next > 0 && $next !== $active;
+        $online = empty($server->reported['stopped'])
+            && ($server->lastSeen?->getTimestamp() ?? 0) >= time() - Intake::ONLINE_SECONDS;
+        $transfer = $this->transfer();
+        $issue = PublicationApproval::keyIssue($server);
+        $status = $pending && !$issue && !$transfer ? PublicationApproval::status($server) : '';
+        $retry = $online && in_array($status, ['expired','declined'], true);
+        $detail = $active ? ($online ? 'Active' : 'Last seen') . " · v$active" : 'No active version reported';
+        [$tone, $label, $note] = match (true) {
+            !$online => ['error', 'SERVER offline', 'Check the SERVER connection. '.$detail],
+            $transfer !== '' => ['busy', 'Downloading', $transfer],
+            $issue !== null => ['error', 'Check project key', $issue],
+            $status === 'expired' => ['warning', "v$next needs approval", 'No valid approval remains. Approve this version again. '.$detail],
+            $status === 'declined' => ['error', "v$next declined", $detail],
+            $status === 'unavailable' => ['error', 'Cannot check approval', 'Check Sign-in & Security. '.$detail],
+            $status === 'pending' => ['warning', "Approve v$next", 'Use your passkey within two minutes. Pending actions are in Sign-in & Security. '.$detail],
+            $this->error() !== '' => ['error', 'Delivery failed', $this->error()],
+            $pending => ['busy', "Waiting for v$next", ($status === 'approved' ? 'Approved. ' : '').$detail],
+            $active > 0 => ['done', "v$active active", 'SERVER confirmed this version'],
+            default => ['idle', 'Ready to publish', $detail],
+        };
+        return compact('tone','label','note','pending','next','active','retry','online','status');
     }
 
     public function error(): string

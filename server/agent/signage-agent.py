@@ -240,6 +240,8 @@ class Agent:
             **self.report_extra(),
         }
         if self.content_only:
+            from fluxo import approval
+            body['projectFingerprint'] = approval.project_fingerprint()
             batch = self.security_log.pending()
             if batch:
                 body['denials'] = {key: batch[key] for key in ('id', 'rows')}

@@ -33,14 +33,41 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
     $this->advancedGroup = (string) \http::dataset('advanced_group', '');
 }
 
-if (in_array($this->action,['maintenanceKey','addHub','addServer','addPlayer','addManagedPlayer','addUnknownPlayer','confirmPlayer','remove'],true)
-    && !\Systopic\System\Auth\Approval::confirmed($this->action==='remove'?'signage.remove':'signage.manage',[
-        'change'=>$this->action,'type'=>$kind,'id'=>$id,'server'=>(int)\http::dataset('server_id',0),
-        'hub'=>(int)\http::dataset('hub_id',0),'player'=>$this->action==='confirmPlayer'?(string)\http::posted('device',''):'',
-        'fingerprint'=>hash('sha256',(string)\http::dataset('key',''))])) {
+$changes = [
+    'maintenanceKey'=>'Set up maintenance', 'addHub'=>'Add a hub', 'addServer'=>'Add a SERVER',
+    'addPlayer'=>'Create a PLAYER', 'addManagedPlayer'=>'Add a verified PLAYER',
+    'addUnknownPlayer'=>'Add a discovered PLAYER', 'confirmPlayer'=>'Connect a PLAYER', 'remove'=>'Remove device',
+];
+if (isset($changes[$this->action])) {
+    if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) {
+        \message::error('An active CMS administrator session is required for device actions.');
+        return;
+    }
+    $parentId = (int) \http::dataset('server_id', 0);
+    $parent = $parentId ? $devices->server($parentId) : null;
+    $hubId = (int) \http::dataset('hub_id', 0);
+    $key = (string) \http::dataset('key', '');
+    $target = ['change'=>$changes[$this->action]];
+    if ($object) $target[$kind] = (string) $object->name . ' (#' . $id . ')';
+    if ($parent) $target['serverName'] = (string) $parent->name . ' (#' . $parentId . ')';
+    if ($hubId) $target['hubName'] = (string) $devices->hub($hubId)?->name . ' (#' . $hubId . ')';
+    if ($this->action === 'addManagedPlayer') {
+        $candidate = $parent ? (ManagedPlayers::candidates($parent)[$key] ?? null) : null;
+        if (!$candidate) {
+            \message::error('This SERVER has not recently reported that PLAYER. Check for players again.');
+            return;
+        }
+        $target['playerName'] = $candidate['name'];
+        if ($candidate['id'] !== '') $target['device'] = 'fluxo-' . $candidate['id'];
+    }
+    if ($this->action === 'confirmPlayer') $target['device'] = 'fluxo-' . (string) \http::posted('device', '');
+    if (!\Systopic\System\Auth\Approval::change($this->action==='remove'?'signage.remove':'signage.manage', $target,
+        [$this->action,$kind,$id,$parentId,$hubId,$key,$parent?->key,
+            $this->action==='confirmPlayer' ? (string) \http::posted('code','') : null])) {
         $this->updateView('main');
         return;
     }
+}
 
 switch ($this->action) {
     case 'maintenanceKey':
@@ -258,6 +285,29 @@ switch ($this->action) {
         $this->redraw();
         break;
 
+    case 'publicationStatus':
+    case 'retryPublication':
+        $server = $kind === 'player' ? $object?->server : ($kind === 'server' ? $object : null);
+        if (!$server || !$object || $this->kind !== $kind || (int)$this->state->id !== $id) break;
+        if ($this->action === 'retryPublication') {
+            $version = $server->activateVersion;
+            if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || !$version
+                || (int)$server->id !== (int)\http::dataset('server_id',0)
+                || (int)$version->number !== (int)\http::dataset('number',0)
+                || !(new \Systopic\Signage\Gui\ServerState($server))->progress()['retry']) {
+                \message::error('This publication has changed or cannot be approved. Refresh its status.');
+            } elseif ($problem = ServerOperator::activate($server, $version)) {
+                \message::error(htmlspecialchars($problem, ENT_QUOTES));
+            } else {
+                Activity::prepare($this->scope);
+                $event = EventOperator::create('activate', 'Requested approval for v'.(int)$version->number, $server, null, Signage::userId());
+                $this->scope->save($server, $event);
+                \message::info('Confirm the request with your passkey within two minutes.');
+            }
+        }
+        \client::replaceInner("#publication-$kind-$id > [role=status]", $this->publicationStatus($server, $kind === 'player' ? $object : null));
+        break;
+
     case 'checkStatus':
         if ($kind === 'server' && $object !== null && Pairing::available($object)) {
             \message::info('Still waiting for the server. Check that Server Config says Connected, then try again.');
@@ -279,7 +329,7 @@ switch ($this->action) {
         break;
 
     case 'saveField':
-        if ($object === null) {
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $object === null) {
             break;
         }
         $field = (string) \http::dataset('field', '');
@@ -347,6 +397,7 @@ switch ($this->action) {
         break;
 
     case 'deliver':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) break;
         $version = $kind === 'server' && $object !== null ? $this->versions->version($object, (int) \http::dataset('number', 0)) : null;
         if ($version === null) {
             break;
@@ -364,6 +415,7 @@ switch ($this->action) {
         break;
 
     case 'consolidate':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) break;
         // the latest version again, every file in its own folder: the older ones can go then
         if ($kind !== 'server' || $object === null) {
             break;
@@ -386,6 +438,7 @@ switch ($this->action) {
 
     case 'removeVersion':
     case 'removeUnused':
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) break;
         // a version goes with the versions whose folders it uses; nothing is left half
         if ($kind !== 'server' || $object === null) {
             break;
@@ -425,7 +478,7 @@ switch ($this->action) {
 
     case 'activate':
     case 'rollBack':
-        if (\http::method() !== 'PUT' || $kind !== 'server' || $object === null) {
+        if (!Signage::mayOperateDevices() || \http::method() !== 'PUT' || $kind !== 'server' || $object === null) {
             break;
         }
         $versions = $this->versions;

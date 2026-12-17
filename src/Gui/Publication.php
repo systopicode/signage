@@ -66,7 +66,7 @@ final class Publication
                 throw new \RuntimeException($problem);
             }
             Activity::prepare($scope);
-            $event = EventOperator::create('activate', "Published v$number", $server, null, $actor);
+            $event = EventOperator::create('activate', "Requested activation of v$number", $server, null, $actor);
             $scope->save($server, $event);
             if (\Systopic\Signage\Hub\PublicationApproval::required($server)) {
                 \message::info("Version $number requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.");

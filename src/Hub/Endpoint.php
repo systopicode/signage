@@ -231,6 +231,10 @@ final class Endpoint
                 $fields[$name] = mb_substr($report[$name], 0, 512);
             }
         }
+        $fingerprint = $report['projectFingerprint'] ?? null;
+        if (is_string($fingerprint) && preg_match('/^(missing|[0-9a-f]{64})$/D', $fingerprint)) {
+            $fields['projectFingerprint'] = $fingerprint;
+        }
         $fields += DeviceMetrics::validated($report);
         if (is_array($report['transfer'] ?? null)) {
             $fields['transfer'] = array_filter($report['transfer'], 'is_int');

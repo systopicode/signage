@@ -94,6 +94,12 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     margin-inline-start: 1.25rem;
     border: 0;
 }
+.cms .signage cms-live-status{
+    display: block;
+    grid-column: 1 / -1;
+    container-type: inline-size;
+    margin-block-end: 1rem;
+}
 .cms .signageFlow{
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -104,26 +110,49 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     grid-column: 1 / -1;
 }
 .cms .signageFlow li{
+    --step: var(--cmsMuted);
     display: grid;
     align-content: start;
-    gap: .25rem;
+    gap: .35rem;
     position: relative;
     overflow-wrap: anywhere;
+    border-radius: var(--cmsRadius);
+    background: color-mix(in srgb, var(--step) 9%, transparent);
+    border-block-start: .22rem solid var(--step);
+    padding: .85rem 1rem;
 }
-.cms .signageFlow :is(span, small){ color: var(--cmsSubText); font-size: .82rem; }
+.cms .signageFlow [data-state="done"]{ --step: var(--cmsSuccess); }
+.cms .signageFlow [data-state="error"]{ --step: var(--cmsError); }
+.cms .signageFlow [data-state="warning"]{ --step: var(--cmsWarning); }
+.cms .signageFlow [data-state="busy"]{ --step: var(--cmsAlias); }
+.cms .signageFlow :is(span, small){ color: var(--cmsSubText); font-size: .85rem; }
+.cms .signageFlow span{ font-weight: 600; }
 .cms .signageFlow li + li::before{
-    content: '→';
+    content: '\2192';
     position: absolute;
-    inset-inline-start: -1.5rem;
+    inset-inline-start: -1.4rem;
+    top: calc(50% - .8rem);
     color: var(--cmsSubText);
 }
-@media (width > 720px) and (prefers-reduced-motion: no-preference){
-    .cms .signageFlow.is-transferring li:nth-child(2)::before{ animation: signageTransfer 1.2s ease-in-out infinite; }
-    @keyframes signageTransfer{ 50%{ transform: translateX(.3rem); color: var(--cmsSuccess); } }
+@media (prefers-reduced-motion: no-preference){
+    .cms .signageFlow [data-state="busy"]::after{
+        content: "";
+        position: absolute;
+        top: -.22rem;
+        width: 28%;
+        height: .22rem;
+        background: var(--cmsHighlightColor);
+        animation: signageTransfer 1.6s ease-in-out infinite alternate;
+    }
+    @keyframes signageTransfer{ from{ left: 1%; } to{ left: 71%; } }
+}
+@container (max-width: 42rem){
+    .cms .signageFlow{ grid-template-columns: 1fr; gap: .6rem; }
+    .cms .signageFlow li{ border-block-start: 0; border-inline-start: .22rem solid var(--step); padding: .65rem .85rem; }
+    .cms .signageFlow li + li::before{ content: none; }
+    .cms .signageFlow [data-state="busy"]::after{ top: 0; }
 }
 @media (max-width: 720px){
-    .cms .signageFlow{ grid-template-columns: 1fr; gap: .85rem; }
-    .cms .signageFlow li + li::before{ content: none; }
     .cms .signage .widget > header{ flex-wrap: wrap; height: auto; padding-block: .5rem; }
 }
 

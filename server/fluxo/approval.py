@@ -11,6 +11,17 @@ import time
 PUBLIC = Path("/etc/fluxo-approval.pub")
 
 
+def project_fingerprint():
+    """Diagnostics only. Never accept a verification key from a report or the CMS."""
+    try:
+        key = PUBLIC.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        return "missing"
+    if not re.fullmatch("[0-9a-f]{64}", key) or not any(bytes.fromhex(key)):
+        return "missing"
+    return hashlib.sha256(bytes.fromhex(key)).hexdigest()
+
+
 def signed(envelope):
     if not isinstance(envelope,dict):
         raise ValueError("Missing approval")
