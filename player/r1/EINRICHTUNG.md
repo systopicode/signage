@@ -7,6 +7,12 @@
 
 Im entpackten Ordner player/r1 unter macOS oder Ubuntu zuerst `bash setup-r1.sh --check` ausführen. Unter Windows mit Ubuntu in WSL 2 `setup-r1.cmd --check` verwenden. Die DEB, ihre Signatur, der öffentliche Prüfschlüssel und der Assistent gehören zur selben Lieferung. Für ein bestehendes Gerät das Software-Update im Menü wählen. Beim Update das Systemlaufwerk nicht erneut beschreiben.
 
+Strom und LAN bis zur Erfolgsmeldung angeschlossen lassen. Der Assistent schreibt die Startdateien und die Prüfliste auf den Speicher und prüft das installierte Paket. Wenn der eingerichtete CERT-Dienst ausgefallen war, startet er ihn nach der Reparatur neu.
+
+**Bedienung prüfen**
+
+Auf „Ready for setup“, in der Demo oder auf „Page unavailable“ über die Überschrift ziehen und den Finger kurz darauf halten. Der Text darf sich weder markieren lassen noch ein Kontextmenü öffnen. „Retry playback“ und siebenmaliges Tippen für Player Config müssen weiter funktionieren. In den Einstellungen bleiben die Eingabefelder bearbeitbar.
+
 Für die manuelle CMS-Kopplung prüft der Assistent beide Geräte vor der Änderung. SERVER und PLAYER müssen über den jeweiligen Wartungszugang erreichbar sein und denselben öffentlichen Projektschlüssel besitzen. Bei einem Fehler zuerst Geräte-ID, Wartungszugang und Projektzuordnung prüfen. Die Schritte für **trust-project** stehen in der übergeordneten Einrichtung. Die eigenständige HTTPS-Wiedergabe und der Import des HTTPS-Zertifikats bleiben getrennt verfügbar.
 
 ## Bildschirmanzeigen ab 0.1.10

@@ -273,8 +273,17 @@ cp /usr/lib/fluxo-r1/certificate.py "$helper"
 chmod 644 "$helper"
 mv -f "$helper" /usr/local/lib/fluxo-r1-certificate.py
 trap - EXIT
-if [ -f /etc/systemd/system/fluxo-r1-cert.service ]; then
-    systemctl try-restart fluxo-r1-cert.service
+sync -f /usr/local/lib/fluxo-r1-certificate.py
+# Recover a failed, enabled watcher after replacing a damaged helper.
+# Respect a deliberately stopped or disabled installation.
+cert=fluxo-r1-cert.service
+if [ -f "/etc/systemd/system/$cert" ] && {
+    systemctl is-active --quiet "$cert" ||
+    { systemctl is-failed --quiet "$cert" && systemctl is-enabled --quiet "$cert"; }
+}; then
+    systemctl restart "$cert"
+    sleep 1
+    systemctl is-active --quiet "$cert" || { echo 'CERT-Dienst nicht gestartet.' >&2; exit 1; }
 fi
 """
 
@@ -300,9 +309,9 @@ test "$SUDO_USER" = "$(hostname)"
 passwd -l root
 test "$(passwd -S root | cut -d' ' -f2)" = L
 echo 'Wartungszugang bestätigt. Root ist gesperrt.'
-""" + INSTALL_CONFIG + """/bin/bash -c "$1" fluxo-r1 emmc "$2" "$3" "$5"
+/bin/bash -c "$1" fluxo-r1 emmc "$2" "$3" "$5"
 /bin/bash -c "$1" fluxo-r1 verify "$2" "$3"
-systemctl is-enabled lightdm
+""" + INSTALL_CONFIG + """systemctl is-enabled lightdm
 systemctl is-enabled fluxo-r1.timer
 sha256sum --strict -c /etc/fluxo-r1.sha256
 sync

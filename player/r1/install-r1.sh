@@ -445,6 +445,8 @@ TIMER
     systemctl enable "$unit.timer"
     systemctl set-default graphical.target
     cache_release
+    # Flush installation and boot files before it is safe to unplug the PLAYER.
+    sync
     echo 'Grafik und Autostart vorbereitet. Die Prüfung nach dem Neustart steht noch aus.'
     exit 0
 fi
@@ -478,5 +480,7 @@ for path in sys.argv[1:]:
             raise SystemExit("Player Config unavailable")
 HEALTH
     cache_release
+    # Flush installation and boot files before it is safe to unplug the PLAYER.
+    sync
 fi
 echo '4/4  Player-Software läuft. Bitte Startseite am Bildschirm prüfen und mit dem Finger wischen.'

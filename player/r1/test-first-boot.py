@@ -101,6 +101,8 @@ class Guided(unittest.TestCase):
             self.assertIn("handover",finish.call_args.args[3])
             self.assertEqual(len(call.call_args_list),4)
             probe, apply, secure, install = call.call_args_list
+            command = install.args[0][-1]
+            self.assertLess(command.index("fluxo-r1 verify"), command.index("cp /usr/lib/fluxo-r1/certificate.py"))
             self.assertIn("StrictHostKeyChecking=yes", apply.args[0])
             self.assertEqual(json.loads(apply.kwargs["input"]),[ADMIN,KEY,"Insel",RECORD,WEB])
             for c in [secure,install]:

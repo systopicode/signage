@@ -255,9 +255,32 @@ function test_sshd {
             script = shlex.split(ssh[-1])[3]
             self.assertIn("fluxo-r1 update", script)
             self.assertIn("fluxo-r1 verify", script)
-            self.assertIn("try-restart fluxo-r1-cert.service", script)
+            self.assertIn(app.INSTALL_CONFIG, script)
             self.assertNotIn("reboot", script)
             self.assertIn("runuser -u signage", script)
+
+    def test_certificate_recovery_after_update(self):
+        unit = self.root / "fluxo-r1-cert.service"
+        unit.touch()
+        script = app.INSTALL_CONFIG.replace("/usr/local/lib/", str(self.root)+"/").replace(
+            "/usr/lib/fluxo-r1/", str(self.root)+"/").replace("/etc/systemd/system/", str(self.root)+"/")
+        (self.root/"certificate.py").write_text("pass")
+        for state, expected in (("active","restart"), ("failed","restart"), ("inactive",""), ("disabled","")):
+            result = subprocess.run(["bash","-ec", """
+function sha256sum { true; }
+function sync { test -s "$2"; }
+function sleep { true; }
+function systemctl {
+    case "$1" in
+      is-active) test "$STATE" = active ;;
+      is-failed) test "$STATE" = failed || test "$STATE" = disabled ;;
+      is-enabled) test "$STATE" != disabled ;;
+      restart) STATE=active; echo restart ;;
+    esac
+}
+""" + script], capture_output=True, text=True, env=dict(os.environ,STATE=state))
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(result.stdout.strip(),expected)
 
     def test_update_without_tunnel(self):
         with patch.object(app,"HERE",self.root), patch.object(app,"PACKAGE_HASH",DIGEST), patch.object(app.subprocess,"run") as call:
@@ -294,6 +317,7 @@ function test_sshd {
         dropin.mkdir()
         (dropin/"emmc.conf").touch()
         result = self.running_update(PREVIOUS="1", OFFLINE="1")
+        self.assertTrue(Path(str(self.log)+".synced").exists())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.log.read_text().splitlines(), ["install", "stop", "restart"])
         self.assertFalse((self.root/"boot/armbianEnv.txt.before-fluxo").exists())
@@ -532,6 +556,7 @@ function sha256sum {
     else shasum -a 256 "$@"; fi
 }
 function flock { true; }
+function sync { touch "$LOG.synced"; }
 function runuser { [ -z "${NO_SCREEN:-}" ] && echo 'HDMI-1 connected primary 1920x1080+0+0'; }
 function curl { [ -z "${OFFLINE:-}" ]; }
 function systemctl {
