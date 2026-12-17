@@ -124,7 +124,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
         <?php } ?>
         <?php if ($grant !== null) { ?>
-            <p class="tagsHint">Confirm each action within 40 seconds in <a target="_blank" rel="noopener noreferrer" href="<?= $e($approvalLink) ?>">Sign-in &amp; Security</a>.</p>
+            <p class="tagsHint">Confirm within 40 seconds. You can also review requests in <a target="_blank" rel="noopener noreferrer" href="<?= $e($approvalLink) ?>">Sign-in &amp; Security</a>.</p>
             <div class="cmsBoxActions is-start">
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="screenshot" data-focus-id="maintenance-screenshot"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-camera" aria-hidden="true"></i><span>Take screenshot</span></button>
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="startDemo" data-focus-id="maintenance-start-demo"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-play" aria-hidden="true"></i><span>Start demo</span></button>

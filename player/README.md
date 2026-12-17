@@ -36,6 +36,10 @@ fluxo PLAYER verwendet für Telefone, Tablets, Android TV, Google TV und Android
 
 [Signierte APK herunterladen](https://github.com/systopicode/signage/releases/latest/download/fluxo-player.apk)
 
+Die öffentliche APK ist für den eigenständigen Betrieb vorgesehen. Für die signierte Wartung über den SERVER braucht die Projekt-APK zusätzlich den geprüften Standort und den öffentlichen Projektschlüssel. Eine eingerichtete Projekt-APK nur durch das passende Projektupdate ersetzen.
+
+Das [PLAYER-Release](https://github.com/systopicode/signage/releases/latest) enthält außerdem das Ubuntu-Paket für ARM64, seine Signatur und den öffentlichen Prüfschlüssel. [Einrichtung und Aktualisierung](r1/EINRICHTUNG.md)
+
 ## Bauen und installieren
 
 Android Studio verwenden oder JDK 17 oder neuer, Android SDK 36, Build Tools 35.0.0 und Platform Tools bereitstellen. `JAVA_HOME` und `ANDROID_HOME` auf deren Installationspfade setzen.

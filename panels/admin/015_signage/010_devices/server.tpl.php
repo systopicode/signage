@@ -80,28 +80,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 </section>
 <?php } ?>
 <?php if ($canPair) { ?>
-<section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
-    <header><h2>Connect this server</h2></header>
-    <main class="fieldGrid is-stack">
-        <?= Field::text('Server name', 'name', $server->name) ?>
-        <?php if ($this->pairingLink === null) { ?>
-            <?php include __DIR__ . '/connection.tpl.php'; ?>
-        <?php } else { ?>
-            <p class="cmsHint"><span>Open the <strong>Server Config</strong> address from your setup. Paste the link, choose <strong>Connect to CMS</strong> and return here to check the connection.</span></p>
-            <p class="tagsHint">Or enter the CMS address and one-time code in Server Config. Using either option invalidates both.</p>
-            <code><?= $e(HubEndpoint::url()) ?></code> · <strong><?= $e($this->pairingCode) ?></strong>
-            <label class="field"><span>Connection link</span>
-                <input type="text" readonly value="<?= $e($this->pairingLink) ?>" onclick="this.select()" autocomplete="off" spellcheck="false">
-            </label>
-            <div class="cmsBoxActions is-start">
-                <button type="button" class="button submit" data-copy="<?= $e($this->pairingLink) ?>" data-copy-feedback="signage-copy-result"><i class="cmsIcon cmsIcon-copy" aria-hidden="true"></i><span>Copy connection link</span></button>
-                <button type="button" class="button" data-cms-action data-on_click="checkStatus"><i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Check connection</span></button>
-                <button type="button" class="button" data-cms-action data-on_click="createPairingLink"><i class="cmsIcon cmsIcon-link" aria-hidden="true"></i><span>Get a new link</span></button>
-            </div>
-            <p class="cmsHint" id="signage-copy-result" role="status">The link works once and expires in 10 minutes.</p>
-        <?php } ?>
-    </main>
-</section>
+<?php include __DIR__ . '/connection.tpl.php'; ?>
 <?php } ?>
 <?php if (!$canPair || $players !== []) { ?>
 <section class="widget is-list" data-kind="server" data-object_id="<?= (int) $server->id ?>">

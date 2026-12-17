@@ -33,7 +33,7 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
     $this->advancedGroup = (string) \http::dataset('advanced_group', '');
 }
 
-if (in_array($this->action,['maintenanceKey','createPairingLink','addHub','addServer','addPlayer','addManagedPlayer','addUnknownPlayer','confirmPlayer','remove'],true)
+if (in_array($this->action,['maintenanceKey','addHub','addServer','addPlayer','addManagedPlayer','addUnknownPlayer','confirmPlayer','remove'],true)
     && !\Systopic\System\Auth\Approval::confirmed($this->action==='remove'?'signage.remove':'signage.manage',[
         'change'=>$this->action,'type'=>$kind,'id'=>$id,'server'=>(int)\http::dataset('server_id',0),
         'hub'=>(int)\http::dataset('hub_id',0),'player'=>$this->action==='confirmPlayer'?(string)\http::posted('device',''):'',
@@ -208,6 +208,12 @@ switch ($this->action) {
             || $kind !== 'server' || $object === null || !Pairing::available($object)) {
             break;
         }
+        if (!\Systopic\System\Auth\Approval::change('signage.manage', [
+            'change'=>'Create connection link', 'serverName'=>(string) $object->name, 'serverId'=>$id,
+        ], [(string) $object->key])) {
+            $this->updateView('main');
+            return;
+        }
         try {
             $this->pairingLink = Pairing::issue($object, $this->pairingCode);
         } catch (\RuntimeException $error) {
@@ -352,7 +358,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $event = EventOperator::create('deliver', 'v' . (int) $version->number . ' to fetch', $object, null, Signage::userId());
             $this->scope->save($object, $event);
-            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Confirm delivery under Profile → Security → Manage approvals within two minutes.' : 'The server fetches v' . (int) $version->number . ' ' . Push::when($object) . '.');
+            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Delivery requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.' : 'The server fetches v' . (int) $version->number . ' ' . Push::when($object) . '.');
         }
         $this->redraw();
         break;
@@ -440,7 +446,7 @@ switch ($this->action) {
             Activity::prepare($this->scope);
             $event = EventOperator::create($this->action, 'Switch to v' . (int) $object->activateVersion?->number, $object, null, Signage::userId());
             $this->scope->save($object, $event);
-            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'Confirm the version under Profile → Security → Manage approvals within two minutes.' : 'The server switches ' . Push::when($object) . '.');
+            \message::info(\Systopic\Signage\Hub\PublicationApproval::required($object) ? 'This version requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.' : 'The server switches ' . Push::when($object) . '.');
         }
         $this->redraw();
         break;
