@@ -61,7 +61,10 @@ def pin(options, target):
     user = config["user"]
     if not re.fullmatch("fluxo-[0-9]{4}", user) or user != target.split("@")[0]:
         raise ValueError("Wartungskonto prüfen.")
-    address = str(ipaddress.IPv4Address(config["hostname"]))
+    # A PLAYER reached by ID has no local IP. Keep the explicit transport
+    # supplied by setup-r1, never a ProxyCommand inherited from ssh_config.
+    via = any(opt.startswith("-oProxyCommand=") for opt in options)
+    address = user if via and config["hostname"] == user else str(ipaddress.IPv4Address(config["hostname"]))
     port = str(int(config["port"]))
     alias = config.get("hostkeyalias", address if port == "22" else f"[{address}]:{port}")
     known = Path(config["userknownhostsfile"]).expanduser()
@@ -83,7 +86,11 @@ def maintenance(options, target, action, *, relay=None):
     except (OSError, KeyError, ValueError, sp.CalledProcessError):
         print("Touch ID für diesen SSH-Zugang nicht eingerichtet. Manuelle Anmeldung.")
         return False
-    print(f"Fluxo · {user} auf {address} · " + ("Player Config" if relay else ("Wartungszugang prüfen" if action is None else "Update")), flush=True)
+    label = "Player Config" if relay else ("Wartungszugang prüfen" if action is None else "Update")
+    if action and "fluxo-r1 verify" in action and "fluxo-r1 update" not in action:
+        label = "Dateivergleich"
+    target_label = user if user == address else f"{user} auf {address}"
+    print(f"fluxo · {target_label} · {label}", flush=True)
     with tempfile.TemporaryDirectory() as folder:
         known = Path(folder) / "host"
         known.write_text(f"{user} ssh-ed25519 {key}\n")
@@ -91,6 +98,8 @@ def maintenance(options, target, action, *, relay=None):
                "-oStrictHostKeyChecking=yes", "-oGlobalKnownHostsFile=/dev/null",
                "-oHostKeyAlgorithms=ssh-ed25519", "-oHostKeyAlias="+user, "-oConnectTimeout=8",
                '-oUserKnownHostsFile="' + str(known) + '"', "-i", identity, "-p", port]
+        if address == user:
+            cmd.append(next(opt for opt in options if opt.startswith("-oProxyCommand=")))
         if relay:
             cmd += ["-oExitOnForwardFailure=yes", "-L", "127.0.0.1:18765:127.0.0.1:18765"]
         cmd += [user + "@" + address]

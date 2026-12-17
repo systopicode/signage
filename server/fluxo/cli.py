@@ -643,7 +643,8 @@ def write_device_status(_args):
                  "hosts": [f"{name}:{host.PLAYER_SETTINGS_HTTPS_PORT}" for name in site.https_names]}) + "\n", 0o644)
     if assignment.enabled():
         report["factory_assigned"] = True
-    report.update(device_id=site.device_id, wireguard=diagnostics.wireguard_state(site, now),
+    report.update(device_id=site.device_id, player_lan=site.lan, player_network=site.lan_address,
+                  wireguard=diagnostics.wireguard_state(site, now),
                   integrity=release.boot_integrity(),
                   overview=device_metrics.overview(), temperatureC=device_metrics.temperature_c(), storage=device_metrics.storage(host.DATA),
                   lan_devices=devices,

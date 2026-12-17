@@ -167,6 +167,14 @@ content to the active release and one rollback release. On an older server,
 it chooses the newest complete release that existed before the current one
 was activated. The CMS agent manages its separately delivered content.
 
+### Linux PLAYER over the SERVER
+
+With SERVER 0.1.74 or newer, keep the PLAYER on the isolated LAN. Choose option 7 in the setup assistant or run the following from the package directory.
+
+    python3 player/r1/setup-r1.py --via fluxo-1001 --player-id 1002
+
+The default checks the installed version and service. Use --operation verify for a signed file comparison, --operation update to install the signed DEB, or --operation shell for an interactive login. The SERVER resolves a unique, recently verified ID on its own PLAYER interface. The workstation verifies the PLAYER SSH key saved at setup and uses the existing personal login. The SERVER needs no PLAYER private key or new listening port. General SSH forwarding remains disabled. See the [PLAYER setup guide](../player/r1/EINRICHTUNG.md#fernwartung-über-den-server) for handover and existing devices.
+
 ### Prepare signed releases and provision the appliance
 
 Generate a team Ed25519 release key once using OpenSSL 3. Keep the

@@ -15,6 +15,27 @@ Auf „Ready for setup“, in der Demo oder auf „Page unavailable“ über die
 
 Für die manuelle CMS-Kopplung prüft der Assistent beide Geräte vor der Änderung. SERVER und PLAYER müssen über den jeweiligen Wartungszugang erreichbar sein und denselben öffentlichen Projektschlüssel besitzen. Bei einem Fehler zuerst Geräte-ID, Wartungszugang und Projektzuordnung prüfen. Die Schritte für **trust-project** stehen in der übergeordneten Einrichtung. Die eigenständige HTTPS-Wiedergabe und der Import des HTTPS-Zertifikats bleiben getrennt verfügbar.
 
+## Fernwartung über den SERVER
+
+Der PLAYER bleibt am isolierten PLAYER-LAN. Am Wartungsrechner den Tunnel aktivieren und im Hauptmenü **7** oder im R1-Menü **F** wählen. SERVER-ID und PLAYER-ID eingeben, etwa **1001** und **1002**. Die IP ermittelt der SERVER bei jeder Verbindung neu.
+
+1. **Verbindung und Version prüfen** fragt das installierte Paket und den laufenden Dienst direkt am PLAYER ab.
+2. **Update** überträgt die signierte DEB und vergleicht die Installation. Die Wiedergabe startet kurz neu. Danach Version und Wiedergabe prüfen.
+3. **SSH-Anmeldung** öffnet die Shell im Wartungskonto des PLAYERs.
+4. **Dateivergleich** prüft die installierten Dateien gegen eine gleich versionierte signierte DEB ohne Neustart.
+
+Voraussetzungen sind ein SERVER ab 0.1.74, eine aktuelle, eindeutige Registrierung und der persönliche SSH-Zugang an beiden Geräten. Das Setup merkt sich den am Direktanschluss geprüften öffentlichen SSH-Schlüssel unter `~/.ssh/fluxo-maintenance/players/fluxo-1002.known_hosts`. Diese Datei für die Übergabe im geschützten Geräteverzeichnis hinterlegen. Bei Bestandsgeräten die bereits geprüfte Ed25519-Zeile mit dem Hostnamen `fluxo-1002` aus der Übergabe übernehmen. Fehlt der Nachweis oder weicht der Schlüssel ab, zuerst die Gerätekennung vor Ort prüfen. Keine unbekannten Schlüssel vom Netz übernehmen. Für sudo am PLAYER gilt weiterhin dessen Wartungspasswort bzw. Touch ID.
+
+Kommandozeile ab Paketverzeichnis
+
+```sh
+python3 player/r1/setup-r1.py --via fluxo-1001 --player-id 1002
+python3 player/r1/setup-r1.py --via fluxo-1001 --player-id 1002 --operation verify
+python3 player/r1/setup-r1.py --via fluxo-1001 --player-id 1002 --operation update
+```
+
+Ohne aktuelle Meldung zuerst Strom, Kabel und Registrierung prüfen. Bei einem vollständig ausgefallenen Gerät ist ein lokaler Wartungszugang nötig. Die bisherige Direktverbindung bleibt für die Werkstatt und Standalone-Geräte verfügbar.
+
 ## Bildschirmanzeigen ab 0.1.10
 
 Der PLAYER bringt Logo, Schrift und Farben für Fluxo-Statusmeldungen lokal mit.

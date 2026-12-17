@@ -37,6 +37,15 @@ class Touch(unittest.TestCase):
             self.assertEqual(call.kwargs["input"], b"dummy-password\n")
         self.assertEqual(args[-1], "cd test && sudo -k -S -p '' -- run")
 
+    def test_player_update_preserves_explicit_maintenance_transport(self):
+        proxy = "-oProxyCommand=/usr/bin/ssh -T fluxo-1001 /usr/bin/python3 -BI /fixture/player_maintenance.py fluxo-1001 1002"
+        config = "user fluxo-1002\nhostname fluxo-1002\nport 22\nidentityfile id\nuserknownhostsfile hosts"
+        with patch.object(t, "pin", self.original), patch.object(t.sp,"check_output", side_effect=[config,"fluxo-1002 ssh-ed25519 pin"]):
+            self.assertTrue(t.maintenance(["ssh",proxy],"fluxo-1002@fluxo-1002","sudo test"))
+        for call in self.run_cmd.call_args_list:
+            self.assertIn(proxy,call.args[0])
+            self.assertIn("-oHostKeyAlias=fluxo-1002",call.args[0])
+
     def test_failed_setup(self):
         self.run_cmd.side_effect = t.sp.CalledProcessError(1, ["ssh"])
         with self.assertRaises(t.sp.CalledProcessError):

@@ -231,6 +231,88 @@ def maintenance_ssh(*, forward=False):
             "-o", "IdentitiesOnly=yes", "-i", str(identity_path())]
 
 
+def player_pin(user):
+    if not re.fullmatch(r"fluxo-[0-9]{4}", user):
+        raise ValueError("Vierstellige PLAYER-ID prüfen.")
+    return Path.home() / ".ssh/fluxo-maintenance/players" / (user + ".known_hosts")
+
+
+def remember_player(user, address):
+    """Keep the original, locally verified key when the PLAYER changes networks."""
+    path = player_pin(user)
+    known = HERE / "emmc.known_hosts"
+    rows = subprocess.check_output(["ssh-keygen", "-F", target(address), "-f", str(known)], text=True)
+    keys = {parts[2] for line in rows.splitlines() if not line.startswith(("#", "@"))
+            and len(parts := line.split()) >= 3 and parts[1] == "ssh-ed25519"}
+    if len(keys) != 1:
+        raise ValueError("SSH-Geräteschlüssel am Direktanschluss nicht eindeutig.")
+    entry = f"{user} ssh-ed25519 {keys.pop()}\n"
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        with path.open("x") as output:
+            output.write(entry)
+    except FileExistsError:
+        if path.read_text().strip() != entry.strip():
+            raise ValueError("Andere SSH-Gerätekennung für diese PLAYER-ID. Zuordnung vor Ort prüfen.")
+    print("Öffentliche Gerätekennung für die Fernwartung gesichert:", path)
+
+
+def via_server(server, player, action):
+    server = re.sub("^fluxo-", "", server)
+    player = re.sub("^fluxo-", "", player)
+    if not all(re.fullmatch(r"[0-9]{4}", value) for value in (server, player)) or server == player:
+        raise ValueError("Zwei unterschiedliche vierstellige IDs angeben.")
+    via, user = "fluxo-" + server, "fluxo-" + player
+    known = player_pin(user)
+    if not known.is_file():
+        raise ValueError(f"Geprüfte Gerätekennung aus der Einrichtung fehlt: {known}")
+    config = known.parent.parent / (via + ".conf")
+    gateway = ["/usr/bin/ssh", "-T", "-a", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+               "-oClearAllForwardings=yes", "-oConnectTimeout=8"]
+    if config.is_file():
+        gateway += ["-F", str(config)]
+    gateway += [via, "/usr/bin/python3", "-BI", "/usr/local/lib/fluxo-server/fluxo/player_maintenance.py", via, player]
+    # No target address or port is supplied to the SERVER. Only the verified ID.
+    proxy = "-oProxyCommand=" + shlex.join(gateway).replace("%", "%%")
+    options = ["ssh", "-F", "/dev/null", "-a", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+               "-oGlobalKnownHostsFile=/dev/null", "-oHostKeyAlgorithms=ssh-ed25519",
+               "-oUserKnownHostsFile=" + json.dumps(str(known), ensure_ascii=False),
+               "-oHostKeyAlias=" + user, "-oIdentitiesOnly=yes", "-i", str(identity_path()),
+               "-oConnectTimeout=18", "-oServerAliveInterval=15", "-oServerAliveCountMax=3", proxy]
+    destination = user + "@" + user
+    print(f"SERVER {via} → PLAYER {user}", flush=True)
+    check = ('test "$(hostname)" = ' + user + ' && test "$(id -un)" = ' + user)
+    if action == "check":
+        check += " && { dpkg-query -W fluxo-r1 && systemctl is-active fluxo-r1 || exit 12; }"
+    result = subprocess.run([*options, "-T", destination, check], timeout=30)
+    if result.returncode == 12:
+        raise ValueError("PLAYER erreicht. Paket oder Wiedergabedienst prüfen.")
+    if result.returncode:
+        raise ValueError("PLAYER nicht bestätigt. Tunnel, SERVER ab 0.1.74, Anmeldung und Geräte-ID prüfen.")
+    if action in ("update", "verify"):
+        open_config(options, destination, user, checked_package().read_bytes(),
+                    update_only=True, verify_only=action == "verify")
+    elif action == "shell":
+        subprocess.run([*options, "-t", destination], check=True)
+    elif action != "check":
+        raise ValueError("Ungültige Wartungsaktion.")
+
+
+def maintenance_menu():
+    server = input("SERVER-ID  ").strip()
+    player = input("PLAYER-ID  ").strip()
+    print("  1   Verbindung und Version prüfen\n  2   Signierte PLAYER-Software installieren\n  3   SSH-Anmeldung\n  4   Installierte Dateien mit der signierten DEB vergleichen")
+    choice = input("Auswahl [1]  ").strip() or "1"
+    if choice == "2":
+        print(f"SERVER {server} → PLAYER {player} · {DEB}")
+        if input("Wiedergabe startet kurz neu. Jetzt aktualisieren? [j/N]  ").strip().lower() not in ("j", "ja"):
+            return
+    action = {"1": "check", "2": "update", "3": "shell", "4": "verify"}.get(choice)
+    if action is None:
+        raise ValueError("Unbekannte Auswahl.")
+    via_server(server, player, action)
+
+
 def handover_command(package, user, address):
     helper = hashlib.sha256((HERE/"certificate.py").read_bytes()).hexdigest()
     script, digest, encoded = install_args(package)
@@ -301,6 +383,7 @@ def finish_setup(address, user, package, admin, url=""):
     access = subprocess.run([*ssh, "-T", host, prefix + secure], input=password, stdout=subprocess.PIPE)
     if access.returncode or not valid_boot(access.stdout.strip()):
         raise ValueError("Wartungszugang nicht bestätigt. Bitte Benutzer, Schlüssel und Passwort prüfen.")
+    remember_player(user, address)
     stage_package(ssh, host, package)
     print("\n4 · Grafik und Autostart installieren. Bitte Strom und LAN angeschlossen lassen.")
     script = """set -eu
@@ -499,27 +582,29 @@ def mac_maintenance(options, destination, launch, **kwargs):
     return False
 
 
-def open_config(options, destination, user, package=None, url="", *, update_only=False):
+def open_config(options, destination, user, package=None, url="", *, update_only=False, verify_only=False):
     script = ""
     args = []
     if package is not None:
         if not re.fullmatch("fluxo-[0-9]{4}", user):
             raise ValueError("Für Updates das Wartungskonto des eingerichteten Players verwenden.")
-        script = """
-test "$SUDO_USER" = "$(hostname)"
-/bin/bash -c "$1" fluxo-r1 update "$2" "$3" "$5"
-/bin/bash -c "$1" fluxo-r1 verify "$2" "$3"
-""" + INSTALL_CONFIG
+        script = 'test "$SUDO_USER" = "$(hostname)"\n'
+        if not verify_only:
+            script += '/bin/bash -c "$1" fluxo-r1 update "$2" "$3" "$5"\n'
+        script += '/bin/bash -c "$1" fluxo-r1 verify "$2" "$3"\n'
+        if not verify_only:
+            script += INSTALL_CONFIG
         stage_package(options, destination, package)
         args = [*install_args(package), "signed", url]
-        print("Update der Player-Software. Nur die Wiedergabe startet kurz neu.")
+        print("Prüfe die installierten Dateien ohne Neustart." if verify_only else
+              "Update der Player-Software. Nur die Wiedergabe startet kurz neu.")
     if update_only:
         if not package or destination.split("@")[0]!=user:
             raise ValueError("Update benötigt das Paket und das passende Wartungskonto.")
         launch=shlex.join(["sudo","/bin/bash","-ec",script,"fluxo",*args])
         if not mac_maintenance(options, destination, launch):
             subprocess.run([*options,"-t",destination,launch],check=True)
-        print("Update und Dateivergleich erfolgreich.")
+        print("Dateivergleich erfolgreich." if verify_only else "Update und Dateivergleich erfolgreich.")
         return
     # Only the unprivileged kiosk account runs HTTP.
     script += """
@@ -591,7 +676,19 @@ def main():
     actions.add_argument("--check", action="store_true", help="nur lokale Dateien prüfen")
     actions.add_argument("--preflight", action="store_true", help="lokale LAN-Voraussetzungen prüfen, ohne Geräteverbindung")
     actions.add_argument("--guided", action="store_true", help="frisches Ubuntu einrichten")
+    actions.add_argument("--via", help="Wartung über SERVER-ID oder SSH-Alias")
+    actions.add_argument("--maintenance", action="store_true", help="PLAYER-Fernwartung öffnen")
+    parser.add_argument("--player-id", help="vierstellige PLAYER-ID")
+    parser.add_argument("--operation", choices=("check", "shell", "update", "verify"))
     args = parser.parse_args()
+    if args.via is not None:
+        if not args.player_id:
+            parser.error("--via benötigt --player-id")
+        return via_server(args.via, args.player_id, args.operation or "check")
+    if args.player_id is not None or args.operation is not None:
+        parser.error("--player-id und --operation nur zusammen mit --via")
+    if args.maintenance:
+        return maintenance_menu()
     if args.preflight:
         report = preflight.inspect()
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -616,6 +713,7 @@ def main():
     print("      Danach den PLAYER im Hauptmenü unter 5 für diesen SERVER freigeben.")
     print("  C   Alternative per SSH · CMS verbinden oder trennen")
     print("  6   Player Config · Start-URL ansehen, Mauszeiger und Zertifikat")
+    print("  F   Fernwartung über SERVER · Version, Update oder SSH")
     print("  U   Start-URL ändern oder Player-Software aktualisieren und Player Config öffnen")
     print("  M   Manuelle Anmeldung für andere Armbian-Versionen")
     print("  1   Debian-Referenz · Player starten")
@@ -625,6 +723,8 @@ def main():
         return
     if choice == "c":
         return pair_cms()
+    if choice == "f":
+        return maintenance_menu()
     if choice == "u":
         return player_config(input("IP des PLAYER  ").strip(), input("Wartungskonto, z. B. fluxo-1002  ").strip(), True, start_page(keep=True))
     if choice in ("5", "6"):

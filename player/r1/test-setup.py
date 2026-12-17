@@ -23,6 +23,49 @@ DIGEST = hashlib.sha256(DEB).hexdigest()
 
 
 class Setup(unittest.TestCase):
+    def test_remember_player_pins_initial_key_and_rejects_replacement(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
+                patch.object(app.subprocess,"check_output") as lookup:
+            lookup.return_value="192.168.2.5 ssh-ed25519 first"
+            app.remember_player("fluxo-1002","192.168.2.5")
+            app.remember_player("fluxo-1002","192.168.2.5")
+            lookup.return_value="192.168.2.5 ssh-ed25519 other"
+            self.assertRaises(ValueError, app.remember_player, "fluxo-1002","192.168.2.5")
+            self.assertEqual(app.player_pin("fluxo-1002").read_text(), "fluxo-1002 ssh-ed25519 first\n")
+
+    def test_via_server_requires_ids_pin_and_verified_session_before_upload(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
+                patch.object(app, "identity_path", return_value=Path(work)/"id"), \
+                patch.object(app.subprocess,"run") as run, patch.object(app, "checked_package") as package, \
+                patch.object(app, "open_config") as update:
+            for server, player in (("1001","1002"), ("1001","1001"), ("1001;","1002"), ("1001","192.168.2.5")):
+                self.assertRaises(ValueError, app.via_server,server,player,"update")
+            run.assert_not_called()
+            pin = app.player_pin("fluxo-1002")
+            pin.parent.mkdir(parents=True)
+            pin.write_text("fluxo-1002 ssh-ed25519 test")
+            run.return_value.returncode=255
+            self.assertRaises(ValueError,app.via_server,"1001","1002","update")
+            package.assert_not_called()
+            update.assert_not_called()
+            run.return_value.returncode=12
+            with self.assertRaisesRegex(ValueError, "PLAYER erreicht"):
+                app.via_server("1001","1002","check")
+            run.return_value.returncode=0
+            app.via_server("fluxo-1001","1002","update")
+            opts,target,user,deb=update.call_args.args
+            self.assertEqual(target,"fluxo-1002@fluxo-1002")
+            self.assertIn("-oHostKeyAlias=fluxo-1002",opts)
+            self.assertIn("-oStrictHostKeyChecking=yes",opts)
+            self.assertTrue(update.call_args.kwargs["update_only"])
+            self.assertTrue(any(x.endswith("player_maintenance.py fluxo-1001 1002") for x in opts))
+            update.reset_mock()
+            app.via_server("1001","1002","check")
+            self.assertIn("dpkg-query",run.call_args.args[0][-1])
+            update.assert_not_called()
+            app.via_server("1001","1002","shell")
+            self.assertEqual(run.call_args.args[0][-2:],["-t",target])
+
     def test_site_setup_takes_key_only_from_verified_server(self):
         for key in ("a"*64, "0"*64, "invalid"):
             with patch("builtins.input", side_effect=["n", "192.168.11.2", "fluxo-1002", "fluxo-1001", "", "j"]), \
@@ -334,6 +377,15 @@ function systemctl {
             self.assertNotIn("-L",args)
             self.assertIn("fluxo-r1 verify",args[-1])
             self.assertNotIn("runuser -u signage -- /usr/bin/python3 -BI",args[-1])
+
+    def test_remote_comparison_cannot_restart_or_install(self):
+        with patch.object(app,"HERE",self.root), patch.object(app,"PACKAGE_HASH",DIGEST), \
+                patch.object(app,"mac_maintenance",return_value=True) as touch:
+            app.open_config(["ssh"],"fluxo-1002@fluxo-1002","fluxo-1002",DEB,update_only=True,verify_only=True)
+            launch = shlex.split(touch.call_args.args[2])
+            self.assertIn("fluxo-r1 verify", launch[3])
+            self.assertNotIn("fluxo-r1 update", launch[3])
+            self.assertNotIn("systemctl", launch[3])
 
     def running_update(self, **env):
         runtime = self.root/"run/fluxo-r1"
