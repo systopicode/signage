@@ -131,7 +131,13 @@ if ($key !== $modes[0]['key'] || Maintenance::matchMode($modes, '1920', '1080', 
     || Maintenance::matchMode($modes, '0', '1080', '60') !== '') throw new RuntimeException('Unexpected mode.');
 $orders = [];
 foreach (['scrollOn', 'scrollOff', 'pointerOn', 'pointerOff', 'reload', 'play', 'label', 'display', 'startDemo', 'endDemo'] as $action) {
-    $id = Maintenance::queue($player, 5, $action, $action === 'display' ? ['mode' => $key] : []);
+    $parameters = match ($action) {
+        'display' => ['mode'=>$key],
+        'label' => ['name'=>'Gallery screen'],
+        default => [],
+    };
+    $id = Maintenance::queue($player, 5, $action, $parameters);
+    if ($player->name !== 'Insel 03') throw new RuntimeException('Device order changed CMS display name.');
     if (Maintenance::order($server)!==null) throw new RuntimeException('An unsigned order was delivered.');
     $pending=$store->listFor(5,$device)['requests'];
     if (count($pending)!==1) throw new RuntimeException('Expected exactly one pending approval.');

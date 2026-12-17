@@ -94,6 +94,8 @@ def main():
             command = maintenance.verified(order, 7, grant)
             assert command and maintenance.supported(state, command["action"], command["parameters"])
             assert approval.verify(command["envelope"],"1003","island3")["action"] == command["action"]
+            if command["action"] == "label":
+                assert command["parameters"] == {"name": "Gallery screen"}
             assert not maintenance.verified(dict(order, approval=None), 7, grant)
             assert not maintenance.verified(dict(order, approval="0"*128), 7, grant)
             assert not maintenance.verified(dict(order, approval=orders[0 if order!=orders[0] else 1]["approval"]), 7, grant)

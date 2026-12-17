@@ -35,7 +35,7 @@ $approvals = Approval::reviewUrl();
             <?php if ($enabled) { ?>
                 <p class="tagsHint">
                     <?php if (ApprovalPolicy::allowsBrowserProof()) { ?>
-                        This browser can operate the screen directly. Extended controls and USB changes require a passkey.
+                        This browser can operate the screen directly. Extended controls require a passkey.
                     <?php } else { ?>
                         Confirm each action with your passkey.
                     <?php } ?>
@@ -51,6 +51,9 @@ $approvals = Approval::reviewUrl();
                     <button type="button" class="button<?= $operation==='screenshot' ? ' submit' : '' ?>" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy || $locked ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $locked ? 'lock' : $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
                 <?php } ?>
             </div>
+            <?php if ($routine && $controls) { ?>
+                <p class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> Unlock Resume playback and Reload for 10 minutes in SERVER Config → CMS maintenance.</p>
+            <?php } ?>
             <?php if ($maintenance !== null) { ?>
                 <?php
                 $pending = $maintenance['state'] === 'pending';
@@ -101,6 +104,5 @@ $approvals = Approval::reviewUrl();
                 <?php } ?>
             <?php } ?>
         </div>
-        <?php include __DIR__.'/usb.tpl.php'; ?>
     </main>
 </section>

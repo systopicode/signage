@@ -141,7 +141,7 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 .cms .signageChanges .cmsBoxActions{ margin: 0; gap: .25rem; flex-wrap: nowrap; }
 .cms .signageNotes textarea{ min-height: 4.5rem; height: 4.5rem; resize: vertical; }
 .cms .signageRemote p{ margin: 0; }
-.cms .signageRemote .cmsBoxActions + [role=status]{ margin-block-start: .75rem; }
+.cms .signageRemote .cmsBoxActions + :is([role=status],.tagsHint){ margin-block-start: .75rem; }
 .cms .signageSteps > li{ list-style:decimal; margin-inline-start:1.35rem; }
 .cms .signageSteps > li + li{ margin-top:.5rem; }
 

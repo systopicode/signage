@@ -243,9 +243,9 @@ final class Maintenance
             throw new RuntimeException('This PLAYER has not reported playback controls.');
         }
         if ($action === 'label') {
-            $name = trim((string) $player->name);
+            $name = trim((string) ($parameters['name'] ?? $player->name));
             if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\p{C}\p{Zl}\p{Zp}]/u', $name)) {
-                throw new RuntimeException('Use a saved PLAYER name with up to 80 printable characters.');
+                throw new RuntimeException('Use a PLAYER name with up to 80 printable characters.');
             }
             $parameters = ['name' => $name];
         }

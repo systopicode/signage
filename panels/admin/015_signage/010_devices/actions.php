@@ -106,11 +106,16 @@ switch ($this->action) {
         break;
 
     case 'maintenanceOrder':
+    case 'maintenanceLabel':
     case 'maintenanceDisplay':
         $actor = Signage::userId();
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null || $kind !== 'player' || $object?->server === null) break;
-        $action = $this->action === 'maintenanceDisplay' ? 'display' : (string) \http::dataset('operation', '');
-        $parameters = [];
+        $action = match ($this->action) {
+            'maintenanceLabel' => 'label',
+            'maintenanceDisplay' => 'display',
+            default => (string) \http::dataset('operation', ''),
+        };
+        $parameters = $action === 'label' ? ['name'=>(string)\http::posted('deviceName', '')] : [];
         if ($action === 'display') {
             $mode = (string) \http::posted('mode', '');
             $rotation = (string) \http::posted('rotation', '');

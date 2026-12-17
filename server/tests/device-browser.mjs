@@ -198,7 +198,7 @@ try {
         },{html:views[view],selector});
         await p.waitForTimeout(100);
     };
-    await morph('androidPlayer','[data-advanced_group=player-settings] textarea');
+    await morph('androidPlayer','[data-advanced_group=player-settings] [data-field=name]');
     assert.deepEqual(await states(),['player-settings','player-display']);
     await morph('androidPlayer','[data-advanced_group=player-display] summary');
     assert.deepEqual(await states(),['player-settings','player-display']);
@@ -215,13 +215,14 @@ try {
     assert(await root.locator('[data-operation=screenshot]').isDisabled());
     for (const [view,kind] of [['usbServer','server'],['usbPlayer','player']]){
         await render(view);
-        if(kind==='server')await toggle('server-settings');
+        await toggle(kind+'-settings');
         const button=root.getByRole('button',{name:'Allow USB input'});
         assert.deepEqual(await button.evaluate(b=>[b.closest('[data-kind]').dataset.kind,b.dataset.instance]),[kind,'e'.repeat(64)]);
         assert(await button.isEnabled());
         await button.click({trial:true});
-        await shot(view);
-        if(kind==='server')await toggle('server-settings');
+        assert.equal(await root.locator('.signageRemote [data-on_click=usbInput]').count(),0);
+        await root.locator('[data-advanced_group='+kind+'-settings]').screenshot({path:out+'/'+view+width+'.png'});
+        await toggle(kind+'-settings');
     }
     await render('routine');
     assert.equal(await root.locator('[data-operation]:enabled').count(),5);
@@ -251,6 +252,7 @@ try {
     if(width<1000) await toggleScroll.tap(); else await toggleScroll.click();
     assert(!(await scrolling.isChecked()));
     await root.locator('select[name=rotation]').selectOption('1');
+    await root.locator('[data-advanced_group=player-display]').screenshot({path:out+'/interaction'+width+'.png'});
     await shot('routine');
     await checkPlayerLinks();
     await root.locator('.signageRemote').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
@@ -260,6 +262,16 @@ try {
     await checkPlayerLinks();
     assert.deepEqual(await states(),['player-display']);
     assert.equal(await root.locator('[data-operation]:enabled').count(),8);
+    await toggle('player-settings');
+    const deviceName=root.locator('form[action=maintenanceLabel]');
+    const cmsName=root.locator('[data-field=name]');
+    const saved=await cmsName.inputValue();
+    await deviceName.locator('input').fill('Gallery screen');
+    await deviceName.evaluate(form=>form.onsubmit=e=>{e.preventDefault();window.order=new FormData(form).get('deviceName')});
+    await deviceName.locator('button').click();
+    assert.equal(await p.evaluate(()=>window.order),'Gallery screen');
+    assert.equal(await cmsName.inputValue(),saved);
+    await toggle('player-settings');
     assert(await root.locator('form[action=maintenanceDisplay] button').isEnabled());
     await root.locator('select[name=rotation]').selectOption('1');
     for (let turn=0;turn<4;turn++) {

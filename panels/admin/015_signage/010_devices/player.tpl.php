@@ -125,18 +125,39 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 } ?>
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-settings"<?= $this->advancedGroup === 'player-settings' ? ' open' : '' ?>>
     <summary><h2>PLAYER settings</h2></summary>
-    <main class="fieldGrid is-stack">
-        <div class="cmsBoxSplit">
-            <?= Field::text('PLAYER name', 'name', $player->name) ?>
-            <?= Field::select('SERVER', 'server', $player->relationId('server'), $servers) ?>
-        </div>
-        <?php if ($controls && $grant) { ?>
-            <div class="field"><span>Reported device name</span><div><?= $e($seen['label'] ?? '—') ?></div></div>
-            <div class="cmsBoxActions is-start">
-                <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy || $routine ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $routine ? 'lock' : 'paper-plane' ?>" aria-hidden="true"></i><span>Send saved name to PLAYER</span></button>
-            </div>
+    <main class="cmsBoxSplit">
+        <section class="widget">
+            <header><h3>CMS settings</h3></header>
+            <main class="fieldGrid is-stack">
+                <?= Field::text('Display name in CMS', 'name', $player->name) ?>
+                <?= Field::select('SERVER', 'server', $player->relationId('server'), $servers) ?>
+            </main>
+        </section>
+        <?php if ($server?->contentOnly) { ?>
+            <section class="widget">
+                <header><h3>Device settings</h3></header>
+                <main class="fieldGrid is-stack">
+                    <?php $deviceId = DeviceMetrics::deviceId($server->reported, (string)$player->key); ?>
+                    <?= Field::readonly('Device ID', $deviceId ? 'fluxo-'.$deviceId : 'Not reported') ?>
+                    <?php if ($controls && $grant) { ?>
+                        <form class="fieldGrid is-stack" method="put" action="maintenanceLabel">
+                            <label class="field"><span>Device name</span>
+                                <input name="deviceName" value="<?= $e($seen['label'] ?? '') ?>" required maxlength="80"<?= $busy || $routine ? ' disabled' : '' ?>>
+                            </label>
+                            <?php if ($routine) { ?>
+                                <small class="tagsHint">To rename this PLAYER, open extended maintenance in SERVER Config.</small>
+                            <?php } ?>
+                            <div class="cmsBoxActions is-start">
+                                <button type="submit" class="button submit" data-operation="label"<?= $busy || $routine ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $routine ? 'lock' : 'check' ?>" aria-hidden="true"></i><span>Save device name</span></button>
+                            </div>
+                        </form>
+                    <?php } else { ?>
+                        <?= Field::readonly('Device name', $seen['label'] ?? 'Not reported') ?>
+                    <?php } ?>
+                    <?php if ($actor !== null) include __DIR__.'/usb.tpl.php'; ?>
+                </main>
+            </section>
         <?php } ?>
-        <?= Field::textarea('Notes', 'notes', $player->notes, 'signageNotes') ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="remove" data-focus-id="remove-player-<?= (int) $player->id ?>"
@@ -147,88 +168,100 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <summary><h2>Display and interaction</h2></summary>
     <main class="fieldGrid is-stack">
         <?php if ($server?->contentOnly) { ?>
-            <?php if (!$grant && ($displayModes || $controls)) { ?>
-                <p class="tagsHint">Check the PLAYER connection and CMS maintenance on the SERVER to change these settings.</p>
-            <?php } ?>
-            <?php if (!isset($seen['display']) && !isset($seen['rotation'])
-                && !isset($seen['page_scrolling']) && !isset($seen['playback_area'])) { ?>
-                <p class="tagsHint">Waiting for the PLAYER to report its display and scrolling settings.</p>
-            <?php } else { ?>
-                <div class="cmsBoxSplit">
-                    <div class="field"><span>Display signal</span><div><?= $e($seen['display'] ?? 'Not reported') ?></div></div>
-                    <?php if (isset($seen['playback_area']['width'], $seen['playback_area']['height'])) { ?>
-                        <div class="field"><span>Playback size</span><div><?= (int) $seen['playback_area']['width'] ?> × <?= (int) $seen['playback_area']['height'] ?> px</div></div>
+            <div class="cmsBoxSplit">
+            <section class="widget">
+                <header><h3>Display</h3></header>
+                <main class="fieldGrid is-stack">
+                    <?php if (!$grant && ($displayModes || $controls)) { ?>
+                        <p class="tagsHint">Check the PLAYER connection and CMS maintenance on the SERVER to change these settings.</p>
                     <?php } ?>
-                    <?php if (!$grant || !$displayModes || $rotation === null) { ?>
-                        <div class="field"><span>System rotation</span><div><?= $reportedTurn === null ? 'Unavailable' : (int)$reportedTurn * 90 . '°' ?></div></div>
-                    <?php } ?>
-                    <?php if (!$controls || !isset($seen['page_scrolling'])) { ?>
-                        <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
-                    <?php } ?>
-                </div>
-            <?php } ?>
-            <?php if ($grant && $displayModes !== []) { ?>
-                <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
-                    <div class="cmsBoxSplit">
-                        <label class="field"><span>Resolution</span>
-                            <select name="resolution" data-options-for="mode"<?= $routine || $busy ? ' disabled' : '' ?>>
-                                <?php foreach ($rates as $size=>$options) { ?>
-                                    <option value="<?= $e($size) ?>" data-options="<?= $e(json_encode($options, JSON_THROW_ON_ERROR)) ?>"<?= $resolution === $size ? ' selected' : '' ?>><?= $size === 'auto' ? 'Automatic' : $e(str_replace('x',' × ',$size)).' px' ?></option>
-                                <?php } ?>
-                                <option value="custom" data-options='{"custom":"Custom"}'>Custom…</option>
-                            </select>
-                        </label>
-                        <?php if ($routine) { ?>
-                            <input type="hidden" name="mode" value="<?= $e($modeKey) ?>">
-                        <?php } ?>
-                        <label class="field" data-rate><span>Refresh rate</span>
-                            <select<?= $routine ? ' disabled' : ' name="mode" required'.($busy ? ' disabled' : '') ?>>
-                                <?php foreach ($rates[$resolution] as $key=>$rate) { ?>
-                                    <option value="<?= $e($key) ?>"<?= $modeKey === $key ? ' selected' : '' ?>><?= $e($rate) ?></option>
-                                <?php } ?>
-                            </select>
-                        </label>
-                    </div>
-                    <?php if ($routine) { ?>
-                        <small class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> To change resolution or refresh rate, enable extended maintenance for this PLAYER in SERVER Config.</small>
+                    <?php if (!isset($seen['display']) && !isset($seen['rotation'])
+                        && !isset($seen['page_scrolling']) && !isset($seen['playback_area'])) { ?>
+                        <p class="tagsHint">Waiting for the PLAYER to report its display and scrolling settings.</p>
                     <?php } else { ?>
-                        <div class="signal-fields">
+                        <div class="cmsBoxSplit">
+                            <div class="field"><span>Display signal</span><div><?= $e($seen['display'] ?? 'Not reported') ?></div></div>
+                            <?php if (isset($seen['playback_area']['width'], $seen['playback_area']['height'])) { ?>
+                                <div class="field"><span>Playback size</span><div><?= (int) $seen['playback_area']['width'] ?> × <?= (int) $seen['playback_area']['height'] ?> px</div></div>
+                            <?php } ?>
+                            <?php if (!$grant || !$displayModes || $rotation === null) { ?>
+                                <div class="field"><span>System rotation</span><div><?= $reportedTurn === null ? 'Unavailable' : (int)$reportedTurn * 90 . '°' ?></div></div>
+                            <?php } ?>
+                            <?php if (!$controls || !isset($seen['page_scrolling'])) { ?>
+                                <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
+                            <?php } ?>
+                        </div>
+                    <?php } ?>
+                    <?php if ($grant && $displayModes !== []) { ?>
+                        <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
                             <div class="cmsBoxSplit">
-                                <label class="field"><span>Width (px)</span><input name="width" type="number" min="1" max="16384" disabled required></label>
-                                <label class="field"><span>Height (px)</span><input name="height" type="number" min="1" max="16384" disabled required></label>
-                                <label class="field"><span>Refresh rate (Hz)</span><input name="hz" type="number" step="0.001" min="1" max="1000" disabled required></label>
-                            </div>
-                            <p class="tagsHint">Enter a resolution and refresh rate supported by this PLAYER.</p>
-                        </div>
-                    <?php } ?>
-                    <?php if ($rotation !== null) { ?>
-                        <label class="field"><span>System rotation</span>
-                            <select name="rotation" required<?= $busy ? ' disabled' : '' ?>>
-                                <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
-                                    <option value="<?= $i ?>"<?= $rotation === $i ? ' selected' : '' ?>><?= $degrees ?>°</option>
+                                <label class="field"><span>Resolution</span>
+                                    <select name="resolution" data-options-for="mode"<?= $routine || $busy ? ' disabled' : '' ?>>
+                                        <?php foreach ($rates as $size=>$options) { ?>
+                                            <option value="<?= $e($size) ?>" data-options="<?= $e(json_encode($options, JSON_THROW_ON_ERROR)) ?>"<?= $resolution === $size ? ' selected' : '' ?>><?= $size === 'auto' ? 'Automatic' : $e(str_replace('x',' × ',$size)).' px' ?></option>
+                                        <?php } ?>
+                                        <option value="custom" data-options='{"custom":"Custom"}'>Custom…</option>
+                                    </select>
+                                </label>
+                                <?php if ($routine) { ?>
+                                    <input type="hidden" name="mode" value="<?= $e($modeKey) ?>">
                                 <?php } ?>
-                            </select>
-                        </label>
+                                <label class="field" data-rate><span>Refresh rate</span>
+                                    <select<?= $routine ? ' disabled' : ' name="mode" required'.($busy ? ' disabled' : '') ?>>
+                                        <?php foreach ($rates[$resolution] as $key=>$rate) { ?>
+                                            <option value="<?= $e($key) ?>"<?= $modeKey === $key ? ' selected' : '' ?>><?= $e($rate) ?></option>
+                                        <?php } ?>
+                                    </select>
+                                </label>
+                            </div>
+                            <?php if ($routine) { ?>
+                                <small class="tagsHint"><i class="cmsIcon cmsIcon-lock" aria-hidden="true"></i> To change resolution or refresh rate, enable extended maintenance for this PLAYER in SERVER Config.</small>
+                            <?php } else { ?>
+                                <div class="signal-fields">
+                                    <div class="cmsBoxSplit">
+                                        <label class="field"><span>Width (px)</span><input name="width" type="number" min="1" max="16384" disabled required></label>
+                                        <label class="field"><span>Height (px)</span><input name="height" type="number" min="1" max="16384" disabled required></label>
+                                        <label class="field"><span>Refresh rate (Hz)</span><input name="hz" type="number" step="0.001" min="1" max="1000" disabled required></label>
+                                    </div>
+                                    <p class="tagsHint">Enter a resolution and refresh rate supported by this PLAYER.</p>
+                                </div>
+                            <?php } ?>
+                            <?php if ($rotation !== null) { ?>
+                                <label class="field"><span>System rotation</span>
+                                    <select name="rotation" required<?= $busy ? ' disabled' : '' ?>>
+                                        <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
+                                            <option value="<?= $i ?>"<?= $rotation === $i ? ' selected' : '' ?>><?= $degrees ?>°</option>
+                                        <?php } ?>
+                                    </select>
+                                </label>
+                            <?php } ?>
+                            <?php if (!$routine || $rotation !== null) { ?>
+                                <div class="cmsBoxActions is-start">
+                                    <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Apply to PLAYER</span></button>
+                                </div>
+                            <?php } ?>
+                        </form>
                     <?php } ?>
-                    <?php if (!$routine || $rotation !== null) { ?>
-                        <div class="cmsBoxActions is-start">
-                            <button class="button submit" type="submit"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-check" aria-hidden="true"></i><span>Apply to PLAYER</span></button>
+                </main>
+            </section>
+            <section class="widget">
+                <header><h3>Interaction</h3></header>
+                <main class="fieldGrid is-stack">
+                    <?php if ($controls) { ?>
+                        <div class="fieldGrid is-stack">
+                            <?php foreach (['page_scrolling'=>['Allow page scrolling','scroll','scrolling'], 'pointer_visible'=>['Show mouse pointer','pointer','pointer']] as $setting=>[$caption,$operation,$name]) {
+                                if (!is_bool($seen[$setting] ?? null)) continue; ?>
+                                <label class="checkbox"><span><?= $caption ?></span>
+                                    <input type="checkbox" name="<?= $name ?>" class="switch tinyswitch" data-on_change="maintenanceOrder"
+                                        data-operation="<?= $operation.($seen[$setting] ? 'Off' : 'On') ?>"<?= $seen[$setting] ? ' checked' : '' ?><?= $busy ? ' disabled' : '' ?>>
+                                    <div><div></div></div></label>
+                            <?php } ?>
                         </div>
                     <?php } ?>
-                </form>
-            <?php } ?>
-            <?php if ($controls) { ?>
-                <div class="cmsBoxActions is-start">
-                    <?php foreach (['page_scrolling'=>['Allow page scrolling','scroll','scrolling'], 'pointer_visible'=>['Show mouse pointer','pointer','pointer']] as $setting=>[$caption,$operation,$name]) {
-                        if (!is_bool($seen[$setting] ?? null)) continue; ?>
-                        <label class="checkbox"><span><?= $caption ?></span>
-                            <input type="checkbox" name="<?= $name ?>" class="switch tinyswitch" data-on_change="maintenanceOrder"
-                                data-operation="<?= $operation.($seen[$setting] ? 'Off' : 'On') ?>"<?= $seen[$setting] ? ' checked' : '' ?><?= $busy ? ' disabled' : '' ?>>
-                            <div><div></div></div></label>
-                    <?php } ?>
-                </div>
-            <?php } ?>
-            <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>
+                    <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>
+                </main>
+            </section>
+            </div>
         <?php } else { ?>
             <div class="cmsBoxSplit">
                 <?= Field::text('Width (px)', 'width', $player->width, '', '', 'number') ?>
