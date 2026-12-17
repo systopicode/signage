@@ -26,7 +26,8 @@ function end(){
   clearTimeout(trial);
   clearImage();
   key="";
-  $("config").remove();
+  document.activeElement?.blur();
+  $("config")?.remove();
   message($("notice"),local?"Returning to playback…":"Signed out. Reopen Player Config on your Mac to sign in.");
 }
 window.addEventListener("pagehide", clearImage);
@@ -79,7 +80,7 @@ function status(data) {
   $("playback-state").textContent=data.playback||"Status unavailable";
   $("playback-state").className="status-badge status-"+(data.good?"good":"warning");
   const demo=data.playback==="Test pattern";
-  document.querySelector('[data-action="demo"]').textContent=demo?"End test pattern":"Show test pattern";
+  document.querySelector('[data-action="demo"]').textContent=demo?"End demo":"Start demo";
 }
 function bind(node,fn) {
   const form=node.tagName==="FORM";
@@ -112,6 +113,15 @@ bind($("login"),async()=>{
   key=data.session;
   $("login").hidden=true;
   $("config").hidden=false;
+  $("scroll").checked=data.scroll!==false;
+  $("cursor").disabled=data.cursor===null;
+  $("cursor").checked=data.cursor===true;
+  if(data.cursor===null) $("feedback").textContent="Mouse pointer control unavailable.";
+  if(data.host){
+    for(const id of ["host","digest","filename","state"]) $(id).textContent=data[id];
+    $("upload").hidden=false;$("missing").hidden=true;
+  }
+
   $("identity").textContent="Device ID · "+data.player;
   $("name").textContent=data.label;
   status(data);
@@ -129,22 +139,18 @@ bind($("unlock"),async()=>{
   $("pair-player").hidden=!data.host || !!data.managed;
   $("url").readOnly=!!data.managed;
   for(const id of ["label","url","player"]) $(id).value=data[id]||"";
-  $("scroll").checked=data.scroll!==false;
-  $("cursor").disabled=data.cursor===null;
-  $("cursor").checked=data.cursor===true;
-  if(data.cursor===null) $("feedback").textContent="Mouse pointer control unavailable.";
-  if(data.host){
-    for(const id of ["host","digest","filename","state"]) $(id).textContent=data[id];
-    $("upload").hidden=false;$("missing").hidden=true;
-  }
   display(data.display);status(data);
   if(local) $("take").textContent="Show last playback image";
   setTimeout(()=>{if(key)end()},600000);
 });
 $("logout").onclick=async()=>{try{await post("logout");}finally{end();}};
-$("cursor").onchange=async()=>{
-  const c=$("cursor");c.disabled=true;
-  try{c.checked=await post("cursor",c.checked?"1":"0");$("feedback").textContent=c.checked?"Saved · Pointer visible":"Saved · Pointer hidden";}
+for (const id of ["cursor","scroll"]) $(id).onchange=async()=>{
+  const c=$(id);c.disabled=true;
+  try {
+    c.checked=await post(id,c.checked?"1":"0");
+    $("feedback").textContent=id==="scroll" ? "Saved · Applies on next playback" :
+      (c.checked?"Saved · Pointer visible":"Saved · Pointer hidden");
+  }
   catch(e){c.checked=!c.checked;$("feedback").textContent=e.message;}
   finally{c.disabled=false;}
 };

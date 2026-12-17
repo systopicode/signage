@@ -61,7 +61,7 @@ freigegeben werden. Ein geplanter CA-Austausch beginnt spätestens beim Ein-Jahr
 4. Das Vertrauen landet im NSS-Profil des Kiosk-Benutzers `signage`, nicht pauschal bei allen Benutzern.
    Chromium nach erfolgreichem Import neu starten und reale Wiedergabe prüfen. Eine bloße Erfolgsmeldung
    ohne abschließenden Browseraufruf ist keine End-to-End-Abnahme.
-5. Alternativ über die per SSH weitergeleitete Player Config mit Geräte-PIN anmelden, unter Maintenance das separate Web-Adminpasswort für zehn Minuten freigeben und danach importieren. Den einmaligen
+5. Alternativ über die per SSH weitergeleitete Player Config mit Geräte-PIN anmelden, **Server certificate** öffnen und über **Verify and import** das vorab bestätigte Zertifikat importieren. Den einmaligen
    lokalen Link nicht weitergeben; er ersetzt die Player-PIN nicht.
 
 ## 3 · Android-Player freigeben

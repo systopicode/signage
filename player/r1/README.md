@@ -27,7 +27,9 @@ Logo, Stylesheet und Testmuster stammen beim Paketbau direkt aus den Android-Ass
 
 Die bestehende Player-Software behält Insel 02. Neue eMMC-Einrichtungen ohne URL zeigen eine lokale Einrichtungsseite. Die Einrichtung kann sie in `/etc/fluxo-r1-start-url` überschreiben. Spätere Änderungen, ein geänderter PIN-Prüfwert und bestätigte Displaymodi liegen unter `~/.config/fluxo-r1/settings.json` des Kiosk-Kontos. Ein neuer expliziter URL-Eintrag im Assistenten hat Vorrang. Keine Zugangsdaten in URLs eintragen. Für eigene HDMI-Modi erzeugt der Player progressive [CVT-RBv2-Timings](https://glenwing.github.io/docs/VESA-CVT-1.2.pdf) mit xrandr und prüft den aktiven Modus. Eingabegrenzen der Player-Software sind 1–8192 Pixel pro Achse, 10–240 Hz und 25–600 MHz Pixeltakt. Treiber und Empfänger müssen das Timing akzeptieren. Bei einer LED-Wand zählt das Eingangssignal des Controllers. Ohne Bestätigung nach 15 Sekunden wird zurückgeschaltet. Projektspezifische Layoutregeln bleiben auf Insel 02 beschränkt.
 
-Der X11-Helfer hält eine Verbindung für XFixes offen. Die Player Config fragt den Zustand über den privaten Socket im Laufzeitverzeichnis des Dienstes ab und ändert ihn nach PIN-Anmeldung. Der Benutzer `signage` speichert die Einstellung über die Existenz von `~/.config/fluxo-r1/cursor-visible`. Ohne Marker bleibt der Zeiger verborgen.
+Der Mauszeiger ist standardmäßig ausgeblendet. In Player Config steht **Show mouse pointer** direkt nach der PIN bereit. Der Schalter steuert X11 und Chromium gemeinsam, auch im Weston-Hochformat. Der Benutzer `signage` speichert die explizite Freigabe über `~/.config/fluxo-r1/cursor-visible`. Ohne diese Datei bleibt der Zeiger verborgen.
+
+Die Wiedergabe verwendet dieselben Gestenregeln wie Android. Langes Drücken öffnet kein Kontextmenü, Textauswahl und das Ziehen von Links oder Bildern sind gesperrt. Zum Testen mit einem temporären Browserprofil `python3 -B test-touch.py "$out/root/usr/lib/fluxo-r1" /pfad/zu/chromium` ausführen.
 
 ## 1. Referenz und Grafik
 

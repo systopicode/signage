@@ -11,3 +11,24 @@ input[type=file]{max-width:100%}
 #custom legend{font-weight:600;padding:0;margin-bottom:.75rem}
 #custom p{font-size:.875rem;color:var(--muted)}
 #custom input{min-width:0;width:100%}
+body:has(#keyboard:not([hidden])) {padding-bottom:var(--keyboard-height)}
+body:has(#keyboard:not([hidden])) footer {visibility:hidden}
+html:has(#keyboard:not([hidden])) {scroll-padding-bottom:var(--keyboard-height)}
+:root {--keyboard-height:min(340px,55dvh)}
+#keyboard {
+  position:fixed;inset:auto 0 0;z-index:2;height:var(--keyboard-height);
+  display:flex;flex-direction:column;gap:6px;padding:10px clamp(4px,1vw,12px);
+  background:var(--petrol);user-select:none;touch-action:manipulation;
+}
+#keyboard div {display:flex;justify-content:center;gap:6px;flex:1;min-height:0;width:min(100%,760px);margin:auto}
+#keyboard.numeric div {max-width:440px}
+#keyboard button {
+  text-align:center;flex:1;padding:0;min-width:0;min-height:0;
+  font-size:clamp(16px,2.4vw,21px);line-height:1;font-weight:600;
+}
+#keyboard button:active,#keyboard [aria-pressed=true] {background:var(--mango)}
+#keyboard button.primary {flex:1.6}
+@media (max-width:520px),(max-height:500px){
+  #keyboard,#keyboard div {gap:3px}
+  #keyboard{padding:5px 3px}
+}

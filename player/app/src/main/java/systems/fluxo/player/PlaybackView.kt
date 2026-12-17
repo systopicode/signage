@@ -53,8 +53,13 @@ internal class PlaybackView(
         }
         configureSettings()
         val atStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
+        val touchScript = if (lockViewport) asset("kiosk-touch.js") else null
+        if (atStart && touchScript != null) {
+            // Static gesture rules only, including embedded playback. No native bridge.
+            WebViewCompat.addDocumentStartJavaScript(this, touchScript, setOf("*"))
+        }
         val screenScript = if (address.url == DEMO_URL) null else {
-            fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
             val font = context.assets.open("inter.woff2").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
             val css = (asset("player-ui.css").substringBefore(":root").replace("./inter.woff2", "data:font/woff2;base64,$font")
                 + asset("screen.css")).replace("Fluxo Inter", "Fluxo Screen")
@@ -100,6 +105,7 @@ internal class PlaybackView(
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (failed || !navigationAddress.allows(url) || url != lastMainUrl) return
+                if (!atStart && touchScript != null) evaluateJavascript(touchScript, null)
                 if (!atStart && screenScript != null && address.allows(url)) evaluateJavascript(screenScript, null)
                 if (lockViewport) {
                     updateScrollPolicy { reportLoaded(url) }

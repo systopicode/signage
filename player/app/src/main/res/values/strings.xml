@@ -3,7 +3,7 @@
     <string name="admin_new">Web admin password</string>
     <string name="admin_repeat">Confirm web admin password</string>
     <string name="admin_hint">16 to 96 characters, no spaces</string>
-    <string name="admin_login">Admin password (optional for status)</string>
+    <string name="admin_login">Admin password (optional for playback)</string>
     <string name="admin_required">Sign in with the PIN and admin password for maintenance.</string>
     <string name="admin_invalid">Use matching passwords with 16 to 96 printable ASCII characters without spaces.</string>
     <string name="admin_error">Check the device PIN and admin password.</string>

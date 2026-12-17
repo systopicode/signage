@@ -42,7 +42,8 @@ try {
         await page.locator('#signage-identify').evaluate(e => e.remove());
         assert.equal(await page.evaluate(() => getComputedStyle(document.elementFromPoint(10,10)).backgroundColor),'rgb(0, 0, 0)');
         await page.goto('https://fixture.invalid/other/');
-        assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length),0);
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).userSelect),'none');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor),'rgb(0, 0, 0)');
         assert.deepEqual(errors,[]);
         await page.close();
         console.log('PASS legacy UI, identification, screen off and external page',width,height);

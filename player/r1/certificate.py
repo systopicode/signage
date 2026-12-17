@@ -259,7 +259,7 @@ def cursor(command=b"?"):
         client.connect(str(CURSOR_SOCKET))
         client.sendall(command)
         state = client.recv(1)
-        if state not in (b"0", b"1") or (command != b"?" and state != command):
+        if state not in (b"0", b"1") or (command in (b"0", b"1") and state != command):
             raise OSError("Cursor change not confirmed")
         return state == b"1"
 
@@ -332,7 +332,7 @@ class Config(BaseHTTPRequestHandler):
         if self.path == "/inter.woff2":
             return self.reply(200, (ASSETS/"inter.woff2").read_bytes(), "font/woff2")
         files = {"/":"config.html", "/player-ui.css":"player-ui.css", "/config.css":"config.css",
-                 "/config.js":"config.js", "/fluxo-logo.svg":"fluxo-logo.svg"}
+                 "/config.js":"config.js", "/keyboard.js":"keyboard.js", "/fluxo-logo.svg":"fluxo-logo.svg"}
         if self.path not in files:
             return self.reply(404, "Not found.")
         asset = ASSETS/files[self.path]
@@ -395,7 +395,7 @@ class Config(BaseHTTPRequestHandler):
     def do_POST(self):
         login = self.path in ("/login", "/cancel")
         expected = self.server.token if login else self.server.session
-        if (not self.valid() or not expected or self.path not in ("/unlock", "/enroll", "/login", "/certificate", "/cursor", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
+        if (not self.valid() or not expected or self.path not in ("/unlock", "/enroll", "/login", "/certificate", "/cursor","/scroll", "/status", "/play", "/demo", "/screenshot", "/reload", "/save", "/logout", "/cancel", "/output", "/keep", "/restore")
                 or time.monotonic() >= self.server.deadline
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
                 or not secrets.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -423,7 +423,7 @@ class Config(BaseHTTPRequestHandler):
             self.server.admin_until = self.server.deadline = 0
             if not self.server.player:
                 return self.reply(200, "{}", "application/json")
-        if not admin and self.path not in ("/logout","/cancel","/play","/reload","/status"):
+        if not admin and self.path not in ("/logout","/cancel","/play","/reload","/status","/cursor","/scroll","/demo","/certificate"):
             return self.reply(403, "Sign in for maintenance first.")
         if self.path not in ("/certificate","/cursor"):
             if not self.server.player:
@@ -446,7 +446,11 @@ class Config(BaseHTTPRequestHandler):
                 return self.reply(400, "Invalid pointer setting.")
             try:
                 visible = cursor(data)
-            except OSError:
+                if self.server.player:
+                    self.server.player.browser.set_cursor(visible)
+                    if not visible and os.environ.get("WAYLAND_DISPLAY"):
+                        cursor(b"!")
+            except (OSError, ValueError):
                 return self.reply(503, "Reconnect when the player is running.")
             return self.reply(200, json.dumps(visible), "application/json")
         if not SITE.exists():

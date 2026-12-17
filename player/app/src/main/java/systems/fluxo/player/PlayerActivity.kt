@@ -570,6 +570,14 @@ class PlayerActivity : Activity() {
             panels.body(this, message ?: getString(summary.label)).setTextColor(getColor(summary.color))
             panels.button(this, R.string.lock_config, primary = true, action = ::returnToPlayback)
 
+            panels.button(this, R.string.open_demo, action = ::startDemo)
+            panels.button(this, R.string.cert_title) { showCertificateCheck(configuredPlayback()?.url.orEmpty()) }
+            addView(CheckBox(this@PlayerActivity).apply {
+                setText(R.string.allow_page_scroll)
+                isChecked = settings.pageScrolling
+                setOnCheckedChangeListener { _, checked -> setPageScrolling(checked) }
+            })
+
             if (SystemClock.elapsedRealtime() >= maintenanceUntil) {
                 panels.body(this, getString(R.string.admin_required))
                 return@page
@@ -597,11 +605,6 @@ class PlayerActivity : Activity() {
                 panels.button(this, R.string.cms_start_url) { showCmsStartUrl(url) }
                 label.setText(edits?.label ?: settings.label)
                 url.setText(startUrl)
-                addView(CheckBox(this@PlayerActivity).apply {
-                    setText(R.string.allow_page_scroll)
-                    isChecked = settings.pageScrolling
-                    setOnCheckedChangeListener { _, checked -> setPageScrolling(checked) }
-                })
                 panels.button(this, R.string.save_settings, primary = true) save@{
                     val managed = usesManagedPlayback(url.text.toString())
                     val address = if (managed) null else addressFrom(url) ?: return@save
@@ -621,9 +624,7 @@ class PlayerActivity : Activity() {
             panels.disclosure(this, R.string.device_settings, expanded = edits != null, content = device)
             val maintenance = LinearLayout(this@PlayerActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                panels.button(this, R.string.cert_title) { showCertificateCheck(configuredPlayback()?.url.orEmpty()) }
                 panels.button(this, R.string.kiosk_title, action = ::showKioskCheck)
-                panels.button(this, R.string.open_demo, action = ::startDemo)
                 panels.button(this, R.string.save_pin, action = ::changePin)
                 if (kiosk.ownsDevice) panels.button(this, R.string.restart_device, action = ::confirmDeviceRestart)
                 panels.button(this, R.string.exit_playback, action = ::confirmExit)

@@ -12,6 +12,9 @@ class CursorRequest(BaseRequestHandler):
             command = self.request.recv(1)
             if command in (b"0", b"1"):
                 self.server.set_visible(command == b"1")
+            elif command == b"!":
+                if not self.server.visible:
+                    self.server.refresh()
             elif command != b"?":
                 return
             self.request.sendall(b"1" if self.server.visible else b"0")
@@ -21,9 +24,10 @@ class CursorRequest(BaseRequestHandler):
 
 
 class CursorServer(UnixStreamServer):
-    def __init__(self, path, marker, apply):
+    def __init__(self, path, marker, apply, refresh=lambda: None):
         self.marker = marker
         self.apply = apply
+        self.refresh = refresh
         self.visible = True  # A new X client has no outstanding hide request.
         path.unlink(missing_ok=True)
         super().__init__(str(path), CursorRequest)
@@ -58,9 +62,23 @@ def main():
         change(display, root)
         x11.XSync(display, False)
 
+    def refresh():
+        # Nested Weston can keep the old sprite until the first pointer motion.
+        # Refresh once, without clicking or moving a pressed/dragged pointer.
+        root_id, child = c.c_ulong(), c.c_ulong()
+        x, y, wx, wy, mask = c.c_int(), c.c_int(), c.c_int(), c.c_int(), c.c_uint()
+        if not x11.XQueryPointer(display, root, *map(c.byref, (root_id,child,x,y,wx,wy,mask))):
+            return
+        if mask.value & 0x1f00:
+            return
+        step = -1 if x.value else 1
+        for dx in (step, -step):
+            x11.XWarpPointer(display, 0, 0, 0, 0, 0, 0, dx, 0)
+        x11.XSync(display, False)
+
     path = Path(os.environ["RUNTIME_DIRECTORY"]) / "cursor.sock"
     marker = Path.home() / ".config/fluxo-r1/cursor-visible"
-    with CursorServer(path, marker, apply) as server:
+    with CursorServer(path, marker, apply, refresh) as server:
         while True:
             server.handle_request()  # Block until the next request, no polling.
 

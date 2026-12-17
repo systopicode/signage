@@ -211,7 +211,7 @@ internal class PlayerWeb(
                 }
             }
             when {
-                !adminSession && path !in setOf("/play", "/reload") -> "Sign in with the admin password."
+                !adminSession && path !in setOf("/play", "/reload", "/demo", "/certificate", "/playback-scroll") -> "Sign in with the admin password."
                 fields["_submission"] !in formTokens -> "This form was already submitted or has expired."
                 actionInProgress -> "The Player is applying another change. Try again."
                 else -> {
@@ -459,7 +459,7 @@ internal class PlayerWeb(
               $token
               <label>${if (current == null) "Setup code" else "Device PIN"}<input name="code" type="password"
               $loginInput required autofocus></label>
-              ${if (current != null) """<label>Admin password (optional for status)<input name="admin" type="password" maxlength="96" autocomplete="current-password"></label>""" else ""}
+              ${if (current != null) """<label>Admin password (optional for playback)<input name="admin" type="password" maxlength="96" autocomplete="current-password"></label>""" else ""}
               <button class="primary">Sign in</button>
             </form>
         """ else """
@@ -470,7 +470,7 @@ internal class PlayerWeb(
               <form method="post" action="./logout">$token<button>Sign out</button></form>
             </div>
             $feedback
-            ${if (admin) certificateForm(token) else ""}
+            ${if (current == null && admin) certificateForm(token) else ""}
             ${if (admin && current != null && managedAvailable && settings.startAddress == null) """
                 <section><h2>Connect player</h2>
                 <form method="post" action="./enroll">$token<button class="primary">Show code on PLAYER</button></form>
@@ -491,8 +491,15 @@ internal class PlayerWeb(
               $token
               <button class="primary">Start playback</button>
               <button formaction="./reload">Reload page</button>
+              <button formaction="./demo">Start demo</button>
             </form>
+            ${if (admin) "" else """
+            <form method="post" action="./playback-scroll">$token
+              <input type="hidden" name="scroll" value="${if (settings.pageScrolling) "0" else "1"}">
+              <button>${if (settings.pageScrolling) "Disable page scrolling" else "Allow page scrolling"}</button>
+            </form>"""}
             </section>
+            ${if (certificate.available) certificateForm(token) else ""}
             ${if (!admin) "<p>Sign out and enter the PIN and admin password for maintenance.</p>" else """
             <details id="device-settings"><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
             ${displaySettings(display(), token)}
@@ -505,9 +512,7 @@ internal class PlayerWeb(
               <p id="screenshot-status" role="status" hidden></p>
               <img id="screenshot-image" alt="Current Player output" hidden>
             </section>
-            <details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
-              <form method="post" action="./demo">$token<button class="primary">Show test pattern</button></form>
-            </div></details>"""}"""}
+"""}"""}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">

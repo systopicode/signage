@@ -35,6 +35,30 @@ class Browser:
         offline = json.dumps((HERE/"offline.html").as_uri())
         self.call("Page.addScriptToEvaluateOnNewDocument", worldName="fluxo-kiosk",
                   source=(HERE/"service.js").read_text().replace("__OFFLINE_URL__", offline))
+        # Weston draws its own pointer inside X11. Hide both layers.
+        self.cursor_script = None
+        self.set_cursor((Path.home()/".config/fluxo-r1/cursor-visible").is_file())
+
+    def set_cursor(self, visible):
+        if (self.cursor_script is None) == visible:
+            return
+        if visible:
+            self.call("Page.removeScriptToEvaluateOnNewDocument", identifier=self.cursor_script)
+            self.cursor_script = None
+            # Run once in all live frames, including a local configuration page.
+            once = self.call("Page.addScriptToEvaluateOnNewDocument", worldName="fluxo-kiosk",
+                             runImmediately=True, source="""
+                document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== globalThis.fluxoCursor);
+                delete globalThis.fluxoCursor;
+            """)
+            self.call("Page.removeScriptToEvaluateOnNewDocument", identifier=once["identifier"])
+        else:
+            self.cursor_script = self.call("Page.addScriptToEvaluateOnNewDocument", worldName="fluxo-kiosk",
+                                            runImmediately=True, source="""
+                globalThis.fluxoCursor = new CSSStyleSheet();
+                fluxoCursor.replaceSync('*, *::before, *::after { cursor: none !important; }');
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, fluxoCursor];
+            """)["identifier"]
 
     def receive(self):
         data = os.read(self.reader, 65536)

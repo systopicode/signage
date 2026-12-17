@@ -46,8 +46,14 @@ class Certificates(unittest.TestCase):
                 session = json.loads(data)["session"]
                 self.assertNotEqual(token, session)
                 self.assertNotIn("url",json.loads(data))
-                for path in ("/save","/output","/cursor","/certificate","/screenshot","/demo","/enroll"):
+                for path in ("/save","/output","/screenshot","/enroll","/keep","/restore"):
                     self.assertEqual(request(path, session)[0],403)
+                with patch.object(cert, "cursor", return_value=False) as pointer:
+                    self.assertEqual(request("/cursor",session,b"0"),(200,b"false"))
+                    pointer.assert_called_once_with(b"0")
+                self.assertEqual(request("/demo",session)[0],503)  # No playback in this fixture.
+                self.assertEqual(request("/certificate",session)[0],409)
+                install.assert_not_called()
                 password=b"only-test-fixture-123"
                 self.assertEqual(request("/unlock",session,password)[0],403)
                 server.web_record=cert.web_record(password)
@@ -73,9 +79,9 @@ class Certificates(unittest.TestCase):
                 self.assertEqual(request("/certificate", session)[0], 409)
                 install.assert_not_called()
                 with patch.object(cert, "SITE", Path(__file__)):
-                    self.assertEqual(request("/certificate", session, b"fixture")[0], 200)
                     server.admin_until = 0
-                    self.assertEqual(request("/certificate", session)[0], 403)
+                    self.assertEqual(request("/save", session)[0], 403)
+                    self.assertEqual(request("/certificate", session, b"fixture")[0], 200)
                     self.assertEqual(request("/logout", session)[0], 200)
                     self.assertEqual(request("/status", session)[0], 403)
                 install.assert_called_once_with(b"fixture")
@@ -88,8 +94,9 @@ class Certificates(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir="/tmp") as tmp, patch.object(cert, "CURSOR_SOCKET", Path(tmp)/"s"):
             marker = Path(tmp)/"settings"/"visible"
             calls = []
-            for actions in ((b"?", b"1", b"1"), (b"?", b"0", b"0"), (b"?",)):
-                with controller(cert.CURSOR_SOCKET, marker, calls.append) as service:
+            refreshed = []
+            for actions in ((b"?", b"!", b"1", b"1"), (b"?", b"!", b"0", b"0"), (b"?",)):
+                with controller(cert.CURSOR_SOCKET, marker, calls.append, lambda: refreshed.append(True)) as service:
                     thread = threading.Thread(target=service.serve_forever, args=(.01,), daemon=True)
                     thread.start()
                     try:
@@ -99,6 +106,7 @@ class Certificates(unittest.TestCase):
                         service.shutdown()
                         thread.join()
             self.assertEqual(calls, [False, True, False, False])
+            self.assertEqual(refreshed, [True])
 
     def test_button(self):
         for sequence, expected in [

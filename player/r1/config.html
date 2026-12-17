@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PLAYER · fluxo Config</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmY2I2MGMiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+IDxwYXRoIHN0cm9rZT0ibm9uZSIgZD0iTTAgMGgyNHYyNEgweiIgZmlsbD0ibm9uZSIgLz4gPHBhdGggZD0iTTMgNWExIDEgMCAwIDEgMSAtMWgxNmExIDEgMCAwIDEgMSAxdjEwYTEgMSAwIDAgMSAtMSAxaC0xNmExIDEgMCAwIDEgLTEgLTF2LTEwIiAvPiA8cGF0aCBkPSJNNyAyMGgxMCIgLz4gPHBhdGggZD0iTTkgMTZ2NCIgLz4gPHBhdGggZD0iTTE1IDE2djQiIC8+IDwvc3ZnPg=="><link rel="stylesheet" href="/player-ui.css"><link rel="stylesheet" href="/config.css">
-<script defer src="/config.js"></script></head><body>
+<script defer src="/config.js"></script><script defer src="/keyboard.js"></script></head><body>
 <header aria-label="fluxo PLAYER"><img src="/fluxo-logo.svg" width="180" height="54" alt="fluxo"></header>
 <main>
 <form id="login">
@@ -27,10 +27,21 @@
 <div><dt>Storage</dt><dd id="storage"></dd></div>
 </dl>
 <div class="actions"><button class="primary" data-action="play">Start playback</button>
-<button data-action="reload">Reload page</button></div><p role="status" hidden></p>
+<button data-action="reload">Reload page</button>
+<button data-action="demo">Start demo</button></div><p role="status" hidden></p>
 </section>
+<label class="check"><input id="cursor" type="checkbox" disabled>Show mouse pointer</label>
+<label class="check"><input type="checkbox" id="scroll">Allow page scrolling</label>
+<p id="feedback" aria-live="polite"></p>
+<details id="certificate"><summary>Server certificate</summary><div class="detail-body">
+<p id="missing">Confirm the SERVER in step 5 of the setup assistant to enable certificate import.</p>
+<form id="upload" hidden><p><strong id="host"></strong> · <span id="state"></span></p>
+<code class="certificate-hash" id="digest"></code>
+<label><span id="filename"></span><input type="file" accept=".crt,.pem,.cer" required></label>
+<button class="primary">Verify and import</button><p role="status" hidden></p></form>
+</div></details>
 <section id="admin-access"><h2>Maintenance</h2>
-<form id="unlock"><label>Web admin password<input id="admin-password" type="password" maxlength="96" required autocomplete="current-password"></label>
+<form id="unlock"><label>Web admin password<input id="admin-password" type="password" minlength="16" maxlength="96" required autocomplete="current-password"></label>
 <button class="primary">Unlock for 10 minutes</button><p role="status" hidden></p></form></section>
 <div id="restricted" hidden>
 <section id="pair-player" hidden><h2>Connect player</h2>
@@ -40,12 +51,9 @@
 <form id="save"><label>Device ID<input id="player" readonly></label>
 <label>Device name (optional)<input id="label" maxlength="80"></label>
 <label>Start URL<input type="url" id="url" required maxlength="2048" placeholder="https://"></label>
-<label class="check"><input type="checkbox" id="scroll">Allow page scrolling</label>
 <label>New device PIN (optional)<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password"></label>
 <button class="primary">Save</button><p role="status" hidden></p></form></div></details>
 <details id="display"><summary>Display</summary><div class="detail-body">
-<label class="check"><input id="cursor" type="checkbox" disabled>Show mouse pointer</label>
-<p id="feedback" aria-live="polite"></p>
 <p class="display-signal"><strong>Display signal</strong><span id="signal" class="status-badge"></span></p>
 <form id="output" hidden><div class="monitor-size">
 <label>Resolution<select id="resolution"></select></label><label>Refresh rate<select id="rate"></select></label></div>
@@ -65,14 +73,6 @@
 </div></details>
 <section id="screenshot"><h2>Screenshot</h2><button class="primary" id="take">Take screenshot</button>
 <p role="status" hidden></p><img id="screenshot-image" alt="Current Player output" hidden></section>
-<details id="maintenance"><summary>Maintenance</summary><div class="detail-body">
-<button class="primary" data-action="demo">Show test pattern</button><p role="status" hidden></p>
-<section><h2>Server certificate</h2>
-<p id="missing">Confirm the SERVER in step 5 of the setup assistant to enable certificate import.</p>
-<form id="upload" hidden><p><strong id="host"></strong> · <span id="state"></span></p>
-<code class="certificate-hash" id="digest"></code>
-<label><span id="filename"></span><input type="file" accept=".crt,.pem,.cer" required></label>
-<button class="primary">Verify and import</button><p role="status" hidden></p></form></section>
-</div></details></div></div>
+</div></div>
 <p id="notice" role="status" hidden></p>
 </main><footer>© 2026 systopic GmbH · fluxo.systems · __VERSION__</footer></body></html>

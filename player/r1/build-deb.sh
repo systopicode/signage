@@ -12,7 +12,7 @@ mkdir -p "$root/DEBIAN" "$root/usr/lib/systemd/system" "$root/$base"
 chmod 755 "$root"
 cp "$src/debian/control" "$root/DEBIAN/"
 cp "$src/debian/fluxo-r1.service" "$root/usr/lib/systemd/system/"
-for file in welcome.html pairing.html offline.html config.html config.css config.js controller.py site_link.py pair-cms.sh browser.py portrait.py service.js display.py certificate.py fluxo.png start-url picom.conf player.sh hide-cursor.py kiosk/manifest.json kiosk/motion.css kiosk/preload.js \
+for file in welcome.html pairing.html offline.html config.html config.css config.js keyboard.js controller.py site_link.py pair-cms.sh browser.py portrait.py service.js display.py certificate.py fluxo.png start-url picom.conf player.sh hide-cursor.py kiosk/manifest.json kiosk/motion.css kiosk/preload.js \
     policies/managed/fluxo.json probe/manifest.json probe/monitor.py probe/raf.js; do
     mkdir -p "$root/$base/$(dirname "$file")"
     cp "$src/$file" "$root/$base/$file"
@@ -34,7 +34,10 @@ css = (root/'player-ui.css').read_text().split(':root',1)[0].replace('./inter.wo
 # Carry the same offline artwork into older published Fluxo loaders.
 service = root/'service.js'
 theme = Path(sys.argv[3]).read_text().replace('__SCREEN_CSS__', json.dumps(css.replace('Fluxo Inter', 'Fluxo Screen')))
-service.write_text(theme + service.read_text())
+touch = (Path(sys.argv[3]).parent / 'kiosk-touch.js').read_text()
+# Keep the local PIN and configuration forms editable.
+service.write_text("if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1') {\n"
+                   + touch + "\n}\n" + theme + service.read_text())
 for name in ('offline.html', 'welcome.html'):
     path = root/name
     path.write_text(path.read_text().replace('player-ui.css', 'local-ui.css'))

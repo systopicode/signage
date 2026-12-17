@@ -269,6 +269,11 @@ class Player:
             raise ValueError("Screenshots and changes are disabled during pairing.")
         if path == "/status":
             return self.status()
+        if path == "/scroll":
+            if body not in (b"0", b"1"):
+                raise ValueError("Invalid scroll setting.")
+            self.write(scroll=body == b"1")
+            return self.settings["scroll"]
         if path == "/save":
             fields = json.loads(body)
             if not isinstance(fields,dict):
@@ -342,8 +347,15 @@ class Player:
             control.bind(str(path))
             control.listen(1)
             sessions = {}
+            refresh = time.monotonic() + 1 if display.offset else None
             while True:
                 now = time.monotonic()
+                if refresh is not None and now >= refresh:
+                    refresh = None
+                    try:
+                        config.cursor(b"!")
+                    except OSError:
+                        print("Pointer refresh unavailable.", flush=True)
                 if self.trial.previous and now >= self.trial.until:
                     self.revert()
                 for server, bridge in list(sessions.items()):
@@ -374,6 +386,8 @@ class Player:
                 if self.link:
                     watchers.append(self.link.reader)
                 deadlines = [s.deadline for s in sessions]
+                if refresh is not None:
+                    deadlines.append(refresh)
                 if self.pairing:
                     deadlines.append(now+0.5)
                 elif not self.link and config.SITE.is_file():

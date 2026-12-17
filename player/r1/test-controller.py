@@ -282,6 +282,11 @@ HDMI-2 disconnected
             self.assertEqual(restarted.record, player.record)
             self.assertNotEqual(restarted.record,"seed")
             browser.show.assert_called_with("https://example.org/3",False)
+            with self.assertRaises(ValueError):
+                restarted.action(self,"/scroll",b'{"url":"https://example.org/4"}')
+            self.assertTrue(restarted.action(self,"/scroll",b"1"))
+            self.assertEqual(restarted.settings,{**player.settings, "scroll":True})
+            self.assertEqual(controller.Player(browser,"seed").settings,restarted.settings)
 
 
 if __name__ == "__main__":
