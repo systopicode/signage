@@ -4,7 +4,6 @@
 use Systopic\Signage\Gui\Activity as ActivityView;
 use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Gui\Field;
-use Systopic\Signage\Gui\ServerState;
 use Systopic\Signage\Hub\DeviceMetrics;
 use Systopic\Signage\Hub\Maintenance;
 use Systopic\Signage\Hub\Intake;
@@ -20,12 +19,9 @@ $servers = array_map(static fn($s): string => (string) $s->name, $this->serversB
 $pages = $this->pages;
 $node = $player->relationId('node');
 $active = $server?->activeVersion;
-$state = $server !== null ? new ServerState($server) : null;
-$serverVersion = $state?->plays() ?? '—';
 $seen = $player->reported;
 $published = $active !== null ? ($this->publishedPlayers($server, $active)[(string) $player->key] ?? null) : null;
 $publishedNode = $published['node'] ?? null;
-$reportedPage = $this->reportedPage($player, $published);
 [$playbackClass, $playbackLabel] = Signage::playbackStatus($player, isset($publishedNode) ? (int) $publishedNode : null);
 // The DEB serves PLAYER Config only in a local or SSH-forwarded session.
 $screenshot = ($seen['softwarePackage'] ?? null) === 'DEB' ? null : ScreenshotRoutes::forPlayer($player);
@@ -93,10 +89,11 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <main class="fieldGrid is-stack">
         <p class="cmsHint" role="status"><?= Signage::playbackIcon($playbackClass) ?><strong><?= $e($playbackLabel) ?></strong></p>
         <?= Field::connection($statusClass, $status) ?>
-        <div class="field"><span>Active on SERVER</span><div><?= $serverVersion !== '—' ? $e($serverVersion) : 'Nothing published yet' ?></div></div>
-        <div class="field"><span><?= $playbackClass === 'playing' ? 'On screen' : 'Last reported on screen' ?></span>
-            <div><?= $e($reportedPage ?? 'No playback reported') ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
-        </div>
+        <?php if ($server === null && ($reportedPage = $this->reportedPage($player, null)) !== null) { ?>
+            <div class="field"><span>Last reported on screen</span>
+                <div><?= $e($reportedPage) ?><?= !empty($seen['version']) ? ' · v' . (int) $seen['version'] : '' ?></div>
+            </div>
+        <?php } ?>
         <?= Field::deviceMetrics($seen, $statusClass === 'is-online', DeviceMetrics::deviceId($server?->reported ?? [], (string) $player->key)) ?>
         <?php if ($player->lastSeen !== null) { ?>
             <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>

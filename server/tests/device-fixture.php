@@ -53,6 +53,9 @@ $update = static function($grant) use($server,$report) {
 };
 $update(null);
 $views=['locked'=>$panel->render('player'),'server'=>$panel->render('server')];
+$player->server = null;
+$views['standalone'] = $panel->render('player');
+$player->server = $server;
 $server->report = new Text(json_encode(['error'=>'Transfer interrupted'] + $report));
 $views['deliveryError'] = $panel->render('server');
 $server->report = new Text(json_encode(['screenshotRoutes'=>null] + $report));

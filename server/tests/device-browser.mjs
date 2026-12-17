@@ -77,6 +77,9 @@ try {
             assert.equal(await statusValue('Active content version'),'v10');
             assert.equal(await statusValue('CMS delivery'),'Version confirmed');
             assert.equal(await statusValue('PLAYERS online'),'1 of 1');
+        }else{
+            assert((await root.locator('cms-live-status').innerText()).includes('Playing v10'));
+            assert(!/Active on SERVER|On screen|Last reported on screen/.test(await summary.innerText()));
         }
         const metrics=readings.locator('.signageReading');
         assert.equal(await metrics.count(),4);
@@ -111,6 +114,11 @@ try {
         }
         assert(await widget.evaluate(el=>el.scrollWidth<=el.clientWidth));
     }
+    await render('standalone');
+    assert.equal(await root.locator('cms-live-status').count(),0);
+    assert.equal(await statusValue('Last reported on screen'),'Insel 03');
+    assert.equal(await summary.getByText('Active on SERVER').count(),0);
+    await summary.screenshot({path:out+'/standalone'+width+'.png'});
     await render('healthyPlayer');
     const healthy=root.locator('.signageMetrics');
     assert.equal(await healthy.locator('.signageReading.is-success').count(),4);
