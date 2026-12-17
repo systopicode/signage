@@ -18,8 +18,6 @@ $server = $player->server;
 $servers = array_map(static fn($s): string => (string) $s->name, $this->serversById());
 $pages = $this->pages;
 $node = $player->relationId('node');
-$options = Field::pageOptions($pages->pages, null, $server !== null ? 'Choose a page' : '— none —');
-$editUrl = $node !== null ? \http::$root . 'admin/pages/?id=' . (int) $node : null;
 $active = $server?->activeVersion;
 $state = $server !== null ? new ServerState($server) : null;
 $serverVersion = $state?->plays() ?? '—';
@@ -62,33 +60,15 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 <section class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>">
     <header><h2>Publish</h2></header>
     <main>
-        <?php if ($server !== null && $node === null) { ?>
-            <p class="tagsHint">Choose the page for this screen.</p>
-        <?php } ?>
-        <form class="fieldGrid is-stack" action="publishAssignment" method="put" data-confirm="<?= $e('Publish all assigned pages for all players on ' . $server?->name . '?') ?>"
-            onsubmit="if (!confirm(this.dataset.confirm)) { event.stopImmediatePropagation(); return false; }">
-            <?php if ($server === null) { ?>
-                <?= Field::select('Page to display', 'node', $node ?? '', $options) ?>
-            <?php } else { ?>
-                <label class="field">
-                    <span>Page to display</span>
-                    <input type="search" name="search" value="<?= $e($pages->label($node)) ?>" autocomplete="off"
-                        placeholder="Search pages by title" data-on_input="<?= $e($this->href . 'searchAssignmentPages') ?>" data-feedback="none"
-                        data-kind="player" data-object_id="<?= (int) $player->id ?>"
-                        aria-controls="assignment-pages-<?= (int) $player->id ?>" aria-autocomplete="list"
-                        oninput="this.form.elements.value.value='';document.getElementById(this.getAttribute('aria-controls')).replaceChildren()"
-                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.form.querySelector('[data-node]')?.focus()}" required>
-                </label>
-                <input type="hidden" name="value" value="<?= (int) $node ?>">
-                <div class="cmsChoices" id="assignment-pages-<?= (int) $player->id ?>" aria-live="polite"></div>
-                <p class="tagsHint">Only this assignment changes. All assigned pages on <?= $e($server->name) ?> publish together.</p>
-                <div class="cmsBoxActions is-start">
-                    <button class="button submit" type="submit"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
-                    <?php if ($editUrl !== null) { ?><a class="button ajax" href="<?= $e($editUrl) ?>"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i><span>Edit page</span></a><?php } ?>
-                </div>
-            <?php } ?>
-        </form>
-        <?php if ($server !== null) { ?>
+        <?php if ($server === null) { ?>
+            <form class="fieldGrid is-stack" action="publishAssignment" method="put">
+                <?= Field::select('Page to display', 'node', $node ?? '', Field::pageOptions($pages->pages, null, '— none —')) ?>
+            </form>
+        <?php } else { ?>
+            <?php
+            $searchUrl = $this->href . 'searchAssignmentPages';
+            include __DIR__ . '/assignment.tpl.php';
+            ?>
             <?= Field::livePublication('player-'.(int)$player->id, $this->publicationStatus($server, $player)) ?>
         <?php } ?>
     </main>

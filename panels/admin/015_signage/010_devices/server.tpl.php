@@ -207,8 +207,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <section class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>">
     <header>
         <h2>Publish</h2>
-        <button type="button" data-cms-action class="button submit" data-on_click="userConfirm" data-action="publish"
-            data-confirm="Publish all assigned pages for all players on <?= $e($server->name) ?>?"><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
+        <button type="button" data-cms-action class="button submit" <?= \Systopic\Signage\Gui\Publication::buttonAction($server, 'publish') ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Publish all on this server</span></button>
     </header>
     <main class="fieldGrid is-stack">
         <p class="tagsHint"><?= \Systopic\Signage\Gui\Publication::NOTICE ?></p>

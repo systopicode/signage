@@ -112,7 +112,23 @@ $queued = array_replace($busy, ['tone'=>'queued','label'=>'v9 queued','note'=>'A
 $updating = Field::progress($done,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
     ['desktop','PLAYER · Insel 02','Player is updating','fluxo-1002','busy'],true,1);
 if (isset($argv[2])) {
-    $states = ['updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
+    class http { public static string $root = '/test/', $siteRoot = '/preview/'; }
+    $server->name = 'fluxo-1001';
+    $player->name = 'Insel 02';
+    $node = 3;
+    $pages->pages[3]['label'] = 'Insel 02';
+    $pages->pages[2]['label'] = 'Nord & "Süd"';
+    $pages->pages[2]['modified'] = '2026-12-10 13:15:12';
+    $searchUrl = '/test/searchAssignmentPages';
+    $e = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
+    ob_start();
+    include __DIR__.'/../../panels/admin/015_signage/010_devices/assignment.tpl.php';
+    $assignment = ob_get_clean();
+    checkPublication(!str_contains($assignment, 'confirm('), 'passkey is the only confirmation');
+    foreach (['publish', 'sidebar/publishSignage'] as $action) {
+        checkPublication(\Systopic\Signage\Gui\Publication::buttonAction($server, $action) === 'data-on_click="'.$action.'"', 'direct publish');
+    }
+    $states = ['assignment'=>$assignment, 'choice'=>Field::pageChoice($pages->pages[2], '/nord/'), 'updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
     foreach (compact('missing','wrong','expired','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
     file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
 }

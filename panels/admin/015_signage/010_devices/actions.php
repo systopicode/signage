@@ -144,18 +144,14 @@ switch ($this->action) {
         }
         $term = mb_substr(trim((string) \http::values('search', '')), 0, 100);
         $html = '';
-        $e = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES);
         $matches = \Systopic\Cms\Queries\PageSearch\PageSearch::byLabel($this->scope, $term, \Systopic\Cms\Tables\Pages\Languages::default());
         foreach (array_slice($matches, 0, 12) as $row) {
             $id = (int) $row->relationId('node');
             if (!isset($this->pages->pages[$id])) {
                 continue;
             }
-            $label = $e($this->pages->label($id));
-            $path = $e(\Systopic\Signage\Queries\PageChoice\PageChoice::link($this->scope, $id));
-            $html .= '<button type="button" class="cmsChoice" data-node="' . $id . '" data-page-label="' . $label . '"'
-                . ' onclick="this.form.elements.value.value=this.dataset.node;this.form.elements.search.value=this.dataset.pageLabel;this.form.elements.search.focus();this.parentElement.replaceChildren()">'
-                . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>' . $label . '</b><small>' . $path . '</small></span></button>';
+            $html .= \Systopic\Signage\Gui\Field::pageChoice($this->pages->pages[$id],
+                \Systopic\Signage\Queries\PageChoice\PageChoice::link($this->scope, $id));
         }
         if ($html === '' && $term !== '') {
             $html = '<p class="tagsHint">No pages match.</p>';

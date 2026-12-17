@@ -94,6 +94,31 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     margin-inline-start: 1.25rem;
     border: 0;
 }
+.cms .signageAssignment{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1.5rem;
+    overflow-wrap: anywhere;
+}
+.cms .signageAssignment > div{
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .75rem;
+    min-width: 0;
+}
+.cms .signageAssignment :is(.field, .cmsChoices, [data-selection]){ width: 100%; }
+.cms .signageAssignment :is(.cmsChoices, [data-selection]):empty{ display: none; }
+.cms .signageAssignment .tagsHint{ margin: 0; }
+.cms .signageAssignment [data-selection]{
+    display: flex;
+    align-items: center;
+    gap: .6rem 1rem;
+    flex-wrap: wrap;
+    margin-block-start: auto;
+}
+.cms .signageAssignment .cmsBoxActions{ margin: 0; }
+.cms .signageAssignment .submit{ margin-block-start: auto; }
 .cms .signage cms-live-status{
     display: grid;
     grid-column: 1 / -1;

@@ -43,11 +43,34 @@ final class Field
                 .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Retry saved v'.$number.'</span></button></div>';
         } elseif ($state['status'] === 'pending' && $mayOperate && $state['online']) {
             $url = \Systopic\System\Auth\Approval::reviewUrl();
-            $html .= '<p class="tagsHint">Confirm the SERVER and version with your passkey within two minutes. '
+            $html .= '<p class="tagsHint" data-awaiting-approval>Confirm the SERVER and version with your passkey within two minutes. '
                 .($url ? '<a href="'.self::e($url).'" target="_blank" rel="noopener noreferrer">Open approvals</a>'
                        : 'Review requests under Profile → Sign-in &amp; Security.').'</p>';
         }
         return $html;
+    }
+
+    public static function selectedPage(array $page): string
+    {
+        $node = (int) $page['node'];
+        $preview = \http::$siteRoot . '?id=' . $node . '&lang=' . rawurlencode(\Systopic\Cms\Tables\Pages\Languages::default()) . '&preview';
+        $edit = \http::$root . 'admin/pages/?id=' . $node;
+        $saved = Activity::reported($page['modified']);
+        return '<input type="hidden" name="value" value="'.$node.'">'
+            .'<small class="tagsHint">Last saved · '.self::e($saved).'</small>'
+            .'<div class="cmsBoxActions is-start">'
+            .'<a class="button" target="_blank" rel="noopener" href="'.self::e($preview).'"><i class="cmsIcon cmsIcon-eye" aria-hidden="true"></i><span>Preview</span></a>'
+            .'<a class="button ajax" href="'.self::e($edit).'"><i class="cmsIcon cmsIcon-pen" aria-hidden="true"></i><span>Edit page</span></a></div>';
+    }
+
+    public static function pageChoice(array $page, ?string $path): string
+    {
+        $label = self::e($page['label']);
+        return '<button type="button" class="cmsChoice" data-node="'.(int)$page['node'].'" data-page-label="'.$label.'"'
+            . ' onclick="const f=this.form;f.querySelector(&quot;[data-selection]&quot;).replaceChildren(this.nextElementSibling.content.cloneNode(true));'
+            . 'f.querySelector(&quot;[type=submit]&quot;).disabled=false;f.elements.search.value=this.dataset.pageLabel;f.elements.search.focus();this.parentElement.replaceChildren()">'
+            . '<i class="cmsIcon cmsIcon-file" aria-hidden="true"></i><span><b>'.$label.'</b><small>'.self::e($path).'</small></span></button>'
+            . '<template>'.self::selectedPage($page).'</template>';
     }
 
     public static function livePublication(string $id, string $progress): string

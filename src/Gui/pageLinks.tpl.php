@@ -25,9 +25,8 @@ use Systopic\Signage\Gui\ServerState;
             <?php } ?>
             <?php if ($admin && $editable) { ?>
                 <p class="pageScreenNotice"><?= Publication::NOTICE ?></p>
-                <button type="button" class="sideAction" data-cms-action data-on_click="userConfirm" data-action="sidebar/publishSignage"
-                    data-server_id="<?= (int) $serverId ?>" data-node_id="<?= $node ?>"
-                    data-confirm="<?= $e('Publish all assigned pages for all players on ' . $server->name . '?') ?>">
+                <button type="button" class="sideAction" data-cms-action <?= Publication::buttonAction($server, 'sidebar/publishSignage') ?>
+                    data-server_id="<?= (int) $serverId ?>" data-node_id="<?= $node ?>">
                     <i class="cmsIcon cmsIcon-paper-plane"></i>Publish all on this server
                 </button>
             <?php } ?>

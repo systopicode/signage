@@ -35,12 +35,8 @@ try {
         if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
-         <body class="cms"><section class="signage"><section class="widget"><header><h2>Publish</h2></header><main>
-         <form class="fieldGrid is-stack">
-         <label class="field"><span>Page to display</span><input value="Insel 02"></label>
-         <p class="tagsHint">Only this assignment changes. All assigned pages on fluxo-1001 publish together.</p>
-         <div class="cmsBoxActions is-start"><button class="button submit"><i class="cmsIcon cmsIcon-paper-plane"></i>Publish all on this server</button>
-         <a class="button"><i class="cmsIcon cmsIcon-pen"></i>Edit page</a></div></form>
+         <body class="cms"><section class="signage"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
+         ${states.assignment}
          ${states.widget}</main></section></section></body>`});
         if(path.includes('/icons/tabler/')&&/^[\w-]+\.svg$/.test(path.split('/').pop()))
             return r.fulfill({path:'../system/public/icons/tabler/'+path.split('/').pop()});
@@ -70,12 +66,64 @@ try {
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await p.screenshot({path:out+'/cert'+width+'.png'});
     await p.goto('https://fixture.invalid/cms/');
-    await p.evaluate(()=>window.$=()=>({keydown(){}}));
+    const calls=[];
+    await p.route('https://fixture.invalid/cms/publicationStatus',r=>{
+        calls.push(r.request().postDataJSON());
+        return r.fulfill({contentType:'application/json',body:'[]'});
+    });
+    await p.evaluate(()=>{
+        window.$=()=>({keydown(){}});
+        window.sys={core:{},http:{path2pathStr:()=>'',diffUrl:url=>url},singletons:{relay:{__data:{enabled:true}}}};
+        window.obj={extend:Object.assign,getQueryString:()=>''};
+        window.l=()=>{};
+        const interval=window.setInterval;
+        window.setInterval=(callback,delay,...args)=>{
+            if(delay===10000){window.tick=callback;return 0}
+            return interval(callback,delay,...args);
+        };
+        window.ticks=window.busy=0;
+        document.querySelector('cms-live-status > button').onclick=()=>window.ticks++;
+        document.querySelector('form').addEventListener('submit',e=>{
+            e.preventDefault();window.chosen=new FormData(e.target).get('value');
+        });
+        window.confirm=()=>{throw Error('Redundant confirmation')};
+    });
+    await p.addScriptTag({path:'../system/public/js/core/server/server.js'});
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
-    await p.evaluate(()=>{window.ticks=0;document.querySelector('cms-live-status > button').onclick=()=>window.ticks++});
-    if(width===1366)await p.waitForFunction(()=>window.ticks===1,null,{timeout:13000});
+    await p.evaluate(()=>{sys.core.server.showBusy=()=>window.busy++;window.tick()});
+    const preview=p.getByRole('link',{name:'Preview'}),publish=p.getByRole('button',{name:'Publish all on this server'});
+    assert.match(await preview.getAttribute('href'),/id=3&lang=de&preview/);
+    await p.context().route('https://fixture.invalid/preview/**',r=>r.fulfill({contentType:'text/html',body:'Preview fixture'}));
+    const [tab]=await Promise.all([p.waitForEvent('popup'),preview.click()]);
+    await tab.waitForLoadState();assert.match(tab.url(),/preview.*id=3/);await tab.close();
+    const search=p.locator('input[name=search]');
+    await search.fill('Nord');
+    assert(await publish.isDisabled());assert.equal(await preview.count(),0);
+    await p.locator('.cmsChoices').evaluate((el,html)=>el.innerHTML=html,states.choice);
+    if(width<1000)await p.locator('.cmsChoice').tap();
+    else {await search.press('Enter');await p.keyboard.press('Enter')}
+    assert.equal(await search.inputValue(),'Nord & "Süd"');
+    assert.match(await preview.getAttribute('href'),/id=2&lang=de&preview/);
+    assert.match(await p.getByText('Edit page').locator('..').getAttribute('href'),/pages.*id=2/);
+    assert.match(await p.locator('[data-selection]').innerText(),/10.12.2026/);
+    await publish.click();
+    assert.equal(await p.evaluate(()=>window.chosen),'2');
+    assert.equal(calls.length,0);
+    assert.equal(await p.evaluate(()=>window.ticks),0);
     await p.getByRole('button',{name:'Refresh status'}).click();
-    assert(await p.evaluate(()=>window.ticks>0));
+    assert.equal(await p.evaluate(()=>window.ticks),1);
+    for(const enabled of [false,true]){
+        await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,enabled?states.pending:states.expired);
+        await p.evaluate(enabled=>{sys.singletons.relay.__data.enabled=enabled;window.tick()},enabled);
+        await p.waitForFunction(()=>sys.core.server.inFlight===0);
+        assert.equal(calls.length,enabled?2:1);
+        assert.equal(calls.at(-1).dataset.object_id,'1');
+        assert.equal(await p.evaluate(()=>window.busy),0);
+        assert.equal(await search.inputValue(),'Nord & "Süd"');
+    }
+    await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states.expired);
+    await p.reload();
+    await p.evaluate(()=>window.scrollTo(0,0));
     const retry = p.getByRole('button',{name:'Retry saved v9'});
     assert.deepEqual(await retry.evaluate(el=>[el.dataset.on_click,el.dataset.number,el.dataset.server_id]),['retryPublication','9','1']);
     for(const state of ['expired','pending','busy','updating','queued','done','missing']){

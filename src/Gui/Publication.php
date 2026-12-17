@@ -19,6 +19,16 @@ final class Publication
 {
     public const NOTICE = 'Publishing includes all assigned pages for all players on this server.';
 
+    /** The passkey review already confirms the target and version. */
+    public static function buttonAction(Server $server, string $action): string
+    {
+        if (\Systopic\Signage\Hub\PublicationApproval::required($server)) {
+            return 'data-on_click="' . htmlspecialchars($action, ENT_QUOTES) . '"';
+        }
+        return 'data-on_click="userConfirm" data-action="' . htmlspecialchars($action, ENT_QUOTES)
+            . '" data-confirm="Publish all assigned pages for all players on ' . htmlspecialchars((string)$server->name, ENT_QUOTES) . '?"';
+    }
+
     public static function allowed(): bool
     {
         return Session::id() !== null && Session::active() && Session::hasRole('cmsAdmin');
