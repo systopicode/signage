@@ -7,6 +7,29 @@ namespace Systopic\Signage\Hub;
 /** Optional status fields shared by servers and verified players. All sizes are bytes. */
 final class DeviceMetrics
 {
+    /** CMS indicators, not hardware shutdown limits. Only use validated device reports. */
+    public static function levels(array $data): array
+    {
+        $levels = [];
+        if (isset($data['temperatureC'])) {
+            $c = $data['temperatureC'];
+            $levels['temperatureC'] = $c >= 80 ? 'error' : ($c >= 70 ? 'warning' : 'success');
+        }
+        if (isset($data['overview']['memory'])) {
+            [$available, $total] = array_map('intval', explode(' / ', $data['overview']['memory']));
+            $levels['memory'] = self::capacity($available, $total);
+        }
+        if (isset($data['disk'])) {
+            $levels['disk'] = self::capacity($data['disk']['free'], $data['disk']['total']);
+        }
+        return $levels;
+    }
+
+    private static function capacity(int $free, int $total): string
+    {
+        return $free * 100 <= $total * 5 ? 'error' : ($free * 100 <= $total * 15 ? 'warning' : 'success');
+    }
+
     public static function validated(array $report): array
     {
         $fields = [];
@@ -21,6 +44,10 @@ final class DeviceMetrics
         ] as $key => $pattern) {
             $value = $overview[$key] ?? null;
             if (is_string($value) && strlen($value) <= 256 && preg_match($pattern, $value)) {
+                if ($key === 'memory') {
+                    [$available, $total] = array_map('intval', explode(' / ', $value));
+                    if (!$total || $available > $total) continue;
+                }
                 $fields['overview'][$key] = $value;
             }
         }

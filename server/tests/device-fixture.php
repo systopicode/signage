@@ -42,7 +42,10 @@ $panel->pages=new PageChoice();
 $panel->versions=new Versions();
 $server->name='fluxo-1001';
 $server->key='fixture-key';
-$player->report=new Text(json_encode(array_replace($player->reported,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,
+$readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'380 / 4096 MiB','uptime'=>'0 d 4 h 27 min','usb'=>'Hub, Input'],
+    'disk'=>['total'=>32<<30,'used'=>30<<30,'free'=>1<<30]];
+$report += $readings;
+$player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,
     'display_modes'=>$modes,'display'=>'1920 × 1080','display_rotation'=>0,'rotation'=>'Normal'])));
 $update = static function($grant) use($server,$report) {
     $server->report=new Text(json_encode(['maintenanceGrant'=>$grant]+$report, JSON_THROW_ON_ERROR));
@@ -59,6 +62,17 @@ $update(array_replace($window,['key'=>str_repeat('a',64)]));
 if (Maintenance::target($player)) throw new RuntimeException('Mismatched key');
 $update(array_replace($window,['until'=>time()-1]));
 if (Maintenance::target($player)) throw new RuntimeException('Expired grant');
+$server->report=new Text(json_encode(['maintenanceGrant'=>null,'remoteControl'=>array_replace(Maintenance::remote($window),['id'=>bin2hex(random_bytes(16))])]+$report, JSON_THROW_ON_ERROR));
+if (empty(Maintenance::target($player)['routine'])) throw new RuntimeException('Routine controls unavailable');
+foreach (['label'=>[], 'play'=>[], 'reload'=>[], 'display'=>['mode'=>'custom','rotation'=>'1'], 'scrollOn'=>['unexpected'=>1]] as $operation=>$parameters) {
+    try {
+        Maintenance::queue($player,5,$operation,$parameters);
+        throw new LogicException('Routine access exceeded');
+    } catch (RuntimeException $error) {
+        if (!str_contains($error->getMessage(),'extended maintenance')) throw $error;
+    }
+}
+$views['routine']=$panel->render('player');
 $update($window);
 $views['active']=$panel->render('player');
 $views['activeServer']=$panel->render('server');

@@ -14,6 +14,11 @@ def main():
             ["php", str(Path(__file__).with_suffix(".php")), sys.argv[1], str(Path(work) / "cms")]))
         approval.PUBLIC = Path(work)/"approval.pub"
         approval.PUBLIC.write_text(public)
+        maintenance.host.CMS_PAIRED_CONFIG = Path(work)/"agent.json"
+        maintenance.enable_control({"id":7,"controlKey":grant["key"]})
+        remote = maintenance.control()
+        assert remote["id"] != grant["id"]
+        remote["id"] = grant["id"]
         state = {"displayModes": [{"key": "1920x1080:1114636288"}], "playbackControls": True}
         for order in orders:
             command = maintenance.verified(order, 7, grant)
@@ -25,6 +30,13 @@ def main():
             assert not maintenance.verified(order, 8, grant)
             assert not maintenance.verified(order, 7, dict(grant, player="1004"))
             assert not maintenance.verified(dict(order, signature="0" * 128), 7, grant)
+        maintenance.control_path().write_text(json.dumps(remote))
+        for order in orders:
+            command = maintenance.verified(order, 7, {})
+            assert command
+            assert maintenance.routine(command, state) == (command["action"] in {"scrollOn", "scrollOff", "startDemo", "endDemo"})
+        maintenance.control_path().unlink()
+        assert not maintenance.verified(orders[0], 7, {})
     print(f"PASS {len(orders)} signed CMS orders, acknowledgement, actor, target and signature checks")
 
 

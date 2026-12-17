@@ -103,14 +103,14 @@ checkPublication(!$busy['retry'] && $busy['tone']==='busy','transfer');
 $done = $progress(['active'=>9]);
 checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
 $render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
-    ['desktop','PLAYER · Insel 02',$s['active']===9?'Playing v9':'Waiting for server','fluxo-1002',$s['active']===9?'done':'idle'],$may,1);
+    ['monitor-play','PLAYER · Insel 02',$s['active']===9?'Playing v9':'Waiting for server','fluxo-1002',$s['active']===9?'done':'idle'],$may,1);
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
 checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Later edits are excluded'), 'saved version retry');
 $pending = array_replace($expired, ['status'=>'pending','retry'=>false,'label'=>'v9 awaiting passkey']);
 checkPublication(!str_contains($render($pending,true),'retryPublication') && str_contains($render($pending,true),'passkey'), 'one pending approval');
 $queued = array_replace($busy, ['tone'=>'queued','label'=>'v9 queued','note'=>'Approved · Active · v8']);
 $updating = Field::progress($done,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
-    ['desktop','PLAYER · Insel 02','Player is updating','fluxo-1002','busy'],true,1);
+    ['monitor-play','PLAYER · Insel 02','Player is updating','fluxo-1002','busy'],true,1);
 if (isset($argv[2])) {
     class http { public static string $root = '/test/', $siteRoot = '/preview/'; }
     $server->name = 'fluxo-1001';

@@ -67,6 +67,16 @@ $alert = $panel->render($versions);
 verify(str_contains($alert, 'Server software change detected') && str_contains($alert, 'Player software change detected'), 'integrity alerts');
 $server->report = $original;
 $players[2]->report = $clean;
+$players[2]->report = new Text('{"online":true,"version":3,"url":"/island/","temperatureC":82,"overview":{"memory":"100 / 1000 MiB"}}');
+$server->report = new Text('{"active":3,"disk":{"total":1000,"used":760,"free":40}}');
+$views['pressure']=$panel->render($versions);
+verify(str_contains($views['pressure'],'Critical · CPU 82 °C') && str_contains($views['pressure'],'Storage 4% free')
+    && str_contains($views['pressure'],'Low RAM') && count($panel->problems->list)===3, 'online readings and reserved space');
+$server->lastSeen=new DateTimeImmutable('-10 minutes');
+verify(!str_contains($panel->render($versions),'Critical'), 'stale readings stay neutral');
+$server->lastSeen=new DateTimeImmutable;
+$server->report=$original;
+$players[2]->report=$clean;
 $views['healthy'] = $panel->render($versions);
 verify($panel->problems->list === [] && $panel->problems->lastReport == $server->lastSeen, 'current report');
 foreach (['2 of 2 assigned', '3 / 3', '51 °C', '82% disk used', 'Active v3', 'Foyer &amp; Café'] as $label) {

@@ -46,6 +46,13 @@ final class Maintenance
         return array_intersect_key($value, array_flip(['id', 'player', 'until', 'key']));
     }
 
+    public static function remote(mixed $value): ?array
+    {
+        if (!is_array($value) || !is_string($value['id'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $value['id'])
+            || !is_string($value['key'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $value['key'])) return null;
+        return ['id'=>$value['id'], 'key'=>$value['key']];
+    }
+
     public static function target(Player $player): ?array
     {
         $server = $player->server;
@@ -56,7 +63,13 @@ final class Maintenance
         $grant = self::grant($server->reported['maintenanceGrant'] ?? null);
         $routes = ScreenshotRoutes::validate($server->reported['screenshotRoutes'] ?? null);
         $digest = hash('sha256', (string) $player->key);
-        if (!$grant || ($routes['players'][$digest] ?? null) !== $grant['player']) return null;
+        $number = $routes['players'][$digest] ?? null;
+        if (!$number) return null;
+        if (!$grant || $number !== $grant['player']) {
+            $remote = self::remote($server->reported['remoteControl'] ?? null);
+            if (!$remote) return null;
+            $grant = $remote + ['player'=>$number, 'routine'=>true, 'until'=>PHP_INT_MAX];
+        }
         // A stale local key must not make the controls appear ready. Never generate one on a read.
         $secret = @file_get_contents(self::directory($server).'/signing.key');
         return is_string($secret) && strlen($secret) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES
@@ -110,6 +123,10 @@ final class Maintenance
             $reported = $player->reported;
             $currentMode = $action === 'display' && isset($reported['display_rotation']) && !empty($reported['display_modes'])
                 ? ($reported['preferred_display_mode'] ?? 'auto') : null;
+            if (isset($grant['routine']) && !\Systopic\System\Auth\ApprovalPolicy::routineOrder(
+                json_decode($payload, true, 8, JSON_THROW_ON_ERROR), $currentMode)) {
+                throw new RuntimeException('Open extended maintenance for this PLAYER in Server Config first.');
+            }
             Approval::submit($payload, $currentMode);
             self::save($dir, ['id' => $id, 'player' => (int) $player->id, 'actor' => $actor, 'action' => $action,
                 'grant' => $grant['id'], 'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,

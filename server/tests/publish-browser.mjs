@@ -24,6 +24,7 @@ try {
     p.setDefaultTimeout(4000);
     p.on('pageerror',err=>problems.push(err.message));
     p.on('console',m=>{if(m.type()==='error')problems.push(m.text())});
+    let remote=false;
     await p.route('**/*',async r=>{
         const url=new URL(r.request().url()), path=url.pathname;
         if(path==='/config/')return r.fulfill({contentType:'text/html',body:server});
@@ -31,15 +32,22 @@ try {
         if(path==='/config/player-ui.js')return r.fulfill({path:'player/app/src/main/assets/player-ui.js'});
         if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',label:'Insel 02',site_maintenance:true}]}});
         if(path==='/config/cms')return r.fulfill({json:{connected:r.request().method()==='POST',projectFingerprint:'missing'}});
-        if(path==='/config/cms-maintenance')return r.fulfill({json:{grant:r.request().method()==='POST'?{player:'1002',until:Date.now()/1000+600}:null}});
+        if(path==='/config/cms-maintenance'){
+            const data=r.request().postDataJSON()||{};
+            if(data.operation==='control-on'||data.operation==='control-off'){
+                assert.equal(data.password,'test');
+                remote=data.operation==='control-on';
+            }
+            if(data.operation==='maintenance-on')assert(!data.key && remote);
+            return r.fulfill({json:{remoteControl:remote,grant:data.operation==='maintenance-on'?{player:'1002',until:Date.now()/1000+600}:null}});
+        }
         if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
          <body class="cms"><section class="signage"><section class="widget" data-kind="player" data-object_id="1"><header><h2>Publish</h2></header><main>
          ${states.assignment}
          ${states.widget}</main></section></section></body>`});
-        if(path.includes('/icons/tabler/')&&/^[\w-]+\.svg$/.test(path.split('/').pop()))
-            return r.fulfill({path:'../system/public/icons/tabler/'+path.split('/').pop()});
+        if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
         return r.fulfill({status:200,body:''});
     });
     await p.goto('https://fixture.invalid/config/');
@@ -53,12 +61,23 @@ try {
     await p.locator('#cms-maintenance summary').click();
     await p.screenshot({path:out+'/access'+width+'.png'});
     const form=p.locator('#cms-maintenance-form');
-    await form.locator('[name=key]').fill('{}');
+    const controls=p.locator('#remote-control');
+    await controls.locator('[name=password]').fill('test');
+    await controls.locator('button').click();
+    await p.getByText('Remote control is on.').waitFor();
+    assert(await form.locator('[name=key]').isHidden());
+    assert.equal(await controls.locator('[name=password]').inputValue(),'');
+    await p.screenshot({path:out+'/remote'+width+'.png'});
+
     await form.locator('select').selectOption('1002');
     await form.locator('[name=password]').fill('test');
     await form.locator('button').click();
     await p.getByText(/can be maintained/).waitFor();
     assert.equal(await form.locator('[name=password]').inputValue(),'');
+    await controls.locator('[name=password]').fill('test');
+    await controls.locator('button').click();
+    await p.getByText('Remote control is off.').waitFor();
+    assert(await form.locator('[name=key]').isVisible());
     const cert=p.getByText('Download root certificate');
     await cert.evaluate(el=>{for(let node=el;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;el.scrollIntoView({block:'center'})});
     await cert.waitFor();

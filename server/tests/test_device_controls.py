@@ -27,6 +27,16 @@ class Controls(unittest.TestCase):
         self.assertTrue(maintenance.supported(modes, "display", dict(request, rotation="1")))
         self.assertFalse(maintenance.supported(modes, "display", dict(request, rotation="8")))
 
+    def test_routine_scope(self):
+        for action in ("screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff"):
+            self.assertTrue(maintenance.routine(dict(action=action, parameters={}), {}))
+            self.assertFalse(maintenance.routine(dict(action=action, parameters={"url":"unexpected"}), {}))
+        for action in ("label", "play", "reload", "url", "usb"):
+            self.assertFalse(maintenance.routine(dict(action=action, parameters={}), {}))
+        turn = dict(action="display", parameters=dict(rotation="1", mode="auto"))
+        self.assertTrue(maintenance.routine(turn, {}))
+        self.assertFalse(maintenance.routine(turn, {"preferredDisplayMode":"1920x1080:60000"}))
+
     def test_denial_budget(self):
         log = player_settings.DenialLog()
         with patch.object(player_settings.time, "monotonic", return_value=0) as clock, patch.object(

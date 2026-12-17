@@ -36,6 +36,7 @@ def revoke():
             if json.loads(response.read(512)) != {"disconnected": True}:
                 raise ValueError("Unexpected CMS response")
     maintenance.grant_path().unlink(missing_ok=True)
+    maintenance.control_path().unlink(missing_ok=True)
     if path == host.CMS_PAIRED_CONFIG:
         path.unlink()
     sync_dir(binding.parent)

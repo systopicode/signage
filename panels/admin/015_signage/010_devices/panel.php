@@ -34,7 +34,7 @@ use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 class Panel extends CmsPanel
 {
     public $showSubnavi = false;
-    public $icon = 'cmsIcon cmsIcon-server';
+    public $icon = 'cmsIcon cmsIcon-broadcast';
     public bool $pylonBranch = true;
     public ?string $pairingCode = null;
     public ?string $pairingLink = null;
@@ -267,7 +267,7 @@ class Panel extends CmsPanel
                 $node ? 'done' : 'idle'];
             [$class,$label] = Signage::playbackStatus($player, isset($published['node']) ? (int)$published['node'] : null);
             $confirmed = Intake::confirms($player, $active);
-            $screen = ['desktop', 'PLAYER · '.$player->name, $confirmed ? "Playing v$active" : $label,
+            $screen = ['monitor-play', 'PLAYER · '.$player->name, $confirmed ? "Playing v$active" : $label,
                 $this->reportedPage($player, $published) ?: 'No confirmed playback',
                 $class === 'error' ? 'error' : ($confirmed ? 'done' : ($updating($player) ? 'busy' : 'idle'))];
         } else {
@@ -277,7 +277,7 @@ class Panel extends CmsPanel
             $waiting = count(array_filter($assigned, $updating));
             $page = ['file', 'CMS', $total.' of '.count($this->devices->playersOf($server)).' players assigned',
                 'All assigned pages in one version', $total ? 'done' : 'idle'];
-            $screen = ['desktop', 'PLAYER playback', "$playing of $total confirmed",
+            $screen = ['monitor-play', 'PLAYER playback', "$playing of $total confirmed",
                 $waiting ? "$waiting updating to v$active" : ($active ? "On v$active" : 'No confirmed playback'),
                 $waiting ? 'busy' : ($total && $playing === $total ? 'done' : 'idle')];
         }

@@ -33,6 +33,35 @@ def grant_path():
     return host.CMS_PAIRED_CONFIG.parent / "maintenance.json"
 
 
+def control_path():
+    return host.CMS_PAIRED_CONFIG.with_name("remote-control.json")
+
+
+def enable_control(server):
+    key, number = server.get("controlKey"), server.get("id")
+    if (type(number) is not int or not 1 <= number <= 2147483647 or not isinstance(key, str)
+            or not re.fullmatch("[0-9a-f]{64}", key) or not any(bytes.fromhex(key))):
+        raise ValueError("Update the CMS to enable remote control.")
+    atomic_write(control_path(), json.dumps(dict(id=secrets.token_hex(16), key=key, server=number)))
+
+
+def control():
+    value = read(control_path(), 4096)
+    if (type(value.get("server")) is int and isinstance(value.get("id"), str)
+            and re.fullmatch("[0-9a-f]{32}", value["id"]) and isinstance(value.get("key"), str)
+            and re.fullmatch("[0-9a-f]{64}", value["key"])):
+        return value
+    return {}
+
+
+def routine(command, state):
+    params = command["parameters"]
+    if command["action"] == "display":
+        return (set(params) == {"rotation", "mode"}
+                and params["mode"] == (state.get("preferredDisplayMode") or "auto"))
+    return not params and command["action"] in {"screenshot", "startDemo", "endDemo", "scrollOn", "scrollOff"}
+
+
 def grant():
     value = read(grant_path(), 4096)
     return value if type(value.get("until")) is int and value["until"] > time.time() else {}
@@ -53,7 +82,9 @@ def configure(request, connected):
         return {"grant": grant() or None}
     if not connected:
         raise ValueError("Connect this server to the CMS first.")
-    player, key, server = (request.get(field) for field in ("player", "key", "server"))
+    player = request.get("player")
+    source = control() or request
+    key, server = source.get("key"), source.get("server")
     verified_players = (read(host.DEVICE_STATUS, 384 * 1024).get("player_admin") or [])
     if (type(server) is not int or not 1 <= server <= 2147483647
             or not isinstance(key, str) or re.fullmatch(r"[0-9a-f]{64}", key) is None
@@ -88,8 +119,14 @@ def supported(state, action, parameters):
                                or state.get("playbackControls") is True)
 
 
+def authorized(command, state):
+    if grant().get("id") == command["grant"]:
+        return True
+    return control().get("id") == command["grant"] and routine(command, state)
+
+
 def verified(order, server, window):
-    if not isinstance(order, dict) or type(server) is not int or window.get("server") != server:
+    if not isinstance(order, dict) or type(server) is not int:
         return None
     payload, signature = order.get("payload"), order.get("signature")
     if (not isinstance(payload, str) or len(payload) > 2048 or not isinstance(signature, str)
@@ -101,6 +138,14 @@ def verified(order, server, window):
         if not isinstance(command, dict):
             return None
         now = time.time()
+        if not window or window.get("id") != command.get("grant"):
+            binding = control()
+            device = command.get("device")
+            if not binding or not isinstance(device, str) or not re.fullmatch("[0-9]{4}", device):
+                return None
+            window = dict(binding, player=device, until=now + 45)
+        if window.get("server") != server:
+            return None
         issued, expires = command.get("issued"), command.get("expires")
         if (type(issued) is not int or type(expires) is not int or not issued <= now + 5
                 or not now < expires <= min(issued + 40, window["until"])
@@ -147,7 +192,8 @@ def execute(data, command):
             if (not isinstance(state, dict) or state.get("id") != command["device"]
                     or not supported(state, command["action"], command["parameters"])
                     or state.get("cmsKeyHash") != command["target"] or state.get("siteMaintenance") is not True
-                    or grant().get("id") != command["grant"] or time.time() >= command["expires"]):
+                    or not authorized(command, state)
+                    or time.time() >= command["expires"]):
                 return False, b""
         tickets = Path(data) / "maintenance-tickets"
         tickets.mkdir(mode=0o755, exist_ok=True)
@@ -156,7 +202,8 @@ def execute(data, command):
         atomic_write(ticket, json.dumps(command["envelope"]), 0o644)
         try:
             with closing(player_admin.pinned_connection(address, timeout=15)) as connection:
-                if not player_admin.connect_verified(connection, fingerprint):
+                if (not player_admin.connect_verified(connection, fingerprint)
+                        or time.time() >= command["expires"] or not authorized(command, state)):
                     return False, b""
                 connection.request("POST", "/config/site-maintenance", urlencode({"ticket": nonce}),
                                    {"Connection": "close", "Content-Type": "application/x-www-form-urlencoded",

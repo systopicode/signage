@@ -195,11 +195,11 @@ class ServerConfig:
             return json_reply(request, 405, {"error": "Unsupported method."})
         try:
             payload = json_input(request)
-            if not isinstance(payload, dict) or payload.get("operation") not in {"maintenance-on", "maintenance-off"}:
+            if not isinstance(payload, dict) or payload.get("operation") not in {"maintenance-on", "maintenance-off", "control-on", "control-off"}:
                 raise ValueError("Invalid maintenance request.")
         except (ValueError, RecursionError, TypeError):
             return json_reply(request, 400, {"error": "Invalid maintenance request."})
-        if payload["operation"] == "maintenance-on":
+        if payload["operation"] != "maintenance-off":
             status = self.confirm_access(payload)
             if status != 200:
                 return json_reply(request, status, {"error": "Wait and try again." if status == 429 else "Confirm with your SERVER password."})

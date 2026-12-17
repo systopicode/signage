@@ -59,4 +59,16 @@ foreach ([$player, $server] as $device) {
         throw new RuntimeException('Invalid readings must not be shown.');
     }
 }
+foreach ([[69,16,'success'],[70,15,'warning'],[79,6,'warning'],[80,5,'error'],[90,0,'error']] as [$temp,$free,$level]) {
+    $data = ['temperatureC'=>$temp,'overview'=>['memory'=>"$free / 100 MiB"],'disk'=>['total'=>100,'free'=>$free]];
+    if (substr_count(Field::deviceMetrics($data,true),'signageReading is-'.$level)!==3
+        || str_contains(Field::deviceMetrics($data,false),'signageReading')) throw new RuntimeException('Unexpected level '.$level);
+}
+foreach (['0 / 0 MiB','200 / 100 MiB','Unavailable'] as $ram) {
+    if (str_contains(Field::deviceMetrics(['overview'=>['memory'=>$ram]], true),'signageReading')) throw new RuntimeException('Invalid RAM');
+}
+$near = ['total'=>10000000000,'free'=>500000001];
+$take(['disk'=>$near]);
+$near['free']--;
+if (in_array($server,$take(['disk'=>$near])['seen'],true)) throw new RuntimeException('Hidden change in severity');
 echo "PASS CMS reports, legacy disk usage, refresh limits and unavailable sensors\n";

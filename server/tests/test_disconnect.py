@@ -32,8 +32,10 @@ class DisconnectTest(unittest.TestCase):
         current = host.CMS_SITE / "current.json"
         current.write_text('{"version":8}')
         maintenance.grant_path().write_text("{}")
+        maintenance.control_path().write_text("{}")
         self.assertEqual(disconnect.disconnect(self.request), {"connected": False})
         self.assertFalse(maintenance.grant_path().exists())
+        self.assertFalse(maintenance.control_path().exists())
         self.assertIsNone(cms.registered_config())
         self.assertEqual(current.read_text(), '{"version":8}')
         self.assertEqual(self.child.call_args.kwargs["user"], "fluxo-cms")

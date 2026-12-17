@@ -11,7 +11,7 @@ $remoteOrigin = ScreenshotRoutes::applianceOrigin($server);
 $window = Maintenance::grant($server->reported['maintenanceGrant'] ?? null);
 $enabled = $remotePlayer ? $grant : null;
 $approvals = Approval::reviewUrl();
-if (!$remotePlayer && $window && $approvals) {
+if (!$remotePlayer && $approvals && ($window || isset($server->reported['remoteControl']))) {
     foreach ($players as $candidate) {
         if ($enabled = Maintenance::target($candidate)) {
             $activePlayer = $candidate;
@@ -27,16 +27,19 @@ if (!$remotePlayer && $window && $approvals) {
     </header>
     <main class="fieldGrid is-stack">
         <?php if ($enabled) { ?>
-            <cms-maintenance-window hidden data-seconds="<?= max(1,$enabled['until']-time()) ?>"
+            <cms-maintenance-window hidden <?php if (!isset($enabled['routine'])) { ?>data-seconds="<?= max(1,$enabled['until']-time()) ?>"<?php } ?>
                 <?php if ($remotePlayer && ($maintenance['state'] ?? '') === 'pending') { ?>data-pending="<?= max(1,$maintenance['expires']-time()) ?>" data-player="<?= (int)$remotePlayer->id ?>"<?php } ?>
                 <?php if ($remotePlayer && isset($maintenance['image'])) { ?>data-image="<?= max(1,$maintenance['keep']-time()) ?>"<?php } ?>></cms-maintenance-window>
             <p class="cmsHint" role="status">
                 <i class="cmsIcon cmsIcon-lock-open" aria-hidden="true"></i>
-                <strong>fluxo-<?= $e($enabled['player']) ?> · Access until <?= $e(Activity::when(new DateTimeImmutable('@'.$enabled['until']))) ?></strong>
+                <strong>fluxo-<?= $e($enabled['player']) ?> · <?= isset($enabled['routine']) ? 'Remote control on' : 'Extended access until '.$e(Activity::when(new DateTimeImmutable('@'.$enabled['until']))) ?></strong>
             </p>
+            <?php if (isset($enabled['routine'])) { ?>
+                <p class="tagsHint">For output changes, renaming, reload or resume, open extended maintenance in Server Config → CMS maintenance.</p>
+            <?php } ?>
             <?php if (!$remotePlayer) { ?>
                 <div class="cmsBoxActions is-start">
-                    <a class="button submit ajax" href="<?= $e($this->link('player', (int)$activePlayer->id)) ?>"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i><span>Control <?= $e($activePlayer->name) ?></span></a>
+                    <a class="button submit ajax" href="<?= $e($this->link('player', (int)$activePlayer->id)) ?>"><i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i><span>Control <?= $e($activePlayer->name) ?></span></a>
                 </div>
             <?php } ?>
         <?php } elseif (!$approvals) { ?>
@@ -46,6 +49,8 @@ if (!$remotePlayer && $window && $approvals) {
                 <strong><?= $window ? 'Maintenance reported for fluxo-'.$e($window['player']).'. Check the PLAYER and maintenance key.' : 'Remote control locked' ?></strong>
             </p>
             <div data-kind="server" data-object_id="<?= (int)$server->id ?>">
+                <p>In <strong>Server Config → CMS maintenance</strong>, enable remote control once with the SERVER password.</p>
+                <details<?= $this->maintenanceKey !== null ? ' open' : '' ?>><summary>Older SERVER or temporary maintenance only</summary>
                 <p>Copy the key for <strong><?= $e($server->name) ?></strong> into <strong>Server Config → CMS maintenance</strong>.
                     Select <?= $remotePlayer ? '<strong>'.$e(($seen['label'] ?? '') ?: $remotePlayer->name).'</strong>' : 'one PLAYER' ?> and confirm with the SERVER password. Access lasts 10 minutes.</p>
                 <?php if ($this->maintenanceKey !== null) { ?>
@@ -57,6 +62,8 @@ if (!$remotePlayer && $window && $approvals) {
                     <?php } else { ?>
                         <button type="button" class="button submit" data-copy="<?= $e($this->maintenanceKey) ?>"><i class="cmsIcon cmsIcon-copy" aria-hidden="true"></i><span>Copy maintenance key</span></button>
                     <?php } ?>
+                </div></details>
+                <div class="cmsBoxActions is-start">
                     <?php if ($remoteOrigin !== null) { ?>
                         <a class="button" href="<?= $e($remoteOrigin.'/config/#cms-maintenance') ?>" target="_blank" rel="noopener noreferrer"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Server Config</span></a>
                     <?php } ?>
@@ -68,7 +75,7 @@ if (!$remotePlayer && $window && $approvals) {
                 <?php if ($enabled) { ?>
                     <p class="tagsHint">
                         <?php if (ApprovalPolicy::allowsBrowserProof()) { ?>
-                            A trusted browser can take screenshots<?= isset($seen['display_rotation']) && $displayModes ? ' and rotate the screen without changing the output mode' : '' ?> directly.
+                            A trusted browser can take screenshots, control the demo and change scrolling<?= isset($seen['display_rotation']) && $displayModes ? ' and rotate the screen without changing the output mode' : '' ?> directly.
                             Other actions require a passkey.
                         <?php } else { ?>
                             Confirm each action with your passkey.
@@ -79,7 +86,7 @@ if (!$remotePlayer && $window && $approvals) {
                 <div class="cmsBoxActions is-start">
                     <?php
                     $operations = ['screenshot'=>['camera','Take screenshot'], 'startDemo'=>['play','Start demo'], 'endDemo'=>['stop','End demo']];
-                    if ($controls) $operations += ['play'=>['play','Resume playback'], 'reload'=>['arrows-rotate','Reload']];
+                    if ($controls && !$routine) $operations += ['play'=>['play','Resume playback'], 'reload'=>['arrows-rotate','Reload']];
                     foreach ($operations as $operation => [$icon,$label]) { ?>
                         <button type="button" class="button<?= $operation==='screenshot' ? ' submit' : '' ?>" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $operation ?>"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $icon ?>" aria-hidden="true"></i><span><?= $label ?></span></button>
                     <?php } ?>

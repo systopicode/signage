@@ -39,7 +39,7 @@ final class PageLinks
             foreach ($players as $player) $names[] = $player->name;
         }
         $title = htmlspecialchars('Signage · ' . implode(', ', $names), ENT_QUOTES);
-        return "<i class='cmsIcon cmsIcon-desktop pagePlayer' role='img' title='$title' aria-label='$title'></i>";
+        return "<i class='cmsIcon cmsIcon-monitor-play pagePlayer' role='img' title='$title' aria-label='$title'></i>";
     }
 
     /** Snapshot of the last report. A newly assigned page may not be in the active release. */
@@ -81,7 +81,7 @@ final class PageLinks
         $title = htmlspecialchars("Signage · $label · $total " . ($total === 1 ? 'player' : 'players')
             . ' · View latest reports', ENT_QUOTES);
         return '<button type="button" class="pageSignage" data-tone="' . $tone . '" data-on_click="sidebar/showSignage"'
-            . ' title="' . $title . '" aria-label="' . $title . '"><i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i>'
+            . ' title="' . $title . '" aria-label="' . $title . '"><i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i>'
             . '<span>Signage · ' . htmlspecialchars($label, ENT_QUOTES) . '</span></button>';
     }
 

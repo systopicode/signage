@@ -146,10 +146,13 @@ Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zei
 
 ## PLAYER fernsteuern
 
-1. Im CMS unter **Signage → Devices** den PLAYER öffnen und unter **Remote control** auf **Show CMS maintenance key** klicken. Alternativ am SERVER unter **CMS maintenance** den gleichen Schlüssel abrufen. Mit Passkey bestätigen und den vollständigen Wert kopieren.
-2. **Server Config** im Standortnetz oder über den Wartungstunnel öffnen. Unter **CMS maintenance** den Schlüssel einfügen, den PLAYER auswählen und mit dem SERVER-Passwort für zehn Minuten freigeben.
-3. Zurück im CMS **Check access** wählen. Unter **Remote control** stehen Screenshot und Demo sowie je nach Gerät Wiedergabe und Neuladen bereit. **Display and interaction** enthält die unterstützten Anzeige- und Scrolloptionen. Im integrierten CMS reicht für Screenshots und reine Drehung der freigegebene Browser mit den jeweiligen Rechten. Für die Drehung **Output mode** unverändert lassen. Andere Aufträge innerhalb von 40 Sekunden per Passkey bestätigen. Bei strenger oder externer Freigabe gilt das für jeden Auftrag.
-4. Unter **Server Config → End maintenance** den Zugriff vorzeitig schließen. Für PIN, Zertifikate, Netzwerk und andere lokale Einstellungen weiterhin die jeweilige Geräteoberfläche verwenden.
+1. Ab SERVER 0.1.71 die aktuelle CMS-Version zuerst installieren. Bei einer neuen Verbindung über **Server Config → CMS connection** richtet die Kopplung die Fernsteuerung ein. Der öffentliche Wartungsschlüssel wird automatisch über die geprüfte HTTPS-Verbindung übertragen. Der separat installierte öffentliche Projektschlüssel bleibt erforderlich.
+2. Bei bestehenden Verbindungen **Server Config → CMS maintenance → Enable remote control** einmal mit dem SERVER-Passwort bestätigen. Im CMS unter **Signage → Devices** den PLAYER öffnen und **Check access** wählen. Nur online gemeldete, zugeordnete PLAYER der aktiven Version sind erreichbar.
+3. Im integrierten CMS können berechtigte Personen am freigegebenen Browser Screenshots, Demo, Scrollen und reine Drehung direkt auslösen. **Display and interaction → Allow page scrolling** sendet die Änderung sofort. Für die Drehung den Ausgabemodus beibehalten. Im strengen Modus und bei externer Freigabe jeden Auftrag per Passkey bestätigen. Aufträge verfallen nach 40 Sekunden.
+4. Für Ausgabemodus, Gerätenamen, Neuladen oder Fortsetzen in **Server Config → CMS maintenance → Extended maintenance** einen PLAYER wählen und mit SERVER-Passwort für zehn Minuten freigeben. Im CMS mit Passkey bestätigen. **End maintenance** schließt nur das erweiterte Fenster. **Disable remote control and close maintenance** beendet beide Freigaben.
+5. Für ältere SERVER unter **Older SERVER or temporary maintenance only** den Schlüssel anzeigen und in Server Config einfügen. PIN, Vertrauensanker, USB und Netzwerk weiterhin lokal verwalten. Standalone-Installationen ohne SERVER bieten diese CMS-Fernsteuerung nicht.
+
+Die Farbanzeige warnt ab 70 °C oder höchstens 15 % freiem Speicherplatz bzw. verfügbarem RAM. Ab 80 °C oder höchstens 5 % wird sie rot. Die Werte dienen zur Orientierung. Es erfolgt keine automatische Abschaltung.
 
 ## Freigaben und Wartung
 

@@ -13,18 +13,18 @@ $devices = Session::hasOneRole('cmsAdmin') ? \http::$root . 'admin/signage/devic
 $issues = count($status->list);
 $limit = 4;
 ?>
-<header><h2><i class="cmsIcon cmsIcon-tv"></i>Signage</h2></header>
+<header><h2><i class="cmsIcon cmsIcon-monitor-play"></i>Signage</h2></header>
 <?php if (!$status->servers) { ?>
     <main><p class="hint">No servers connected yet.</p></main>
 <?php } else { ?>
     <div class="dashFigures">
         <a class="ajax" href="<?= $e($overview) ?>">
-            <i class="cmsIcon cmsIcon-server" aria-hidden="true"></i>
+            <i class="cmsIcon cmsIcon-broadcast" aria-hidden="true"></i>
             <strong><?= $status->serversOnline ?> / <?= $status->servers ?></strong>
             <span>Servers online</span>
         </a>
         <a class="ajax" href="<?= $e($devices ?: $overview) ?>">
-            <i class="cmsIcon cmsIcon-desktop" aria-hidden="true"></i>
+            <i class="cmsIcon cmsIcon-monitor-play" aria-hidden="true"></i>
             <strong><?= $status->playersOnline ?> / <?= $status->players ?></strong>
             <span>Players online</span>
         </a>
@@ -63,7 +63,7 @@ $limit = 4;
                 if (isset($data['disk'])) $detail[] = round(100 * $data['disk']['used'] / $data['disk']['total']) . '% disk used';
                 ?>
                 <li><a class="ajax" href="<?= $e($this->deviceLink('server', (int) $server->id) ?: $overview) ?>">
-                    <i class="cmsIcon cmsIcon-server" aria-hidden="true"></i>
+                    <i class="cmsIcon cmsIcon-broadcast" aria-hidden="true"></i>
                     <span><strong><?= $e($server->name) ?></strong><small><?= $e(implode(' · ', $detail)) ?></small></span>
                 </a></li>
             <?php } ?>
@@ -73,6 +73,6 @@ $limit = 4;
 <footer>
     <a class="ajax button" href="<?= $e($overview) ?>"><i class="cmsIcon cmsIcon-list-check"></i><span><?= $issues > $limit ? "All $issues issues" : 'Overview' ?></span></a>
     <?php if ($devices) { ?>
-        <a class="ajax button" href="<?= $e($devices) ?>"><i class="cmsIcon cmsIcon-desktop"></i><span>Devices</span></a>
+        <a class="ajax button" href="<?= $e($devices) ?>"><i class="cmsIcon cmsIcon-monitor-play"></i><span>Devices</span></a>
     <?php } ?>
 </footer>

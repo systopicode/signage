@@ -16,11 +16,12 @@ record first. An interruption can leave an unknown outcome. Check the
 device before issuing another command. The existing hub pairing key serves
 content delivery and device reports.
 
-## Enable CMS maintenance for one Player
+## Remote control and extended maintenance
 
-1. In **Signage → Devices**, open the PLAYER’s **Remote control** section or the SERVER’s **CMS maintenance** section. Choose **Show CMS maintenance key**, approve the request and copy the complete value.
-2. On the local network or via the approved maintenance tunnel, sign in to **Server Config → CMS maintenance**. Paste the key, choose the PLAYER and confirm with the SERVER password. This opens a ten-minute window for that device. **End maintenance** revokes it locally.
-3. Choose **Check access** in the CMS. The SERVER links to the selected PLAYER. Under **Remote control**, request a screenshot or start or end the demo. In the integrated CMS a trusted browser signs a screenshot or a rotation with the last reported output mode directly. Other operations require a passkey. Strict mode and external approvals require a passkey for every request. Orders expire after 40 seconds. The demo ends after 90 seconds. Only the requesting operator sees the screenshot, for up to five minutes within the same maintenance window. **Open Screenshot locally** uses the separately authenticated Player Config.
+1. Update the CMS first. Connecting SERVER 0.1.71 or later through Server Config enables routine remote control. On an existing connection, confirm **Enable remote control** in **Server Config → CMS maintenance** with the SERVER password. This retrieves the public command key over the paired HTTPS connection. The project approval key must still be provisioned independently.
+2. In **Signage → Devices** select a PLAYER and choose **Check access**. With the appropriate permissions, a trusted browser signs playback screenshots, timed demo controls, scrolling and rotation at the current output mode. Strict and external approvals require a passkey every time. Each order expires after 40 seconds. The demo ends after 90 seconds.
+3. For an output mode change, reload, resume or name change, choose one PLAYER under **Extended maintenance** and confirm with the SERVER password. This grants ten minutes of access. Each action requires a passkey. For a legacy installation use **Older SERVER or temporary maintenance only** in the CMS to copy the public key manually.
+
 4. Under **Display and interaction**, compare the reported signal
    and playback size. If the Player offers native display modes, select one
    and choose **Apply to Player**. System rotation is offered where Android
@@ -33,11 +34,8 @@ content delivery and device reports.
 
 ## Security controls
 
-- **Site approval.** A site administrator opens a maintenance window
-  in Server Config for a single device. The window defaults to disabled and
-  expires after ten minutes. The appliance accepts immediate local revocation.
-  The CMS requires an authenticated `cmsAdmin` for these operations. Enforce
-  the site's MFA policy for CMS operator accounts.
+- **Site approval.** The site administrator can revoke routine and extended access together in Server Config. Ending only the temporary window leaves routine controls available if enabled. Disconnecting clears both. Access requires the CMS role and the appropriate approval permissions. The SERVER checks the local grant again before handing over the signed command.
+
 - **Trust and transport.** The appliance initiates HTTPS to the paired hub.
   Keep inbound WAN ports closed and retain the separate WireGuard path for
   manual maintenance. Pair a distinct maintenance signing identity and

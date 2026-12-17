@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Systopic\Signage\Gui;
 
+use Systopic\Signage\Hub\DeviceMetrics;
+
 /**
  * The fields of the signage editors: a label over an input that saves on
  * change. The panel's `saveField` action reads `data-field` here and
@@ -33,7 +35,7 @@ final class Field
 
     public static function progress(array $state, string $server, array $page, array $screen, bool $mayOperate, int $serverId): string
     {
-        $steps = [$page, ['server', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
+        $steps = [$page, ['broadcast', 'SERVER · '.$server, $state['label'], $state['note'], $state['tone']], $screen];
         $html = self::publication($steps, false);
         if ($state['retry'] && $mayOperate) {
             $number = (int) $state['next'];
@@ -116,7 +118,18 @@ final class Field
 
     public static function deviceMetrics(array $report, bool $online): string
     {
-        $data = \Systopic\Signage\Hub\DeviceMetrics::validated($report);
+        $data = DeviceMetrics::validated($report);
+        $levels = $online ? DeviceMetrics::levels($data) : [];
+        $value = static function (string $text, ?string $level): string {
+            if (!$level) return $text;
+            [$icon, $label] = match ($level) {
+                'error' => ['circle-exclamation', ' · Critical'],
+                'warning' => ['triangle-exclamation', ' · Warning'],
+                default => ['circle-check', ''],
+            };
+            return '<span class="signageReading is-'.$level.'"><i class="cmsIcon cmsIcon-'.$icon.'" aria-hidden="true"></i>'
+                . '<span>'.$text.$label.'</span></span>';
+        };
         $integrity = match ($data['integrity'] ?? null) {
             'changed' => '<strong>Change detected</strong>',
             'unchanged' => 'Matches installation',
@@ -128,16 +141,23 @@ final class Field
         $gib = static fn(int $bytes): string => number_format($bytes / 1073741824, 1) . '&nbsp;GiB';
         $storage = $disk ? sprintf('%s of %s used (%d%%) · %s&nbsp;free', $gib($disk['used']), $gib($disk['total']),
             round(100 * $disk['used'] / $disk['total']), $gib($disk['free'])) : 'Unavailable';
+        $temp = $value($temp, $levels['temperatureC'] ?? null);
+        $storage = $value($storage, $levels['disk'] ?? null);
+        if ($online && isset($data['integrity'])) {
+            $integrity = $value($integrity, match ($data['integrity']) {
+                'changed' => 'error', 'unchanged' => 'success', default => null,
+            });
+        }
         $tempLabel = !$online && isset($data['temperatureC']) ? 'Last reported CPU temperature' : 'CPU temperature';
         $diskLabel = !$online && $disk ? 'Last reported storage' : 'Storage';
         $extra = '';
         foreach (['uptime' => 'Uptime', 'memory' => 'RAM available / total', 'usb' => 'USB devices'] as $key => $label) {
             if (isset($data['overview'][$key])) {
                 $extra .= '<div class="field is-wide"><span>' . ($online ? '' : 'Last reported ') . $label
-                    . '</span><div>' . self::e($data['overview'][$key]) . '</div></div>';
+                    . '</span><div>' . $value(self::e($data['overview'][$key]), $levels[$key] ?? null) . '</div></div>';
             }
         }
-        return '<div class="fieldGrid">' . $extra
+        return '<div class="fieldGrid signageMetrics">' . $extra
             . '<div class="field is-wide"><span>' . $tempLabel . '</span><div>' . $temp . '</div></div>'
             . '<div class="field is-wide"><span>' . $diskLabel . '</span><div>' . $storage . '</div></div>'
             . '<div class="field is-wide"><span>' . $integrityLabel . '</span><div>' . $integrity . '</div></div></div>';

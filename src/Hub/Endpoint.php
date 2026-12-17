@@ -90,6 +90,7 @@ final class Endpoint
             if ($result === null) {
                 Send::json(['error' => 'invalid or expired pairing link'], 403);
             }
+            self::includeControlKey($result, Devices::of(Scope::default())->server($result['server']['id']));
             Send::json($result);
         }
         $key = (string) ($_SERVER['HTTP_X_SIGNAGE_KEY'] ?? '');
@@ -192,7 +193,9 @@ final class Endpoint
             ]);
         }
         if ($call === 'status' && $method === 'GET') {
-            Send::json(self::instructions($server, $versions));
+            $status = self::instructions($server, $versions);
+            self::includeControlKey($status, $server);
+            Send::json($status);
         }
         if (in_array($method, ['GET', 'HEAD'], true) && preg_match('~^manifest/(\d+)$~', $call, $m)) {
             $version = $versionOf((int) $m[1]);
@@ -256,10 +259,24 @@ final class Endpoint
         if (($fields['contentOnly'] ?? false) && ($routes = ScreenshotRoutes::validate($report['screenshotRoutes'] ?? null)) !== null) {
             $fields['screenshotRoutes'] = $routes;
         }
+        if (($fields['contentOnly'] ?? false) && ($remote = Maintenance::remote($report['remoteControl'] ?? null))) {
+            $fields['remoteControl'] = $remote;
+        }
         if (($fields['contentOnly'] ?? false) && ($grant = Maintenance::grant($report['maintenanceGrant'] ?? null)) !== null) {
             $fields['maintenanceGrant'] = $grant;
         }
         return $fields;
+    }
+
+    // Only during authenticated pairing or a local administrator's explicit opt-in.
+    private static function includeControlKey(array &$response, ?Server $server): void
+    {
+        if (!$server?->contentOnly || ($_SERVER['HTTP_X_FLUXO_CONTROL'] ?? '') !== '1') return;
+        try {
+            $response['server']['controlKey'] = json_decode(Maintenance::setup($server), true, 4, JSON_THROW_ON_ERROR)['key'];
+        } catch (\RuntimeException | \JsonException) {
+            error_log('Signage control key unavailable for SERVER '.(int)$server->id);
+        }
     }
 
     /** @return array<string, mixed> */

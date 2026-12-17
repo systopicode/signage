@@ -16,7 +16,7 @@ use Systopic\System\Panels\Root\Admin\Panel as CmsPanel;
 class Panel extends CmsPanel
 {
     public $showSubnavi = false;
-    public $icon = 'cmsIcon cmsIcon-tv';
+    public $icon = 'cmsIcon cmsIcon-duotone cmsIcon-monitor-play';
     public ?int $naviOrder = 15;
 
     /** A device counts as online this long after its last status message. */

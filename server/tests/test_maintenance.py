@@ -48,11 +48,14 @@ class MaintenanceTest(unittest.TestCase):
         for reply, verifies, saves in (
             ({"key": key, "protocol": 1, "server": {"id": 7}}, False, True),
             ({"key": key}, True, True),
+            ({"key": key, "protocol": 1, "server": {"id": 7, "controlKey":"a"*64}}, False, True),
             ({"key": key, "protocol": 1, "server": {"id": 8}}, False, False),
         ):
             with self.subTest(reply=reply):
                 opener = SimpleNamespace(open=lambda *_a, **_kw: io.BytesIO(json.dumps(reply).encode()))
-                with (patch.object(cms, "pairing_lock", nullcontext),
+                with (tempfile.TemporaryDirectory() as work,
+                      patch.object(host, "CMS_PAIRED_CONFIG", Path(work)/"agent.json"),
+                      patch.object(cms, "pairing_lock", nullcontext),
                       patch.object(cms, "registered_config", return_value=None),
                       patch.object(cms.urllib.request, "build_opener", return_value=opener),
                       patch.object(cms, "verify_hub", return_value={"id": 7}) as verify,
@@ -60,6 +63,7 @@ class MaintenanceTest(unittest.TestCase):
                     if saves:
                         self.assertEqual(cms.pair_browser(link), {"connected": True})
                         self.assertEqual(json.loads(write.call_args.args[1])["key"], key)
+                        self.assertEqual(cms.maintenance.control().get("key"), reply.get("server", {}).get("controlKey"))
                     else:
                         with self.assertRaisesRegex(cms.PairingError, "different server"):
                             cms.pair_browser(link)

@@ -254,6 +254,9 @@ class Agent:
                 body['temperatureC'] = local['temperatureC']
             body['screenshotRoutes'] = None
             body['managedPlayers'] = {}
+            control = self.maintenance.control()
+            if control and local and local.get('lan_mode') == 'isoliert' and body['projectFingerprint'] != 'missing':
+                body['remoteControl'] = {field: control[field] for field in ('id', 'key')}
             window = self.maintenance.grant()
             if window:
                 body['maintenanceGrant'] = window

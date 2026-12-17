@@ -285,7 +285,7 @@ final class Intake
         if (isset($report['disk'])) {
             $disk = DeviceMetrics::validated($report)['disk'] ?? null;
             $report['disk'] = $disk ? [round(100 * $disk['used'] / $disk['total']), $disk['total'],
-                round($disk['used'] / 1073741824, 1), round($disk['free'] / 1073741824, 1)] : null;
+                round($disk['used'] / 1073741824, 1), round($disk['free'] / 1073741824, 1), DeviceMetrics::levels(['disk'=>$disk])['disk']] : null;
         }
         return $report;
     }

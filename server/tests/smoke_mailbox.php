@@ -69,6 +69,17 @@ $report = ['contentOnly' => true, 'maintenanceGrant' => $window,
     'screenshotRoutes' => ['server' => '1001', 'players' => [hash('sha256', $player->key) => '1003']],
     'players' => ['island3' => ['online' => true, 'playback_controls' => true]]];
 Intake::take($server, $report, static fn(int $v) => null, [$player], [], new DateTimeImmutable);
+$endpoint = new ReflectionClass(\Systopic\Signage\Hub\Endpoint::class);
+$keyMethod = $endpoint->getMethod('includeControlKey');
+$response = ['server'=>['id'=>7]];
+$keyMethod->invokeArgs(null,[&$response,$server]);
+if (isset($response['server']['controlKey'])) throw new RuntimeException('Unexpected key material');
+$_SERVER['HTTP_X_FLUXO_CONTROL']='1';
+$keyMethod->invokeArgs(null,[&$response,$server]);
+unset($_SERVER['HTTP_X_FLUXO_CONTROL']);
+if (($response['server']['controlKey'] ?? null) !== $window['key']) throw new RuntimeException('Missing public key');
+$fields = $endpoint->getMethod('reportFields')->invoke(null,['contentOnly'=>true,'remoteControl'=>$window]);
+if (($fields['remoteControl'] ?? null) !== Maintenance::remote($window)) throw new RuntimeException('Missing remote controls');
 $modes = [['key' => '1920x1080:1114636288', 'width' => 1920, 'height' => 1080, 'millihertz' => 60000]];
 $key = Maintenance::matchMode($modes, '1920', '1080', '60,000');
 if ($key !== $modes[0]['key'] || Maintenance::matchMode($modes, '1920', '1080', '59.94') !== ''

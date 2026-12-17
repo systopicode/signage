@@ -32,6 +32,7 @@ $origin = ScreenshotRoutes::applianceOrigin($server);
 $actor = Signage::mayOperateDevices() ? Signage::userId() : null;
 $approvalLink = $actor === null ? null : \Systopic\System\Auth\Approval::reviewUrl();
 $grant = $approvalLink === null ? null : Maintenance::target($player);
+$routine = isset($grant['routine']);
 $maintenance = $actor === null || $grant === null ? null : Maintenance::view($player, $actor);
 $displayModes = $seen['display_modes'] ?? [];
 $controls = $actor !== null && $server?->contentOnly && ($seen['playback_controls'] ?? false);
@@ -51,7 +52,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 );
 ?>
 <header class="signageHead">
-    <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-desktop' ?>"></i><span title="<?= $e($player->name) ?>"><?= $e($player->name) ?></span></h1>
+    <h1><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-monitor-play' ?>"></i><span title="<?= $e($player->name) ?>"><?= $e($player->name) ?></span></h1>
     <span class="signageState"><?= Signage::playerDot($player) ?><?= $e($status) ?></span>
     <?php if ($playerConfig !== null) { ?>
         <a class="button" href="<?= $e($playerConfig) ?>" target="_blank" rel="noopener"><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span>Open Player Config</span></a>
@@ -116,7 +117,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
     <summary><h2>Player settings</h2></summary>
     <main class="fieldGrid is-stack">
         <?= Field::text('Player name', 'name', $player->name) ?>
-        <?php if ($controls) { ?>
+        <?php if ($controls && !$routine) { ?>
             <div class="field"><span>Reported device name</span><div><?= $e($seen['label'] ?? '—') ?></div></div>
             <div class="cmsBoxActions is-start">
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Send saved name to player</span></button>
@@ -150,9 +151,12 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                     <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
                 </div>
             <?php } ?>
-            <?php if ($displayModes !== []) { ?>
+            <?php if ($displayModes !== [] && (!$routine || isset($seen['display_rotation']))) { ?>
                 <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
                     <div class="cmsBoxSplit">
+                        <?php if ($routine) { ?>
+                            <input type="hidden" name="mode" value="<?= $e($seen['preferred_display_mode'] ?? 'auto') ?>">
+                        <?php } else { ?>
                         <label class="field"><span>Output mode</span>
                             <select name="mode" required<?= $busy ? ' disabled' : '' ?>>
                                 <option value="auto">Automatic</option>
@@ -162,10 +166,10 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                                 <option value="custom">Custom…</option>
                             </select>
                         </label>
-                        <?php if (isset($seen['display_rotation'])) { ?>
+                        <?php } if (isset($seen['display_rotation'])) { ?>
                             <label class="field"><span>System rotation</span>
-                                <select name="rotation"<?= $busy ? ' disabled' : '' ?>>
-                                    <option value="">Keep current rotation</option>
+                                <select name="rotation"<?= $routine ? ' required' : '' ?><?= $busy ? ' disabled' : '' ?>>
+                                    <option value=""><?= $routine ? 'Choose rotation' : 'Keep current rotation' ?></option>
                                     <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
                                         <option value="<?= $i ?>"><?= $degrees ?>°</option>
                                     <?php } ?>
@@ -188,7 +192,10 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
             <?php } ?>
             <?php if ($controls && isset($seen['page_scrolling'])) { ?>
                 <div class="cmsBoxActions is-start">
-                    <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="<?= $seen['page_scrolling'] ? 'scrollOff' : 'scrollOn' ?>"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-gear" aria-hidden="true"></i><span><?= $seen['page_scrolling'] ? 'Disable' : 'Enable' ?> page scrolling</span></button>
+                    <label class="checkbox"><span>Allow page scrolling</span>
+                        <input type="checkbox" name="scrolling" class="switch tinyswitch" data-on_change="maintenanceOrder"
+                        data-operation="<?= $seen['page_scrolling'] ? 'scrollOff' : 'scrollOn' ?>"<?= $seen['page_scrolling'] ? ' checked' : '' ?><?= $busy ? ' disabled' : '' ?>>
+                        <div><div></div></div></label>
                 </div>
             <?php } ?>
             <?= Field::select('Page navigation', 'reach', $player->reach ?? Player::REACH_LINKS, Player::REACHES, '', 'Publish the page to update which linked pages are available.') ?>

@@ -105,10 +105,10 @@ bestehende Websitzung.
 App-Ausgabe oder des Testbilds. Das Bild bleibt bis zum Verlassen oder
 Neuladen der Seite in der Vorschau. Die Aufnahme bestätigt die
 gerenderte App-Ausgabe. Das tatsächliche HDMI-Signal wird am Display geprüft.
-Im CMS unter **Remote control** sind **Take screenshot**, **Start demo** und
-**End demo** sichtbar. Die Tasten werden im [freigegebenen Wartungsfenster](../server/REMOTE-MAINTENANCE-SECURITY.md) aktiv.
-Unter **Show CMS maintenance key** den Schlüssel anzeigen und in **Server Config → CMS maintenance** einfügen. Den PLAYER auswählen, mit dem SERVER-Passwort bestätigen und im CMS **Check access** wählen.
-Im integrierten Standardbetrieb signiert der freigegebene Browser Screenshots und Drehungen bei unverändertem **Output mode** direkt. Alle weiteren Aufträge erfordern einen Passkey. Der strenge Modus und externe Freigaben verlangen ihn auch für Screenshot und Drehung.
+Ab SERVER 0.1.71 wird die Fernsteuerung bei der Kopplung über Server Config eingerichtet. Bestehende Verbindungen einmalig in **Server Config → CMS maintenance → Enable remote control** freigeben. Im CMS **Check access** wählen. Die [Anleitung zur Fernsteuerung](../EINRICHTUNG.md#player-fernsteuern) gilt für Android und Ubuntu mit SERVER.
+
+Am freigegebenen Browser können berechtigte Personen die Wiedergabe als Screenshot abrufen, die Demo starten oder beenden, Scrollen umschalten und die Anzeige bei gleichbleibendem Ausgabemodus drehen. Im strengen Modus und bei externer Freigabe bleibt der Passkey erforderlich. Für weitere Funktionen **Extended maintenance** am SERVER für den jeweiligen PLAYER öffnen und den Auftrag per Passkey bestätigen.
+
 Das Ergebnis sieht der anfordernde Administrator direkt im CMS. Die gemeldete Adresse steht unter **Screen**. Mit der neuen
 APK und dem neuen Agenten kommen **Resume playback** und **Reload** hinzu.
 **Player settings → Send saved name to player** überträgt den

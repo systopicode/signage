@@ -45,9 +45,11 @@ def settings(payload):
             "data": str(host.CMS_SITE.parent), "content_only": True}
 
 
-def verify_hub(config):
+def verify_hub(config, *, control=False):
     checked = settings(json.dumps({"hub": config["hub"], "key": config["key"]}))
     request = urllib.request.Request(checked["hub"] + "status", headers={"X-Signage-Key": checked["key"]})
+    if control:
+        request.add_header("X-Fluxo-Control", "1")
     try:
         handlers = [NoRedirect(), urllib.request.ProxyHandler({})]
         if config.get("ca_file"):
@@ -127,7 +129,7 @@ def pair_browser(link):
             raise PairingError("Invalid CMS port.")
         request = urllib.request.Request(verified["hub"] + "pair", method="POST",
                                          data=json.dumps({"code": address.fragment}).encode(),
-                                         headers={"Content-Type": "application/json"})
+                                         headers={"Content-Type": "application/json", "X-Fluxo-Control": "1"})
         try:
             opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
             with opener.open(request, timeout=10) as response:
@@ -148,6 +150,10 @@ def pair_browser(link):
             raise PairingError("Could not verify the connection to the CMS. Check the server’s network connection and try again.") from None
         if str(server["id"]) != address.fragment.split("-", 1)[0]:
             raise PairingError("The CMS returned a different server.")
+        maintenance.grant_path().unlink(missing_ok=True)
+        maintenance.control_path().unlink(missing_ok=True)
+        if "controlKey" in server:
+            maintenance.enable_control(server)
         atomic_write(host.CMS_PAIRED_CONFIG, json.dumps(config) + "\n")
         return {"connected": True}
 
@@ -165,10 +171,22 @@ def serve_pairing(stream, output):
         elif request.get("operation") == "connect":
             pair_browser(request.get("link"))
             reply = connection_status()
-        elif request.get("operation") in {"maintenance-status", "maintenance-on", "maintenance-off"}:
+        elif request.get("operation") in {"maintenance-status", "maintenance-on", "maintenance-off", "control-on", "control-off"}:
             try:
                 with pairing_lock():
-                    reply = maintenance.configure(request, registered_config() is not None)
+                    path = registered_config()
+                    if request["operation"] == "control-on":
+                        if not path:
+                            raise ValueError("Connect this SERVER first.")
+                        server = verify_hub(json.loads(path.read_text()), control=True)
+                        maintenance.enable_control(server)
+                    if request["operation"] == "control-off":
+                        maintenance.control_path().unlink(missing_ok=True)
+                        maintenance.grant_path().unlink(missing_ok=True)
+                    if request["operation"].startswith("control-"):
+                        request = {"operation": "maintenance-status"}
+                    reply = maintenance.configure(request, path is not None)
+                    reply["remoteControl"] = bool(path and maintenance.control())
             except ValueError as error:
                 raise PairingError(str(error)) from None
         else:

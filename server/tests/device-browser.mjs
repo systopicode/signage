@@ -20,7 +20,7 @@ try {
     await p.route('**/*',r=>{
         const path=new URL(r.request().url()).pathname;
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>'+css+'</style><body class="cms"><div class="pylonSheetLayout signage" data-pylon-view="detail"><section class="cms pylonSheetDetail"></section></div></body>'});
-        if(path.includes('/icons/tabler/')&&/^[\w-]+\.svg$/.test(path.split('/').pop()))return r.fulfill({path:'../system/public/icons/tabler/'+path.split('/').pop()});
+        if(/^\/icons\/(tabler|phosphor|solar)\/[\w-]+\.svg$/.test(path))return r.fulfill({path:'../system/public'+path});
         return r.fulfill({status:200,body:''});
     });
     await p.goto('https://fixture.invalid/cms/');
@@ -52,7 +52,19 @@ try {
         if(width<1000)await element.tap();else await element.click();
         await p.waitForTimeout(60);
     };
-    const states=()=>p.locator('details[open]').evaluateAll(els=>els.map(el=>el.dataset.advanced_group));
+    const states=()=>p.locator('details[data-advanced_group][open]').evaluateAll(els=>els.map(el=>el.dataset.advanced_group));
+    await p.evaluate(w=>document.documentElement.dataset.mode=w===820?'dark':'light',width);
+    for(const device of ['server','locked']){
+        await render(device);
+        const metrics=root.locator('.signageReading');
+        assert.equal(await metrics.count(),4);
+        assert.equal(await root.locator('.signageReading.is-error').count(),2);
+        assert.equal(await root.locator('.signageReading.is-warning').count(),1);
+        assert.equal(new Set(await metrics.evaluateAll(els=>els.map(e=>getComputedStyle(e).color))).size,3);
+        const widget=metrics.first().locator('xpath=ancestor::section[1]');
+        await widget.screenshot({path:out+'/metrics-'+device+width+'.png'});
+        assert(await widget.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    }
     await render('locked');
     assert.equal(await root.locator('details details').count(),0);
     assert.deepEqual(await root.locator('details > summary h2').allTextContents(),['Player settings','Display and interaction','Manual kiosk setup']);
@@ -71,6 +83,17 @@ try {
     await render('wrong');
     assert.deepEqual(await states(),['player-display']);
     assert(await root.locator('[data-operation=screenshot]').isDisabled());
+    await render('routine');
+    assert.equal(await root.locator('[data-operation]:enabled').count(),4);
+    assert.equal(await root.locator('select[name=mode]').count(),0);
+    const scrolling=root.locator('input[data-on_change=maintenanceOrder]');
+    assert(await scrolling.isChecked());
+    assert.equal(await scrolling.getAttribute('data-operation'),'scrollOff');
+    const toggleScroll=scrolling.locator('..').locator(':scope > div');
+    if(width<1000) await toggleScroll.tap(); else await toggleScroll.click();
+    assert(!(await scrolling.isChecked()));
+    await root.locator('select[name=rotation]').selectOption('1');
+    await shot('routine');
     await render('active');
     assert.deepEqual(await states(),['player-display']);
     assert.equal(await root.locator('[data-operation]:enabled').count(),7);

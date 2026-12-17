@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Systopic\Signage\Gui;
 
 use Systopic\Signage\Hub\Intake;
+use Systopic\Signage\Hub\DeviceMetrics;
 use Systopic\Signage\Queries\Devices\Devices;
 use Systopic\Signage\Queries\Versions\Versions;
 use Systopic\Signage\Tables\Players\Model as Player;
@@ -48,6 +49,7 @@ final class Problems
                 $out->add('error', $server, null, $dev !== null ? $dev[1] : ($server->lastSeen === null ? 'Has never reported' : 'Offline since ' . Activity::when($server->lastSeen)));
             } else {
                 $out->serversOnline++;
+                $out->readings($server);
             }
             $reported = $server->reported;
             if (($reported['integrity'] ?? '') === 'changed') {
@@ -68,6 +70,7 @@ final class Problems
                 $onlinePlayer = $up && Intake::playerOnline($player, $now);
                 if ($onlinePlayer) {
                     $out->playersOnline++;
+                    $out->readings($server, $player);
                 } elseif ($up) {
                     // a server offline says nothing about its players
                     $out->add('warning', $server, $player, $player->lastSeen === null ? 'Has never been online' : 'Offline since ' . Activity::when($player->lastSeen));
@@ -96,6 +99,23 @@ final class Problems
         }
         usort($out->list, static fn(array $a, array $b): int => ($a['level'] === 'error' ? 0 : 1) <=> ($b['level'] === 'error' ? 0 : 1));
         return $out;
+    }
+
+    private function readings(Server $server, ?Player $player = null): void
+    {
+        $data = DeviceMetrics::validated(($player ?? $server)->reported);
+        $alerts = [];
+        foreach (DeviceMetrics::levels($data) as $key => $level) {
+            if ($level === 'success') continue;
+            $alerts[$level][] = match ($key) {
+                'temperatureC' => 'CPU '.$data['temperatureC'].' °C',
+                'memory' => 'Low RAM ('.$data['overview']['memory'].' available)',
+                'disk' => 'Storage '.round(100 * $data['disk']['free'] / $data['disk']['total'], 1).'% free',
+            };
+        }
+        foreach ($alerts as $level => $items) {
+            $this->add($level, $server, $player, ($level === 'error' ? 'Critical' : 'Warning').' · '.implode(' · ', $items));
+        }
     }
 
     private function add(string $level, Server $server, ?Player $player, string $text): void
