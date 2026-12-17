@@ -25,7 +25,7 @@ content delivery and device reports.
 4. On Linux, the workshop can opt into USB input control with `ENABLE` during USBGuard setup. The helper is off by default. It checks the signed device ID, operation, role, model, port and attachment token against the current USBGuard list. Each decision requires a passkey and the `signage.manage` permission. A browser proof alone cannot grant access. Check the physical device with someone on site. USB descriptors do not prove device identity. A malicious keyboard can type commands.
 5. The helper only grants input-class interfaces until unplug. Permanent workshop permissions, hubs, storage and mixed devices cannot be changed here. The CMS receives no raw device path or command. The device journal records the request ID, operation, role, port and device ID. After a helper restart, unplug a previously allowed device to clear its temporary permission.
 
-4. Under **Display and interaction**, compare the reported signal
+6. Under **Display and interaction**, compare the reported signal
    and playback size. If the PLAYER offers native display modes, select one
    and choose **Apply to PLAYER**. System rotation is offered where Android
    grants the required permission. The appliance rechecks the current modes and
