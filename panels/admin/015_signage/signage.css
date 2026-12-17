@@ -145,6 +145,7 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     overflow-wrap: anywhere;
 }
 .cms .signageChanges small{ color: var(--cmsSubText); }
+.cms .signageNotes textarea{ min-height: 4.5rem; height: 4.5rem; resize: vertical; }
 .cms .signageRemote p{ margin: 0; }
 .cms .signageRemote .cmsBoxActions + [role=status]{ margin-block-start: .75rem; }
 .cms .signageScreenshot main{ overflow-wrap: anywhere; min-width: 0; }

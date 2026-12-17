@@ -238,6 +238,9 @@ final class Endpoint
         if (is_string($fingerprint) && preg_match('/^(missing|[0-9a-f]{64})$/D', $fingerprint)) {
             $fields['projectFingerprint'] = $fingerprint;
         }
+        if (($fields['contentOnly'] ?? false) && isset($report['usbInputs'])) {
+            $fields['usbInputs'] = Maintenance::usbInputs($report['usbInputs'], 'SERVER');
+        }
         $fields += DeviceMetrics::validated($report);
         if (is_array($report['transfer'] ?? null)) {
             $fields['transfer'] = array_filter($report['transfer'], 'is_int');

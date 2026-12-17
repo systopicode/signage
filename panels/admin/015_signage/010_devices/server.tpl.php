@@ -238,19 +238,21 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
     <summary><h2>SERVER settings</h2></summary>
     <main class="fieldGrid is-stack">
+        <div class="cmsBoxSplit">
         <?php if (!$canPair) { ?><?= Field::text('SERVER name', 'name', $server->name) ?><?php } ?>
         <?= Field::select('Hub', 'hub', $server->relationId('hub'), $hubs) ?>
         <?= Field::select('Activate', 'autoActivate', $server->autoActivate ? '1' : '0', ['0' => 'On command', '1' => 'As soon as staged'], '', 'Choose when a verified version starts playing.') ?>
         <?= Field::text('VPN address', 'vpnAddress', $server->vpnAddress) ?>
+        </div>
         <?php if ($server->contentOnly) { ?>
             <?= Field::readonly('Mode', 'Content delivery') ?>
-            <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove SERVER deletes the CMS entry.</p>
+            <p class="tagsHint">To reconnect, choose Disconnect from CMS in SERVER Config. Keep this entry and reload it to get a new connection link. Remove from CMS deletes this entry.</p>
         <?php } ?>
-        <?= Field::textarea('Notes', 'notes', $server->notes, '') ?>
+        <?= Field::textarea('Notes', 'notes', $server->notes, 'signageNotes') ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"
-            <?= $players !== [] ? 'disabled title="Remove its PLAYERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this SERVER?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove SERVER</span></button>
+            <?= $players !== [] ? 'disabled title="Remove its PLAYERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this SERVER?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove from CMS</span></button>
     </footer>
 </details>
 <details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>

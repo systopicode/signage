@@ -18,7 +18,7 @@ require __DIR__.'/smoke_mailbox.php';
 ob_end_clean();
 require dirname(__DIR__,2).'/panels/admin/015_signage/panel.php';
 $panel = new class {
-    public $player, $server, $devices, $pages, $versions, $scope, $action, $maintenanceKey, $screenshotOrder;
+    public $player, $server, $devices, $pages, $versions, $scope, $action, $screenshotOrder;
     public string $href = '/test/admin/signage/devices/', $advancedGroup = '';
     function render($name): string {
         ob_start();
@@ -87,9 +87,14 @@ $player->report = new Text(json_encode(['temperatureC'=>40, 'overview'=>['memory
     'disk'=>['total'=>30406438912, 'used'=>3331956736, 'free'=>26728275968]] + $player->reported));
 $views['healthyPlayer'] = $panel->render('player');
 $player->report = $lastReport;
-$panel->maintenanceKey=Maintenance::setup($server);
-$views['key']=$panel->render('player');
-$panel->maintenanceKey=null;
+$update($window);
+$player->report = new Text(json_encode(['projectFingerprint'=>'missing'] + $player->reported));
+if (Maintenance::target($player)) throw new RuntimeException('Missing PLAYER project key');
+$views['missingProject']=$panel->render('player');
+$player->report = new Text(json_encode(['projectFingerprint'=>str_repeat('f',64)] + $player->reported));
+$server->report = new Text(json_encode(['projectFingerprint'=>str_repeat('a',64)] + $server->reported));
+if (Maintenance::target($player)) throw new RuntimeException('Different PLAYER project key');
+$player->report = $lastReport;
 $update(array_replace($window,['player'=>'1004']));
 $views['wrong']=$panel->render('player');
 if (Maintenance::target($player)) throw new RuntimeException('Wrong PLAYER');
@@ -107,6 +112,15 @@ foreach (['label'=>[], 'play'=>[], 'reload'=>[], 'display'=>['mode'=>'custom','r
         if (!str_contains($error->getMessage(),'extended maintenance')) throw $error;
     }
 }
+$usb = ['port'=>'2-1.3','model'=>'abcd:1234','instance'=>str_repeat('e',64),'operation'=>'Allow USB input'];
+$savedPlayer = $player->report;
+$savedServer = $server->report;
+$player->report = new Text(json_encode(['usbInputs'=>[['role'=>'PLAYER']+$usb]]+$player->reported));
+$server->report = new Text(json_encode(['usbInputs'=>[['role'=>'SERVER']+$usb]]+$server->reported));
+$views['usbPlayer']=$panel->render('player');
+$views['usbServer']=$panel->render('server');
+$player->report=$savedPlayer;
+$server->report=$savedServer;
 $views['routine']=$panel->render('player');
 $update($window);
 $views['active']=$panel->render('player');

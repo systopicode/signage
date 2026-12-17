@@ -12,12 +12,12 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import approval, host, player_admin
+from . import approval, host, player_admin, usb_controls
 from .media import atomic_write
 
 MAX_IMAGE = 768 * 1024
 GRANT_SECONDS = 600
-ACTIONS = {"screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "reload", "play", "label"}
+ACTIONS = {"signage.manage", "screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "reload", "play", "label"}
 
 
 def read(path, limit=65536):
@@ -83,7 +83,7 @@ def configure(request, connected):
     if not connected:
         raise ValueError("Connect this SERVER to the CMS first.")
     player = request.get("player")
-    source = control() or request
+    source = control()
     key, server = source.get("key"), source.get("server")
     verified_players = (read(host.DEVICE_STATUS, 384 * 1024).get("player_admin") or [])
     if (type(server) is not int or not 1 <= server <= 2147483647
@@ -91,7 +91,7 @@ def configure(request, connected):
             or not isinstance(player, str) or re.fullmatch(r"[0-9]{4}", player) is None
             or player not in routes() or not any(isinstance(row, dict) and row.get("id") == player
                                                  and row.get("site_maintenance") is True for row in verified_players)):
-        raise ValueError("Paste the CMS maintenance key and select an online PLAYER's four-digit ID.")
+        raise ValueError("Enable remote control and select an online PLAYER.")
     value = {"id": secrets.token_hex(16), "player": player, "key": key,
              "until": int(time.time()) + GRANT_SECONDS, "server": server}
     atomic_write(grant_path(), json.dumps(value))
@@ -101,6 +101,9 @@ def configure(request, connected):
 def supported(state, action, parameters):
     if action not in ACTIONS or not isinstance(parameters, dict):
         return False
+    if action == "signage.manage":
+        return (parameters.get("role") == "PLAYER" and isinstance(state.get("usbInputs"), list)
+                and parameters in state["usbInputs"])
     if action == "label":
         name = parameters.get("name")
         return (state.get("playbackControls") is True and set(parameters) == {"name"}
@@ -122,7 +125,8 @@ def supported(state, action, parameters):
 def authorized(command, state):
     if grant().get("id") == command["grant"]:
         return True
-    return control().get("id") == command["grant"] and routine(command, state)
+    return control().get("id") == command["grant"] and (
+        routine(command, state) or command["action"] == "signage.manage")
 
 
 def verified(order, server, window):
@@ -174,6 +178,10 @@ def verified(order, server, window):
 
 
 def execute(data, command):
+    if command["action"] == "signage.manage" and command["parameters"].get("role") == "SERVER":
+        if control().get("id") != command["grant"] or time.time() >= command["expires"]:
+            return False, b""
+        return usb_controls.request(command["envelope"]) is True, b""
     # Resolve the address only from the fresh, locally verified device registry.
     row = routes().get(command["device"])
     if not isinstance(row, dict) or row.get("prefix") != "/config":

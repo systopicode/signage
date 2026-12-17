@@ -53,8 +53,20 @@ final class Maintenance
         return ['id'=>$value['id'], 'key'=>$value['key']];
     }
 
+    /** Diagnostic only. Neither reported fingerprint is a source of trust. */
+    public static function unavailable(Player $player): ?string
+    {
+        $server = $player->server?->reported['projectFingerprint'] ?? null;
+        $device = $player->reported['projectFingerprint'] ?? null;
+        if ($server === 'missing') return 'SERVER setup incomplete. Install the public project key on the SERVER.';
+        if ($device === 'missing') return 'PLAYER setup incomplete. Install the public project key on the PLAYER.';
+        if ($server && $device && $server !== $device) return 'The SERVER and PLAYER belong to different projects. Check the installation.';
+        return null;
+    }
+
     public static function target(Player $player): ?array
     {
+        if (self::unavailable($player)) return null;
         $server = $player->server;
         if (!$server?->contentOnly || !Intake::playerOnline($player) || $server->lastSeen === null
             || time() - $server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS) {
@@ -86,6 +98,47 @@ final class Maintenance
         });
     }
 
+    /** Only attachment-specific choices reported by the appliance are actionable. */
+    public static function usbInputs(mixed $rows, string $role): ?array
+    {
+        if (!is_array($rows) || !array_is_list($rows) || count($rows)>12) return null;
+        $safe = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || count($row)!==5 || ($row['role'] ?? null)!==$role
+                || !is_string($row['port'] ?? null) || strlen($row['port'])>24
+                || !preg_match('/^[0-9]+-[0-9]+(?:[.][0-9]+)*$/D',$row['port'])
+                || !is_string($row['model'] ?? null) || !preg_match('/^[a-f0-9]{4}:[a-f0-9]{4}$/D',$row['model'])
+                || !is_string($row['instance'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$row['instance'])
+                || !in_array($row['operation'] ?? null,['Allow USB input','Block USB input'],true)) return null;
+            $safe[] = $row;
+        }
+        return $safe;
+    }
+
+    public static function serverControl(Server $server): ?array
+    {
+        $number = ScreenshotRoutes::validate($server->reported['screenshotRoutes'] ?? null)['server'] ?? null;
+        $control = self::remote($server->reported['remoteControl'] ?? null);
+        if (!$server->contentOnly || !$control || !$number || !$server->lastSeen
+            || time()-$server->lastSeen->getTimestamp() > Intake::ONLINE_SECONDS) return null;
+        return $control + ['player'=>$number, 'until'=>PHP_INT_MAX];
+    }
+
+    public static function usb(Player|Server $device, int $actor, string $instance, string $operation): string
+    {
+        $player = $device instanceof Player ? $device : null;
+        $server = $player ? $player->server : $device;
+        $grant = $player ? self::target($player) : self::serverControl($device);
+        if (!$server || !$grant) throw new RuntimeException('USB control unavailable. Check the connection and remote access.');
+        $rows = self::usbInputs($device->reported['usbInputs'] ?? null, $player ? 'PLAYER' : 'SERVER');
+        foreach ($rows ?? [] as $row) {
+            if ($row['instance'] === $instance && $row['operation'] === $operation) {
+                return self::enqueue($server, $player, $grant, $actor, 'signage.manage', $row);
+            }
+        }
+        throw new RuntimeException('USB input changed. Refresh the device and check the port.');
+    }
+
     public static function queue(Player $player, int $actor, string $action, array $parameters): string
     {
         $server = $player->server;
@@ -104,6 +157,11 @@ final class Maintenance
         if ($server === null || $grant === null || !in_array($action, self::ACTIONS, true)) {
             throw new RuntimeException('Open maintenance for this PLAYER in SERVER Config first.');
         }
+        return self::enqueue($server, $player, $grant, $actor, $action, $parameters);
+    }
+
+    private static function enqueue(Server $server, ?Player $player, array $grant, int $actor, string $action, array $parameters): string
+    {
         $dir = self::directory($server);
         return Files::exclusively($dir, static function () use ($dir, $server, $player, $grant, $actor, $action, $parameters): string {
             $now = time();
@@ -118,17 +176,17 @@ final class Maintenance
             $id = bin2hex(random_bytes(16));
             $expires = min($now + self::ORDER_SECONDS, $grant['until']);
             $payload = json_encode(['purpose' => 'signage.maintenance', 'actor' => $actor, 'id' => $id, 'server' => (int) $server->id, 'device' => $grant['player'],
-                'target' => hash('sha256', (string) $player->key), 'grant' => $grant['id'], 'action' => $action,
+                'target' => hash('sha256', (string) ($player ?? $server)->key), 'grant' => $grant['id'], 'action' => $action,
                 'parameters' => (object) $parameters, 'issued' => $now, 'expires' => $expires], JSON_THROW_ON_ERROR);
-            $reported = $player->reported;
+            $reported = $player?->reported ?? [];
             $currentMode = $action === 'display' && isset($reported['display_rotation']) && !empty($reported['display_modes'])
                 ? ($reported['preferred_display_mode'] ?? 'auto') : null;
-            if (isset($grant['routine']) && !\Systopic\System\Auth\ApprovalPolicy::routineOrder(
+            if (isset($grant['routine']) && $action !== 'signage.manage' && !\Systopic\System\Auth\ApprovalPolicy::routineOrder(
                 json_decode($payload, true, 8, JSON_THROW_ON_ERROR), $currentMode)) {
                 throw new RuntimeException('Open extended maintenance for this PLAYER in SERVER Config first.');
             }
             Approval::submit($payload, $currentMode);
-            self::save($dir, ['id' => $id, 'player' => (int) $player->id, 'actor' => $actor, 'action' => $action,
+            self::save($dir, ['id' => $id, 'player' => (int) $player?->id, 'actor' => $actor, 'action' => $parameters['operation'] ?? $action,
                 'grant' => $grant['id'], 'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,
                 'order' => ['payload' => base64_encode($payload), 'signature' => bin2hex(sodium_crypto_sign_detached($payload, $secret))]]);
             return $id;
@@ -187,13 +245,14 @@ final class Maintenance
         });
     }
 
-    public static function view(Player $player, int $actor): ?array
+    public static function view(Player|Server $device, int $actor): ?array
     {
-        $grant = self::target($player);
+        $player = $device instanceof Player ? $device : null;
+        $grant = $player ? self::target($player) : self::serverControl($device);
         if (!$grant) return null;
-        $request = self::read(self::directory($player->server));
+        $request = self::read(self::directory($player ? $player->server : $device));
         if (($request['grant'] ?? null) !== $grant['id']) return null;
-        if (($request['actor'] ?? null) !== $actor || ($request['player'] ?? null) !== (int) $player->id
+        if (($request['actor'] ?? null) !== $actor || ($request['player'] ?? null) !== (int) $player?->id
             || $request['keep'] <= time()) return null;
         if ($request['state'] === 'pending' && $request['expires'] <= time()) $request['state'] = 'expired';
         return $request;

@@ -25,8 +25,8 @@ import flash_r1
 import preflight
 
 HERE = Path(__file__).resolve().parent
-DEB = "fluxo-r1_0.1.22_arm64.deb"
-PACKAGE_HASH = "66e6d5268fd3965e9b651af0f2218815e736d9b90952b130bba92b7cf2bbd75b"
+DEB = "fluxo-r1_0.1.23_arm64.deb"
+PACKAGE_HASH = "ab26b6c406fc4ac48dad2daa3657a9f2cd6e4000b5263201a4cadeb090eabd56"
 REFERENCE = "192.168.10.217"
 
 
@@ -271,6 +271,7 @@ def via_server(server, player, action):
                "-oClearAllForwardings=yes", "-oConnectTimeout=8"]
     if config.is_file():
         gateway += ["-F", str(config)]
+    server_options = gateway.copy()
     gateway += [via, "/usr/bin/python3", "-BI", "/usr/local/lib/fluxo-server/fluxo/player_maintenance.py", via, player]
     # No target address or port is supplied to the SERVER. Only the verified ID.
     proxy = "-oProxyCommand=" + shlex.join(gateway).replace("%", "%%")
@@ -289,6 +290,10 @@ def via_server(server, player, action):
         raise ValueError("PLAYER erreicht. Paket oder Wiedergabedienst prüfen.")
     if result.returncode:
         raise ValueError("PLAYER nicht bestätigt. Tunnel, SERVER ab 0.1.74, Anmeldung und Geräte-ID prüfen.")
+    if action == "check":
+        if project_key(options, destination, user) != project_key(server_options, via, via):
+            raise ValueError("SERVER und PLAYER haben unterschiedliche Projektschlüssel. Installation prüfen.")
+        print("Projektschlüssel auf SERVER und PLAYER stimmen überein.")
     if action in ("update", "verify"):
         open_config(options, destination, user, checked_package().read_bytes(),
                     update_only=True, verify_only=action == "verify")

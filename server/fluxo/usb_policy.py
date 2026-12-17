@@ -110,6 +110,16 @@ def configure(player):
     run("systemctl", "enable", "usbguard.service")
     run("systemctl", "restart", "usbguard.service")
     print(run(GUARD, "list-devices"))
+    if input("Enable signed CMS permissions for individual USB input devices? Type ENABLE: ") == "ENABLE":
+        if __package__:
+            from . import usb_controls
+        else:
+            import sys
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import usb_controls
+        usb_controls.install(player)
+    elif Path("/etc/systemd/system/fluxo-usb-input.service").is_file():
+        run("systemctl", "disable", "--now", "fluxo-usb-input.service")
     return True
 
 

@@ -76,7 +76,8 @@ try {
     await controls.locator('[name=password]').fill('test');
     await controls.locator('button').click();
     await p.getByText('Remote control is off.').waitFor();
-    assert(await form.locator('[name=key]').isVisible());
+    assert(await form.isHidden());
+    assert.equal(await form.locator('[name=key]').count(),0);
     const cert=p.getByText('Download root certificate');
     await cert.evaluate(el=>{for(let node=el;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;el.scrollIntoView({block:'center'})});
     await cert.waitFor();

@@ -111,19 +111,21 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-settings"<?= $this->advancedGroup === 'player-settings' ? ' open' : '' ?>>
     <summary><h2>PLAYER settings</h2></summary>
     <main class="fieldGrid is-stack">
-        <?= Field::text('PLAYER name', 'name', $player->name) ?>
-        <?php if ($controls && !$routine) { ?>
+        <div class="cmsBoxSplit">
+            <?= Field::text('PLAYER name', 'name', $player->name) ?>
+            <?= Field::select('SERVER', 'server', $player->relationId('server'), $servers) ?>
+        </div>
+        <?php if ($controls && !$routine && $grant) { ?>
             <div class="field"><span>Reported device name</span><div><?= $e($seen['label'] ?? '—') ?></div></div>
             <div class="cmsBoxActions is-start">
                 <button type="button" class="button" data-cms-action data-on_click="maintenanceOrder" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-paper-plane" aria-hidden="true"></i><span>Send saved name to PLAYER</span></button>
             </div>
         <?php } ?>
-        <?= Field::select('SERVER', 'server', $player->relationId('server'), $servers) ?>
-        <?= Field::textarea('Notes', 'notes', $player->notes, '') ?>
+        <?= Field::textarea('Notes', 'notes', $player->notes, 'signageNotes') ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="remove" data-focus-id="remove-player-<?= (int) $player->id ?>"
-            data-confirm="Remove this PLAYER?"><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove PLAYER</span></button>
+            data-confirm="Remove this PLAYER from the CMS? This deletes the assignment. The device stays paired with the SERVER and can keep playing the active version."><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove from CMS</span></button>
     </footer>
 </details>
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-display"<?= $this->advancedGroup === 'player-display' ? ' open' : '' ?>>
@@ -142,11 +144,13 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                     <?php if (isset($seen['playback_area']['width'], $seen['playback_area']['height'])) { ?>
                         <div class="field"><span>Playback size</span><div><?= (int) $seen['playback_area']['width'] ?> × <?= (int) $seen['playback_area']['height'] ?> px</div></div>
                     <?php } ?>
-                    <div class="field"><span>System rotation</span><div><?= $e($seen['rotation'] ?? 'Unavailable') ?></div></div>
-                    <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
+                    <div class="field"><span>Current rotation</span><div><?= $e($seen['rotation'] ?? 'Unavailable') ?></div></div>
+                    <?php if (!$controls || !isset($seen['page_scrolling'])) { ?>
+                        <div class="field"><span>Page scrolling</span><div><?= isset($seen['page_scrolling']) ? ($seen['page_scrolling'] ? 'On' : 'Off') : 'Not reported' ?></div></div>
+                    <?php } ?>
                 </div>
             <?php } ?>
-            <?php if ($displayModes !== [] && (!$routine || isset($seen['display_rotation']))) { ?>
+            <?php if ($grant && $displayModes !== [] && (!$routine || isset($seen['display_rotation']))) { ?>
                 <form class="fieldGrid is-stack" method="put" action="maintenanceDisplay" data-signal>
                     <div class="cmsBoxSplit">
                         <?php if ($routine) { ?>
@@ -162,7 +166,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                             </select>
                         </label>
                         <?php } if (isset($seen['display_rotation'])) { ?>
-                            <label class="field"><span>System rotation</span>
+                            <label class="field"><span>Rotate screen</span>
                                 <select name="rotation"<?= $routine ? ' required' : '' ?><?= $busy ? ' disabled' : '' ?>>
                                     <option value=""><?= $routine ? 'Choose rotation' : 'Keep current rotation' ?></option>
                                     <?php foreach ([0, 90, 180, 270] as $i => $degrees) { ?>
@@ -208,7 +212,7 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
 <details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-manual"<?= $this->advancedGroup === 'player-manual' ? ' open' : '' ?>>
     <summary><h2>Manual kiosk setup</h2></summary>
     <main class="fieldGrid is-stack">
-        <p class="tagsHint">Use this for older PLAYERS or a kiosk browser. A PLAYER added through discovery gets its page from the CMS automatically.</p>
+        <p class="tagsHint">For a separate kiosk browser only. Paired PLAYERS get their page automatically.</p>
         <?php if ($origin !== null || $dev !== null) { ?>
             <?= Field::readonly('Kiosk URL', $origin === null ? $dev : $origin . '/player/?key=' . rawurlencode((string) $player->key)) ?>
         <?php } else { ?>

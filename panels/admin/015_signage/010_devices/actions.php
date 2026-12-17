@@ -34,7 +34,7 @@ if ($kind === $this->kind && $id === (int) $this->state->id) {
 }
 
 $changes = [
-    'maintenanceKey'=>'Set up maintenance', 'addHub'=>'Add a hub', 'addServer'=>'Add a SERVER',
+    'addHub'=>'Add a hub', 'addServer'=>'Add a SERVER',
     'addPlayer'=>'Create a PLAYER', 'addManagedPlayer'=>'Add a verified PLAYER',
     'addUnknownPlayer'=>'Add a discovered PLAYER', 'confirmPlayer'=>'Connect a PLAYER', 'remove'=>'Remove device',
 ];
@@ -70,10 +70,16 @@ if (isset($changes[$this->action])) {
 }
 
 switch ($this->action) {
-    case 'maintenanceKey':
-        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $kind !== 'server' || !$object?->contentOnly) break;
+    case 'usbInput':
+        $actor = Signage::userId();
+        if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
+            || !in_array($kind, ['player','server'], true) || !$object) break;
         try {
-            $this->maintenanceKey = Maintenance::setup($object);
+            $operation = (string) \http::dataset('operation', '');
+            $order = Maintenance::usb($object, $actor, (string) \http::dataset('instance', ''), $operation);
+            Activity::prepare($this->scope);
+            $this->scope->save(EventOperator::create('command', $operation.' · '.$order,
+                $kind === 'player' ? $object->server : $object, $kind === 'player' ? $object : null, $actor));
         } catch (\RuntimeException $error) {
             \message::error($error->getMessage());
         }
@@ -118,7 +124,7 @@ switch ($this->action) {
     case 'maintenanceResult':
         $actor = Signage::userId();
         if (\http::method() !== 'PUT' || !Signage::mayOperateDevices() || $actor === null
-            || $kind !== 'player' || !$object || $this->kind !== $kind || (int)$this->state->id !== $id) break;
+            || !in_array($kind,['player','server'],true) || !$object || $this->kind !== $kind || (int)$this->state->id !== $id) break;
         // The signed mailbox result is a file, so it may arrive without a Relay event.
         if ((Maintenance::view($object, $actor)['state'] ?? '') !== 'pending') $this->redraw();
         break;

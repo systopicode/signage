@@ -12,7 +12,14 @@ internal fun verifyProjectOrder(publicKey: ByteArray, signature: ByteArray, payl
 
 /** Load a single order from the already paired, TLS-verified server. */
 internal class SiteMaintenance(private val server: StartAddress?, private val settings: PlayerSettings, private val profile: PlayerOfficeProfile) {
-    val available: Boolean get() = server != null && settings.deviceId != null && BuildConfig.APPROVAL_KEY.isNotEmpty()
+    val projectFingerprint: String by lazy {
+        val key = BuildConfig.APPROVAL_KEY
+        if (!key.matches(Regex("[a-f0-9]{64}")) || key.all { it == '0' }) "missing"
+        else java.security.MessageDigest.getInstance("SHA-256")
+            .digest(key.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+    val available: Boolean get() = server != null && settings.deviceId != null && projectFingerprint != "missing"
 
     fun claim(ticket: String): JSONObject? {
         val host = server?.let { URI(it.url).host } ?: return null

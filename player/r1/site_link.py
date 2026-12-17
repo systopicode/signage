@@ -17,6 +17,7 @@ import time
 import certificate
 import approval
 import device_metrics
+import usb_controls
 import display
 
 ROOT = Path("/etc/fluxo-r1-cms")
@@ -41,12 +42,16 @@ def modes(screen):
 
 
 def health(player, device, key):
+    project = approval.project_fingerprint()
+    ready = project != 'missing'
     state = dict(service="fluxo-player", id=device, config="/config/", label=player.settings.get("label",player.label),
                  managedPlayer=key, cmsKeyHash=hashlib.sha256(key.encode()).hexdigest(),
-                 playbackControls=True, screenshot=True, siteMaintenance=True,
+                 playbackControls=ready, screenshot=True, siteMaintenance=ready, projectFingerprint=project,
                  pageScrolling=player.settings.get("scroll",True), overview=device_metrics.overview(),
                  temperatureC=device_metrics.temperature_c(), disk=device_metrics.storage("/"),
                  integrity="unchanged" if player.integrity=="Package verified at startup" else "changed")
+    if ready:
+        state["usbInputs"] = usb_controls.request()
     if SOFTWARE_VERSION:
         state.update(softwareVersion=SOFTWARE_VERSION, softwarePackage="DEB")
     if not player.local and not player.demo and player.retry_page is None and player.link:
@@ -92,6 +97,10 @@ def apply_order(player, order, device):
     recent[uid]=expires
     player.write(orders=recent)
     action, params = order["action"], order["parameters"]
+    if action == "signage.manage":
+        if (params.get("role") != "PLAYER" or usb_controls.request(order["envelope"]) is not True):
+            raise ValueError("USB input unavailable")
+        return b""
     if not isinstance(params,dict) or (params and action not in ("label","display")):
         raise ValueError()
     if action=="label":
@@ -172,6 +181,8 @@ class Link(HTTPServer):
                                for k in ("grant", "id"))
                     or row["expires"] <= row["issued"] or row["expires"] > time.time() + 40):
                 raise ValueError("Invalid maintenance order")
+            if row["action"] == "signage.manage":
+                row["envelope"] = json.loads(data)
             return row
         finally:
             conn.close()

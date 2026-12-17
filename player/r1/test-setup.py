@@ -60,7 +60,12 @@ class Setup(unittest.TestCase):
             self.assertTrue(update.call_args.kwargs["update_only"])
             self.assertTrue(any(x.endswith("player_maintenance.py fluxo-1001 1002") for x in opts))
             update.reset_mock()
-            app.via_server("1001","1002","check")
+            with patch.object(app,"project_key",return_value="a"*64) as key:
+                app.via_server("1001","1002","check")
+                self.assertEqual(key.call_count,2)
+                self.assertEqual(key.call_args.args[1:],("fluxo-1001","fluxo-1001"))
+            with patch.object(app,"project_key",side_effect=["a"*64,"b"*64]):
+                self.assertRaisesRegex(ValueError,"unterschiedliche Projektschlüssel",app.via_server,"1001","1002","check")
             self.assertIn("dpkg-query",run.call_args.args[0][-1])
             update.assert_not_called()
             app.via_server("1001","1002","shell")
@@ -281,7 +286,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.22"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.23"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -638,13 +643,13 @@ function dpkg-deb {
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.22';;
+        Version) echo '0.1.23';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.22'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.23'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {

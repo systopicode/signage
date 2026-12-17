@@ -38,7 +38,6 @@ class Panel extends CmsPanel
     public bool $pylonBranch = true;
     public ?string $pairingCode = null;
     public ?string $pairingLink = null;
-    public ?string $maintenanceKey = null;
     public ?string $screenshotOrder = null;
     public string $advancedGroup = '';
 

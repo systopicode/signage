@@ -38,7 +38,7 @@ $public=bin2hex(sodium_crypto_sign_publickey($pair));
 file_put_contents($dir.'/sign.key',sodium_crypto_sign_secretkey($pair));
 file_put_contents($dir.'/public.key',$public);
 file_put_contents($dir.'/url','https://fixture.invalid/fluxo-approvals/');
-file_put_contents($dir.'/rights.json',json_encode([5=>Maintenance::ACTIONS]));
+file_put_contents($dir.'/rights.json',json_encode([5=>array_merge(Maintenance::ACTIONS, ['signage.manage'])]));
 $store=new \Systopic\System\Approvals\Authority($dir);
 $store->initializeTrust();
 $device=$store->enroll(5,'test','test','test','test');
@@ -94,6 +94,30 @@ foreach (['scrollOn', 'scrollOff', 'reload', 'play', 'label', 'display', 'startD
     $orders[] = Maintenance::order($server);
     if (Maintenance::view($player, 6) !== null || !Maintenance::complete($server, $id, true, '')) {
         throw new RuntimeException('Mailbox result isolation or acknowledgement failed.');
+    }
+}
+if (($argv[3] ?? '') === 'usb') {
+    $server->key = 'test-server';
+    $server->report = new \Systopic\Db\Type\Text(json_encode(['maintenanceGrant'=>null,'remoteControl'=>Maintenance::remote($window)]+$server->reported));
+    foreach (['PLAYER'=>$player,'SERVER'=>$server] as $role=>$unit) {
+        $usb = ['role'=>$role,'port'=>'2-1.3','model'=>'abcd:1234','instance'=>str_repeat('e',64),'operation'=>'Allow USB input'];
+        $unit->report = new \Systopic\Db\Type\Text(json_encode(['usbInputs'=>[$usb]]+$unit->reported));
+        try {
+            Maintenance::usb($unit,5,str_repeat('b',64),$usb['operation']);
+            throw new LogicException('Stale attachment accepted');
+        } catch (RuntimeException $error) {
+            if (!str_contains($error->getMessage(),'USB input changed')) throw $error;
+        }
+        $id = Maintenance::usb($unit,5,$usb['instance'],$usb['operation']);
+        $pending = $store->listFor(5,$device)['requests'];
+        if (count($pending)!==1 || Maintenance::order($server)!==null) throw new RuntimeException('USB needs approval');
+        $store->decide(5,$device,'sign',$pending[0]['id']);
+        $order = Maintenance::order($server);
+        $command = json_decode(base64_decode($order['payload']),true);
+        if (ApprovalPolicy::browserOnly($command,null) || $command['parameters']!=$usb
+            || Maintenance::view($unit,6) || !Maintenance::complete($server,$id,true,'')
+            || Maintenance::view($unit,5)['state']!=='applied') throw new RuntimeException('USB scope');
+        $orders[] = $order;
     }
 }
 echo json_encode([$window, $orders, $public], JSON_THROW_ON_ERROR);

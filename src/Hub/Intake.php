@@ -228,6 +228,9 @@ final class Intake
         $rotation = $info['display_rotation'] ?? null;
         return [
             'label' => self::text($info['label'] ?? null, 80),
+            'usbInputs' => Maintenance::usbInputs($info['usbInputs'] ?? null, 'PLAYER'),
+            'projectFingerprint' => is_string($info['projectFingerprint'] ?? null)
+                && preg_match('/^(missing|[a-f0-9]{64})$/D', $info['projectFingerprint']) ? $info['projectFingerprint'] : null,
             'playback_controls' => ($info['playback_controls'] ?? null) === true,
             'playback_area' => $size($area['width'] ?? null) && $size($area['height'] ?? null)
                 ? ['width' => $area['width'], 'height' => $area['height']] : null,

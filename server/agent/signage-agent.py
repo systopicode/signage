@@ -240,7 +240,8 @@ class Agent:
             **self.report_extra(),
         }
         if self.content_only:
-            from fluxo import __version__, approval
+            from fluxo import __version__, approval, usb_controls
+            body['usbInputs'] = usb_controls.request()
             body['softwareVersion'] = __version__
             body['projectFingerprint'] = approval.project_fingerprint()
             batch = self.security_log.pending()
@@ -382,7 +383,7 @@ class Agent:
             playback[key] = {'online': True, 'url': player.get('cms_page'),
                              'version': player.get('cms_version'), 'time': timestamp}
             for field in ('display', 'rotation', 'page_scrolling', 'playback_controls', 'label', 'playback_area', 'display_modes',
-                          'preferred_display_mode', 'display_rotation', 'temperatureC', 'disk', 'integrity', 'overview',
+                          'preferred_display_mode', 'display_rotation', 'usbInputs', 'projectFingerprint', 'temperatureC', 'disk', 'integrity', 'overview',
                           'softwareVersion', 'softwarePackage'):
                 if field in player:
                     playback[key][field] = player[field]

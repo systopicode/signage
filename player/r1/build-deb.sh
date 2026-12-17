@@ -18,7 +18,7 @@ for file in welcome.html pairing.html offline.html config.html config.css config
     cp "$src/$file" "$root/$base/$file"
 done
 cp "$src/../../server/fluxo/approval.py" "$root/$base/"
-cp "$src/../../server/fluxo/usb_policy.py" "$root/$base/"
+cp "$src/../../server/fluxo/usb_policy.py" "$src/../../server/fluxo/usb_controls.py" "$root/$base/"
 cp "$src/../../server/fluxo/device_metrics.py" "$root/$base/"
 assets="$src/../app/src/main/assets"
 cp "$assets/inter.woff2" "$assets/Inter-OFL.txt" "$assets/player-ui.css" "$assets/fluxo-logo.svg" "$assets/demo.mp4" "$root/$base/"

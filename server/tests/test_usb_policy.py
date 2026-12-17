@@ -2,7 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from fluxo import usb_policy as policy
+from fluxo import usb_policy as policy, usb_controls
+from unittest.mock import Mock
+import time
 
 HASH = "A"*43+"="
 def device(number, interfaces, action="block"):
@@ -24,6 +26,40 @@ class UsbPolicy(unittest.TestCase):
             if args[1] == "list-devices":
                 return self.inventory
         self.enterContext(patch.object(policy, "run", side_effect=fake))
+
+    def test_signed_usb_attachment(self):
+        authority = Mock()
+        controls = usb_controls.Controls(policy, authority, "PLAYER", "1003")
+        self.inventory += (device(1, "{ 03:01:01 08:06:50 }")+device(2, "09:00:00")
+                           +device(3, "03:01:01","allow")+device(4, "03:01:02"))
+        row, = controls.handle(None)
+        self.assertEqual(row["operation"], usb_controls.ALLOW)
+        cmd = dict(purpose="signage.maintenance", action="signage.manage", id="a"*32,
+                   expires=int(time.time())+30, parameters=row)
+        for params in ({"role":"SERVER"},{"port":"2-2"},{"model":"ffff:ffff"},
+                       {"operation":usb_controls.BLOCK},{"instance":"a"*64}):
+            authority.verify.return_value = dict(cmd,parameters=dict(row,**params))
+            with self.assertRaises(ValueError):
+                controls.handle({})
+        authority.verify.return_value = cmd
+        self.inventory = device(5, "03:01:02")
+        with self.assertRaises(ValueError):
+            controls.handle({})
+        self.assertTrue(all(call[1]=="list-devices" for call in self.calls))
+        self.inventory = device(4, "03:01:02")
+        self.assertTrue(controls.handle({}))
+        authority.verify.assert_called_with({}, "1003")
+        self.assertEqual(self.calls[-1],(policy.GUARD,"allow-device","4"))
+        with self.assertRaises(ValueError):
+            controls.handle({})
+        self.inventory = device(4, "03:01:02", "allow")
+        block, = controls.handle(None)
+        self.assertEqual(block["operation"], usb_controls.BLOCK)
+        authority.verify.return_value = dict(cmd,id="b"*32,parameters=block)
+        self.assertTrue(controls.handle({}))
+        self.assertEqual(self.calls[-1],(policy.GUARD,"block-device","4"))
+        self.assertEqual(controls.handle(None), [])
+        self.assertEqual(policy.RULES.read_text(),"block\n")
 
     def test_cli_selects_port_only_on_player(self):
         report = device(3,"03:00:00")+device(5,"08:06:50")

@@ -21,7 +21,7 @@ from fluxo import player_admin,maintenance
 class Claims(unittest.TestCase):
     def test_signed_order_scope(self):
         now = int(time.time())
-        row = dict(id="a"*32, server=1, grant="b"*32, parameters={}, issued=now, expires=now+35)
+        row = dict(action="screenshot", id="a"*32, server=1, grant="b"*32, parameters={}, issued=now, expires=now+35)
         with patch.object(site_link.http.client,"HTTPSConnection") as conn, \
                 patch.object(site_link.approval,"verify") as verify:
             response = conn.return_value.getresponse.return_value
@@ -49,6 +49,13 @@ class Pairing(unittest.TestCase):
         with self.assertRaises(ValueError):
             site_link.apply_order(self.player,self.order,"1002")
         self.player.browser.capture.assert_not_called()
+
+    def test_missing_project_never_advertises_control(self):
+        with patch.object(site_link.approval,"project_fingerprint",return_value="missing"), patch.object(site_link.display,"read",side_effect=ValueError):
+            health=site_link.health(self.player,"1002","k")
+            self.assertFalse(health["siteMaintenance"])
+            self.assertFalse(health["playbackControls"])
+            self.assertEqual(health["projectFingerprint"],"missing")
 
     def test_factory_activation(self):
         with tempfile.TemporaryDirectory() as work:

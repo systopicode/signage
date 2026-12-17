@@ -157,7 +157,8 @@ try {
     assert(!/Change page scrolling|Advanced|Playback details/.test(await root.textContent()));
     assert(await root.locator('input[value="/insel_03/"]').isVisible());
     assert.equal(await root.locator('[data-operation]:enabled').count(),0);
-    assert.equal(await root.locator('[data-on_click=maintenanceKey]').evaluate(b=>b.closest('[data-kind]').dataset.object_id),'7');
+    assert.equal(await root.locator('[data-on_click=maintenanceKey]').count(),0);
+    assert(!/Older SERVER|Copy the key|10 minutes|older PLAYERS/.test(await root.textContent()));
     const checkPlayerLinks=async ()=>{
         const remote=root.locator('.signageRemote');
         assert(!/On site or via the tunnel|local PLAYER link|open Screenshot locally/.test(await remote.innerText()));
@@ -170,14 +171,25 @@ try {
     await checkPlayerLinks();
     assert((await root.getByRole('link',{name:'Open PLAYER Config'}).getAttribute('href')).endsWith('/config/1003/'));
     await toggle('player-settings');await toggle('player-display');
-    await render('key');
+    await render('missingProject');
     assert.deepEqual(await states(),['player-settings','player-display']);
-    await p.locator('[data-copy]').first().click();
-    assert.equal(await p.evaluate(()=>JSON.parse(window.copied).server),7);
+    assert((await root.locator('.signageRemote').innerText()).includes('Install the public project key on the PLAYER'));
+    assert.equal(await root.locator('[data-operation]:enabled').count(),0);
+    assert(await root.getByRole('button',{name:'Remove from CMS'}).isVisible());
+    await root.locator('[data-advanced_group=player-settings]').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await p.screenshot({path:out+'/settings'+width+'.png'});
     await toggle('player-settings');
     await render('wrong');
     assert.deepEqual(await states(),['player-display']);
     assert(await root.locator('[data-operation=screenshot]').isDisabled());
+    for (const [view,kind] of [['usbServer','server'],['usbPlayer','player']]){
+        await render(view);
+        const button=root.getByRole('button',{name:'Allow USB input'});
+        assert.deepEqual(await button.evaluate(b=>[b.closest('[data-kind]').dataset.kind,b.dataset.instance]),[kind,'e'.repeat(64)]);
+        assert(await button.isEnabled());
+        await button.click({trial:true});
+        await shot(view);
+    }
     await render('routine');
     assert.equal(await root.locator('[data-operation]:enabled').count(),4);
     assert.equal(await root.locator('select[name=mode]').count(),0);

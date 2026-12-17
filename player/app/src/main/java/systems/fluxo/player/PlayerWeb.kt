@@ -118,6 +118,7 @@ internal class PlayerWeb(
             val state = JSONObject().put("service", "fluxo-player")
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
                 .put("config", "/config/").put("screenshot", !pairing()).put("siteMaintenance", siteMaintenance.available)
+                .put("projectFingerprint", siteMaintenance.projectFingerprint)
             metrics.read().reportTo(state)
             state.put("softwareVersion", version).put("softwarePackage", "APK")
             state.put("integrity", Integrity.state)

@@ -75,6 +75,11 @@ def probe(address, fingerprint):
         player = {"address": address, "id": number, "label": label}
         if state.get("config") == "/config/":
             player["prefix"] = "/config"
+            if isinstance(state.get("usbInputs"), list):
+                player["usbInputs"] = state["usbInputs"][:12]
+            project = state.get("projectFingerprint")
+            if isinstance(project, str) and re.fullmatch("missing|[a-f0-9]{64}", project):
+                player["projectFingerprint"] = project
             if state.get("siteMaintenance") is True:
                 player["site_maintenance"] = True
             for key in ("display", "rotation"):

@@ -20,7 +20,10 @@ content delivery and device reports.
 
 1. Update the CMS first. Connecting SERVER 0.1.71 or later through SERVER Config enables routine remote control. On an existing connection, confirm **Enable remote control** in **SERVER Config → CMS maintenance** with the SERVER password. This retrieves the public command key over the paired HTTPS connection. The project approval key must still be provisioned independently.
 2. In **Signage → Devices** select a PLAYER and choose **Check access**. With the appropriate permissions, a trusted browser signs playback screenshots, timed demo controls, scrolling and rotation at the current output mode. Strict and external approvals require a passkey every time. Each order expires after 40 seconds. The demo ends after 90 seconds.
-3. For an output mode change, reload, resume or name change, choose one PLAYER under **Extended maintenance** and confirm with the SERVER password. This grants ten minutes of access. Each action requires a passkey. For a legacy installation use **Older SERVER or temporary maintenance only** in the CMS to copy the public key manually.
+3. For an output mode change, reload, resume or name change, choose one PLAYER under **Extended maintenance** and confirm with the SERVER password. This grants ten minutes of access. Each action requires a passkey.
+
+4. On Linux, the workshop can opt into USB input control with `ENABLE` during USBGuard setup. The helper is off by default. It checks the signed device ID, operation, role, model, port and attachment token against the current USBGuard list. Each decision requires a passkey and the `signage.manage` permission. A browser proof alone cannot grant access. Check the physical device with someone on site. USB descriptors do not prove device identity. A malicious keyboard can type commands.
+5. The helper only grants input-class interfaces until unplug. Permanent workshop permissions, hubs, storage and mixed devices cannot be changed here. The CMS receives no raw device path or command. The device journal records the request ID, operation, role, port and device ID. After a helper restart, unplug a previously allowed device to clear its temporary permission.
 
 4. Under **Display and interaction**, compare the reported signal
    and playback size. If the PLAYER offers native display modes, select one
