@@ -87,6 +87,11 @@ def probe(address, fingerprint):
                 player["page_scrolling"] = state["pageScrolling"]
             if state.get("integrity") in ("unchanged", "changed", "unverified"):
                 player["integrity"] = state["integrity"]
+            version = state.get("softwareVersion")
+            if isinstance(version, str) and re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-debug)?", version):
+                player["softwareVersion"] = version
+                if state.get("softwarePackage") in ("DEB", "APK"):
+                    player["softwarePackage"] = state["softwarePackage"]
             overview = state.get("overview")
             if isinstance(overview, dict):
                 player["overview"] = {k: overview[k] for k in ("uptime", "memory", "usb")

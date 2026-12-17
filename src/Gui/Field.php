@@ -119,6 +119,13 @@ final class Field
         return self::wrap($label, $control, $class, $hint);
     }
 
+    public static function softwareVersion(array $report): string
+    {
+        $data = DeviceMetrics::validated($report);
+        if (!isset($data['softwareVersion'])) return 'Not reported';
+        return self::e($data['softwareVersion'] . (isset($data['softwarePackage']) ? ' · ' . $data['softwarePackage'] : ''));
+    }
+
     public static function deviceMetrics(array $report, bool $online): string
     {
         $data = DeviceMetrics::validated($report);
@@ -138,6 +145,7 @@ final class Field
             'unchanged' => 'Matches installation',
             default => 'Unverified',
         };
+        $versionLabel = !$online && isset($data['softwareVersion']) ? 'Last reported software version' : 'Software version';
         $integrityLabel = $online ? 'Software integrity' : 'Last reported software integrity';
         $temp = isset($data['temperatureC']) ? $data['temperatureC'] . ' °C' : 'Unavailable';
         $disk = $data['disk'] ?? null;
@@ -160,7 +168,8 @@ final class Field
                     . '</span><div>' . $value(self::e($data['overview'][$key]), $levels[$key] ?? null) . '</div></div>';
             }
         }
-        return '<div class="fieldGrid signageMetrics">' . $extra
+        return '<div class="fieldGrid signageMetrics">'
+            . '<div class="field is-wide"><span>' . $versionLabel . '</span><div>' . self::softwareVersion($data) . '</div></div>' . $extra
             . '<div class="field is-wide"><span>' . $tempLabel . '</span><div>' . $temp . '</div></div>'
             . '<div class="field is-wide"><span>' . $diskLabel . '</span><div>' . $storage . '</div></div>'
             . '<div class="field is-wide"><span>' . $integrityLabel . '</span><div>' . $integrity . '</div></div></div>';

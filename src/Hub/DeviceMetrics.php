@@ -33,6 +33,13 @@ final class DeviceMetrics
     public static function validated(array $report): array
     {
         $fields = [];
+        $version = $report['softwareVersion'] ?? null;
+        if (is_string($version) && preg_match('/^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-debug)?$/D', $version)) {
+            $fields['softwareVersion'] = $version;
+            if (in_array($report['softwarePackage'] ?? null, ['DEB', 'APK'], true)) {
+                $fields['softwarePackage'] = $report['softwarePackage'];
+            }
+        }
         if (in_array($report['integrity'] ?? null, ['changed', 'unchanged', 'unverified'], true)) {
             $fields['integrity'] = $report['integrity'];
         }

@@ -99,6 +99,7 @@ class Pairing(unittest.TestCase):
         for obj in (link.reader,link.writer,link):
             self.addCleanup(obj.close if obj is not link else obj.server_close)
         self.enterContext(patch.object(player_admin,"PORT",link.server_port))
+        self.enterContext(patch.object(site_link,"SOFTWARE_VERSION","0.1.21"))
         screen=dict(mode="1920x1080@59.94",rotation="normal",modes={"1920x1080":["59.94"]})
         self.enterContext(patch.object(site_link.display,"read",return_value=screen))
         threading.Thread(target=link.serve_forever,daemon=True).start()
@@ -117,6 +118,7 @@ class Pairing(unittest.TestCase):
         self.assertIsNone(player_admin.probe("127.0.0.1","0"*64))
         player=player_admin.probe("127.0.0.1",digest)
         self.assertEqual(player["managed_key"],key)
+        self.assertEqual((player["softwareVersion"],player["softwarePackage"]),("0.1.21","DEB"))
         self.assertEqual(player["screenshot_key_hash"],hashlib.sha256(key.encode()).hexdigest())
         self.assertEqual(player["display_modes"][0]["millihertz"],59940)
         self.assertTrue(maintenance.supported(site_link.health(self.player,"1002",key),"display",{"mode":"1920x1080:59940"}))

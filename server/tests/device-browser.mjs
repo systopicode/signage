@@ -34,9 +34,11 @@ try {
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
     });
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
+    await p.addScriptTag({path:'../system/public/js/gui/tableFit.js'});
     const root=p.locator('.pylonSheetDetail');
     const render=async name=>{
         await root.evaluate((el,html)=>{el.innerHTML=html},views[name]);
+        await root.locator('.tableScroll').evaluateAll(boxes=>boxes.forEach(sys.fitTables.fit));
         await root.locator('.summaryToggle').first().waitFor({state:'attached'});
         await p.waitForTimeout(100);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+name);
@@ -58,11 +60,26 @@ try {
         await render(device);
         const metrics=root.locator('.signageReading');
         assert.equal(await metrics.count(),4);
+        const versions=await root.locator('.signageMetrics').innerText();
+        assert(versions.includes('Software version'));
+        assert(versions.includes(device==='server'?'0.1.72':'0.1.21 · DEB'));
+        if(device==='server')assert((await root.locator('table').allTextContents()).some(t=>t.includes('0.1.21 · DEB')));
         assert.equal(await root.locator('.signageReading.is-error').count(),2);
         assert.equal(await root.locator('.signageReading.is-warning').count(),1);
         assert.equal(new Set(await metrics.evaluateAll(els=>els.map(e=>getComputedStyle(e).color))).size,3);
         const widget=metrics.first().locator('xpath=ancestor::section[1]');
         await widget.screenshot({path:out+'/metrics-'+device+width+'.png'});
+        if(device==='server'){
+            const row=root.locator('tbody tr').filter({hasText:'0.1.21 · DEB'}).first();
+            const list=row.locator('xpath=ancestor::section[1]');
+            await list.screenshot({path:out+'/versions'+width+'.png'});
+            if(width<768){
+                assert((await row.locator('.tableRowSummary').innerText()).includes('0.1.21 · DEB'));
+                await row.locator('[data-table-fold]').tap();
+                assert(await row.locator('td[data-label="Software version"]').isVisible());
+                await list.screenshot({path:out+'/expanded'+width+'.png'});
+            }
+        }
         assert(await widget.evaluate(el=>el.scrollWidth<=el.clientWidth));
     }
     await render('locked');

@@ -119,6 +119,7 @@ internal class PlayerWeb(
                 .put("id", settings.deviceId ?: JSONObject.NULL).put("label", settings.label)
                 .put("config", "/config/").put("screenshot", !pairing()).put("siteMaintenance", siteMaintenance.available)
             metrics.read().reportTo(state)
+            state.put("softwareVersion", version).put("softwarePackage", "APK")
             state.put("integrity", Integrity.state)
             val output = display()
             state.put("display", output.activeMode?.officeLabel() ?: "No active display")

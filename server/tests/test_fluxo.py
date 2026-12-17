@@ -424,9 +424,16 @@ class DiagnosticsTest(unittest.TestCase):
             response.status = 200
             state = {"service": "fluxo-player", "config": "/config/", "id": "1002", "label": "Lobby"}
             disk = {"total": 100, "used": 35, "free": 60}
+            for version in ("v9", "<script>", "1.2.3\n", [], 10, "1"*50+".2.3"):
+                response.read.return_value = json.dumps(state | {"softwareVersion": version, "softwarePackage": "APK"}).encode()
+                probe = player_admin.probe("172.27.73.52", "fixture")
+                self.assertNotIn("softwareVersion", probe)
+                self.assertNotIn("softwarePackage", probe)
+            state.update(softwareVersion="0.1.82-debug", softwarePackage="APK")
             response.read.return_value = json.dumps(state | {"temperatureC": 53, "disk": disk}).encode()
             player = player_admin.probe("172.27.73.52", "fixture")
             self.assertEqual((player["temperatureC"], player["disk"]), (53, disk))
+            self.assertEqual((player["softwareVersion"], player["softwarePackage"]), ("0.1.82-debug", "APK"))
             for temp, used in [(True, -1), (200, 41), ("50", True)]:
                 response.read.return_value = json.dumps(state | {"temperatureC": temp, "disk": disk | {"used": used}}).encode()
                 player = player_admin.probe("172.27.73.52", "fixture")

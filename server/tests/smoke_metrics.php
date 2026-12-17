@@ -34,8 +34,8 @@ if (($server->reported['playerHints'] ?? null) !== ['fluxo-1002']
 }
 $disk = ['total' => 8 << 30, 'used' => 3 << 30, 'free' => 4 << 30];
 $report = [
-    'contentOnly' => true, 'overview' => ['usb' => 'Input, Storage', 'memory' => '<html>'], 'integrity' => 'unchanged', 'temperatureC' => 47, 'disk' => ['total' => 100, 'free' => 30],
-    'players' => ['lobby' => ['online' => true, 'integrity' => 'changed', 'temperatureC' => 53, 'disk' => $disk]],
+    'softwareVersion'=>'0.1.72', 'agent'=>'0.7.11', 'contentOnly' => true, 'overview' => ['usb' => 'Input, Storage', 'memory' => '<html>'], 'integrity' => 'unchanged', 'temperatureC' => 47, 'disk' => ['total' => 100, 'free' => 30],
+    'players' => ['lobby' => ['online' => true, 'version'=>10, 'softwareVersion'=>'0.1.21', 'softwarePackage'=>'DEB', 'integrity' => 'changed', 'temperatureC' => 53, 'disk' => $disk]],
 ];
 $take($report);
 if (($server->reported['overview'] ?? null) !== ['usb' => 'Input, Storage']
@@ -51,10 +51,20 @@ $report['players']['lobby']['disk']['used']++;
 if (count($take($report)['seen']) !== 2) {
     throw new RuntimeException('A one-byte difference triggered a CMS refresh.');
 }
-$invalid = ['integrity' => '<script>', 'temperatureC' => true, 'disk' => ['total' => 10, 'used' => 9, 'free' => 2]];
+if (Field::softwareVersion($server->reported)!=='0.1.72' || Field::softwareVersion($player->reported)!=='0.1.21 · DEB'
+    || $player->reported['version']!==10 || !str_contains(Field::deviceMetrics($player->reported,false),'Last reported software version')) {
+    throw new RuntimeException('Unexpected software or content version');
+}
+$report['players']['lobby']['softwareVersion']='0.1.82-debug';
+$report['players']['lobby']['softwarePackage']='APK';
+if (!in_array($player,$take($report)['save'],true) || Field::softwareVersion($player->reported)!=='0.1.82-debug · APK') {
+    throw new RuntimeException('Player software change did not refresh');
+}
+if (Field::softwareVersion(['version'=>10,'agent'=>'0.7.11'])!=='Not reported') throw new RuntimeException('Guessed software version');
+$invalid = ['softwareVersion'=>'<script>', 'softwarePackage'=>'APK', 'integrity' => '<script>', 'temperatureC' => true, 'disk' => ['total' => 10, 'used' => 9, 'free' => 2]];
 $take($invalid + ['players' => ['lobby' => $invalid + ['online' => true]]]);
 foreach ([$player, $server] as $device) {
-    if (isset($device->reported['integrity']) || isset($device->reported['disk']) || isset($device->reported['temperatureC'])
+    if (Field::softwareVersion($device->reported)!=='Not reported' || isset($device->reported['integrity']) || isset($device->reported['disk']) || isset($device->reported['temperatureC'])
         || substr_count(Field::deviceMetrics($device->reported, true), 'Unavailable') !== 2) {
         throw new RuntimeException('Invalid readings must not be shown.');
     }

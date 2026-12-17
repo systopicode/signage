@@ -154,6 +154,8 @@ Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zei
 
 **Remote control → Take screenshot** öffnet die Vorschau. **Download JPG** speichert das Bild auf dem Gerät mit dem CMS-Browser. Über **View screenshot** lässt sich die Vorschau für höchstens fünf Minuten erneut öffnen. Der nächste Fernsteuerungsauftrag auf demselben SERVER ersetzt das Ergebnis. Es gibt kein Bilderarchiv.
 
+Unter **Signage → Devices** zeigt **Software version** in **Server status** und **Screen** den zuletzt gemeldeten Softwarestand. Die Tabelle **Players** am SERVER zeigt ihn für jeden zugeordneten PLAYER zusammen mit dem Pakettyp (DEB oder APK). Die Versionsnummer der veröffentlichten Inhalte (z. B. v10) bleibt separat. Zuerst das CMS aktualisieren, dann den SERVER (ab 0.1.72) und die PLAYER (Ubuntu/Debian ab 0.1.21, Android ab 0.1.82). Bis zur ersten Versionsmeldung steht dort **Not reported**. Bei Offline-Geräten kann der letzte gemeldete Stand veraltet sein.
+
 Die Farbanzeige warnt ab 70 °C oder höchstens 15 % freiem Speicherplatz bzw. verfügbarem RAM. Ab 80 °C oder höchstens 5 % wird sie rot. Die Werte dienen zur Orientierung. Es erfolgt keine automatische Abschaltung.
 
 ## Freigaben und Wartung

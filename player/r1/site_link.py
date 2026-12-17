@@ -21,6 +21,12 @@ import display
 
 ROOT = Path("/etc/fluxo-r1-cms")
 
+# The package builder writes the DEB version next to the running controller.
+try:
+    SOFTWARE_VERSION = Path(__file__).with_name("version").read_text(encoding="ascii").strip()
+except (OSError, UnicodeError):
+    SOFTWARE_VERSION = None
+
 
 def modes(screen):
     choices = {}
@@ -41,6 +47,8 @@ def health(player, device, key):
                  pageScrolling=player.settings.get("scroll",True), overview=device_metrics.overview(),
                  temperatureC=device_metrics.temperature_c(), disk=device_metrics.storage("/"),
                  integrity="unchanged" if player.integrity=="Package verified at startup" else "changed")
+    if SOFTWARE_VERSION:
+        state.update(softwareVersion=SOFTWARE_VERSION, softwarePackage="DEB")
     if not player.local and not player.demo and player.retry_page is None and player.link:
         try:
             expression = """location.origin === %s ? [window.signagePlayer?.state?.url, window.signageCurrent?.version] : null""" % json.dumps("https://"+player.link.host)

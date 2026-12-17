@@ -44,7 +44,8 @@ $server->name='fluxo-1001';
 $server->key='fixture-key';
 $readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'380 / 4096 MiB','uptime'=>'0 d 4 h 27 min','usb'=>'Hub, Input'],
     'disk'=>['total'=>32<<30,'used'=>30<<30,'free'=>1<<30]];
-$report += $readings;
+$report += ['softwareVersion'=>'0.1.72'] + $readings;
+$readings += ['softwareVersion'=>'0.1.21','softwarePackage'=>'DEB'];
 $player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,
     'display_modes'=>$modes,'display'=>'1920 × 1080','display_rotation'=>0,'rotation'=>'Normal'])));
 $update = static function($grant) use($server,$report) {

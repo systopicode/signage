@@ -9,6 +9,7 @@ from unittest.mock import patch
 import unittest
 from pathlib import Path
 
+from fluxo import __version__
 from fluxo.media import active_version, publish
 
 SERVER = Path(__file__).resolve().parents[1]
@@ -145,7 +146,7 @@ class Phase7Test(unittest.TestCase):
         digest = hashlib.sha256(b"lobby").hexdigest()
         local = {"device_id": "1001", "lan_mode": "isoliert", "temperatureC": 47, "player_admin": [
             {"id": "1002", "settings_id": "1002", "screenshot_key_hash": digest,
-             "temperatureC": 53, "disk": {"total": 100, "used": 35, "free": 60}},
+             "softwareVersion": "0.1.21", "softwarePackage": "DEB", "temperatureC": 53, "disk": {"total": 100, "used": 35, "free": 60}},
         ]}
         device = {"address": "172.27.73.76", "dhcp": True, "label": "fluxo-1003"}
         local["player_admin"][0]["address"] = "172.27.73.75"
@@ -171,6 +172,10 @@ class Phase7Test(unittest.TestCase):
             self.assertEqual(first["players"]["lobby"]["temperatureC"], 53)
             self.assertEqual(first["players"]["lobby"]["disk"]["used"], 35)
             self.assertEqual(first["temperatureC"], 47)
+            self.assertEqual(first["softwareVersion"], __version__)
+            self.assertEqual(second["softwareVersion"], __version__)
+            self.assertEqual(first["players"]["lobby"]["softwareVersion"], "0.1.21")
+            self.assertEqual(first["players"]["lobby"]["softwarePackage"], "DEB")
             self.assertNotIn("temperatureC", second)
             self.assertIn("used", first["disk"])
             self.assertEqual(second["players"], {})

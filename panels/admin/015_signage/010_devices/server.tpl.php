@@ -89,7 +89,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     <?php if ($players !== []) { ?>
         <div class="tableScroll">
             <table class="hover">
-                <thead><tr><th>Player</th><th>Assigned page</th><th>Playback</th></tr></thead>
+                <thead><tr><th>Player</th><th>Software version</th><th>Assigned page</th><th>Playback</th></tr></thead>
                 <tbody>
                 <?php foreach ($players as $player) {
                     $playerLink = $this->link('player', (int) $player->id);
@@ -103,6 +103,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
                     ?>
                     <tr>
                         <td data-table-subject><?= Signage::playerDot($player) ?> <a class="ajax" href="<?= $e($playerLink) ?>"><i class="cmsIcon <?= $player->isPortrait ? 'cmsIcon-tablet-screen' : 'cmsIcon-monitor-play' ?>"></i> <?= $e($player->name) ?></a></td>
+                        <td data-table-summary><?= Field::softwareVersion($player->reported) ?></td>
                         <td data-table-preview-only<?= $node !== null && $assignedPage !== $reportedPage ? ' data-table-summary' : '' ?>>
                             <?php if ($node !== null) { ?><span data-table-mobile-only>Assigned </span><?= $e($assignedPage) ?><?php } else { ?>—<?php } ?>
                         </td>

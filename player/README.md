@@ -4,7 +4,7 @@
 
 ## Welcher Assistent passt?
 
-- **Android ohne SERVER** – Im Ordner player unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.81 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
+- **Android ohne SERVER** – Im Ordner player unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.82 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
 - **Android mit SERVER** – Zuerst den SERVER einrichten. Ab SERVER 0.1.70 hinterlegt der Assistent dabei den geprüften öffentlichen Projektschlüssel. Eine dafür gebaute und signierte Standort-APK auswählen. Ab 0.1.78 prüft das Setup vor der Installation den Projektschlüssel, den Wiedergabenamen und den Fingerabdruck der HTTPS-Stamm-CA. Alte Standort-APKs ohne diese Angaben neu bauen. Beim Aufruf mit `--apk` die freigegebene SHA-256-Prüfsumme bereithalten. Für den Import per CERT die Importvariante verwenden.
 - **Linux** – Der [PLAYER-Assistent](r1/EINRICHTUNG.md) verwendet die signierte DEB für das unterstützte ARM64-Gerät. Die [CMS-Anbindung](CMS-INTEGRATION.md) setzt eine passende Standortkonfiguration voraus.
 
