@@ -23,7 +23,9 @@ final class Field
         foreach ($steps as $i => $step) {
             [$icon, $label, $value, $detail] = $step;
             $tone = $step[4] ?? ($transferring && $i === 1 ? 'busy' : 'idle');
-            $html .= '<li data-state="' . self::e($tone) . '"><span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
+            $html .= '<li data-state="' . self::e($tone) . '">'
+                . ($i ? '<i class="signageRoute" aria-hidden="true"></i>' : '')
+                . '<span><i aria-hidden="true" class="cmsIcon cmsIcon-' . self::e($icon) . '"></i> '
                 . self::e($label) . '</span><strong>' . self::e($value) . '</strong><small>' . self::e($detail) . '</small></li>';
         }
         return $html . '</ol>';
@@ -35,11 +37,25 @@ final class Field
         $html = self::publication($steps, false);
         if ($state['retry'] && $mayOperate) {
             $number = (int) $state['next'];
-            $html .= '<div class="cmsBoxActions is-start"><button type="button" class="button submit" data-cms-action'
+            $html .= '<div class="signageRetry"><small>Retry the saved version on all assigned screens. Later edits are excluded.</small>'
+                .'<button type="button" class="button" data-cms-action'
                 .' data-on_click="retryPublication" data-number="'.$number.'" data-server_id="'.$serverId.'">'
-                .'<i class="cmsIcon cmsIcon-shield-check" aria-hidden="true"></i><span>Approve v'.$number.' for all screens</span></button></div>';
+                .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Retry saved v'.$number.'</span></button></div>';
+        } elseif ($state['status'] === 'pending' && $mayOperate && $state['online']) {
+            $url = \Systopic\System\Auth\Approval::reviewUrl();
+            $html .= '<p class="tagsHint">Confirm the SERVER and version with your passkey within two minutes. '
+                .($url ? '<a href="'.self::e($url).'" target="_blank" rel="noopener noreferrer">Open approvals</a>'
+                       : 'Review requests under Profile → Sign-in &amp; Security.').'</p>';
         }
         return $html;
+    }
+
+    public static function livePublication(string $id, string $progress): string
+    {
+        return '<cms-live-status id="publication-'.self::e($id).'"><strong>Delivery status</strong>'
+            .'<button type="button" data-cms-action aria-label="Refresh status" data-on_click="publicationStatus" data-feedback="none" class="button transparent">'
+            .'<i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Refresh status</span></button>'
+            .'<div role="status">'.$progress.'</div></cms-live-status>';
     }
 
     private static function wrap(string $label, string $control, string $class = '', string $hint = ''): string

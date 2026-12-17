@@ -212,12 +212,7 @@ $hubUrl = $server->hub?->type === 'local' || trim((string) $server->hub?->endpoi
     </header>
     <main class="fieldGrid is-stack">
         <p class="tagsHint"><?= \Systopic\Signage\Gui\Publication::NOTICE ?></p>
-        <cms-live-status id="publication-server-<?= (int) $server->id ?>">
-            <div role="status"><?= $this->publicationStatus($server, null) ?></div>
-            <button type="button" data-cms-action data-on_click="publicationStatus" data-feedback="none" class="button transparent">
-                <i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Refresh status</span>
-            </button>
-        </cms-live-status>
+        <?= Field::livePublication('server-'.(int)$server->id, $this->publicationStatus($server, null)) ?>
     </main>
 </section>
 <?php } ?>

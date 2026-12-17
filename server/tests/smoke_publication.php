@@ -46,12 +46,15 @@ checkPublication($server->reported['activeSince'] === $start && $player->reporte
 checkPublication(count($take(5)['seen']) === 2, 'heartbeat caused rewrite');
 checkPublication($player->reported['playback_controls'] === true, 'controls lost');
 checkPublication(Intake::confirms($player, 1, $now->getTimestamp()) && !Intake::confirms($player, 2, $now->getTimestamp()), 'confirmed active version');
+checkPublication(Intake::catchingUp($player, 2, $now->getTimestamp()) && !Intake::catchingUp($player, 1, $now->getTimestamp()), 'waiting for player to switch');
 $take(10, ['url' => '/other/']);
 checkPublication($player->reported['playingSince'] !== $start && $server->reported['activeSince'] === $start, 'page change');
 $take(11, ['online' => false]);
 checkPublication(!isset($player->reported['playingSince']), 'stale playback');
+checkPublication(!Intake::catchingUp($player, 2, $now->getTimestamp()+11), 'no animation for disconnected PLAYER');
 $take(12, ['screen' => 'off']);
 checkPublication(!isset($player->reported['playingSince']), 'screen off');
+checkPublication(!Intake::catchingUp($player, 2, $now->getTimestamp()+12), 'no animation for sleeping screen');
 $take(13, ['error' => 'failed']);
 checkPublication(!isset($player->reported['playingSince']), 'error');
 $take(14);
@@ -99,13 +102,18 @@ $busy = $progress(['transfer'=>['version'=>9,'files'=>12,'filesDone'=>4,'bytes'=
 checkPublication(!$busy['retry'] && $busy['tone']==='busy','transfer');
 $done = $progress(['active'=>9]);
 checkPublication(!$done['retry'] && $done['tone']==='done','server activated');
-$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','Assigned page','Insel 02','All assigned pages','done'],
+$render = static fn($s, $may)=>Field::progress($s,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
     ['desktop','PLAYER · Insel 02',$s['active']===9?'Playing v9':'Waiting for server','fluxo-1002',$s['active']===9?'done':'idle'],$may,1);
 checkPublication(!str_contains($render($expired,false),'retryPublication'),'no approval button for visitors');
-checkPublication(str_contains($render($expired,true),'Approve v9'),'renewal button');
+checkPublication(str_contains($render($expired,true),'Retry saved v9') && str_contains($render($expired,true),'Later edits are excluded'), 'saved version retry');
+$pending = array_replace($expired, ['status'=>'pending','retry'=>false,'label'=>'v9 awaiting passkey']);
+checkPublication(!str_contains($render($pending,true),'retryPublication') && str_contains($render($pending,true),'passkey'), 'one pending approval');
+$queued = array_replace($busy, ['tone'=>'queued','label'=>'v9 queued','note'=>'Approved · Active · v8']);
+$updating = Field::progress($done,'fluxo-1001',['file','CMS · Assigned page','Insel 02','All assigned pages','done'],
+    ['desktop','PLAYER · Insel 02','Player is updating','fluxo-1002','busy'],true,1);
 if (isset($argv[2])) {
-    $states = [];
-    foreach (compact('missing','wrong','expired','offline','busy','done') as $key=>$state) $states[$key]=$render($state,true);
+    $states = ['updating'=>$updating, 'widget'=>Field::livePublication('player-1', $render($expired,true))];
+    foreach (compact('missing','wrong','expired','offline','busy','done','queued','pending') as $key=>$state) $states[$key]=$render($state,true);
     file_put_contents($argv[2], json_encode($states,JSON_THROW_ON_ERROR));
 }
 echo "PASS server publication scope, observation times, controls and escaping\n";

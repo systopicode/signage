@@ -139,7 +139,9 @@ Bei einer direkt zugewiesenen Seite zeigt das Display-Symbol am Titel die letzte
 Unter **Signage → Devices** den PLAYER oder SERVER auswählen. **Publish** zeigt die Seitenzuordnung, die aktive SERVER-Version und die letzte bestätigte Wiedergabe. Die Anzeige aktualisiert sich alle zehn Sekunden. Erst wenn der PLAYER die gewünschte Version meldet, ist die Wiedergabe bestätigt.
 
 - Bei **Check project key** den öffentlichen Projektschlüssel wie in Schritt 2 prüfen. Eine bestehende abweichende Zuordnung vor Ort klären. Der SERVER übernimmt keinen Schlüssel aus dem CMS-Status.
-- Bei **Approve v…** die Anfrage unter **Profil → Sign-in & Security** prüfen. Nach Ablauf oder Ablehnung mit **Approve v… for all screens** eine neue Freigabe für dieselbe Version anfordern. Die SERVER-ID und Version mit **Signage → Devices** abgleichen und den Passkey bestätigen. Änderungen seit dem letzten Export erfordern **Publish all on this server**.
+- Mit **Publish all on this server** die aktuellen Seiten aller zugewiesenen PLAYER veröffentlichen. Die Passkey-Abfrage bezieht sich auf den SERVER und die konkrete Version. Die Inhalte vorher in Pages ansehen. Bei **Awaiting passkey** lässt sich die Anfrage über **Open approvals** erneut öffnen. Die Freigabe gilt zwei Minuten.
+- Nach Ablauf oder Ablehnung fordert **Retry saved v…** die Freigabe genau dieser gespeicherten Version an. Für spätere Änderungen erneut **Publish all on this server** wählen.
+- **Delivery status** zeigt den Weg vom CMS über den SERVER zum PLAYER. Der erste Pfeil bewegt sich beim gemeldeten Download. Der zweite zeigt an, dass ein erreichbarer PLAYER noch eine andere Version meldet. Bei reduzierter Bewegung bleiben die Markierungen statisch.
 - In **Server Config** das eigene SERVER-Webpasswort beim Verbinden oder Trennen des CMS, Öffnen der Wartung und Freigeben des Internetzugangs erneut eingeben. **End maintenance** schließt den Zugriff sofort. Die PLAYER-PIN gilt nur am PLAYER.
 
 ## Freigaben und Wartung

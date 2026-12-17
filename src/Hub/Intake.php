@@ -244,6 +244,13 @@ final class Intake
         }
     }
 
+    /** An online PLAYER still reporting a different release after the SERVER switched. */
+    public static function catchingUp(Player $player, int $active, ?int $now = null): bool
+    {
+        $reported = (int) ($player->reported['version'] ?? 0);
+        return $active > 0 && $reported > 0 && $reported !== $active && self::confirms($player, $reported, $now);
+    }
+
     /** A pending version or a draft reassignment does not interrupt current playback. */
     public static function confirms(Player $player, int $active, ?int $now = null): bool
     {

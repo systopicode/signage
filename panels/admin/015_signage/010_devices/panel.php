@@ -258,25 +258,28 @@ class Panel extends CmsPanel
     {
         $state = (new ServerState($server))->progress();
         $active = $state['active'];
+        $updating = static fn(Player $p): bool => $state['tone'] === 'done' && Intake::catchingUp($p, $active);
         if ($player) {
             $node = $player->relationId('node');
             $published = $server->activeVersion ? ($this->publishedPlayers($server, $server->activeVersion)[(string)$player->key] ?? null) : null;
-            $page = ['file', 'Assigned page', $this->pages->label($node) ?: 'Choose a page',
+            $page = ['file', 'CMS · Assigned page', $this->pages->label($node) ?: 'Choose a page',
                 $node ? 'Last edited · '.Activity::reported($this->pages->pages[$node]['modified'] ?? null) : '',
                 $node ? 'done' : 'idle'];
             [$class,$label] = Signage::playbackStatus($player, isset($published['node']) ? (int)$published['node'] : null);
             $confirmed = Intake::confirms($player, $active);
             $screen = ['desktop', 'PLAYER · '.$player->name, $confirmed ? "Playing v$active" : $label,
                 $this->reportedPage($player, $published) ?: 'No confirmed playback',
-                $class === 'error' ? 'error' : ($confirmed ? 'done' : ($label === 'Player is updating' ? 'busy' : 'idle'))];
+                $class === 'error' ? 'error' : ($confirmed ? 'done' : ($updating($player) ? 'busy' : 'idle'))];
         } else {
             $assigned = $this->devices->assignedPlayers($server,$this->pages);
             $total = count($assigned);
             $playing = count(array_filter($assigned, static fn($p) => Intake::confirms($p, $active)));
+            $waiting = count(array_filter($assigned, $updating));
             $page = ['file', 'CMS', $total.' of '.count($this->devices->playersOf($server)).' players assigned',
                 'All assigned pages in one version', $total ? 'done' : 'idle'];
             $screen = ['desktop', 'PLAYER playback', "$playing of $total confirmed",
-                $active ? "On v$active" : 'No confirmed playback', $total && $playing === $total ? 'done' : 'idle'];
+                $waiting ? "$waiting updating to v$active" : ($active ? "On v$active" : 'No confirmed playback'),
+                $waiting ? 'busy' : ($total && $playing === $total ? 'done' : 'idle')];
         }
         return Field::progress($state,(string)$server->name,$page,$screen,
             Publication::allowed(),(int)$server->id);

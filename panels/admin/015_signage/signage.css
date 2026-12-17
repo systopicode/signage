@@ -95,18 +95,35 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
     border: 0;
 }
 .cms .signage cms-live-status{
-    display: block;
+    display: grid;
     grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
     container-type: inline-size;
-    margin-block-end: 1rem;
+    border-block-start: 1px solid var(--cmsLine);
+    margin-block-start: 1rem;
+    padding-block-start: .75rem;
 }
+.cms .signage cms-live-status > button.transparent{ color: var(--cmsTextColor); }
+.cms .signage cms-live-status > [role=status]{ grid-column: 1 / -1; }
+.cms .signageFlow + .tagsHint{ margin-block: .85rem 0; }
+.cms .signageRetry{
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    margin-block-start: .85rem;
+}
+.cms .signageRetry small{ color: var(--cmsSubText); }
 .cms .signageFlow{
+    --route-gap: clamp(4rem, 8cqi, 8rem);
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.75rem;
+    gap: var(--route-gap);
     list-style: none;
     padding: 0;
-    margin: 0 0 1rem;
+    margin: 0;
     grid-column: 1 / -1;
 }
 .cms .signageFlow li{
@@ -127,30 +144,59 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 .cms .signageFlow [data-state="busy"]{ --step: var(--cmsAlias); }
 .cms .signageFlow :is(span, small){ color: var(--cmsSubText); font-size: .85rem; }
 .cms .signageFlow span{ font-weight: 600; }
-.cms .signageFlow li + li::before{
-    content: '\2192';
+.cms .signageFlow [data-state="queued"]{ --step: var(--cmsAlias); }
+.cms .signageRoute{
     position: absolute;
-    inset-inline-start: -1.4rem;
-    top: calc(50% - .8rem);
-    color: var(--cmsSubText);
+    top: 50%;
+    left: calc(.75rem - var(--route-gap));
+    width: calc(var(--route-gap) - 1.5rem);
+    height: 2px;
+    color: var(--cmsMuted);
+    background: currentColor;
+    border-radius: 2px;
+}
+.cms .signageRoute::before{
+    content: "";
+    position: absolute;
+    width: .55rem;
+    height: .55rem;
+    right: 0;
+    top: 50%;
+    border-top: 2px solid;
+    border-right: 2px solid;
+    transform: translateY(-50%) rotate(45deg);
+}
+.cms .signageFlow :is([data-state="done"], [data-state="busy"]) .signageRoute{ color: var(--step); }
+.cms .signageFlow [data-state="busy"] .signageRoute::after{
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: calc(50% - 6px);
+    width: 12px;
+    height: 6px;
+    background: var(--cmsHighlightColor);
+    border-radius: 3px;
 }
 @media (prefers-reduced-motion: no-preference){
-    .cms .signageFlow [data-state="busy"]::after{
-        content: "";
-        position: absolute;
-        top: -.22rem;
-        width: 28%;
-        height: .22rem;
-        background: var(--cmsHighlightColor);
-        animation: signageTransfer 1.6s ease-in-out infinite alternate;
+    .cms .signageFlow [data-state="busy"] .signageRoute::after{
+        animation: signageTransfer 1.15s linear infinite;
     }
-    @keyframes signageTransfer{ from{ left: 1%; } to{ left: 71%; } }
+    @keyframes signageTransfer{
+        0% { left: 0; opacity: 0; }
+        12%, 74% { opacity: 1; }
+        88%, 100% { left: calc(100% - 12px); opacity: 0; }
+    }
 }
-@container (max-width: 42rem){
-    .cms .signageFlow{ grid-template-columns: 1fr; gap: .6rem; }
+@container (max-width: 43rem){
+    .cms .signageFlow{ --route-gap: 2.75rem; grid-template-columns: 1fr; }
     .cms .signageFlow li{ border-block-start: 0; border-inline-start: .22rem solid var(--step); padding: .65rem .85rem; }
-    .cms .signageFlow li + li::before{ content: none; }
-    .cms .signageFlow [data-state="busy"]::after{ top: 0; }
+    .cms .signageRoute{
+        width: calc(var(--route-gap) - 1rem);
+        left: 50%;
+        top: calc(var(--route-gap) / -2);
+        transform: translate(-50%, -50%) rotate(90deg);
+    }
+    .cms .signage cms-live-status > button span{ display: none; }
 }
 @media (max-width: 720px){
     .cms .signage .widget > header{ flex-wrap: wrap; height: auto; padding-block: .5rem; }

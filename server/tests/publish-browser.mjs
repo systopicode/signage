@@ -36,8 +36,12 @@ try {
         if(path==='/config/network')return r.fulfill({json:{feeds:{},devices:{}}});
         if(path==='/cms/')return r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style>
          <body class="cms"><section class="signage"><section class="widget"><header><h2>Publish</h2></header><main>
-         <cms-live-status><div role="status">${states.expired}</div><button data-on_click="publicationStatus" data-feedback="none" class="button transparent"><i class="cmsIcon cmsIcon-arrows-rotate"></i>Refresh status</button></cms-live-status>
-         <label class="field"><span>Page to display</span><input value="Insel 02"></label></main></section></section></body>`});
+         <form class="fieldGrid is-stack">
+         <label class="field"><span>Page to display</span><input value="Insel 02"></label>
+         <p class="tagsHint">Only this assignment changes. All assigned pages on fluxo-1001 publish together.</p>
+         <div class="cmsBoxActions is-start"><button class="button submit"><i class="cmsIcon cmsIcon-paper-plane"></i>Publish all on this server</button>
+         <a class="button"><i class="cmsIcon cmsIcon-pen"></i>Edit page</a></div></form>
+         ${states.widget}</main></section></section></body>`});
         if(path.includes('/icons/tabler/')&&/^[\w-]+\.svg$/.test(path.split('/').pop()))
             return r.fulfill({path:'../system/public/icons/tabler/'+path.split('/').pop()});
         return r.fulfill({status:200,body:''});
@@ -70,17 +74,32 @@ try {
     await p.addScriptTag({path:'../system/public/js/gui/ui.js'});
     await p.evaluate(()=>{window.ticks=0;document.querySelector('cms-live-status > button').onclick=()=>window.ticks++});
     if(width===1366)await p.waitForFunction(()=>window.ticks===1,null,{timeout:13000});
-    for(const state of ['expired','busy','done','missing']){
+    await p.getByRole('button',{name:'Refresh status'}).click();
+    assert(await p.evaluate(()=>window.ticks>0));
+    const retry = p.getByRole('button',{name:'Retry saved v9'});
+    assert.deepEqual(await retry.evaluate(el=>[el.dataset.on_click,el.dataset.number,el.dataset.server_id]),['retryPublication','9','1']);
+    for(const state of ['expired','pending','busy','updating','queued','done','missing']){
+        await p.evaluate(dark=>document.documentElement.dataset.mode=dark?'dark':'light',state==='updating');
         await p.locator('[role=status]').evaluate((el,html)=>el.innerHTML=html,states[state]);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await p.waitForTimeout(360);
         await p.screenshot({path:out+'/'+state+width+'.png'});
-        if(state==='busy'){
-            const animation=()=>p.locator('[data-state=busy]').evaluate(el=>getComputedStyle(el,'::after').animationName);
+        assert.equal(await retry.count(),state==='expired'?1:0);
+        const arrows=p.locator('.signageRoute');
+        assert.equal(await arrows.count(),2);
+        assert(await arrows.evaluateAll(els=>els.every(el=>Math.max(el.getBoundingClientRect().width,el.getBoundingClientRect().height)>20)));
+        if(state==='busy'||state==='updating'){
+            const animation=()=>arrows.nth(state==='busy'?0:1).evaluate(el=>getComputedStyle(el,'::after').animationName);
             assert.equal(await animation(),'signageTransfer');
+            assert(await arrows.nth(state==='busy'?0:1).evaluate(async el=>{
+                const start=getComputedStyle(el,'::after').left;
+                await new Promise(resolve=>setTimeout(resolve,240));
+                return getComputedStyle(el,'::after').left!==start;
+            }));
             await p.emulateMedia({reducedMotion:'reduce'});
             assert.equal(await animation(),'none');
             await p.emulateMedia({reducedMotion:'no-preference'});
-        }
+        }else assert(await arrows.evaluateAll(els=>els.every(el=>getComputedStyle(el,'::after').animationName==='none')));
     }
     await p.close();
     console.log('PASS access, key warning, maintenance, download, status and reduced motion',width);

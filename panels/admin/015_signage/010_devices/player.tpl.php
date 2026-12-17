@@ -65,14 +65,6 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
         <?php if ($server !== null && $node === null) { ?>
             <p class="tagsHint">Choose the page for this screen.</p>
         <?php } ?>
-        <?php if ($server !== null) { ?>
-        <cms-live-status id="publication-player-<?= (int) $player->id ?>">
-            <div role="status"><?= $this->publicationStatus($server, $player) ?></div>
-            <button type="button" data-cms-action data-on_click="publicationStatus" data-feedback="none" class="button transparent">
-                <i class="cmsIcon cmsIcon-arrows-rotate" aria-hidden="true"></i><span>Refresh status</span>
-            </button>
-        </cms-live-status>
-        <?php } ?>
         <form class="fieldGrid is-stack" action="publishAssignment" method="put" data-confirm="<?= $e('Publish all assigned pages for all players on ' . $server?->name . '?') ?>"
             onsubmit="if (!confirm(this.dataset.confirm)) { event.stopImmediatePropagation(); return false; }">
             <?php if ($server === null) { ?>
@@ -96,6 +88,9 @@ $open = static fn(string $url, string $icon, string $label): string => sprintf(
                 </div>
             <?php } ?>
         </form>
+        <?php if ($server !== null) { ?>
+            <?= Field::livePublication('player-'.(int)$player->id, $this->publicationStatus($server, $player)) ?>
+        <?php } ?>
     </main>
 </section>
 <section class="widget is-list" data-kind="player" data-object_id="<?= (int) $player->id ?>">

@@ -69,7 +69,7 @@ final class Publication
             $event = EventOperator::create('activate', "Requested activation of v$number", $server, null, $actor);
             $scope->save($server, $event);
             if (\Systopic\Signage\Hub\PublicationApproval::required($server)) {
-                \message::info("Version $number requires approval within two minutes. Pending requests are in Profile → Sign-in & Security.");
+                \message::info("Confirm v$number with your passkey within two minutes to publish to all assigned screens.");
                 return;
             }
             \message::info("v$number is queued. The server checks and activates it when ready.");
