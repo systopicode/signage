@@ -23,6 +23,12 @@ DIGEST = hashlib.sha256(DEB).hexdigest()
 
 
 class Setup(unittest.TestCase):
+    def test_updater_matches_deb(self):
+        control = (HERE / "debian/control").read_text().splitlines()
+        version = next(line.split()[1] for line in control if line.startswith("Version:"))
+        self.assertEqual(app.DEB, f"fluxo-r1_{version}_arm64.deb")
+        self.assertIn(f"version='{version}'", (HERE / "install-r1.sh").read_text().splitlines())
+
     def test_remember_player_pins_initial_key_and_rejects_replacement(self):
         with tempfile.TemporaryDirectory() as work, patch.object(Path, "home", return_value=Path(work)), \
                 patch.object(app.subprocess,"check_output") as lookup:
@@ -286,7 +292,7 @@ function test_sshd {
             self.assertNotIn("private-fixture",result.stdout)
             self.assertEqual(self.log.read_text(),"")
             if not failure:
-                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.24"):
+                for value in (user,"Insel 02",app.REFERENCE,"SHA256:fixture","0.1.25"):
                     self.assertIn(value,result.stdout)
 
     def test_url_saved_and_preserved(self):
@@ -643,13 +649,13 @@ function dpkg-deb {
     fi
     case "$3" in
         Package) echo fluxo-r1;;
-        Version) echo '0.1.24';;
+        Version) echo '0.1.25';;
         Architecture) echo arm64;;
     esac
 }
 function dpkg-query {
     if [ -n "${PREVIOUS:-}" ]; then echo '0.1.0~preview2'; return; fi
-    if [ -n "${VERIFY:-}" ]; then echo '0.1.24'; else [ -z "${NEWER:-}" ] || echo 9; fi
+    if [ -n "${VERIFY:-}" ]; then echo '0.1.25'; else [ -z "${NEWER:-}" ] || echo 9; fi
 }
 function diff { [ -z "${CHANGED:-}" ]; }
 function sha256sum {
