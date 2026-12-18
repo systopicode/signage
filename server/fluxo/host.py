@@ -522,6 +522,7 @@ def caddy_config(site, content=CONTENT, device_page=DEVICE_PAGE, device_status=D
     return f"""{{
 	admin off
 	auto_https disable_redirects
+	grace_period 5s
 	skip_install_trust
 	renew_interval 30s
 }}
@@ -1047,7 +1048,7 @@ ListenStream={site.vpn_address}:{port}
 BindToDevice=fluxo
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target wg-quick@fluxo.service
 """,
         socket.with_suffix(".service"): f"""[Unit]
 Description=Proxy fluxo HTTPS to the local web service

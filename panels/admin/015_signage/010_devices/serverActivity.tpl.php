@@ -3,7 +3,7 @@ use Systopic\Signage\Gui\Activity as ActivityView;
 use Systopic\Signage\Gui\DevServer;
 use Systopic\Signage\Queries\Activity\Activity;
 ?>
-<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="activity"<?= $this->advancedGroup === 'activity' ? ' open' : '' ?>>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="activity">
     <summary><h2>Activity</h2></summary>
     <main class="fieldGrid is-stack">
         <div>

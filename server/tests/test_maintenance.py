@@ -362,7 +362,7 @@ class MaintenanceTest(unittest.TestCase):
             signature.write_bytes(b"fixture signature")
             args = SimpleNamespace(target="fluxo-1001", release=archive, signature=signature,
                                    ssh_config=None, from_checkout=False)
-            with patch.object(setup_host.subprocess, "run") as transport:
+            with patch.object(setup_host.sys.stdin, "isatty", return_value=False), patch.object(setup_host.subprocess, "run") as transport:
                 setup_host.update(args)
             remote_command = transport.call_args_list[2].args[0][-1]
             self.assertRegex(remote_command, r"^cd \.fluxo-update-[0-9a-f]{32} && ")
@@ -699,6 +699,8 @@ class MaintenanceTest(unittest.TestCase):
                 boot = https_socket.with_name(https_socket.name + ".d") / "90-fluxo-boot.conf"
                 self.assertIn("DefaultDependencies=no", boot.read_text())
                 run.assert_any_call("systemctl", "start", host.VPN_SETTINGS_SOCKET.name, https_socket.name)
+                run.assert_any_call("systemctl", "add-wants", "wg-quick@fluxo.service",
+                                    host.VPN_SETTINGS_SOCKET.name, https_socket.name)
 
                 pairing = config / "cms-agent.json"
                 pairing.write_text('{"hub":"https://cms.example/signage/hub/v1/","key":"fixture"}')

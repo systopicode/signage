@@ -16,14 +16,14 @@ record first. An interruption can leave an unknown outcome. Check the
 device before issuing another command. The existing hub pairing key serves
 content delivery and device reports.
 
-## Remote control and extended maintenance
+## Remote control and passkey confirmation
 
 1. Update the CMS first. Connecting SERVER 0.1.71 or later through SERVER Config enables routine remote control. On an existing connection, confirm **Enable remote control** in **SERVER Config → CMS maintenance** with the SERVER password. This retrieves the public command key over the paired HTTPS connection. The project approval key must still be provisioned independently.
-2. In **Signage → Devices** select a PLAYER and choose **Check access**. With the appropriate permissions, a trusted browser signs playback screenshots, timed demo controls, scrolling, the Linux mouse pointer and rotation at the current output mode. Strict and external approvals require a passkey every time. Each order expires after 40 seconds. The demo ends after 90 seconds.
-3. For an output mode change, reload, resume or name change, choose one PLAYER under **Extended maintenance** and confirm with the SERVER password. This grants ten minutes of access. Each action requires a passkey.
+2. In **Signage → Devices** select a PLAYER and choose **Check access**. With the appropriate permissions, a trusted browser signs playback screenshots, timed demo controls, scrolling, the Linux mouse pointer and rotation and supported display modes. Strict and external approvals require a passkey every time. Each order expires after 40 seconds. The demo ends after 90 seconds.
+3. Resume and reload are routine commands. A trusted browser can select automatic output or a reported resolution and refresh rate. The SERVER checks the mode against the live PLAYER before applying changes. Device names require a passkey.
 
 4. On Linux, the workshop can opt into USB input control with `ENABLE` during USBGuard setup. The helper is off by default. It checks the signed device ID, operation, role, model, port and attachment token against the current USBGuard list. Each decision requires a passkey and the `signage.manage` permission. A browser proof alone cannot grant access. Check the physical device with someone on site. USB descriptors do not prove device identity. A malicious keyboard can type commands.
-5. The helper only grants input-class interfaces until unplug. Permanent workshop permissions, hubs, storage and mixed devices cannot be changed here. The CMS receives no raw device path or command. The device journal records the request ID, operation, role, port and device ID. After a helper restart, unplug a previously allowed device to clear its temporary permission.
+5. The helper only grants input-class interfaces until unplug. The R1 hub 1a40:0201 at port 6-1 requires a separate signed decision. Permanent workshop permissions, other hubs, storage and mixed devices cannot be changed here. The CMS receives no raw device path or command. The device journal records the request ID, operation, role, port and device ID. After a helper restart, unplug a previously allowed device to clear its temporary permission.
 
 6. Under **Display and interaction**, compare the reported signal
    and playback size. If the PLAYER offers native display modes, select one

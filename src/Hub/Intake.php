@@ -225,6 +225,13 @@ final class Intake
             }
             $modes[$mode['key']] = array_intersect_key($mode, array_flip(['key', 'width', 'height', 'millihertz']));
         }
+        $hardware = [];
+        foreach (explode(' ', "board architecture kernel os output monitor vendor product preferred dimensions year") as $key) {
+            $value = $info['hardware'][$key] ?? null;
+            if (is_string($value) && preg_match('#^[a-zA-Z0-9 ._+()/:~-]{1,80}$#D', $value)) {
+                $hardware[$key] = $value;
+            }
+        }
         $selected = $info['preferred_display_mode'] ?? null;
         $rotation = $info['display_rotation'] ?? null;
         return [
@@ -235,6 +242,7 @@ final class Intake
             'playback_controls' => ($info['playback_controls'] ?? null) === true,
             'playback_area' => $size($area['width'] ?? null) && $size($area['height'] ?? null)
                 ? ['width' => $area['width'], 'height' => $area['height']] : null,
+            'hardware' => $hardware,
             'display_modes' => array_values($modes),
             'preferred_display_mode' => is_string($selected) && isset($modes[$selected]) ? $selected : null,
             'display_rotation' => is_int($rotation) && $rotation >= 0 && $rotation <= 3 ? $rotation : null,

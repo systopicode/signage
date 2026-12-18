@@ -110,7 +110,9 @@ final class Maintenance
                 || !preg_match('/^[0-9]+-[0-9]+(?:[.][0-9]+)*$/D',$row['port'])
                 || !is_string($row['model'] ?? null) || !preg_match('/^[a-f0-9]{4}:[a-f0-9]{4}$/D',$row['model'])
                 || !is_string($row['instance'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$row['instance'])
-                || !in_array($row['operation'] ?? null,['Allow USB input','Block USB input'],true)) return null;
+                || !(in_array($row['operation'] ?? null,['Allow USB input','Block USB input'],true)
+                    || ($role === 'PLAYER' && $row['port'] === '6-1' && $row['model'] === '1a40:0201'
+                        && in_array($row['operation'] ?? null,['Allow PLAYER USB hub','Block PLAYER USB hub'],true)))) return null;
             $safe[] = $row;
         }
         return $safe;
@@ -222,7 +224,8 @@ final class Maintenance
         $server = $player ? $player->server : $device;
         $grant = $player ? self::target($player) : self::serverControl($device);
         if (!$server || !$grant) throw new RuntimeException('USB control unavailable. Check the connection and remote access.');
-        $rows = self::usbInputs($device->reported['usbInputs'] ?? null, $player ? 'PLAYER' : 'SERVER');
+        $rows = self::view($device, $actor)['values']['usbInputs']
+            ?? self::usbInputs($device->reported['usbInputs'] ?? null, $player ? 'PLAYER' : 'SERVER');
         foreach ($rows ?? [] as $row) {
             if ($row['instance'] === $instance && $row['operation'] === $operation) {
                 return self::enqueue($server, $player, $grant, $actor, 'signage.manage', $row);
@@ -250,15 +253,33 @@ final class Maintenance
             $parameters = ['name' => $name];
         }
         if ($server === null || $grant === null || !in_array($action, self::ACTIONS, true)) {
-            throw new RuntimeException('Open maintenance for this PLAYER in SERVER Config first.');
+            throw new RuntimeException(self::unavailable($player) ?? 'Remote control unavailable. Check the PLAYER connection and SERVER remote control status.');
         }
         return self::enqueue($server, $player, $grant, $actor, $action, $parameters);
     }
 
-    private static function enqueue(Server $server, ?Player $player, array $grant, int $actor, string $action, array $parameters): string
+    public static function disconnect(Player|Server $device, int $actor): string
+    {
+        $player = $device instanceof Player ? $device : null;
+        $server = $player ? $player->server : $device;
+        $control = self::serverControl($server);
+        if (!$control) throw new RuntimeException('Connect the SERVER and enable remote control before disconnecting.');
+        $params = ['role'=>'SERVER', 'operation'=>'Remove and disconnect '.($player ? 'PLAYER' : 'SERVER')];
+        if ($player) {
+            $number = DeviceMetrics::deviceId($server->reported, (string) $player->key);
+            $matches = array_values(array_filter($control['settings']['verified'] ?? [],
+                static fn(array $row): bool => $row['player'] === $number));
+            if (count($matches) !== 1) throw new RuntimeException('Check for PLAYERS and verify this device before disconnecting.');
+            $params += $matches[0];
+        }
+        return self::enqueue($server, null, $control, $actor, 'signage.remove', $params,
+            ['id'=>(int) $device->id, 'digest'=>hash('sha256', (string) $device->key)]);
+    }
+
+    private static function enqueue(Server $server, ?Player $player, array $grant, int $actor, string $action, array $parameters, ?array $removal = null): string
     {
         $dir = self::directory($server);
-        return Files::exclusively($dir, static function () use ($dir, $server, $player, $grant, $actor, $action, $parameters): string {
+        return Files::exclusively($dir, static function () use ($dir, $server, $player, $grant, $actor, $action, $parameters, $removal): string {
             $now = time();
             if ($grant['until'] <= $now + 5 || !hash_equals($grant['key'],
                 bin2hex(sodium_crypto_sign_publickey_from_secretkey($secret = self::secret($dir))))) {
@@ -270,18 +291,46 @@ final class Maintenance
             }
             $id = bin2hex(random_bytes(16));
             $expires = min($now + self::ORDER_SECONDS, $grant['until']);
+            $reported = $player?->reported ?? [];
+            $validatedMode = null;
+            if ($action === 'display') {
+                $modes = array_column($reported['display_modes'] ?? [], 'key');
+                $mode = $parameters['mode'] ?? null;
+                if (!$modes || !is_string($mode) || ($mode !== 'auto' && !in_array($mode, $modes, true))
+                    || (array_key_exists('rotation', $parameters) && (!isset($reported['display_rotation'])
+                        || !in_array($parameters['rotation'], ['0','1','2','3'], true)))
+                    || array_diff(array_keys($parameters), ['mode', 'rotation'])) {
+                    throw new RuntimeException('Choose a supported PLAYER output mode.');
+                }
+                $validatedMode = $mode;
+            } elseif (!in_array($action, ['label', 'signage.manage', 'signage.remove'], true) && $parameters !== []) {
+                throw new RuntimeException('Unexpected PLAYER command parameters.');
+            }
             $payload = json_encode(['purpose' => 'signage.maintenance', 'actor' => $actor, 'id' => $id, 'server' => (int) $server->id, 'device' => $grant['player'],
                 'target' => hash('sha256', (string) ($player ?? $server)->key), 'grant' => $grant['id'], 'action' => $action,
                 'parameters' => (object) $parameters, 'issued' => $now, 'expires' => $expires], JSON_THROW_ON_ERROR);
-            $reported = $player?->reported ?? [];
-            $currentMode = $action === 'display' && isset($reported['display_rotation']) && !empty($reported['display_modes'])
-                ? ($reported['preferred_display_mode'] ?? 'auto') : null;
-            if (isset($grant['routine']) && $action !== 'signage.manage' && !\Systopic\System\Auth\ApprovalPolicy::routineOrder(
-                json_decode($payload, true, 8, JSON_THROW_ON_ERROR), $currentMode)) {
-                throw new RuntimeException('Open extended maintenance for this PLAYER in SERVER Config first.');
-            }
-            Approval::submit($payload, $currentMode);
-            self::save($dir, ['id' => $id, 'player' => (int) $player?->id, 'actor' => $actor, 'action' => $parameters['operation'] ?? $action,
+            Approval::submit($payload, $validatedMode);
+            // Keep only the settings needed to reconcile the separate command and status events.
+            $expected = match ($action) {
+                'pointerOn', 'pointerOff' => ['pointer_visible' => $action === 'pointerOn'],
+                'scrollOn', 'scrollOff' => ['page_scrolling' => $action === 'scrollOn'],
+                // Linux resolves automatic selection to the actual connector mode.
+                'display' => ($parameters['mode'] === 'auto' ? [] : ['preferred_display_mode' => $parameters['mode']])
+                    + (isset($parameters['rotation']) ? ['display_rotation' => (int)$parameters['rotation']] : []),
+                'label' => ['label' => $parameters['name']],
+                'signage.manage' => match ($parameters['operation'] ?? null) {
+                    'Save SERVER name' => ['serverName' => $parameters['name']],
+                    'Allow USB input', 'Block USB input', 'Allow PLAYER USB hub', 'Block PLAYER USB hub' =>
+                        ['usb:'.$parameters['instance'] => strtr($parameters['operation'], ['Allow '=>'Block ', 'Block '=>'Allow '])],
+                    default => [],
+                },
+                default => [],
+            };
+            // A second interaction can arrive before the first status report.
+            $confirmed = ($existing['grant'] ?? null) === $grant['id']
+                && $existing['player'] === (int)$player?->id && $existing['actor'] === $actor
+                ? ($existing['confirmed'] ?? []) : [];
+            self::save($dir, ['confirmed' => $confirmed, 'expected' => $expected, 'id' => $id, 'removal' => $removal, 'player' => (int) $player?->id, 'actor' => $actor, 'action' => $parameters['operation'] ?? $action,
                 'grant' => $grant['id'], 'state' => 'pending', 'expires' => $expires, 'keep' => $expires + self::RESULT_SECONDS,
                 'order' => ['payload' => base64_encode($payload), 'signature' => bin2hex(sodium_crypto_sign_detached($payload, $secret))]]);
             return $id;
@@ -311,10 +360,10 @@ final class Maintenance
         });
     }
 
-    public static function complete(Server $server, string $id, bool $ok, string $image): ?array
+    public static function complete(Server $server, string $id, bool $ok, string $image, ?callable $remove = null, bool $disconnect = false): ?array
     {
         $dir = self::directory($server);
-        return Files::exclusively($dir, static function () use ($dir, $id, $ok, $image): ?array {
+        return Files::exclusively($dir, static function () use ($dir, $id, $ok, $image, $remove, $disconnect, $server): ?array {
             $request = self::read($dir);
             if (($request['id'] ?? null) !== $id || ($request['state'] ?? '') !== 'pending' || $request['expires'] <= time()) {
                 return null;
@@ -325,12 +374,35 @@ final class Maintenance
                 }
                 $dimensions = @getimagesizefromstring($image);
                 if ($dimensions === false || $dimensions[2] !== IMAGETYPE_JPEG || min($dimensions[0], $dimensions[1]) < 1
-                    || max($dimensions[0], $dimensions[1]) > 1600) {
+                    // Native PLAYER frames up to DCI 4K in either orientation.
+                    || max($dimensions[0], $dimensions[1]) > 4096
+                    || $dimensions[0] * $dimensions[1] > 4096 * 2160) {
                     return null;
                 }
                 $request['image'] = base64_encode($image);
             } elseif ($image !== '') {
                 return null;
+            }
+            if ($disconnect && ($request['action'] !== 'Remove and disconnect SERVER' || empty($request['removal']))) return null;
+            if ($ok && isset($request['removal'])) {
+                $payload = base64_decode($request['order']['payload'], true);
+                $order = json_decode($payload, true, 8, JSON_THROW_ON_ERROR);
+                if (!$remove || $order['action'] !== 'signage.remove' || $disconnect !== ($request['action'] === 'Remove and disconnect SERVER')
+                    || $order['id'] !== $id || $order['server'] !== (int) $server->id
+                    || !hash_equals($order['target'], hash('sha256', (string) $server->key))
+                    || Approval::proof($payload) === null || !$remove($request['removal'])) return null;
+            }
+            if ($ok) {
+                // Successful execution releases the controls. Bridge only the telemetry delay.
+                foreach ($request['expected'] ?? [] as $field => $value) {
+                    // Older pending orders stored just the USB instance. Do not infer access from it.
+                    if ($field === 'usbInputs') continue;
+                    $request['confirmed'][$field] = [$value, time() + self::ORDER_SECONDS];
+                }
+                if ($request['action'] === 'display' && !isset($request['expected']['preferred_display_mode'])) {
+                    unset($request['confirmed']['preferred_display_mode']);
+                }
+                unset($request['expected']);
             }
             $request['state'] = $ok ? 'applied' : 'failed';
             $request['keep'] = time() + self::RESULT_SECONDS;
@@ -349,6 +421,44 @@ final class Maintenance
         if (($request['grant'] ?? null) !== $grant['id']) return null;
         if (($request['actor'] ?? null) !== $actor || ($request['player'] ?? null) !== (int) $player?->id
             || $request['keep'] <= time()) return null;
+        $request['values'] = [];
+        $resolved = [];
+        $reported = $device->reported;
+        foreach ($request['confirmed'] ?? [] as $field => [$value, $until]) {
+            if (str_starts_with($field, 'usb:')) {
+                // A replacement on the same port never inherits a decision.
+                $rows = $request['values']['usbInputs'] ?? self::usbInputs($reported['usbInputs'] ?? null, $player ? 'PLAYER' : 'SERVER');
+                $index = array_search(substr($field, 4), array_column($rows ?? [], 'instance'), true);
+                if ($index !== false && $until > time() && $rows[$index]['operation'] !== $value) {
+                    $rows[$index]['operation'] = $value;
+                    $request['values']['usbInputs'] = $rows;
+                    continue;
+                }
+            } else {
+                $actual = $field === 'serverName' ? ($grant['settings']['name'] ?? null) : ($reported[$field] ?? null);
+                if ($until > time() && $actual !== $value) {
+                    $request['values'][$field] = $value;
+                    continue;
+                }
+            }
+            $resolved[$field] = [$value, $until];
+        }
+        if ($resolved) {
+            // Retire each confirmed field independently so later local edits win.
+            $dir = self::directory($player ? $player->server : $device);
+            try {
+                Files::exclusively($dir, static function () use ($dir, $request, $resolved) {
+                    $current = self::read($dir);
+                    if (($current['id'] ?? null) !== $request['id']) return;
+                    foreach ($resolved as $field => $entry) {
+                        if (($current['confirmed'][$field] ?? null) === $entry) unset($current['confirmed'][$field]);
+                    }
+                    self::save($dir, $current);
+                });
+            } catch (RuntimeException) {
+                // A concurrent write wins. A subsequent render can reconcile again.
+            }
+        }
         if ($request['state'] === 'pending' && $request['expires'] <= time()) $request['state'] = 'expired';
         return $request;
     }

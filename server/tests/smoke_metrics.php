@@ -12,6 +12,10 @@ use Systopic\Signage\Tables\Servers\Model as Server;
 // Pass the Composer autoloader of a local test project. No database writes.
 require $argv[1];
 
+foreach ([[1920,1200,'16:10'], [1280,800,'16:10'], [1366,768,'16:9'], [1600,1200,'4:3'],
+          [1280,1024,'5:4'], [720,480,'3:2'], [720,576,'5:4'], [1080,1920,'9:16']] as [$w,$h,$ratio]) {
+    if (Field::aspectRatio($w,$h) !== $ratio) throw new RuntimeException("Unexpected ratio for $w x $h");
+}
 $server = new Server;
 $player = new Player;
 $player->server = $server;
@@ -29,6 +33,17 @@ $take(['vpnAddress'=>'10.26.5.12']);
 if (isset($server->reported['vpnAddress'])) throw new RuntimeException('Unexpected VPN source');
 if (\Systopic\Signage\Tables\Servers\Operator::assign($server, 'vpnAddress','10.26.5.13',[])===null)
     throw new RuntimeException('VPN address must be read only');
+foreach (['connected'=>'Recent hub contact', 'disconnected'=>'No confirmed hub contact', 'inactive'=>'Not configured'] as $state=>$text) {
+    $take(['contentOnly'=>true, 'vpnAddress'=>$state === 'inactive' ? '' : '10.26.5.12', 'wireguard'=>$state]);
+    if (!str_contains(Field::maintenanceTunnel($server->reported,true), $text)
+        || !str_contains(Field::maintenanceTunnel($server->reported,false), 'Status unavailable')) {
+        throw new RuntimeException('Unexpected maintenance VPN status');
+    }
+}
+foreach ([[false,'10.26.5.12','connected'],[true,'','connected'],[true,'10.26.5.12',['connected']],[true,'10.26.5.12','other']] as [$contentOnly,$vpnAddress,$wireguard]) {
+    $take(compact('contentOnly','vpnAddress','wireguard'));
+    if (isset($server->reported['wireguard'])) throw new RuntimeException('Invalid maintenance VPN report');
+}
 $discovery = ['contentOnly' => true, 'managedPlayers' => [],
     'playerHints' => ['fluxo-1002', 'fluxo-1002', '<script>', '172.27.73.76', ['key' => 'fake']]];
 $take($discovery + ['factoryAssigned' => true]);
@@ -45,7 +60,8 @@ if (($server->reported['playerHints'] ?? null) !== ['fluxo-1002']
 $disk = ['total' => 8 << 30, 'used' => 3 << 30, 'free' => 4 << 30];
 $report = [
     'softwareVersion'=>'0.1.72', 'agent'=>'0.7.11', 'contentOnly' => true, 'overview' => ['usb' => 'Input, Storage', 'memory' => '<html>'], 'integrity' => 'unchanged', 'temperatureC' => 47, 'disk' => ['total' => 100, 'free' => 30],
-    'players' => ['lobby' => ['online' => true, 'version'=>10, 'softwareVersion'=>'0.1.21', 'softwarePackage'=>'DEB', 'integrity' => 'changed', 'temperatureC' => 53, 'disk' => $disk]],
+    'players' => ['lobby' => ['online' => true, 'version'=>10, 'softwareVersion'=>'0.1.21', 'softwarePackage'=>'DEB', 'integrity' => 'changed', 'temperatureC' => 53, 'disk' => $disk,
+        'hardware'=>['monitor'=>'SMS24A450','vendor'=>'SAM','serial'=>'private','board'=>'<invalid>']]],
 ];
 $take($report);
 if (($server->reported['overview'] ?? null) !== ['usb' => 'Input, Storage']
@@ -53,6 +69,8 @@ if (($server->reported['overview'] ?? null) !== ['usb' => 'Input, Storage']
     || !str_contains(Field::deviceMetrics($server->reported, true), 'Matches installation')
     || !str_contains(Field::deviceMetrics($player->reported, true), 'Change detected')
     || $server->reported['temperatureC'] !== 47 || $server->reported['disk']['used'] !== 70
+    || $player->reported['hardware'] !== ['monitor'=>'SMS24A450','vendor'=>'SAM']
+    || !str_contains(Field::screenInfo($player->reported),'Samsung SMS24A450')
     || $player->reported['temperatureC'] !== 53 || $player->reported['disk'] !== $disk
     || !str_contains(Field::deviceMetrics($player->reported, false), 'Last reported CPU temperature')) {
     throw new RuntimeException('Unexpected server or player values.');

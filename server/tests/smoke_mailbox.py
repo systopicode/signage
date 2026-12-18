@@ -14,7 +14,7 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         subprocess.check_call(["php", str(Path(__file__).with_suffix(".php")), sys.argv[1], str(Path(work) / "rollout"), "rollout"])
         grant, orders, public = json.loads(subprocess.check_output(
-            ["php", str(Path(__file__).with_suffix(".php")), sys.argv[1], str(Path(work) / "cms"), "usb"]))
+            ["php", str(Path(__file__).with_suffix(".php")), sys.argv[1], str(Path(work) / "cms"), "usb-hub" if "--usb-hub" in sys.argv else "usb"]))
         approval.PUBLIC = Path(work)/"approval.pub"
         approval.PUBLIC.write_text(public)
         maintenance.host.CMS_PAIRED_CONFIG = Path(work)/"agent.json"
@@ -42,6 +42,8 @@ def main():
         config = ServerConfig("fixture", policy, display_name="Test", name_file=Path(work)/"name")
         def apply(envelope):
             return config_orders.apply(config, "1001", envelope)
+        disconnect_server = orders.pop()
+        disconnect_player = orders.pop()
         settings = orders[-7:]
         del orders[-7:]
         with (patch.object(config_orders, "exchange", side_effect=apply),
@@ -67,6 +69,28 @@ def main():
                     assert "news.json" not in json.dumps(config_orders.snapshot(config))
                 if index==2:
                     assert policy.player_policy("1003","192.168.10.3")["hosts"]==["gallery.example.org","images.example.org"]
+            from fluxo import enrollment, player_admin, host, assignment
+            registry = Path(work)/"registry"
+            registry.mkdir()
+            entry = registry/"192.168.10.3"
+            entry.write_text("b"*64)
+            site = host.Site("1001", "Test", "", "eth0", "eth1", "isoliert", "192.168.10.1/24")
+            def revoke(request):
+                return enrollment.process(site, request, cms=True)
+            with (patch.object(enrollment,"call",side_effect=revoke), patch.object(player_admin,"REGISTRY",registry),
+                  patch.object(assignment,"enabled",return_value=False), patch.object(enrollment,"STATE",registry/"state")):
+                change = maintenance.verified(disconnect_player, 7, {})
+                assert maintenance.result(work,change)["ok"] and not entry.exists()
+                maintenance.clear_result(work)
+            with patch.object(config_orders.socket,"socket") as sock:
+                helper = sock.return_value.__enter__.return_value
+                helper.makefile.return_value.__enter__.return_value.readline.return_value = b'{"connected":false}'
+                change = maintenance.verified(disconnect_server, 7, {})
+                assert maintenance.result(work,change)["ok"]
+                assert json.loads(helper.sendall.call_args.args[0])["remove"] == change["id"]
+                helper.connect.assert_called_once_with(str(host.DISCONNECT_SOCKET))
+                maintenance.clear_result(work)
+            print("PASS signed PLAYER registration removal and SERVER disconnect handoff")
             access.assert_called_once_with("e"*64,False)
             assert policy.policy()=={"feeds":{},"players":{}}
             assert maintenance.control() and not maintenance.grant()
@@ -89,7 +113,7 @@ def main():
             assert maintenance.supported({"usbInputs":[cmd["parameters"]]},cmd["action"],cmd["parameters"]) == (role=="PLAYER")
         orders = orders[:-2]
         maintenance.control_path().unlink()
-        state = {"displayModes": [{"key": "1920x1080:1114636288"}], "playbackControls": True, "pointerVisible": False}
+        state = {"displayRotation": 0, "displayModes": [{"key": "1920x1080:1114636288"}], "playbackControls": True, "pointerVisible": False}
         for order in orders:
             command = maintenance.verified(order, 7, grant)
             assert command and maintenance.supported(state, command["action"], command["parameters"])
@@ -106,7 +130,11 @@ def main():
         for order in orders:
             command = maintenance.verified(order, 7, {})
             assert command
-            assert maintenance.routine(command, state) == (command["action"] in {"scrollOn", "scrollOff", "pointerOn", "pointerOff", "startDemo", "endDemo", "play", "reload"})
+            assert maintenance.authorized(command, state)
+            if command["action"] == "display":
+                assert "confirmation" not in command["parameters"]
+                assert not maintenance.authorized(command, dict(state, displayModes=[]))
+            assert maintenance.routine(command, state) == (command["action"] in {"display", "scrollOn", "scrollOff", "pointerOn", "pointerOff", "startDemo", "endDemo", "play", "reload"})
         maintenance.control_path().unlink()
         assert not maintenance.verified(orders[0], 7, {})
     print(f"PASS {len(orders)} signed CMS orders + 2 USB passkey orders, acknowledgement, actor, target and signature checks")

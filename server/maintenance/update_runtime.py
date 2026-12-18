@@ -213,6 +213,9 @@ def install_runtime(site):
             if settings_socket in rendered:
                 enable.append(settings_socket.name)
             host.run("systemctl", "enable", *enable)
+            # Older units only start at boot. Retry them with WireGuard after WAN recovery.
+            if sockets:
+                host.run("systemctl", "add-wants", "wg-quick@fluxo.service", *sockets)
         except (Exception, KeyboardInterrupt):
             keep_recovery = True
             if INSTALL.exists():

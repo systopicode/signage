@@ -46,8 +46,12 @@ class Certificates(unittest.TestCase):
                 session = json.loads(data)["session"]
                 self.assertNotEqual(token, session)
                 self.assertNotIn("url",json.loads(data))
-                for path in ("/save","/output","/screenshot","/enroll","/keep","/restore"):
+                for path in ("/save","/output","/enroll","/keep","/restore"):
                     self.assertEqual(request(path, session)[0],403)
+                self.assertEqual(request("/screenshot", session)[0], 503)
+                self.assertEqual(request("/output", session, b'{"mode":"current","rotation":"left"}')[0], 503)
+                self.assertEqual(request("/output", session, b'{"mode":"auto","rotation":"left"}')[0], 503)
+                self.assertEqual(request("/output", session, b'{"mode":"fluxo-1024x768@60","rotation":"left"}')[0], 403)
                 with patch.object(cert, "cursor", return_value=False) as pointer:
                     self.assertEqual(request("/cursor",session,b"0"),(200,b"false"))
                     pointer.assert_called_once_with(b"0")

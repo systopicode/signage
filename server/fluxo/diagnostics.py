@@ -1,5 +1,6 @@
 """Lokale Betriebsprüfungen für den regelmäßig erneuerten Statusbericht."""
 import json
+import logging
 import re
 import subprocess
 from pathlib import Path
@@ -105,6 +106,19 @@ def service_active(unit):
     return command("systemctl", "is-active", unit) == "active"
 
 
+def refresh_vpn_endpoint(site, now):
+    """Retry DNS only for a stale, configured peer. Never cycle the interface."""
+    marker = host.DEVICE_STATUS.with_name("vpn-endpoint-retry")
+    try:
+        if marker.exists() and 0 <= now - marker.stat().st_mtime < 300:
+            return
+        marker.touch()
+        host.run("wg", "set", "fluxo", "peer", site.vpn_public_key, "endpoint",
+                 site.vpn_endpoint, capture=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        logging.warning("Maintenance VPN endpoint refresh deferred")
+
+
 def wireguard_state(site, now):
     if not site.vpn_enabled:
         return "inactive"
@@ -118,8 +132,13 @@ def wireguard_state(site, now):
     for line in command("wg", "show", "fluxo", "latest-handshakes").splitlines():
         key, timestamp = line.split()
         handshake = int(timestamp)
-        if key == site.vpn_public_key and handshake > 0 and 0 <= now - handshake <= 180:
+        if key != site.vpn_public_key:
+            continue
+        if handshake > 0 and 0 <= now - handshake <= 180:
             return "connected"
+        if handshake == 0 or now - handshake > 180:
+            refresh_vpn_endpoint(site, now)
+        break
     return "disconnected"
 
 

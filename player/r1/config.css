@@ -34,3 +34,5 @@ html:has(#keyboard:not([hidden])) {scroll-padding-bottom:var(--keyboard-height)}
   #keyboard,#keyboard div {gap:3px}
   #keyboard{padding:5px 3px}
 }
+
+#admin-access:has(#keyboard:not([hidden])) {margin-block-start:1rem;max-height:calc(100dvh - var(--keyboard-height) - 2rem)}

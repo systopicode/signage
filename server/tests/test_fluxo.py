@@ -1,3 +1,4 @@
+import base64
 import contextlib
 import hashlib
 import io
@@ -15,6 +16,7 @@ from fluxo import access, cli, config, device_metrics, diagnostics, host, player
 from fluxo.media import active_version, prune_releases, publish
 
 
+TEST_HUB_KEY = base64.b64encode(bytes(range(32))).decode("ascii")
 SITE = config.Site("5873", "LED-Wand Foyer", "led-wand-foyer", "eth0", "eth1",
                    "isoliert", "172.27.73.1/24", "172.27.73.50", "172.27.73.199")
 
@@ -295,7 +297,7 @@ class ConfigTest(unittest.TestCase):
             run.assert_not_called()
 
     def test_vpn_routes_only_to_hub_and_rejects_lan_overlap(self):
-        hub = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        hub = TEST_HUB_KEY
         site = replace(SITE, vpn_public_key=hub, vpn_address="10.213.67.2", vpn_gateway="10.213.67.1").verify()
         self.assertIn("AllowedIPs = 10.213.67.1/32", host.wireguard_config(site, "fixture"))
         with self.assertRaises(ValueError):
@@ -338,15 +340,32 @@ class WireGuardSetupTest(unittest.TestCase):
                   mock.patch.object(device_metrics, "overview", return_value={"usb": "Input"}),
                   mock.patch.object(device_metrics, "temperature_c", return_value=47),
                   mock.patch.object(device_metrics, "storage", return_value={"total": 1024, "used": 480, "free": 512}),
+                  mock.patch.object(diagnostics, "refresh_vpn_endpoint") as refresh,
                   mock.patch.object(diagnostics, "command", side_effect=execute),
                   mock.patch.object(cli.time, "time", return_value=1000), mock.patch.object(cli, "atomic_write") as write):
                 cli.write_device_status(None)
+                self.assertEqual(refresh.call_count, int(handshake == 800))
                 self.assertEqual(json.loads(write.call_args.args[1]),
                     {"device_id": SITE.device_id, "player_lan": SITE.lan, "player_network": SITE.lan_address,
                      "vpn_address": "10.26.5.12", "wireguard": expected, "updated_at": 1000, "checks": {"lan": "ok"},
                                   "integrity": "unchanged", "temperatureC": 47, "overview": {"usb": "Input"}, "storage": {"total": 1024, "used": 480, "free": 512},
                                   "player_contacts": [], "player_admin": [], "lan_devices": [],
                                   "player_settings_port": host.PLAYER_SETTINGS_HTTPS_PORT})
+
+    def test_endpoint_refresh_bounded_and_failure_isolated(self):
+        site = replace(SITE, vpn_public_key="fixture", vpn_address="10.26.5.12")
+        with (tempfile.TemporaryDirectory() as work,
+              mock.patch.object(host, "DEVICE_STATUS", Path(work)/"status.json"),
+              mock.patch.object(host, "run", side_effect=subprocess.TimeoutExpired("wg", 3)) as run):
+            with self.assertLogs(level="WARNING"):
+                diagnostics.refresh_vpn_endpoint(site, 1000)
+            last = (Path(work)/"vpn-endpoint-retry").stat().st_mtime
+            diagnostics.refresh_vpn_endpoint(site, last + 299)
+            run.assert_called_once_with("wg", "set", "fluxo", "peer", "fixture", "endpoint",
+                                        site.vpn_endpoint, capture=True, timeout=3)
+            run.side_effect = None
+            diagnostics.refresh_vpn_endpoint(site, last + 300)
+            self.assertEqual(run.call_count, 2)
 
     def test_device_key_is_shown_before_the_hub_confirmation(self):
         output = io.StringIO()
@@ -366,7 +385,7 @@ class WireGuardSetupTest(unittest.TestCase):
         self.assertNotIn("private", output.getvalue())
 
     def test_reports_failed_handshake_and_keeps_settings_for_retry(self):
-        hub_key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        hub_key = TEST_HUB_KEY
         entries = ["yes", "", hub_key, "10.213.67.2", "10.213.67.1"]
         output = io.StringIO()
         with (contextlib.redirect_stdout(output), mock.patch.object(host, "ensure_private_key", return_value="private"),
@@ -483,13 +502,17 @@ class DiagnosticsTest(unittest.TestCase):
             self.assertEqual(player_admin.lan_devices(replace(SITE, mode="kundennetz"), 1000, neighbors, leases), [])
 
     def test_maintenance_https_is_opt_in_and_bound_to_the_hub(self):
-        enabled = replace(SITE, vpn_public_key="AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        enabled = replace(SITE, vpn_public_key=TEST_HUB_KEY,
                           vpn_address="10.213.67.2", vpn_gateway="10.213.67.1", vpn_https=True).verify()
         rule = 'iifname "fluxo" ip saddr 10.213.67.1 ip daddr 10.213.67.2 tcp dport 443'
         self.assertIn(rule, host.firewall(enabled))
         self.assertNotIn(rule, host.firewall(replace(enabled, vpn_https=False)))
         socket = host.vpn_https_units(enabled)[host.VPN_HTTPS_SOCKET]
         self.assertIn("DefaultDependencies=no\n", socket)
+        for unit, port in [(host.VPN_HTTPS_SOCKET, 443), (host.VPN_SETTINGS_SOCKET, 8443)]:
+            config = host.vpn_https_units(enabled, unit, port)[unit]
+            self.assertIn("WantedBy=multi-user.target wg-quick@fluxo.service\n", config)
+            self.assertIn(f"ListenStream=10.213.67.2:{port}\nBindToDevice=fluxo", config)
         self.assertIn("After=wg-quick@fluxo.service fluxo-firewall.service\n", socket)
         self.assertIn("ListenStream=10.213.67.2:443\nBindToDevice=fluxo", socket)
         with self.assertRaises(ValueError):

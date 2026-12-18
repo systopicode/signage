@@ -54,7 +54,28 @@ function rates(selected){
   if (values.includes(selected)) $("rate").value=selected;
 }
 $("resolution").onchange=()=>rates();
+function resolutionLabel(size) {
+  const [w,h]=size.split(/\s*[x×]\s*/).map(Number);
+  if (!(w>0 && h>0)) return size;
+  let ratio=(w/h).toFixed(2)+":1";
+  for (let [a,b] of [[16,9],[16,10],[4,3],[5,4],[3,2],[5,3],[21,9],[32,9],[1,1]]) {
+    if (w<h) [a,b]=[b,a];
+    if (Math.abs(w*b/(h*a)-1)<0.005) {ratio=a+":"+b;break;}
+  }
+  return w+" × "+h+" px ("+ratio+")";
+}
 function display(d) {
+  const info=$("monitor-info"), hw=d?.monitorInfo||{};
+  const vendor=hw.vendor==="SAM"?"Samsung":hw.vendor;
+  const monitor=[vendor,hw.monitor].filter(Boolean).join(" ");
+  info.replaceChildren();
+  for(const [label,value] of [["Monitor",monitor],["Connector",d?.output],["Display size",hw.dimensions],
+      ["Preferred resolution",hw.preferred],["Product ID",hw.product],["Display year",hw.year]]){
+    if(!value)continue;
+    const row=document.createElement("div"),title=document.createElement("dt"),text=document.createElement("dd");
+    title.textContent=label;text.textContent=value;row.append(title,text);info.append(row);
+  }
+  info.hidden=!info.childElementCount;
   const [size,hz]=(d?.mode||"").replace(/^fluxo-/,"").split("@");
   $("signal").textContent=d ? size.replace("x"," × ")+" · "+(d.rate||hz)+" Hz" : "Unavailable";
   $("signal").className="status-badge status-"+(d?"good":"warning");
@@ -62,9 +83,12 @@ function display(d) {
   $("trial").hidden=true;
   if (!d) return;
   modes=d.modes;
-  $("resolution").replaceChildren(new Option("Automatic","auto"),...Object.keys(modes).map(v=>new Option(v.replace("x"," × "),v)));
-  if(d.hdmi) $("resolution").add(new Option("Custom…","custom"));
-  $("resolution").value=d.mode.startsWith("fluxo-")?"custom":size;
+  $("resolution").replaceChildren(new Option("Automatic","auto"),...Object.keys(modes).map(v=>new Option(resolutionLabel(v),v)));
+  const basic=$("restricted").hidden;
+  if(d.hdmi && !basic) $("resolution").add(new Option("Custom…","custom"));
+  const keepCustom=basic && d.mode.startsWith("fluxo-");
+  if(keepCustom) $("resolution").add(new Option("Current HDMI signal","current"));
+  $("resolution").value=keepCustom?"current":d.mode.startsWith("fluxo-")?"custom":size;
   [$("width").value,$("height").value]=size.split("x");
   $("hz").value=Number(hz);
   rates(hz);
@@ -104,7 +128,7 @@ function bind(node,fn) {
     message(out,"");
     try {const result=await fn(); if(result) message(out,result);}
     catch(err){message(out,err.message||"Reopen PLAYER Config.",true);}
-    finally {button.disabled=node.id==="usb-form" && $("instance").disabled;}
+    finally {button.disabled=false;}
   };
 }
 if (local) {
@@ -143,9 +167,12 @@ function render(data,admin=data.admin===true){
   $("identity").textContent="Device ID · "+data.player;
   $("name").textContent=data.label;
   status(data);
-  $("admin-access").hidden=true;
+  $("admin-access").close();
   $("admin-toggle").textContent=admin?"Lock admin settings":"Unlock admin settings";
   $("restricted").hidden=!admin;
+  display(data.display);
+  if(local) $("take").textContent="Show last playback image";
+  if(!admin)$("device-settings").open=false;
   if(!admin){
     clearImage();
     for(const id of ["label","url","player","pin","admin-password"]) $(id).value="";
@@ -154,17 +181,19 @@ function render(data,admin=data.admin===true){
   $("pair-player").hidden=!data.host || !!data.managed;
   $("url").readOnly=!!data.managed;
   for(const id of ["label","url","player"]) $(id).value=data[id]||"";
-  display(data.display);status(data);
-  if(local) $("take").textContent="Show last playback image";
 }
 $("admin-toggle").onclick=async()=>{
   if(!$("restricted").hidden){
     try {render(await post("lock"));} catch {end();}
     return;
   }
-  $("admin-access").hidden=!$("admin-access").hidden;
+  $("admin-access").showModal();
+  $("admin-password").focus();
+};
+$("unlock").querySelector("button[type=button]").onclick=()=>$("admin-access").close();
+$("admin-access").onclose=()=>{
   $("admin-password").value="";
-  if(!$("admin-access").hidden) $("admin-password").focus();
+  message($("unlock").querySelector("p[role=status]"),"");
 };
 bind($("unlock"),async()=>{
   const password=$("admin-password").value;
@@ -182,24 +211,27 @@ if(!key){
 }
 $("logout").onclick=async()=>{try{await post("logout");}finally{end();}};
 for (const id of ["cursor","scroll"]) $(id).onchange=async()=>{
-  const c=$(id);c.disabled=true;
+  const c=$(id), requested=c.checked;
+  c.disabled=true;message($("feedback"),"");
   try {
-    c.checked=await post(id,c.checked?"1":"0");
+    const actual=await post(id,requested?"1":"0");
+    if(actual!==requested)throw Error("Change not confirmed. Check the PLAYER status.");
+    c.checked=actual;
     message($("feedback"),id==="scroll" ? "Saved · Applies on next playback" :
       (c.checked?"Saved · Pointer visible":"Saved · Pointer hidden"));
   }
-  catch(e){c.checked=!c.checked;message($("feedback"),e.message,true);}
+  catch(e){c.checked=!requested;message($("feedback"),e.message,true);}
   finally{c.disabled=false;}
 };
 bind($("save"),async()=>{
   const pin=$("pin").value;$("pin").value="";
-  const data=await post("save",JSON.stringify({label:$("label").value,url:$("url").value,scroll:$("scroll").checked,pin}));
+  const data=await post("save",JSON.stringify({label:$("label").value,url:$("url").value,pin}));
   $("name").textContent=data.label;
   return "Saved. Select Start playback to open the start URL.";
 });
 bind($("output"),async()=>{
   const r=$("resolution").value;
-  const mode=r==="custom"? `fluxo-${$("width").valueAsNumber}x${$("height").valueAsNumber}@${$("hz").valueAsNumber}`
+  const mode=r==="current"?r:r==="custom"? `fluxo-${$("width").valueAsNumber}x${$("height").valueAsNumber}@${$("hz").valueAsNumber}`
     : r==="auto"?r:r+"@"+$("rate").value;
   display(await post("output",JSON.stringify({mode,rotation:$("rotation").value})));
   $("output").hidden=true;$("trial").hidden=false;
@@ -229,24 +261,49 @@ bind($("upload"),async()=>{
 });
 
 const usbApply=$("usb-form").querySelector("button.primary");
-async function usbList(){
-  const select=$("instance");
-  select.disabled=usbApply.disabled=true;
-  select.replaceChildren();
-  const rows=await post("usb","null");
-  for(const {operation,instance,port,model} of rows){
-    select.add(new Option(operation+" · "+model+" · "+port,JSON.stringify({operation,instance})));
-  }
-  select.disabled=usbApply.disabled=!rows.length;
-  return rows.length?"":"No USB input devices available for changes.";
+const usbSelect=$("instance"), usbRefresh=$("usb-refresh");
+function usbAction(){
+  const option=usbSelect.selectedOptions[0];
+  usbApply.textContent=option?.dataset.caption || "Apply";
+  $("usb-info").textContent=option?.dataset.info||"";
+  $("usb-info").hidden=!option;
+  usbSelect.parentElement.hidden=usbApply.hidden=!option;
 }
-$("usb-refresh").onclick=async()=>{
+usbSelect.onchange=usbAction;
+async function usbList(change=false){
+  if(usbRefresh.disabled || (change && usbSelect.disabled)) return;
+  const selected=usbSelect.value ? JSON.parse(usbSelect.value) : null;
   const out=$("usb-form").querySelector("p[role=status]");
-  try {message(out,await usbList());} catch(e){message(out,e.message,true);}
+  usbRefresh.disabled=usbSelect.disabled=usbApply.disabled=true;
+  message(out,"");
+  try {
+    if(change && await post("usb",usbSelect.value)!==true)throw Error("USB change not confirmed.");
+    const rows=await post("usb","null");
+    if($("restricted").hidden)return;
+    const visible=rows.filter(row=>row.operation!=="Block PLAYER USB hub");
+    usbSelect.replaceChildren();
+    for(const {operation,instance,port,model} of visible){
+      const hub=operation==="Allow PLAYER USB hub";
+      const title=hub?"USB detection blocked":model==="046d:c077"?"Logitech Mouse":"USB input device";
+      const state=operation.startsWith("Allow ")?"Blocked":"Allowed until unplugged";
+      const option=new Option(port+" · "+title,JSON.stringify({operation,instance}));
+      option.dataset.info=(model==="046d:c077"?"Logitech USB Optical Mouse · ":"")+"USB path "+port+" · USB ID "+model+" · "+state;
+      option.dataset.caption=hub?"Enable USB detection":operation;
+      option.selected=selected?.instance===instance;
+      usbSelect.add(option);
+    }
+    usbAction();
+    usbSelect.disabled=usbApply.disabled=!visible.length;
+    const expected=selected?.operation.replace(/^(Allow|Block) /,verb=>verb==="Allow "?"Block ":"Allow ");
+    const confirmed=change && rows.some(r=>r.instance===selected.instance && r.operation===expected);
+    if(change && !confirmed)message(out,"Change not confirmed. Refresh USB devices.",true);
+    else if(!visible.length)message(out,"No USB input devices available to manage.");
+    else if(change)message(out,"USB input updated.");
+  }catch(e){usbSelect.replaceChildren();usbAction();message(out,e.message,true);}
+  finally{usbRefresh.disabled=false;}
+}
+usbRefresh.onclick=()=>usbList();
+$("device-settings").ontoggle=()=>{
+  if($("device-settings").open && !$("restricted").hidden)usbList();
 };
-bind($("usb-form"),async()=>{
-  if(!$("instance").value) return;
-  await post("usb",$("instance").value);
-  await usbList();
-  return "USB input updated.";
-});
+$("usb-form").onsubmit=e=>{e.preventDefault();usbList(true);};

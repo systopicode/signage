@@ -16,9 +16,12 @@
 <div class="config-heading"><div><h1>PLAYER Config</h1>
 <p class="device-identity"><strong id="name"></strong><span id="identity"></span></p></div>
 <div class="session-actions"><button id="logout">Sign out</button><button id="admin-toggle">Unlock admin settings</button></div></div>
-<section id="admin-access" hidden><h2>Maintenance</h2>
-<form id="unlock"><label>Web admin password<input id="admin-password" type="password" minlength="16" maxlength="96" required autocomplete="current-password"></label>
-<button class="primary">Unlock for 10 minutes</button><p role="status" hidden></p></form></section>
+<dialog id="admin-access" aria-labelledby="admin-title" aria-describedby="admin-note">
+<form id="unlock"><h2 id="admin-title">Unlock admin settings</h2>
+<p class="note" id="admin-note">Admin access lasts up to 10 minutes.</p>
+<label>Admin password<input id="admin-password" type="password" minlength="16" maxlength="96" required autocomplete="current-password"></label>
+<div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Unlock</button></div>
+<p role="status" hidden></p></form></dialog>
 
 <section><h2>Playback</h2>
 <p><span id="playback-state" class="status-badge" role="status"></span></p>
@@ -54,13 +57,16 @@
 <label>Start URL<input type="url" id="url" required maxlength="2048" placeholder="https://"></label>
 <label>New device PIN (optional)<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10" autocomplete="new-password"></label>
 <button class="primary">Save</button><p role="status" hidden></p></form>
-<form id="usb-form"><h3>USB input</h3>
+<section><h3>USB input devices</h3><form id="usb-form">
 <p>Changes apply only while the device is connected.</p>
 <button type="button" id="usb-refresh">Refresh USB devices</button>
-<label>Keyboard or mouse<select id="instance" disabled></select></label>
+<label>Input device<select id="instance" disabled></select></label>
+<p id="usb-info" class="note" hidden></p>
 <button class="primary" disabled>Apply</button><p role="status" hidden></p>
-</form></div></details>
+</form></section></div></details>
+</div>
 <details id="display"><summary>Display</summary><div class="detail-body">
+<dl class="device-metrics" id="monitor-info" hidden></dl>
 <p class="display-signal"><strong>Display signal</strong><span id="signal" class="status-badge"></span></p>
 <form id="output" hidden><div class="monitor-size">
 <label>Resolution<select id="resolution"></select></label><label>Refresh rate<select id="rate"></select></label></div>
@@ -80,6 +86,6 @@
 </div></details>
 <section id="screenshot"><h2>Screenshot</h2><button class="primary" id="take">Take screenshot</button>
 <p role="status" hidden></p><img id="screenshot-image" alt="Current PLAYER output" hidden></section>
-</div></div>
+</div>
 <p id="notice" role="status" hidden></p>
 </main><footer>© 2026 systopic GmbH · fluxo.systems · __VERSION__</footer></body></html>

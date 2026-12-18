@@ -1,5 +1,4 @@
 <?php
-use Systopic\Signage\Gui\Activity as ActivityView;
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Hub\DeviceMetrics;
 use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
@@ -12,7 +11,7 @@ use Systopic\Signage\Panels\Root\Admin\Signage\Panel as Signage;
             </div>
         <?php } ?>
         <?php if (!$server?->standalone) echo Field::deviceMetrics($seen, $statusClass === 'is-online', DeviceMetrics::deviceId($server?->reported ?? [], (string) $player->key)) ?>
-        <?php if ($player->lastSeen !== null) { ?>
-            <div class="field"><span>Last contact</span><time datetime="<?= $e($player->lastSeen->format(DATE_ATOM)) ?>"><?= $e(ActivityView::when($player->lastSeen)) ?></time></div>
-        <?php } ?>
+        <?php $this->withView('playerContact', function () use ($e, $player) {
+            include __DIR__.'/playerContact.tpl.php';
+        }); ?>
         <?php if (!empty($seen['error'])) { ?><?= Field::readonly('Playback error', $seen['error']) ?><?php } ?>

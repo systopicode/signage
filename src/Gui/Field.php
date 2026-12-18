@@ -170,6 +170,20 @@ final class Field
         return self::e($data['softwareVersion'] . (isset($data['softwarePackage']) ? ' · ' . $data['softwarePackage'] : ''));
     }
 
+    public static function maintenanceTunnel(array $report, bool $online): string
+    {
+        [$text, $level, $icon] = match ($online ? ($report['wireguard'] ?? '') : null) {
+            'connected' => ['Recent hub contact', 'success', 'circle-check'],
+            'disconnected' => ['No confirmed hub contact', 'error', 'circle-exclamation'],
+            'inactive' => ['Not configured', 'warning', 'clock'],
+            null => ['Status unavailable', 'warning', 'clock'],
+            default => ['Not reported', 'warning', 'clock'],
+        };
+        return '<div class="field"><span>Maintenance VPN</span><div>'
+            . self::indicator($text, $level, $icon) . '</div>'
+            . '<small>SERVER to WireGuard hub only. SSH and web access are untested.</small></div>';
+    }
+
     public static function connection(string $statusClass, string $status): string
     {
         [$level, $icon] = match ($statusClass) {
@@ -220,6 +234,37 @@ final class Field
         }
         return ($online ? '' : '<small>Last reported</small>')
             . '<div class="signageHealth">'.implode('', $values).'</div>';
+    }
+
+    public static function aspectRatio(int $width, int $height): string
+    {
+        if ($width < 1 || $height < 1) return '';
+        $ratio = $width / $height;
+        foreach ([[16,9],[16,10],[4,3],[5,4],[3,2],[5,3],[21,9],[32,9],[1,1]] as [$w,$h]) {
+            if ($width < $height) [$w,$h] = [$h,$w];
+            if (abs($ratio * $h / $w - 1) < 0.005) return $w.':'.$h;
+        }
+        return number_format($ratio, 2, '.', '').':1';
+    }
+
+    public static function screenInfo(array $report): string
+    {
+        $hw = $report['hardware'] ?? [];
+        $vendor = ($hw['vendor'] ?? '') === 'SAM' ? 'Samsung' : ($hw['vendor'] ?? '');
+        $monitor = trim($vendor.' '.($hw['monitor'] ?? $hw['product'] ?? ''));
+        $items = [
+            'Monitor' => $monitor,
+            'Connector' => $hw['output'] ?? null,
+            'Display size' => $hw['dimensions'] ?? null,
+            'Preferred resolution' => $hw['preferred'] ?? null,
+            'Product ID' => $hw['product'] ?? null,
+            'Display year' => $hw['year'] ?? null,
+        ];
+        $html = '';
+        foreach (array_filter($items) as $label => $value) {
+            $html .= '<div class="field"><span>'.$label.'</span><div>'.self::e($value).'</div></div>';
+        }
+        return $html;
     }
 
     public static function deviceMetrics(array $report, bool $online, ?string $deviceId = null): string

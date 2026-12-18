@@ -220,7 +220,7 @@ internal class PlayerWeb(
                 }
             }
             when {
-                !adminSession && path !in setOf("/play", "/reload", "/demo", "/certificate", "/playback-scroll") -> "Sign in with the admin password."
+                !adminSession && path !in setOf("/play", "/reload", "/demo", "/certificate", "/playback-scroll", "/display-rotation", "/display-output") -> "Sign in with the admin password."
                 fields["_submission"] !in formTokens -> "This form was already submitted or has expired."
                 actionInProgress -> "The PLAYER is applying another change. Try again."
                 else -> {
@@ -281,7 +281,7 @@ internal class PlayerWeb(
         val result = CompletableFuture<PlayerCommandResult>()
         synchronized(this) {
             if (!authenticated(cookies)) return reply(Response.Status.UNAUTHORIZED, "Sign in again.")
-            if (!adminSession) return reply(Response.Status.FORBIDDEN, "Sign in with the admin password.")
+
             if (token !in formTokens) return reply(Response.Status.FORBIDDEN, "Reload Config and try again.")
             if (actionInProgress) return reply(Response.Status.CONFLICT, "The PLAYER is busy. Try again.")
             actionInProgress = true
@@ -484,9 +484,12 @@ internal class PlayerWeb(
               <div class="session-actions">
               <form method="post" action="./logout">$token<button>Sign out</button></form>
               ${if (current == null) "" else if (admin) """<form method="post" action="./lock">$token<button>Lock admin settings</button></form>"""
-              else """<details><summary>Unlock admin settings</summary><form method="post" action="./unlock">$token
-              <label>Admin password<input name="admin" type="password" maxlength="96" required autocomplete="current-password"></label>
-              <button class="primary">Unlock for 10 minutes</button></form></details>"""}
+              else """<button id="admin-toggle" type="button">Unlock admin settings</button><dialog id="admin-access" aria-labelledby="admin-title" aria-describedby="admin-note">
+<form method="post" action="./unlock">$token<h2 id="admin-title">Unlock admin settings</h2>
+<p class="note" id="admin-note">Admin access lasts up to 10 minutes.</p>
+<label>Admin password<input name="admin" type="password" maxlength="96" required autocomplete="current-password"></label>
+<div class="actions"><button type="button">Cancel</button><button type="submit" class="primary">Unlock</button></div>
+</form></dialog>"""}
               </div>
             </div>
             $feedback
@@ -522,6 +525,7 @@ internal class PlayerWeb(
             ${if (certificate.available) certificateForm(token) else ""}
             ${if (!admin) "" else """
             <details id="device-settings"><summary>Device settings</summary><div class="detail-body">$deviceForm</div></details>
+            """}
             ${displaySettings(display(), token)}
             <section id="screenshot" aria-labelledby="screenshot-heading">
               <h2 id="screenshot-heading">Screenshot</h2>
@@ -532,7 +536,7 @@ internal class PlayerWeb(
               <p id="screenshot-status" role="status" hidden></p>
               <img id="screenshot-image" alt="Current PLAYER output" hidden>
             </section>
-"""}"""}
+"""}
         """
         return response(Response.Status.OK, "text/html; charset=utf-8", """
             <!doctype html><html lang="en"><head><meta charset="utf-8">

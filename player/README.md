@@ -4,7 +4,7 @@
 
 ## Welcher Assistent passt?
 
-- **Android ohne SERVER** – Im Ordner `player` unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.84 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
+- **Android ohne SERVER** – Im Ordner `player` unter Windows `setup-player.cmd --standalone` oder unter macOS und Ubuntu `bash setup-player.sh --standalone` starten. Die Universal-APK 0.1.87 enthält keinen Projektschlüssel. Geräte-ID, externe HTTPS-Adresse, PIN und separates Adminpasswort einrichten. USB-Debugging anschließend ausschalten.
 - **Android mit SERVER** – Zuerst den SERVER einrichten. Ab SERVER 0.1.70 hinterlegt der Assistent dabei den geprüften öffentlichen Projektschlüssel. Eine dafür gebaute und signierte Standort-APK auswählen. Ab 0.1.78 prüft das Setup vor der Installation den Projektschlüssel, den Wiedergabenamen und den Fingerabdruck der HTTPS-Stamm-CA. Alte Standort-APKs ohne diese Angaben neu bauen. Beim Aufruf mit `--apk` die freigegebene SHA-256-Prüfsumme bereithalten. Für den Import per CERT die Importvariante verwenden.
 - **Linux** – Der [PLAYER-Assistent](r1/EINRICHTUNG.md) verwendet die signierte DEB für das unterstützte ARM64-Gerät. Die [CMS-Anbindung](CMS-INTEGRATION.md) setzt eine passende Standortkonfiguration voraus.
 
@@ -137,7 +137,7 @@ more PLAYERS.
 4. **SERVER-Zertifikat** zeigt die Anleitung und prüft nach Eingabe der Start-URL die HTTPS-Verbindung zum SERVER. Auf einem vorbereiteten PLAYER den [Import per CERT oder Webupload](#zertifikatsimport-am-verwalteten-r1) verwenden. Für die Standard-APK muss Android der SERVER-CA bereits über den Systemvertrauensspeicher vertrauen.
 5. **Kioskmodus prüfen** zeigt den aktuellen Android-Status und den Einrichtungsschritt für eine dedizierte Box. Der Aufruf ist in der Ersteinrichtung und im PIN-Menü unter **Wartung** verfügbar. Wenn fluxo PLAYER selbst Androids Device Owner ist, steht dort ab 0.1.28 auch **Gerät neu starten**. Nach der Bestätigung startet Android neu und öffnet die gespeicherte Ausspielung im verwalteten Kiosk. [Android-API für den Geräteneustart](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#reboot(android.content.ComponentName))
 
-Im PIN-Menü wird die PLAYER-ID angezeigt. Geändert wird sie im Webinterface. Lokal lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der PLAYER das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das SERVER-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/fluxo-signage/` im PLAYER. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
+Die PLAYER-ID bleibt nach der Einrichtung fest. Nach der Admin-Freigabe lassen sich Gerätelabel, Start-URL und PIN ändern. Bei einer Änderung der Start-URL speichert der PLAYER das Formular nach erfolgreichem Laden. Unter **Wartung** stehen das SERVER-Zertifikat, die Demo und die Gerätedaten. Die feste Fußzeile in der Einrichtung und im PIN-Menü zeigt den Anbieter, den Link **fluxo.systems** und die APK-Version. Der Link öffnet `https://fluxo.systems/fluxo-signage/` im PLAYER. Während der Ausspielung bleibt die Oberfläche frei von App-Steuerelementen. Die Geräte-PIN wird vor der Übergabe gesetzt und bei einer Änderung im Team-Tresor aktualisiert. Der PIN-Wert gehört weder in den Quellcode noch in diese Anleitung.
 
 ### CMS-Ausspielung einrichten
 
@@ -239,11 +239,9 @@ freigegebene Webseite hinterlegen. [CMS-Verbindung und erste Auslieferung](../se
 
 Im Browser beendet **Sign out** oben in der PLAYER Config die Sitzung.
 Direkt am Display sperrt **Back to playback** die Config und startet die
-eingerichtete Ausspielung. Mit der Geräte-PIN lassen sich Demo und Scrollen bedienen.
-Die Weboberfläche bietet auch **Reload page**. Der Zertifikatsimport setzt ein
-passendes Standortprofil und die freigegebene Import-APK voraus. Änderungen
-der Start-URL und PIN sowie Screenshots erfordern das Web-Adminpasswort. Die Oberfläche zeigt die Geräte-ID als `fluxo-1002`. Das Eingabefeld
-unter **Device settings** erwartet die vier Ziffern.
+eingerichtete Ausspielung. Mit der Geräte-PIN sind Demo, Scrollen, Screenshots und die von Android gemeldeten Anzeigemodi verfügbar. Im Browser zeigt **Take screenshot** die aktuelle Wiedergabe. Nach sieben Tipps öffnet **Show last playback image** das letzte Bild vor dem Wechsel in die lokale Konfiguration, sofern eine Aufnahme verfügbar ist.
+
+**Unlock admin settings** öffnet die Passwortabfrage für Gerätename, Start-URL und PIN. **Unlock** gibt die Einstellungen für maximal zehn Minuten frei. Mit **Lock admin settings** lässt sich die Freigabe vorzeitig beenden. Die Geräte-ID bleibt nach der Einrichtung fest. Der Zertifikatsimport setzt ein passendes Standortprofil und die freigegebene Import-APK voraus.
 
 Im PLAYER-LAN und über WireGuard öffnet **Open PLAYER Config** die Box
 über den SERVER in einem neuen Tab. Der Link verwendet denselben SERVER-Namen wie die

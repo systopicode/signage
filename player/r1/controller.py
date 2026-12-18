@@ -208,9 +208,17 @@ class Player:
             self.browser.show((HERE/"offline.html").as_uri())
             self.retry_page = now + 15
 
+    @staticmethod
+    def screen_info(screen):
+        if screen and screen.get("output"):
+            hardware = display.hardware(screen["output"])
+            screen["monitorInfo"] = {key: hardware[key] for key in
+                ("monitor", "vendor", "dimensions", "preferred", "product", "year") if key in hardware}
+        return screen
+
     def status(self):
         try:
-            screen = display.read()
+            screen = self.screen_info(display.read())
         except (OSError, ValueError, subprocess.SubprocessError):
             screen = None
         if self.pairing:
@@ -247,8 +255,8 @@ class Player:
             fields = json.loads(body)
             if not isinstance(fields,dict):
                 raise ValueError()
-            url, label, pin, scroll = (fields.get(k) for k in ("url","label","pin","scroll"))
-            if not all(isinstance(s,str) for s in (url,label,pin)) or type(scroll) is not bool:
+            url, label, pin = (fields.get(k) for k in ("url","label","pin"))
+            if not all(isinstance(s,str) for s in (url,label,pin)):
                 raise ValueError()
             parsed = urlsplit(url)
             if not (url.startswith("https://") and len(url)<=2048 and url.isascii() and url.isprintable()
@@ -258,7 +266,7 @@ class Player:
             if len(label)>80 or (label and not label.isprintable()):
                 raise ValueError("Enter a device name of up to 80 characters.")
             record = config.pin_record(pin.encode()) if pin else self.record
-            self.write(**({} if self.link else {"url":url}), generation=self.generation, label=label.strip(), scroll=scroll,
+            self.write(**({} if self.link else {"url":url}), generation=self.generation, label=label.strip(),
                        **({"record":record} if pin else {}))
             self.record = record
             return dict(label=label.strip())
@@ -266,7 +274,7 @@ class Player:
             fields = json.loads(body)
             if not isinstance(fields,dict) or not all(isinstance(fields.get(k),str) for k in ("mode","rotation")):
                 raise ValueError()
-            result = self.trial.change(fields["mode"], fields["rotation"])
+            result = self.trial.change(display.read()["mode"] if fields["mode"] == "current" else fields["mode"], fields["rotation"])
             self.trial_owner = server
             return result
         if path in ("/keep","/restore"):
@@ -281,7 +289,7 @@ class Player:
                 self.trial.previous = None
                 return info
             self.trial.restore()
-            return display.read()
+            return self.screen_info(display.read())
         if path == "/screenshot":
             return self.last if self.local else self.browser.capture()
         if path in ("/play","/demo","/reload"):

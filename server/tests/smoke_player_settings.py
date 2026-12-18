@@ -1,9 +1,13 @@
 """Exercise the two HTTPS settings origins against a pinned Player fixture."""
 import base64
+from contextlib import closing
 import hashlib
+import http.client
 import json
 import os
 import re
+import secrets
+import socket
 import ssl
 import subprocess
 import sys
@@ -78,11 +82,21 @@ def linux_config(folder, routes, registered, settings_hosts, request, name, port
     from types import SimpleNamespace
     import select
     auth = site_link.certificate
+    test_password = secrets.token_urlsafe(24)
     fixture = SimpleNamespace(local=None, pairing=None, failures=0, retry_at=0,
-                              record=auth.pin_record(b"123456"), web_record=auth.web_record(b"fixture-pin-1234"))
+                              record=auth.pin_record(b"123456"), web_record=auth.web_record(test_password.encode("ascii")))
     fixture.status = lambda: dict(managed=True, label="Insel 02", good=True, playback="Playback running",
-                                  scroll=True, url="https://fixture.invalid/player/", display=None)
-    fixture.action = Mock(side_effect=lambda state, action, data: data == b"1" if action == "/scroll" else {})
+                                  scroll=True, url="https://fixture.invalid/player/", display=dict(
+                                      mode="1920x1200@59.95", rotation="normal", hdmi=True, output="HDMI-1",
+                                      modes={"1920x1200":["59.95"],"1366x768":["60"]},
+                                      monitorInfo={"vendor":"SAM","monitor":"SMS24A450","dimensions":"52 x 32 cm","year":"2012"}))
+    def perform(state, action, data):
+        if action == "/screenshot":
+            return b"\xff\xd8fixture\xff\xd9"
+        if action == "/scroll":
+            return data == b"1"
+        return {}
+    fixture.action = Mock(side_effect=perform)
     with site_link.Link(("127.0.0.1",0),"127.0.0.1","fixture","1002","unused",tls,None) as link, \
          patch.object(player_admin,"PORT",link.server_port), \
          patch.object(auth,"config_status",side_effect=lambda: dict(player="fluxo-1002",cursor=False)):
@@ -110,9 +124,15 @@ def linux_config(folder, routes, registered, settings_hosts, request, name, port
             assert "403" in post("login","999999").splitlines()[0]
             login = post("login","123456")
             assert "HttpOnly" in login and "Path="+prefix in login and "session" not in login.splitlines()[-1], login[:120]
+            assert "403" in post("output",'{"mode":"fluxo-1024x768@60","rotation":"left"}').splitlines()[0]
+            assert "200" in post("output",'{"mode":"1366x768@60","rotation":"normal"}').splitlines()[0]
+            assert "200" in post("restore").splitlines()[0]
+            assert "200" in post("output",'{"mode":"current","rotation":"left"}').splitlines()[0]
+            assert "200" in post("restore").splitlines()[0]
+            assert "image/jpeg" in post("screenshot")
             assert "403" in post("usb","null").splitlines()[0]
             assert "403" in post("save").splitlines()[0]
-            assert "200" in post("unlock","fixture-pin-1234").splitlines()[0]
+            assert "200" in post("unlock",test_password).splitlines()[0]
             with patch.object(auth, "SITE", folder), patch.object(auth, "install", return_value="Imported") as install:
                 assert "Imported" in post("certificate", "test-certificate")
                 install.assert_called_once_with(b"test-certificate")
@@ -127,8 +147,19 @@ def linux_config(folder, routes, registered, settings_hosts, request, name, port
             assert "Max-Age=0" in post("logout")
             assert "401" in post("demo").splitlines()[0]
             if os.environ.get("FLUXO_CONFIG_BROWSER"):
-                subprocess.run(["node", str(Path(__file__).with_name("config-browser.mjs")),
-                                origin + prefix, os.environ["FLUXO_CONFIG_BROWSER"]], check=True, timeout=60)
+                mouse=dict(operation="Allow USB input",instance="a"*64,port="6-1.1",model="046d:c077")
+                hub=dict(operation="Block PLAYER USB hub",instance="b"*64,port="6-1",model="1a40:0201")
+                def usb(decision, **kwargs):
+                    if decision is None:
+                        return [hub,mouse]
+                    if decision!={"instance":mouse["instance"],"operation":mouse["operation"]}:
+                        return None
+                    mouse["operation"]="Block USB input" if mouse["operation"]=="Allow USB input" else "Allow USB input"
+                    return True
+                with patch("usb_controls.request",side_effect=usb), patch.object(auth,"set_cursor",side_effect=lambda _,value:value==b"1"):
+                    subprocess.run(["node", str(Path(__file__).with_name("config-browser.mjs")),
+                                    origin + prefix, os.environ["FLUXO_CONFIG_BROWSER"]],
+                                   input=test_password.encode("ascii"), check=True, timeout=120)
         finally:
             stop.set()
             link.shutdown()
@@ -351,9 +382,22 @@ def main():
                 routes.write_text(json.dumps({"updated_at": time.time(), "hosts": settings_hosts,
                                               "routes": {"1002": registered | {"fingerprint": "0" * 64}}}))
                 assert "could not be verified" in request(names[-1], prefix)
+            # A stalled content download must not hold up both configuration UIs on update.
+            with playback.open("wb") as stream:
+                stream.truncate(32 * 1024 * 1024)
+            with closing(http.client.HTTPSConnection(canonical, content_port, timeout=10,
+                    context=ssl.create_default_context(cafile=str(ca)))) as connection:
+                with patch("socket.getaddrinfo", return_value=socket.getaddrinfo("127.0.0.1", content_port, type=socket.SOCK_STREAM)):
+                    connection.connect()
+                connection.request("GET", playback_route)
+                with connection.getresponse() as download:
+                    assert download.status == 200 and download.read(1) == b"\0"
+                    caddy.terminate()
+                    caddy.wait(timeout=9)
         finally:
-            caddy.terminate()
-            caddy.wait(timeout=10)
+            if caddy.poll() is None:
+                caddy.kill()
+                caddy.wait(timeout=10)
             player.shutdown()
             relay.shutdown()
     print("PASS Player HTTPS settings: both names, pinned TLS, read-only GET, scoped sign-in and protected actions.")

@@ -11,17 +11,15 @@ use Systopic\Signage\Gui\Field;
         <div class="cmsBoxSplit">
             <?= Field::connection(!$online ? 'is-offline' : ($control && !$disabled ? 'is-online' : ''),
                 !$online ? 'SERVER offline' : ($control && !$disabled ? 'Remote control enabled' : 'Remote control off')) ?>
+            <?php if ($window && !$disabled) { ?>
             <div class="field"><span>Extended maintenance</span><div>
-                <?php if ($window && !$disabled) { ?>
-                    fluxo-<?= $e($window['player']) ?> · Until <?= $e(Activity::when(new DateTimeImmutable('@'.$window['until']))) ?>
-                <?php } else { ?>
-                    <?= $online ? 'Off' : 'Unknown' ?>
-                <?php } ?>
+                fluxo-<?= $e($window['player']) ?> · Until <?= $e(Activity::when(new DateTimeImmutable('@'.$window['until']))) ?>
             </div></div>
+            <?php } ?>
         </div>
         <?php if ($settingResult) { ?>
             <?php if ($pending) { ?>
-                <cms-maintenance-window hidden data-pending="<?= max(1,$settingResult['expires']-time()) ?>" data-server="<?= (int)$server->id ?>"></cms-maintenance-window>
+                <cms-maintenance-window hidden data-pending="<?= (int) $settingResult['expires'] ?>" data-server="<?= (int)$server->id ?>"></cms-maintenance-window>
             <?php } ?>
             <p class="cmsHint" role="status"><?= $e($settingResult['action']) ?> · <?= match ($settingResult['state']) {
                 'pending'=>'Waiting for passkey approval or SERVER confirmation.',
@@ -30,16 +28,16 @@ use Systopic\Signage\Gui\Field;
             } ?></p>
         <?php } ?>
         <?php if ($revoke && $pending) { ?>
-            <cms-maintenance-window hidden data-pending="<?= max(1, $revoke['expires']-time()) ?>" data-server="<?= (int)$server->id ?>"></cms-maintenance-window>
-            <p class="cmsHint" role="status"><span class="spinner" aria-hidden="true"></span>Waiting for passkey approval and confirmation from the SERVER.</p>
+            <cms-maintenance-window hidden data-pending="<?= (int) $revoke['expires'] ?>" data-server="<?= (int)$server->id ?>"></cms-maintenance-window>
+            <p class="cmsHint" role="status"><i class="cmsIcon cmsIcon-spinner cmsIcon-spin" aria-hidden="true"></i> Waiting for passkey approval and confirmation from the SERVER.</p>
         <?php } elseif ($revoke && !$disabled) { ?>
             <p class="cmsHint" role="alert">The SERVER did not confirm the change. Refresh the status before trying again.</p>
         <?php } ?>
         <?php if ($online) { ?>
             <p class="tagsHint"><?= $control && !$disabled
-                ? 'Disabling remote control also ends extended maintenance. The SERVER stays connected and playback continues.'
+                ? 'Disabling remote control leaves the SERVER connected and playback continues.'
                 : 'Enable remote control in SERVER Config with the SERVER password.' ?>
-                Extended maintenance is for one PLAYER for 10 minutes. SERVER settings and USB input use passkey approval without this extra step.</p>
+                Confirm device names, SERVER settings and USB access with your passkey in the CMS.</p>
         <?php } ?>
     </main>
     <?php if ($remoteOrigin !== null || ($approvals && !empty($control['canRevoke']) && !$disabled)) { ?>

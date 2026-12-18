@@ -2,7 +2,7 @@
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Hub\DeviceMetrics;
 ?>
-<details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-settings"<?= $this->advancedGroup === 'player-settings' ? ' open' : '' ?>>
+<details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-settings">
     <summary><h2>PLAYER settings</h2></summary>
     <main class="cmsBoxSplit">
         <section class="widget">
@@ -21,25 +21,25 @@ use Systopic\Signage\Hub\DeviceMetrics;
                     <?php if ($controls && $grant) { ?>
                         <form class="fieldGrid is-stack" method="put" action="maintenanceLabel">
                             <label class="field"><span>Device name</span>
-                                <input name="deviceName" value="<?= $e($seen['label'] ?? '') ?>" required maxlength="80"<?= $busy || $routine ? ' disabled' : '' ?>>
+                                <input name="deviceName" value="<?= $e($seen['label'] ?? '') ?>" required maxlength="80"<?= $busy ? ' disabled' : '' ?>>
+                                <small>Confirm the new device name with your passkey.</small>
                             </label>
-                            <?php if ($routine) { ?>
-                                <small class="tagsHint">To rename this PLAYER, open extended maintenance in SERVER Config.</small>
-                            <?php } ?>
-                            <div class="cmsBoxActions is-start">
-                                <button type="submit" class="button submit" data-operation="label"<?= $busy || $routine ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-<?= $routine ? 'lock' : 'check' ?>" aria-hidden="true"></i><span>Save device name</span></button>
+                            <div>
+                                <button type="submit" class="button submit" data-operation="label"<?= $busy ? ' disabled' : '' ?>><i class="cmsIcon cmsIcon-key" aria-hidden="true"></i><span>Save device name</span></button>
                             </div>
                         </form>
                     <?php } else { ?>
                         <?= Field::readonly('Device name', $seen['label'] ?? 'Not reported') ?>
                     <?php } ?>
-                    <?php if ($actor !== null) include __DIR__.'/usb.tpl.php'; ?>
+                    <?php if ($actor !== null) $this->withView('usb', function () use ($e, $remotePlayer, $server, $approvals, $busy, $seen) {
+                    include __DIR__.'/usb.tpl.php';
+                }); ?>
                 </main>
             </section>
         <?php } ?>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-on_click="userConfirm" data-action="remove" data-focus-id="remove-player-<?= (int) $player->id ?>"
-            data-confirm="Remove this PLAYER from the CMS? This deletes the assignment. The device stays paired with the SERVER and can keep playing the active version."><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove from CMS</span></button>
+            data-confirm="Disconnect this PLAYER and remove its CMS assignment? Cached content may continue playing. Reconnecting a provisioned PLAYER requires its signed assignment."><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove and disconnect</span></button>
     </footer>
 </details>

@@ -10,12 +10,13 @@ import struct
 import subprocess
 import time
 
-from . import approval, network_policy
+from . import approval, host, network_policy
 from .media import atomic_write
 
 SOCKET = Path("/run/fluxo-network/cms.sock")
 OPERATIONS = {"Save SERVER name", "Save feed", "Remove feed", "Set PLAYER website",
-              "Remove PLAYER website", "Revoke internet access"}
+              "Remove PLAYER website", "Revoke internet access",
+              "Remove and disconnect PLAYER", "Remove and disconnect SERVER"}
 
 
 def exchange(envelope=None):
@@ -46,9 +47,13 @@ def snapshot(config):
 
 
 def apply(config, device, envelope):
+    connection = None
+    if isinstance(envelope, dict) and set(envelope) == {"connection", "order"}:
+        connection, envelope = envelope["connection"], envelope["order"]
     row = approval.verify(envelope, device)
     values = row["parameters"]
-    if row["action"] != "signage.manage" or values["role"] != "SERVER" or values["operation"] not in OPERATIONS:
+    removal = values["operation"] in ("Remove and disconnect SERVER", "Remove and disconnect PLAYER")
+    if row["action"] != ("signage.remove" if removal else "signage.manage") or values["role"] != "SERVER" or values["operation"] not in OPERATIONS:
         raise ValueError("Invalid SERVER setting")
     # Keep a separate durable receipt in the service that owns the settings.
     ledger = config.network.directory / ".cms-orders"
@@ -59,7 +64,22 @@ def apply(config, device, envelope):
     recent[row["id"]] = row["expires"]
     atomic_write(ledger, json.dumps(recent))
     operation = values["operation"]
-    if operation == "Save SERVER name":
+    if operation == "Remove and disconnect SERVER":
+        if not isinstance(connection, str) or not re.fullmatch("[a-f0-9]{64}", connection):
+            raise ValueError("Invalid CMS connection")
+        with socket.socket(socket.AF_UNIX) as helper:
+            helper.settimeout(46)
+            helper.connect(str(host.DISCONNECT_SOCKET))
+            helper.sendall(json.dumps(dict(operation="disconnect", connection=connection, remove=row["id"])).encode() + b"\n")
+            with helper.makefile("rb") as stream:
+                return json.loads(stream.readline(2049)) == {"connected": False}
+    if operation == "Remove and disconnect PLAYER":
+        player = values["player"]
+        if config.network.players().get(player, (None, None))[1] != values["fingerprint"]:
+            raise ValueError("PLAYER changed")
+        if player in config.network.snapshot()["players"]:
+            config.network.update("player", dict(name=player, enabled=False))
+    elif operation == "Save SERVER name":
         config.save_name(values["name"])
     elif operation == "Revoke internet access":
         grants = (config.network.snapshot().get("internet") or {}).get("grants", {})

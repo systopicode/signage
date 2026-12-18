@@ -23,7 +23,7 @@ $linked = Standalone::connected($server);
     <?php if ($mayOperate) { ?>
     <footer>
         <?php if ($linked) { ?><button type="button" class="button" data-cms-action data-on_click="revokeStandalone"><i class="cmsIcon cmsIcon-lock"></i>Revoke link</button><?php } ?>
-        <button type="button" class="button" data-cms-action data-on_click="userConfirm" data-action="remove" data-confirm="Revoke playback access and remove this standalone PLAYER?"><i class="cmsIcon cmsIcon-trash"></i>Remove PLAYER</button>
+        <button type="button" class="button" data-cms-action data-on_click="userConfirm" data-action="remove" data-confirm="Revoke playback access and remove this standalone PLAYER?"><i class="cmsIcon cmsIcon-trash"></i>Remove and disconnect</button>
     </footer>
     <?php } ?>
 </section>

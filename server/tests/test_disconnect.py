@@ -27,6 +27,16 @@ class DisconnectTest(unittest.TestCase):
         self.status = b'{"protocol":1,"server":{"id":7}}'
         self.http.side_effect = [io.BytesIO(self.status), io.BytesIO(b'{"disconnected":true}')]
 
+    def test_cms_removal_bound_to_current_connection(self):
+        order = "a"*32
+        self.child.side_effect = lambda cmd, **kw: disconnect.revoke(*cmd[cmd.index("--revoke")+1:])
+        with self.assertRaises(cms.PairingError):
+            disconnect.disconnect(dict(self.request, remove="invalid"))
+        self.http.assert_not_called()
+        self.assertEqual(disconnect.disconnect(dict(self.request, remove=order)), {"connected": False})
+        self.assertEqual(json.loads(self.http.call_args.args[0].data), {"disconnect": True, "remove": order})
+        self.assertFalse(host.CMS_CONFIG.exists())
+
     def test_disconnect_and_repair(self):
         host.CMS_SITE.mkdir()
         current = host.CMS_SITE / "current.json"

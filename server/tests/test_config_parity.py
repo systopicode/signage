@@ -23,7 +23,7 @@ COVERAGE = {
         "confirmPlayer": "code",
         "End extended maintenance": "cms-maintenance-close",
         "Disable remote control": "remote-control",
-        "local": "refresh-status admin-toggle ./logout cms-pairing accessCode link password cms-disconnect cms-pairing-retry cms-maintenance-form",
+        "local": "refresh-status admin-toggle ./logout cms-pairing accessCode link password cms-disconnect cms-pairing-retry",
     },
     "Linux": {
         "Allow USB input": "usb-refresh usb-form instance",
@@ -36,7 +36,7 @@ COVERAGE = {
         "play": "play",
         "reload": "reload",
         "startPlayer": "enroll",
-        "local": "login code admin-toggle admin-password player pin url cancel logout unlock upload keep restore",
+        "local": "login code admin-access admin-toggle admin-password player pin url cancel logout unlock upload keep restore",
     },
     "Android": {
         "maintenanceDisplay": "./display-output mode display-mode display-rate display-resolution rotation",
@@ -47,7 +47,7 @@ COVERAGE = {
         "play": "./play",
         "reload": "./reload",
         "startPlayer": "./enroll",
-        "local": "./login ./logout ./lock ./unlock ./certificate certificate-upload _submission admin certificate code id pin repeatAdmin url web_page",
+        "local": "admin-toggle admin-access ./login ./logout ./lock ./unlock ./certificate certificate-upload _submission admin certificate code id pin repeatAdmin url web_page",
     },
 }
 
@@ -59,6 +59,14 @@ class ConfigParity(unittest.TestCase):
         for action in ('linkStandalone', 'revokeStandalone'):
             self.assertIn(action, cms)
         self.assertNotIn('maintenanceOrder', cms)
+
+    def test_display_and_usb_feedback(self):
+        for source in ("player/r1/config.js", "player/app/src/main/assets/player-ui.js"):
+            self.assertIn("resolutionLabel(", (ROOT/source).read_text())
+        for source in ("player/r1/config.js", "server/status.html", "panels/admin/015_signage/010_devices/usb.tpl.php"):
+            body = (ROOT/source).read_text()
+            self.assertIn("USB path", body)
+            self.assertIn("046d:c077", body)
 
     def test_device_controls(self):
         cms = "\n".join(path.read_text() for path in PANELS.glob("*.php"))

@@ -44,7 +44,7 @@ file_put_contents($dir.'/sign.key',sodium_crypto_sign_secretkey($pair));
 file_put_contents($dir.'/public.key',$public);
 file_put_contents($dir.'/url','https://fixture.invalid/fluxo-approvals/');
 file_put_contents($dir.'/rights.json',json_encode([5=>($argv[3] ?? '') === 'rollout'
-    ? ['deliver','publish'] : array_merge(Maintenance::ACTIONS, ['signage.manage'])]));
+    ? ['deliver','publish'] : array_merge(Maintenance::ACTIONS, ['signage.manage','signage.remove'])]));
 $store=new \Systopic\System\Approvals\Authority($dir);
 $store->initializeTrust();
 $device=$store->enroll(5,'test','test','test','test');
@@ -60,7 +60,11 @@ foreach (['FLUXO_APPROVAL_STRICT','FLUXO_APPROVAL_ORIGIN'] as $setting) {
     }
     putenv($old===false ? $setting : $setting.'='.$old);
 }
-if (ApprovalPolicy::browserOnly($turn,null) || ApprovalPolicy::browserOnly($turn,'1920x1080:60000')
+$change=$turn;
+$change['parameters']['confirmation']='passkey';
+if (ApprovalPolicy::browserOnly($change,'auto') || ApprovalPolicy::routineMaintenance($change)
+    || ApprovalPolicy::routineMaintenance(['purpose'=>'signage.maintenance','action'=>'label','parameters'=>['name'=>'Test']])
+    || ApprovalPolicy::browserOnly($turn,null) || ApprovalPolicy::browserOnly($turn,'1920x1080:60000')
     || ApprovalPolicy::browserOnly(['parameters'=>['url'=>'https://example.invalid/']]+$shot,null)
     || ApprovalPolicy::browserOnly(['purpose'=>'system.action']+$shot,null)) {
     throw new RuntimeException('Browser-only scope widened');
@@ -131,10 +135,12 @@ $modes = [['key' => '1920x1080:1114636288', 'width' => 1920, 'height' => 1080, '
 $key = Maintenance::matchMode($modes, '1920', '1080', '60,000');
 if ($key !== $modes[0]['key'] || Maintenance::matchMode($modes, '1920', '1080', '59.94') !== ''
     || Maintenance::matchMode($modes, '0', '1080', '60') !== '') throw new RuntimeException('Unexpected mode.');
+$server->report = new \Systopic\Db\Type\Text(json_encode(['maintenanceGrant'=>null,'remoteControl'=>Maintenance::remote($window)]+$server->reported));
+$player->report = new \Systopic\Db\Type\Text(json_encode(['display_modes'=>$modes,'display_rotation'=>0]+$player->reported));
 $orders = [];
 foreach (['scrollOn', 'scrollOff', 'pointerOn', 'pointerOff', 'reload', 'play', 'label', 'display', 'startDemo', 'endDemo'] as $action) {
     $parameters = match ($action) {
-        'display' => ['mode'=>$key],
+        'display' => ['mode'=>$key,'rotation'=>'1'],
         'label' => ['name'=>'Gallery screen'],
         default => [],
     };
@@ -148,12 +154,37 @@ foreach (['scrollOn', 'scrollOff', 'pointerOn', 'pointerOff', 'reload', 'play', 
     if (Maintenance::view($player, 6) !== null || !Maintenance::complete($server, $id, true, '')) {
         throw new RuntimeException('Mailbox result isolation or acknowledgement failed.');
     }
+    if ($action === 'pointerOff') {
+        $values=Maintenance::view($player,5)['values'];
+        if (($values['page_scrolling'] ?? null)!==false) throw new RuntimeException('Lost acknowledged scroll setting during pointer change');
+        $player->report=new \Systopic\Db\Type\Text(json_encode(['page_scrolling'=>false,'pointer_visible'=>false]+$player->reported));
+        if (Maintenance::view($player,5)['values']) throw new RuntimeException('Confirmed settings not retired');
+    }
+    if (in_array($action, ['display','label'], true)) {
+        $before=$player->report;
+        if (Maintenance::view($player,5)['state'] !== 'applied' || Maintenance::order($server) !== null)
+            throw new RuntimeException('Wrong acknowledgement state or requeued '.$action);
+        if ($action==='label' && (Maintenance::view($player,5)['values']['label'] ?? null)!==$parameters['name'])
+            throw new RuntimeException('Confirmed PLAYER name missing');
+        if ($action === 'display') {
+            $player->report=new \Systopic\Db\Type\Text(json_encode(['preferred_display_mode'=>$key]+$player->reported));
+            if (Maintenance::view($player,5)['values'] !== ['display_rotation'=>1]) throw new RuntimeException('Keep only confirmed rotation until reported');
+        }
+        $change=$action==='display'?['display_rotation'=>1]:['label'=>$parameters['name']];
+        $player->report=new \Systopic\Db\Type\Text(json_encode($change+$player->reported));
+        if (Maintenance::view($player,5)['state'] !== 'applied') throw new RuntimeException('Missing confirmation for '.$action);
+        $player->report=$before;
+        if (Maintenance::view($player,5)['state'] !== 'applied' || Maintenance::view($player,5)['values']) throw new RuntimeException('Reopened old order '.$action.json_encode(Maintenance::view($player,5)['values']));
+    }
 }
-if (($argv[3] ?? '') === 'usb') {
+if (in_array($argv[3] ?? '', ['usb','usb-hub'],true)) {
     $server->key = 'test-server';
     $server->report = new \Systopic\Db\Type\Text(json_encode(['maintenanceGrant'=>null,'remoteControl'=>Maintenance::remote($window)]+$server->reported));
     foreach (['PLAYER'=>$player,'SERVER'=>$server] as $role=>$unit) {
         $usb = ['role'=>$role,'port'=>'2-1.3','model'=>'abcd:1234','instance'=>str_repeat('e',64),'operation'=>'Allow USB input'];
+        if ($argv[3] === 'usb-hub' && $role === 'PLAYER') {
+            $usb = ['port'=>'6-1','model'=>'1a40:0201','operation'=>'Allow PLAYER USB hub'] + $usb;
+        }
         $unit->report = new \Systopic\Db\Type\Text(json_encode(['usbInputs'=>[$usb]]+$unit->reported));
         try {
             Maintenance::usb($unit,5,str_repeat('b',64),$usb['operation']);
@@ -169,7 +200,13 @@ if (($argv[3] ?? '') === 'usb') {
         $command = json_decode(base64_decode($order['payload']),true);
         if (ApprovalPolicy::browserOnly($command,null) || $command['parameters']!=$usb
             || Maintenance::view($unit,6) || !Maintenance::complete($server,$id,true,'')
-            || Maintenance::view($unit,5)['state']!=='applied') throw new RuntimeException('USB scope');
+            || Maintenance::view($unit,5)['state']!=='applied') throw new RuntimeException('USB confirmation missing');
+        $updated = array_replace($usb, ['operation'=>str_replace('Allow ', 'Block ', $usb['operation'])]);
+        if (Maintenance::view($unit,5)['values']['usbInputs'] !== [$updated]) throw new RuntimeException('USB acknowledgement missing');
+        $unit->report = new \Systopic\Db\Type\Text(json_encode(['usbInputs'=>[['instance'=>str_repeat('c',64)]+$usb]]+$unit->reported));
+        if (isset(Maintenance::view($unit,5)['values']['usbInputs'])) throw new RuntimeException('Different attachment');
+        $unit->report = new \Systopic\Db\Type\Text(json_encode(['usbInputs'=>[$updated]]+$unit->reported));
+        if (Maintenance::view($unit,5)['state']!=='applied') throw new RuntimeException('USB result');
         $orders[] = $order;
     }
     $server->report = new \Systopic\Db\Type\Text(json_encode(['remoteControl'=>Maintenance::remote($window)+['canRevoke'=>true]]+$server->reported));
@@ -200,7 +237,26 @@ if (($argv[3] ?? '') === 'usb') {
         $order=Maintenance::order($server);
         if (!$order || ApprovalPolicy::browserOnly(json_decode(base64_decode($order['payload']),true),null)
             || !Maintenance::complete($server,$id,true,'')) throw new RuntimeException('Unexpected configuration result');
+        if ($op==='Save SERVER name' && (Maintenance::view($server,5)['values']['serverName'] ?? null)!==$input['name'])
+            throw new RuntimeException('Confirmed SERVER name missing');
         $orders[]=$order;
+    }
+    foreach ([$player,$server] as $unit) {
+        $site = $unit === $server;
+        $id = Maintenance::disconnect($unit,5);
+        $pending = $store->listFor(5,$device)['requests'];
+        $calls = 0;
+        $remove = static function ($target) use (&$calls,$unit) {
+            ++$calls;
+            return $target === ['id'=>(int)$unit->id, 'digest'=>hash('sha256',(string)$unit->key)];
+        };
+        if (count($pending)!==1 || Maintenance::order($server) || Maintenance::complete($server,$id,true,'',$remove,$site)
+            || $calls) throw new RuntimeException('Unexpected unsigned removal');
+        $store->decide(5,$device,'sign',$pending[0]['id']);
+        $orders[]=Maintenance::order($server);
+        if (!Maintenance::order($server) || Maintenance::complete($server,$id,true,'',$remove,!$site)
+            || !Maintenance::complete($server,$id,true,'',$remove,$site)
+            || Maintenance::complete($server,$id,true,'',$remove,$site) || $calls!==1) throw new RuntimeException('Removal scope');
     }
     $id=Maintenance::revoke($server,5,$window['id']);
     $pending=$store->listFor(5,$device)['requests'];

@@ -1,4 +1,4 @@
-<details class="widget" data-kind="server" data-object_id="<?= (int)$server->id ?>" data-advanced_group="server-network"<?= $this->advancedGroup === 'server-network' ? ' open' : '' ?>>
+<details class="widget" data-kind="server" data-object_id="<?= (int)$server->id ?>" data-advanced_group="server-network">
     <summary><h2>Live data and website access</h2></summary>
     <main class="fieldGrid is-stack">
         <h3>SERVER live data</h3>

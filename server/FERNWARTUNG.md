@@ -15,6 +15,32 @@ SSH and HTTPS. It keeps IPv4 and IPv6 forwarding disabled in the WireGuard
 network namespace. Joining the VPN does not route the rest of the
 maintenance computer's Internet traffic into it.
 
+## Customer handover check
+
+Record the device IDs, time and result for each site. Repeat after a planned
+WAN interruption on the test bench and after a cold start. Keep the release
+on hold if either management path fails.
+
+1. Check CMS → SERVER status. Connection uses the latest CMS report (120 s).
+   Maintenance VPN uses the SERVER's WAN route and last handshake with the
+   configured WireGuard hub (180 s at sampling time). A missing or stale report
+   is inconclusive. The two indicators can differ.
+2. From the assigned maintenance client, open both configuration links above
+   with the site's actual names and IDs. Verify TLS and the correct login pages.
+3. From the signage checkout, run
+   `python3 player/r1/setup-r1.py --via fluxo-1001 --player-id 1002 --operation check`
+   for each managed Linux PLAYER, substituting the verified device IDs.
+   Confirm the package, running service and project match.
+4. If SSH closes before authentication, check the SERVER peer's last handshake
+   at the hub and the relay service logs for the same time. Check local SERVER
+   service status and the configured WAN route before changing device settings.
+   A recent handshake alone cannot verify relay forwarding or login.
+
+When the configured peer has no recent handshake but the WAN route is up,
+the SERVER retries the configured endpoint during local status collection
+at most once every five minutes. It keeps existing keys and routes. A retry
+does not count as a successful handshake.
+
 ## Set up a maintenance computer once
 
 1. In the WireGuard app on macOS or Windows, create an empty tunnel.

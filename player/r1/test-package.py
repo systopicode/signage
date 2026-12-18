@@ -13,11 +13,12 @@ def main(root):
     unit = (root / "usr/lib/systemd/system/fluxo-r1.service").read_text()
     assert "User=signage\n" in unit and "[Install]" not in unit
     assert "ExecStart=/bin/sh /usr/lib/fluxo-r1/player.sh" in unit
-    for folder in ("kiosk", "probe"):
-        manifest = json.loads((lib / folder / "manifest.json").read_text())
-        for script in manifest["content_scripts"]:
-            for name in script["js"] + script.get("css", []):
-                assert (lib / folder / name).is_file()
+    assert not (lib / "kiosk").exists()
+    probe_dir = lib / "probe"
+    manifest = json.loads((probe_dir / "manifest.json").read_text())
+    for script in manifest["content_scripts"]:
+        for name in script["js"] + script.get("css", []):
+            assert (probe_dir / name).is_file()
     with tempfile.TemporaryDirectory() as work:
         tmp = Path(work)
         # Keep the real device config out of the smoke test, even on a player.
@@ -55,6 +56,7 @@ def main(root):
             assert {"--window-size=1920,1080", "--hide-scrollbars", "--blink-settings=hideScrollbars=true", "--disable-pinch", "--kiosk"} <= set(args)
             assert args[args.index("--start-fullscreen")+1] == (url or (lib/"welcome.html").as_uri())
             assert not any("remote-debugging" in arg or arg == "--no-sandbox" for arg in args)
+            assert ("--disable-extensions" in args) == (probe != "1")
             assert any(arg.endswith("/probe") for arg in args) == (probe == "1")
             assert (tmp / "compositor").exists()
             assert b"VSync enabled" in result.stdout

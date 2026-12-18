@@ -2,15 +2,15 @@
 import { readFileSync, readdirSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-const {chromium} = await import(process.env.FLUXO_PLAYWRIGHT_MODULE || 'playwright');
+const {chromium,firefox} = await import(process.env.FLUXO_PLAYWRIGHT_MODULE || 'playwright');
 const out=process.argv[2];
 const views=JSON.parse(execFileSync('php',['server/tests/device-fixture.php',process.env.FLUXO_WEBAUTHN_AUTOLOAD,
-    mkdtempSync(out+'/fixture-')+'/project'],{encoding:'utf8'}));
+    mkdtempSync(out+'/fixture-')+'/project'],{encoding:'utf8',maxBuffer:4*1024*1024}));
 const cssDir='../system/public/css/';
 const css=readdirSync(cssDir).filter(x=>x.endsWith('.css')).sort().map(x=>readFileSync(cssDir+x,'utf8')).join('\n')
     +readFileSync('panels/admin/015_signage/signage.css','utf8');
 const errors=[];
-const browser=await chromium.launch({channel:'chrome'});
+const browser=process.env.FLUXO_FIREFOX ? await firefox.launch() : await chromium.launch({channel:'chrome'});
 try {
  for(const width of [1366,820,390]){
     const p=await browser.newPage({viewport:{width,height:930},hasTouch:width<1000});
@@ -49,7 +49,8 @@ try {
     for(const kind of ['player','server']){
         const initial=views[kind+'Initial'], heartbeat=views[kind+'Heartbeat'], unchanged=views[kind+'Unchanged'];
         assert.equal(heartbeat.data.type,'keep');
-        assert.deepEqual(heartbeat.childLayers.filter(c=>c.data.type!=='keep').map(c=>c.data.viewName),[kind+'Status']);
+        assert.deepEqual(heartbeat.childLayers.filter(c=>c.data.type!=='keep').map(c=>c.data.viewName),kind==='player'?[]:['serverStatus']);
+        if(kind==='player')assert.equal(heartbeat.childLayers.find(c=>c.data.viewName==='playerStatus').childLayers[0].data.type,'update');
         assert(unchanged.childLayers.every(c=>c.data.type==='keep'));
         await root.evaluate((el,data)=>{
             const anchor=document.createElement('template');
@@ -73,12 +74,56 @@ try {
                 renderer.updateLayer(data,deviceLayer);
                 document.dispatchEvent(new CustomEvent('cms:rendered'));
             }
-            return !metrics.isConnected && input.isConnected && input===document.activeElement &&
+            return metrics.isConnected===(input.closest('details').dataset.kind==='player') && input.isConnected && input===document.activeElement &&
                 input.closest('details').open && input.value==='Draft 42' && input.selectionStart===1 &&
                 input.selectionEnd===4 && Math.abs(document.scrollingElement.scrollTop-top)<2;
-        },[heartbeat,unchanged]),kind+' Relay keeps the open form, draft, focus, selection and scroll');
+        },[heartbeat,unchanged,views[kind+"UsbUpdate"],views[kind+"UsbRestore"]]),kind+' Relay keeps the open form, draft, focus, selection and scroll');
+        assert(await box.evaluate(old=>{
+            const replacement=old.cloneNode(true);
+            replacement.open=false;
+            replacement.querySelector('.summaryToggle')?.remove();
+            old.replaceWith(replacement);
+            document.dispatchEvent(new CustomEvent('cms:rendered'));
+            replacement.replaceWith(old);
+            return replacement.open && replacement.querySelectorAll(':scope > summary > .summaryToggle').length===1;
+        }),kind+' disclosure restored synchronously on CMS render');
         await box.screenshot({path:out+'/diff-'+kind+width+'.png'});
         await summary.click();
+        if(kind==='player'){
+            const display=root.locator('details[data-advanced_group=player-display]');
+            await display.locator('summary').first().click();
+            assert(await display.evaluate((el,updates)=>{
+                const top=el.querySelector('summary');
+                for(const data of updates){
+                    renderer.updateLayer(data,deviceLayer);
+                    document.dispatchEvent(new CustomEvent('cms:rendered'));
+                    if(!el.open || !top.isConnected)return false;
+                }
+                return el.innerText.includes('1920x1080');
+            },views.displayBurst),'Display stays open through ten Relay updates');
+            for(const action of ['pointerOn','pointerOff','scrollOff','scrollOn']){
+                const name=action.startsWith('pointer')?'pointer':'scrolling', desired=action.endsWith('On');
+                const sw=display.locator('input[name='+name+']');
+                await sw.locator('..').click();
+                assert.equal(await sw.isChecked(),desired);
+                const top=await display.evaluate(el=>el.getBoundingClientRect().top);
+                const updates=views[action==='pointerOn'?'pointerBurst':action];
+                for(const [i,data] of updates.entries()){
+                    await p.evaluate(data=>{
+                        renderer.updateLayer(data,deviceLayer);
+                        document.dispatchEvent(new CustomEvent('cms:rendered'));
+                    },data);
+                    await p.waitForTimeout(80);
+                    assert(await display.evaluate((el,y)=>el.open && Math.abs(el.getBoundingClientRect().top-y)<2,top));
+                    const waiting=i===0 || (action==='scrollOn' && i===1);
+                    assert.equal(await sw.isDisabled(),waiting,action+' lock at step '+i);
+                    assert.equal(await sw.isChecked(),desired,action+' value at step '+i);
+                    assert.equal((await display.innerText()).includes('Settings applied.'),!waiting,action+' feedback at step '+i);
+                    if(action==='pointerOff' && i===1)await sw.locator('..').screenshot({path:out+'/waiting'+width+'.png'});
+                }
+            }
+            await display.locator('summary').first().click();
+        }
         await p.waitForTimeout(50);
     }
     console.log('PASS CMS device layer diff',width);
@@ -111,6 +156,13 @@ try {
         assert(await reading.locator('.cmsIcon-'+icon).isVisible());
         assert.equal(await field.locator('.signageDot').count(),0);
         assert.equal(await root.locator('.signageState .signageDot').first().getAttribute('aria-label'),await reading.innerText());
+        for (const dot of await root.locator('.signageDot:visible').all()) {
+            const shape=await dot.evaluate(el=>{
+                const rect=el.getBoundingClientRect();
+                return [rect.width,rect.height,getComputedStyle(el).clipPath];
+            });
+            assert.deepEqual(shape,[10,10,'circle(50%)']);
+        }
     };
     const statusValue=label=>summary
         .getByText(label,{exact:true}).locator('..').locator(':scope > div').innerText();
@@ -125,6 +177,7 @@ try {
         await checkConnection('success','circle-check',/^Online$/);
         assert.equal(await statusValue('Device ID'),device==='server'?'fluxo-1001':'fluxo-1003');
         if(device==='server'){
+            assert.equal(await statusValue('Maintenance VPN'),'No confirmed hub contact');
             assert.equal(await statusValue('Active content version'),'v10');
             assert.equal(await statusValue('CMS delivery'),'Version confirmed');
             assert.equal(await statusValue('PLAYERS online'),'1 of 1');
@@ -138,10 +191,16 @@ try {
         assert(versions.includes('Software version'));
         assert(versions.includes(device==='server'?'0.1.72':'0.1.21 · DEB'));
         if(device==='server')assert((await root.locator('table').allTextContents()).some(t=>t.includes('0.1.21 · DEB')));
-        assert.equal(await root.locator('.signageMetrics .signageReading.is-error').count(),2);
+        assert.equal(await root.locator('.signageMetrics .signageReading.is-error').count(),device==='server'?3:2);
         assert.equal(await root.locator('.signageMetrics .signageReading.is-warning').count(),1);
         assert.equal(new Set(await metrics.evaluateAll(els=>els.map(e=>getComputedStyle(e).color))).size,3);
         const widget=metrics.first().locator('xpath=ancestor::section[1]');
+        if(device==='locked'){
+            assert.doesNotMatch(await widget.innerText(),/Samsung SMS24A450|PLAYER model|Architecture|Kernel|Operating system|Display signal/);
+            const display=root.locator('details[data-advanced_group=player-display]');
+            assert.match(await display.textContent(),/Samsung SMS24A450/);
+            assert.equal(await display.getByText('Display signal',{exact:true}).count(),1);
+        }
         await widget.screenshot({path:out+'/metrics-'+device+width+'.png'});
         if(device==='server'){
             const row=root.locator('tbody tr').filter({hasText:'0.1.21 · DEB'}).first();
@@ -177,7 +236,7 @@ try {
     assert.equal(await summary.getByText('Active on SERVER').count(),0);
     await summary.screenshot({path:out+'/standalone'+width+'.png'});
     await render('healthyPlayer');
-    const healthy=root.locator('.signageMetrics');
+    const healthy=readings;
     assert.equal(await healthy.locator('.signageReading.is-success').count(),4);
     assert.equal(await healthy.locator('.cmsIcon-clock').count(),0);
     assert((await healthy.innerText()).includes('40 °C'));
@@ -201,7 +260,7 @@ try {
     }
     await render('offlinePlayer');
     await checkConnection('error','circle-exclamation',/^Offline since .+/);
-    const history=root.locator('.signageMetrics');
+    const history=readings;
     assert.equal(await history.locator('.cmsIcon-clock').count(),3);
     assert.equal(await history.locator('.is-error').count(),2);
     assert((await history.innerText()).includes('Last reported CPU temperature'));
@@ -257,7 +316,7 @@ try {
     assert.deepEqual(await states(),['player-settings','player-display']);
     assert((await root.locator('.signageRemote').innerText()).includes('Install the public project key on the PLAYER'));
     assert.equal(await root.locator('[data-operation]:enabled').count(),0);
-    assert(await root.getByRole('button',{name:'Remove from CMS'}).isVisible());
+    assert(await root.getByRole('button',{name:'Remove and disconnect'}).isVisible());
     await root.locator('[data-advanced_group=player-settings]').evaluate(el=>el.scrollIntoView({block:'start'}));
     await p.screenshot({path:out+'/settings'+width+'.png'});
     await toggle('player-settings');
@@ -270,28 +329,89 @@ try {
         const button=root.getByRole('button',{name:'Allow USB input'});
         assert.deepEqual(await button.evaluate(b=>[b.closest('[data-kind]').dataset.kind,b.dataset.instance]),[kind,'e'.repeat(64)]);
         assert(await button.isEnabled());
-        await button.click({trial:true});
+        if(kind==='player'){
+            assert.equal(await root.locator('.signageUsb').count(),1);
+            assert.match(await root.locator('.signageUsb').innerText(),/USB path 6-1\.1/);
+        }
+        const row=button.locator('xpath=ancestor::section[1]');
+        assert.match(await row.innerText(),/Blocked/);
+        if(width===1366)assert.equal(await row.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+        assert((await row.innerText()).includes('Logitech USB Optical Mouse'));
+        if(kind==='server'){
+            const block=root.getByRole('button',{name:'Block USB input'});
+            assert.equal(await block.getAttribute('data-instance'),'f'.repeat(64));
+            assert.match(await block.locator('xpath=ancestor::section[1]').innerText(),/Allowed until unplugged/);
+            await block.click({trial:true});
+        }
+        await button.evaluate(b=>b.addEventListener('click',()=>{
+            const token=cmsFeedback.begin({event:{type:'click',target:b}},'put');
+            const select=b.closest('details').querySelector('select');
+            select.dataset.morphing='1';
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+            delete select.dataset.morphing;
+            cmsFeedback.finish(token,true);
+        },{once:true}));
+        if(width<1000)await button.tap();else await button.click();
+        assert.equal(await button.evaluate(b=>cmsFeedback.hasChanges(b.closest('details'))),false,'USB must not flag settings as edited');
         assert.equal(await root.locator('.signageRemote [data-on_click=usbInput]').count(),0);
         await root.locator('[data-advanced_group='+kind+'-settings]').screenshot({path:out+'/'+view+width+'.png'});
         await toggle(kind+'-settings');
+        for(const [suffix,op] of [['Allowed','Block USB input'],['Blocked','Allow USB input']]){
+            await render(view+suffix);
+            await toggle(kind+'-settings');
+            const next=root.locator('[data-on_click=usbInput][data-instance="'+'e'.repeat(64)+'"]');
+            assert.equal(await next.getAttribute('data-operation'),op);
+            assert(await next.isEnabled());
+            await next.locator('xpath=ancestor::section[1]').screenshot({path:out+'/'+view+suffix+width+'.png'});
+            await toggle(kind+"-settings");
+        }
     }
+    await render('usbBlockedHub');
+    await toggle('player-settings');
+    await root.getByRole('button',{name:'Enable USB detection'}).click({trial:true});
+    await toggle("player-settings");
+    await render('usbEmpty');
+    await toggle('player-settings');
+    const deviceBox=root.locator('[data-advanced_group=player-settings]');
+    await deviceBox.getByText(/directly to the PLAYER/).waitFor();
+    assert.equal(await deviceBox.locator('[data-on_click=usbInput]').count(),0);
+    const gaps=await deviceBox.evaluate(box=>{
+        const form=box.querySelector('form[action=maintenanceLabel]');
+        const button=form.querySelector('button').getBoundingClientRect();
+        return [button.top-form.querySelector('small').getBoundingClientRect().bottom,
+            form.nextElementSibling.querySelector('h3').getBoundingClientRect().top-button.bottom];
+    });
+    assert(gaps[0]>=6 && gaps[0]<=20 && gaps[1]>gaps[0],JSON.stringify(gaps));
+    await deviceBox.screenshot({path:out+'/usbEmpty'+width+'.png'});
+    await toggle('player-settings');
+    await render('pointerUnknown');
+    const interaction=root.locator('[data-advanced_group=player-display]');
+    await interaction.getByText(/Pointer status unavailable/).waitFor({state:'attached'});
+    assert.equal(await interaction.locator('input[name=pointer]').count(),0);
+    await render('pointerShown');
+    const shown=interaction.locator('input[name=pointer]');
+    assert(await shown.isChecked());
+    assert.equal(await shown.getAttribute('data-operation'),'pointerOff');
+    if(!await interaction.evaluate(el=>el.open))await toggle('player-display');
+    await interaction.screenshot({path:out+'/pointer'+width+'.png'});
     await render('routine');
-    assert.equal(await root.locator('[data-operation]:enabled').count(),7);
-    assert.equal(await root.locator('select[name=mode]').count(),0);
+    assert.equal(await root.locator('[data-operation]:enabled').count(),8);
+    assert.equal(await root.locator('select[name=mode]').count(),1);
     for (const action of ['play','reload']) assert(await root.locator('[data-operation='+action+']').isEnabled());
-    assert(await root.locator('[data-operation=label]').isDisabled());
+    assert(await root.locator('[data-operation=label]').isEnabled());
     const resolution=root.getByRole('combobox',{name:'Resolution',exact:true});
     const rate=root.getByRole('combobox',{name:'Refresh rate',exact:true});
     const rotation=root.getByRole('combobox',{name:'System rotation',exact:true});
     const signal=root.locator('form[data-signal]');
     const displayData=()=>signal.evaluate(form=>Object.fromEntries(new FormData(form)));
-    assert(await resolution.isDisabled() && await rate.isDisabled());
+    assert(await resolution.isEnabled() && await rate.isEnabled());
     assert.equal(await resolution.inputValue(),'2560x1440');
+    assert.match(await resolution.locator('option:checked').innerText(),/2560 × 1440 px \(16:9\)/);
     assert.equal(await rate.inputValue(),'2560x1440:59950');
     assert.equal(await rotation.inputValue(),'1');
     assert.deepEqual(await rotation.locator('option').allTextContents(),['0°','90°','180°','270°']);
     await rotation.selectOption('2');
-    assert.deepEqual(await displayData(),{mode:'2560x1440:59950',rotation:'2'});
+    assert.deepEqual(await displayData(),{resolution:'2560x1440',mode:'2560x1440:59950',rotation:'2'});
     const pointer=root.locator('input[name=pointer]');
     assert.equal(await pointer.getAttribute('data-operation'),'pointerOn');
     const pointerToggle=pointer.locator('..').locator(':scope > div');
@@ -363,16 +483,28 @@ try {
     const preview=p.locator('dialog[data-screenshot]');
     // Delay the signed response. The dialog must already be visible before it arrives.
     await operate(capture);
-    await preview.locator('.spinner').waitFor();
+    await preview.locator('.cmsIcon-loader-2.cmsIcon-spin').waitFor();
     await root.evaluate((el,html)=>{el.innerHTML=html},views.active.replace('<cms-maintenance-window ', '<cms-maintenance-window data-capture-error '));
     await preview.waitFor({state:'detached'});
     await operate(capture);
-    await preview.locator('.spinner').waitFor();
+    await preview.locator('.cmsIcon-loader-2.cmsIcon-spin').waitFor();
     assert.equal(await root.locator('[data-show-screenshot]').count(),0);
     await render('pending');
-    await preview.locator('.spinner').waitFor();
+    await preview.locator('.cmsIcon-loader-2.cmsIcon-spin').waitFor();
     await render('pending');
     assert.equal(await preview.count(),1);
+    assert(await preview.locator('.cmsIcon-loader-2').evaluate(icon=>{
+        const style=getComputedStyle(icon);
+        const probe=document.createElement('span');
+        probe.style.color='var(--cmsHighlightColor)';
+        icon.after(probe);
+        const expected=getComputedStyle(probe).color;
+        probe.remove();
+        return style.color===expected && style.animationName==='icon-spin'
+            && getComputedStyle(icon,'::before').maskImage.includes('loader-2.svg');
+    }));
+    assert.equal(await p.locator('.cmslightbox:not(dialog[data-relay-live]),.HTMLeditorMenu').count(),0);
+    assert.equal(await preview.getByText('Open approvals').count(),0);
     await p.evaluate(()=>{
         const header=document.createElement('div');
         header.className='cmsMobileHeader';
@@ -386,7 +518,7 @@ try {
     await render('result');
     await preview.locator('[download]:visible').waitFor();
     const image=preview.locator('img[alt="Current PLAYER output"]');
-    assert(await image.evaluate(img=>img.naturalWidth===1280));
+    assert(await image.evaluate(img=>img.naturalWidth===1440 && img.naturalHeight===2560));
     assert(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelector('section').scrollWidth<=el.querySelector('section').clientWidth));
     await p.screenshot({path:out+'/preview'+width+'.png'});
     const [download]=await Promise.all([p.waitForEvent('download'),operate(preview.locator('[download]'))]);
@@ -400,7 +532,7 @@ try {
     assert(await preview.isHidden());
     assert.equal(await root.locator('.cmslightbox').count(),0);
     await operate(capture);
-    await preview.locator('.spinner').waitFor();
+    await preview.locator('.cmsIcon-loader-2.cmsIcon-spin').waitFor();
     assert.equal(await preview.locator('img,[download]').count(),0);
     await p.keyboard.press('Escape');
     await preview.waitFor({state:'detached'});
@@ -471,6 +603,7 @@ try {
     assert(await root.locator('.signageRemote').getByRole('heading',{name:'CMS maintenance'}).isVisible());
     for(const group of ['server-settings','versions','server-terminal','activity'])await toggle(group);
     const settings=root.locator('[data-advanced_group=server-settings]');
+    assert(await settings.getByRole('button',{name:'Remove and disconnect'}).isDisabled());
     assert.equal(await settings.locator('[data-field=autoActivate]').count(),0);
     assert(!/Content delivery/.test(await settings.innerText()));
     assert.deepEqual(await settings.locator('section.widget > header h3').allTextContents(),['CMS settings','Device settings']);
@@ -479,6 +612,11 @@ try {
     assert(await settings.locator('[data-field=hub]').isVisible());
     assert(await settings.locator('input[readonly][value="10.26.5.12"]').isVisible());
     assert(await settings.locator('input[readonly][value="fluxo-1001"]').isVisible());
+    assert(await settings.evaluate(el=>{
+        const inner=el.querySelector('section.widget');
+        return getComputedStyle(inner).backgroundColor !== getComputedStyle(el).backgroundColor
+            && ['header','main'].every(tag=>getComputedStyle(inner.querySelector(tag)).backgroundColor==='rgba(0, 0, 0, 0)');
+    }));
     await settings.screenshot({path:out+'/serverSettings'+width+'.png'});
     const versions=root.locator('[data-advanced_group=versions]');
     const policy=versions.locator('select[data-field=autoActivate]');

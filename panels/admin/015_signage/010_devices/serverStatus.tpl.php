@@ -14,6 +14,7 @@ use Systopic\Signage\Hub\Intake;
     <main class="fieldGrid is-stack">
         <div class="fieldGrid signageMetrics">
             <?= Field::connection($statusClass, $status) ?>
+            <?php if (!$server->standalone) echo Field::maintenanceTunnel($report, $connected) ?>
             <div class="field"><span>PLAYERS online</span><div><?= $connected ? $onlinePlayers . ' of ' . count($players) : 'Unavailable' ?></div></div>
             <div class="field"><span><?= $connected ? 'Active content version' : 'Last reported content version' ?></span>
                 <div><?= $activeNumber > 0 ? $e($activeVersion) : 'No active version reported' ?></div>

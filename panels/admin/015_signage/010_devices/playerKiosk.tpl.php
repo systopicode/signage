@@ -1,7 +1,7 @@
 <?php
 use Systopic\Signage\Gui\Field;
 ?>
-<details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-manual"<?= $this->advancedGroup === 'player-manual' ? ' open' : '' ?>>
+<details class="widget" data-kind="player" data-object_id="<?= (int) $player->id ?>" data-advanced_group="player-manual">
     <summary><h2>Manual kiosk setup</h2></summary>
     <main class="fieldGrid is-stack">
         <p class="tagsHint">For a separate kiosk browser only. Paired PLAYERS get their page automatically.</p>

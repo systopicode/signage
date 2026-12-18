@@ -30,9 +30,6 @@ $object = match ($kind) {
     'player' => $devices->player($id),
     default => null,
 };
-if ($kind === $this->kind && $id === (int) $this->state->id) {
-    $this->advancedGroup = (string) \http::dataset('advanced_group', '');
-}
 
 // The private delivery target has no SERVER settings, pairing or additional screens.
 $targetId = (int)\http::dataset('server_id', 0);
@@ -53,6 +50,31 @@ if (isset($changes[$this->action])) {
     if (\http::method() !== 'PUT' || !Signage::mayOperateDevices()) {
         \message::error('An active CMS administrator session is required for device actions.');
         return;
+    }
+    if ($this->action === 'remove' && $object && in_array($kind, ['player', 'server'], true)) {
+        $changes['remove'] = 'Remove and disconnect ' . strtoupper($kind);
+        $site = $kind === 'server' ? $object : $object->server;
+        if ($kind === 'server' && $devices->playersOf($site)) {
+            \message::error('Remove the PLAYERS of this SERVER first.');
+            return;
+        }
+        // Standalone links and manually created kiosk entries have no LAN pairing.
+        if ($site?->contentOnly && !$site->standalone && $site->lastSeen !== null
+            && ($kind === 'server' || str_starts_with((string) $object->key, 'fx-')
+                || \Systopic\Signage\Hub\DeviceMetrics::deviceId($site->reported, (string) $object->key))) {
+            try {
+                $actor = Signage::userId();
+                if (!$actor) throw new \RuntimeException('An active administrator session is required.');
+                $order = Maintenance::disconnect($object, $actor);
+                Activity::prepare($this->scope);
+                $this->scope->save(EventOperator::create('command', $changes['remove'].' · '.$order, $site, null, $actor));
+                \message::info('Waiting for disconnection. The CMS entry stays until the SERVER confirms.');
+            } catch (\RuntimeException $error) {
+                \message::error($error->getMessage());
+            }
+            $this->redraw();
+            return;
+        }
     }
     $parentId = (int) \http::dataset('server_id', 0);
     $parent = $parentId ? $devices->server($parentId) : null;
@@ -152,6 +174,9 @@ switch ($this->action) {
             $id = Maintenance::queue($object, $actor, $action, $parameters);
             if ($action === 'screenshot') $this->screenshotOrder = $id;
         } catch (\RuntimeException $error) {
+            if (in_array($action, ['pointerOn','pointerOff','scrollOn','scrollOff'], true)) {
+                $this->updateView('displayControls');
+            }
             if ($action === 'screenshot') $this->screenshotOrder = 'rejected';
             \message::error($error->getMessage());
             $this->redraw();

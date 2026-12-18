@@ -18,6 +18,8 @@ SOCKET = "/run/fluxo-usb/input.sock"
 CONFIG_SOCKET = "/run/fluxo-usb/config.sock"
 ALLOW = "Allow USB input"
 BLOCK = "Block USB input"
+ALLOW_HUB = "Allow PLAYER USB hub"
+BLOCK_HUB = "Block PLAYER USB hub"
 
 
 def request(envelope=None, *, address=SOCKET):
@@ -53,8 +55,10 @@ class Controls:
             port = attrs.get("via-port", [""])[0]
             model = attrs.get("id", [""])[0]
             digest = attrs.get("hash", [""])[0]
-            # Never grant storage, hubs, network adapters or composite devices with other classes.
-            if (not interfaces or not all(re.fullmatch("03:[0-9a-f]{2}:[0-9a-f]{2}", i) for i in interfaces)
+            # The R1 upstream hub needs its own signed decision before downstream HID enumeration.
+            hub = (self.role == "PLAYER" and port == "6-1" and model == "1a40:0201"
+                   and bool(interfaces) and all(re.fullmatch("09:00:0[0-3]", i) for i in interfaces))
+            if (not interfaces or not (hub or all(re.fullmatch("03:[0-9a-f]{2}:[0-9a-f]{2}", i) for i in interfaces))
                     or not re.fullmatch(r"[0-9]+-[0-9]+(?:[.][0-9]+)*", port) or len(port) > 24
                     or not re.fullmatch("[0-9a-f]{4}:[0-9a-f]{4}", model)
                     or not re.fullmatch("[A-Za-z0-9+/]{43}=", digest)):
@@ -62,8 +66,9 @@ class Controls:
             token = hashlib.sha256(self.salt + f"{number}:{port}:{digest}".encode()).hexdigest()
             if action != "block" and not (action == "allow" and token in self.open):
                 continue  # never block the installer's permanent input devices
+            operations = (ALLOW_HUB, BLOCK_HUB) if hub else (ALLOW, BLOCK)
             found[number] = dict(role=self.role, port=port, model=model, instance=token,
-                                 operation=ALLOW if action == "block" else BLOCK)
+                                 operation=operations[0] if action == "block" else operations[1])
         self.open.intersection_update(row["instance"] for row in found.values())
         return found
 
@@ -98,7 +103,7 @@ class Controls:
         raise ValueError("USB attachment changed")
 
     def change(self, number, row, uid):
-        allow = row["operation"] == ALLOW
+        allow = row["operation"] in (ALLOW, ALLOW_HUB)
         self.policy.run(self.policy.GUARD, "allow-device" if allow else "block-device", number)
         if allow:
             self.open.add(row["instance"])

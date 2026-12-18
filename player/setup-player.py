@@ -329,9 +329,10 @@ def choose(label, current=None):
 
 
 # Keep the last signed APK pinned until the next release passes signer verification.
-UNIVERSAL = "fluxo-player-0.1.84.apk"
+UNIVERSAL = "fluxo-player-0.1.87.apk"
 RELEASE_HASHES = {
-    UNIVERSAL: "9652eb8071d11e03a802d241b1cf38f0bd25ea4541533f10642a1a79cbee73a4",
+    UNIVERSAL: "1c2622e1b8f6881b079d390438219c1e1293d03abcccd431cd0a0d8c4ef85eed",
+    "fluxo-player-0.1.84.apk": "9652eb8071d11e03a802d241b1cf38f0bd25ea4541533f10642a1a79cbee73a4",
 }
 
 
@@ -427,7 +428,7 @@ def check_installed_site(adb, host, digest, project_key):
     with tempfile.TemporaryDirectory(prefix="fluxo-installed-") as work:
         installed = Path(work) / "installed.apk"
         run(*adb, "pull", paths[0][len("package:"):], str(installed))
-        if hashlib.sha256(installed.read_bytes()).hexdigest() == RELEASE_HASHES[UNIVERSAL]:
+        if hashlib.sha256(installed.read_bytes()).hexdigest() in RELEASE_HASHES.values():
             return
         try:
             check_site_import(installed, host, digest, False, project_key)

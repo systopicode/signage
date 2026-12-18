@@ -43,7 +43,13 @@ class Controls(unittest.TestCase):
         for action in ("label", "url", "usb"):
             self.assertFalse(maintenance.routine(dict(action=action, parameters={}), {}))
         turn = dict(action="display", parameters=dict(rotation="1", mode="auto"))
-        self.assertTrue(maintenance.routine(turn, {}))
+        self.assertFalse(maintenance.routine(turn, {}))
+        live = {"displayModes":[{"key":"1920x1080:60000"}],"displayRotation":0}
+        self.assertTrue(maintenance.routine(turn, live))
+        for params in ({"mode":"1920x1080:60000"}, {"mode":"1920x1080:60000","rotation":"3"}):
+            self.assertTrue(maintenance.routine(dict(turn, parameters=params), live))
+        for params in ({"mode":"unknown"}, {"mode":"auto","rotation":"4"}, {"mode":"auto","url":"other"}):
+            self.assertFalse(maintenance.routine(dict(turn, parameters=params), live))
         self.assertFalse(maintenance.routine(turn, {"preferredDisplayMode":"1920x1080:60000"}))
 
     def test_denial_budget(self):

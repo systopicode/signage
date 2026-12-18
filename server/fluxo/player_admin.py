@@ -99,6 +99,11 @@ def probe(address, fingerprint):
                 player["softwareVersion"] = version
                 if state.get("softwarePackage") in ("DEB", "APK"):
                     player["softwarePackage"] = state["softwarePackage"]
+            hardware = state.get("hardware")
+            if isinstance(hardware, dict):
+                player["hardware"] = {key: hardware[key] for key in "board architecture kernel os output monitor vendor product preferred dimensions year".split()
+                                      if isinstance(hardware.get(key), str)
+                                      and re.fullmatch(r"[a-zA-Z0-9 ._+()/:~-]{1,80}", hardware[key])}
             overview = state.get("overview")
             if isinstance(overview, dict):
                 player["overview"] = {k: overview[k] for k in ("uptime", "memory", "usb")

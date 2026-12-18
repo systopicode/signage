@@ -172,13 +172,23 @@ if (screenshotForm) {
   });
 }
 
+function resolutionLabel(size) {
+  const [w,h]=size.split(/\s*[x×]\s*/).map(Number);
+  if (!(w>0 && h>0)) return size;
+  let ratio=(w/h).toFixed(2)+":1";
+  for (let [a,b] of [[16,9],[16,10],[4,3],[5,4],[3,2],[5,3],[21,9],[32,9],[1,1]]) {
+    if (w<h) [a,b]=[b,a];
+    if (Math.abs(w*b/(h*a)-1)<0.005) {ratio=a+":"+b;break;}
+  }
+  return w+" × "+h+" px ("+ratio+")";
+}
 const displayMode = document.querySelector("#display-mode");
 if (displayMode) {
   const resolution = document.querySelector("#display-resolution");
   const rate = document.querySelector("#display-rate");
   const groups = new Map([...displayMode.querySelectorAll("optgroup")].map((group) => [group.label, group]));
   resolution.add(new Option("Automatic", "auto"));
-  groups.forEach((_, label) => resolution.add(new Option(label, label)));
+  groups.forEach((_, label) => resolution.add(new Option(resolutionLabel(label), label)));
 
   resolution.add(new Option("Custom…", "custom"));
   const manual = document.querySelector("#manual-signal");
@@ -224,4 +234,15 @@ if (displayMode) {
   rate.addEventListener("change", () => { displayMode.value = rate.value; });
   displayMode.closest("label").hidden = true;
   document.querySelector("#display-mode-fields").hidden = false;
+}
+
+const adminDialog = document.getElementById("admin-access");
+if (adminDialog) {
+  const password = adminDialog.querySelector("input[name=admin]");
+  document.getElementById("admin-toggle").onclick = () => {
+    adminDialog.showModal();
+    password.focus();
+  };
+  adminDialog.querySelector("button[type=button]").onclick = () => adminDialog.close();
+  adminDialog.onclose = () => { password.value = ""; };
 }

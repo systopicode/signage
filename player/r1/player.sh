@@ -5,9 +5,6 @@ set -eu
 : "${RUNTIME_DIRECTORY:?Use a private systemd RuntimeDirectory}"
 umask 077
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-test -r "$here/kiosk/manifest.json"
-test -r "$here/kiosk/motion.css"
-test -r "$here/kiosk/preload.js"
 url_file=/etc/fluxo-r1-start-url
 [ -f "$url_file" ] || url_file="$here/start-url"
 start_url=$(cat "$url_file")
@@ -57,14 +54,12 @@ if [ "${FLUXO_VSYNC:-1}" = 1 ] && [ "${FLUXO_PORTRAIT:-}" != weston ]; then
   fi
 fi
 python3 -B "$here/hide-cursor.py" &
-extensions="$here/kiosk"
-set --
+set -- --disable-extensions
 if [ "${FLUXO_FRAME_PROBE:-0}" = 1 ]; then
-  extensions="$extensions,$here/probe"
   mkfifo "$profile/frame-log"
   python3 -B "$here/probe/monitor.py" < "$profile/frame-log" &
   exec 2>"$profile/frame-log"
-  set -- --enable-logging=stderr --log-level=0
+  set -- --load-extension="$here/probe" --disable-extensions-except="$here/probe" --enable-logging=stderr --log-level=0
 fi
 if [ -r "${CREDENTIALS_DIRECTORY:-/nonexistent}/player-pin" ]; then
   set -- python3 -B -E -s "$here/controller.py" chromium "$@"
@@ -73,7 +68,6 @@ else
   set -- chromium "$@"
 fi
 exec "$@" --hide-scrollbars --blink-settings=hideScrollbars=true --disable-pinch --disable-pull-to-refresh-effect \
-  --load-extension="$extensions" --disable-extensions-except="$extensions" \
   --user-data-dir="$profile" --no-first-run --no-default-browser-check \
   --kiosk --start-fullscreen "$start_url" --window-position=0,0 --window-size="$size" \
   --use-gl=angle --use-angle=gles --disable-features=Translate,OverscrollHistoryNavigation \

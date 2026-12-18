@@ -442,6 +442,8 @@ class Config(BaseHTTPRequestHandler):
                 return self.reply(503, "Unable to load the current settings.")
             if self.path == "/lock":
                 server.admin_until = 0
+                if server.local:
+                    server.deadline = time.monotonic() + 180
                 server.session = state["session"] = secrets.token_urlsafe(32)
                 admin = False
             if not admin:
@@ -454,7 +456,20 @@ class Config(BaseHTTPRequestHandler):
             self.server.admin_until = self.server.deadline = 0
             if not self.server.player:
                 return self.reply(200, "{}", "application/json")
-        if not admin and self.path not in ("/logout","/cancel","/play","/reload","/status","/cursor","/scroll","/demo","/certificate"):
+        basic_output = False
+        if not admin and self.path == "/output":
+            try:
+                fields = json.loads(data)
+                # display.apply checks standard modes against the live connector.
+                basic_output = (isinstance(fields, dict) and set(fields) == {"mode", "rotation"}
+                                and isinstance(fields["mode"], str)
+                                and re.fullmatch(r"current|auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4}@[0-9]{1,4}(?:\.[0-9]{1,3})?", fields["mode"])
+                                and fields["rotation"] in ("normal", "left", "right", "inverted"))
+            except (ValueError, RecursionError):
+                pass
+        if self.path in ("/keep", "/restore"):
+            basic_output = getattr(self.server, "basic_trial", None) == self.server.session and bool(self.server.session)
+        if not admin and not basic_output and self.path not in ("/screenshot","/logout","/cancel","/play","/reload","/status","/cursor","/scroll","/demo","/certificate"):
             return self.reply(403, "Sign in for maintenance first.")
         if self.path == "/usb":
             import usb_controls
@@ -473,6 +488,8 @@ class Config(BaseHTTPRequestHandler):
                 return self.reply(503, "Start the PLAYER first.")
             try:
                 result = self.server.player.action(self.server, self.path, data)
+                if self.path in ("/output", "/keep", "/restore"):
+                    self.server.basic_trial = self.server.session if self.path == "/output" and basic_output else None
                 if not admin and isinstance(result, dict):
                     result.pop("url", None)
                 if self.path == "/screenshot":

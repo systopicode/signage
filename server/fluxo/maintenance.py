@@ -17,7 +17,7 @@ from .media import atomic_write
 
 MAX_IMAGE = 768 * 1024
 GRANT_SECONDS = 600
-ACTIONS = {"signage.manage", "screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "pointerOn", "pointerOff", "reload", "play", "label"}
+ACTIONS = {"signage.remove", "signage.manage", "screenshot", "startDemo", "endDemo", "display", "scrollOn", "scrollOff", "pointerOn", "pointerOff", "reload", "play", "label"}
 
 
 def read(path, limit=65536):
@@ -83,7 +83,16 @@ def server_setting(command):
                     return False
                 grant_path().unlink(missing_ok=True)
                 return True
-            return values["operation"] in config_orders.OPERATIONS and config_orders.exchange(command["envelope"]) is True
+            if values["operation"] == "Remove and disconnect PLAYER":
+                from . import enrollment
+                if config_orders.exchange(command["envelope"]) is not True:
+                    return False
+                return enrollment.call(dict(device=values["player"], disconnect=command["envelope"])) == {"ok": True}
+            if values["operation"] != "Remove and disconnect SERVER":
+                return values["operation"] in config_orders.OPERATIONS and config_orders.exchange(command["envelope"]) is True
+            connection = cms.connection_status()["connection"]
+        # The disconnect service takes the same lock and stops this agent.
+        return config_orders.exchange(dict(connection=connection, order=command["envelope"])) is True
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return False
 
@@ -91,8 +100,8 @@ def server_setting(command):
 def routine(command, state):
     params = command["parameters"]
     if command["action"] == "display":
-        return (set(params) == {"rotation", "mode"}
-                and params["mode"] == (state.get("preferredDisplayMode") or "auto"))
+        return (isinstance(params, dict) and set(params) <= {"mode", "rotation"}
+                and supported(state, "display", params))
     return not params and command["action"] in {"screenshot", "startDemo", "endDemo", "play", "reload", "scrollOn", "scrollOff", "pointerOn", "pointerOff"}
 
 
@@ -150,7 +159,8 @@ def supported(state, action, parameters):
             return False
         mode = parameters.get("mode")
         rotation = parameters.get("rotation")
-        return (set(parameters) <= {"mode", "rotation"} and isinstance(mode, str)
+        return (set(parameters) <= {"mode", "rotation", "confirmation"} and isinstance(mode, str)
+                and ("confirmation" not in parameters or parameters["confirmation"] == "passkey")
                 and (mode == "auto" or any(isinstance(m, dict) and m.get("key") == mode for m in modes[:64]))
                 and ("rotation" not in parameters or (type(state.get("displayRotation")) is int
                      and state["displayRotation"] in range(4) and rotation in ("0", "1", "2", "3"))))
@@ -159,10 +169,11 @@ def supported(state, action, parameters):
 
 
 def authorized(command, state):
-    if grant().get("id") == command["grant"]:
-        return True
-    return control().get("id") == command["grant"] and (
-        routine(command, state) or command["action"] == "signage.manage")
+    if not command.get("grant") or command["grant"] not in (grant().get("id"), control().get("id")):
+        return False
+    # Live PLAYER capabilities constrain signed browser orders, even during maintenance.
+    return (routine(command, state) or command["action"] in ("signage.manage", "label")
+            or (command["action"] == "display" and command["parameters"].get("confirmation") == "passkey"))
 
 
 def verified(order, server, window):
@@ -214,7 +225,10 @@ def verified(order, server, window):
 
 
 def execute(data, command):
-    if command["action"] == "signage.manage" and command["parameters"].get("role") == "SERVER":
+    if command["action"] in ("signage.remove", "signage.manage") and command["parameters"].get("role") == "SERVER":
+        removal = command["parameters"].get("operation") in ("Remove and disconnect PLAYER", "Remove and disconnect SERVER")
+        if (command["action"] == "signage.remove") != removal:
+            return False, b""
         if control().get("id") != command["grant"] or time.time() >= command["expires"]:
             return False, b""
         if command["parameters"].get("operation") not in ("Allow USB input", "Block USB input"):

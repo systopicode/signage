@@ -1,5 +1,9 @@
 # fluxo SERVER · Ablauf und Fehlersuche
 
+## Zugriff in SERVER Config
+
+Mit der Geräte-PIN anmelden. **Unlock admin settings** öffnet die Abfrage für das SERVER-Adminpasswort. Nach **Unlock** sind unter anderem USB-Freigaben und die Kopplung mit dem CMS für höchstens zehn Minuten verfügbar. **Lock admin settings** sperrt die Funktionen sofort. **Sign out** beendet die Sitzung. Die Freigabe gilt nur für diesen SERVER. Über **Open PLAYER Config** meldet man sich mit der jeweiligen PLAYER-PIN an.
+
 ## Was bei der Einrichtung passiert
 
 1. **Vorprüfung.** Das Programm prüft Debian 13, ARM64 und die SERVER-Kennung,
@@ -191,7 +195,7 @@ device is unplugged or blocked. The CMS uses its existing signed passkey
 approval for the same devices.
 
 **CMS maintenance** shows whether trusted operators can control playback.
-Extended maintenance is limited to one selected PLAYER for ten minutes.
+Confirm device names with a passkey. Trusted browsers can select supported display modes directly.
 It does not sign you in to PLAYER Config.
 
 SERVER and proxied PLAYER browser sessions expire after ten minutes. **Sign out**

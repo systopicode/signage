@@ -106,13 +106,24 @@ final class Endpoint
             Send::json(['error' => 'unknown server'], 403);
         }
         if ($call === 'disconnect' && $method === 'POST') {
+            $body = json_decode((string) file_get_contents('php://input', false, null, 0, 257), true, 3);
+            $remove = $body['remove'] ?? null;
             if (!str_starts_with(self::url(), 'https://') || !$server->contentOnly
                 || !preg_match('~^application/json(?:;|$)~i', (string) ($_SERVER['CONTENT_TYPE'] ?? ''))
-                || json_decode((string) file_get_contents('php://input', false, null, 0, 257), true, 3) !== ['disconnect' => true]) {
+                || ($body !== ['disconnect' => true] && (!is_string($remove) || !preg_match('/^[a-f0-9]{32}$/D', $remove)
+                    || $body !== ['disconnect'=>true, 'remove'=>$remove]))) {
                 Send::json(['error' => 'invalid disconnect request'], 400);
             }
             try {
-                Pairing::disconnect($server, static fn(Server $row) => $scope->save($row));
+                if ($remove === null) {
+                    Pairing::disconnect($server, static fn(Server $row) => $scope->save($row));
+                } elseif (!Maintenance::complete($server, $remove, true, '', static function (array $target) use ($scope, $server): bool {
+                    if ($target['id'] !== (int) $server->id || Devices::of($scope)->playersOf($server)) return false;
+                    Pairing::disconnect($server, static fn(Server $row) => $scope->remove($row));
+                    return true;
+                }, true)) {
+                    Send::json(['error'=>'Removal no longer available.'], 409);
+                }
             } catch (\RuntimeException) {
                 Send::json(['error' => 'disconnect unavailable'], 503);
             }
@@ -128,7 +139,13 @@ final class Endpoint
             }
             $ok = $status === 'applied';
             $body = (string) file_get_contents('php://input', false, null, 0, Maintenance::MAX_IMAGE + 1);
-            $result = Maintenance::complete($server, $id[1], $ok, $body);
+            $result = Maintenance::complete($server, $id[1], $ok, $body, static function (array $target) use ($scope, $server): bool {
+                $player = Devices::of($scope)->player($target['id']);
+                if (!$player || (int) $player->relationId('server') !== (int) $server->id
+                    || !hash_equals($target['digest'], hash('sha256', (string) $player->key))) return false;
+                $scope->remove($player);
+                return true;
+            });
             if ($result === null) Send::json(['error' => 'The maintenance request is no longer available.'], 409);
             $player = Devices::of($scope)->player((int) $result['player']);
             $event = EventOperator::create($ok ? 'done' : 'failed', $result['action'] . ' · ' . $id[1], $server,
@@ -250,6 +267,10 @@ final class Endpoint
         }
         if (($fields['contentOnly'] ?? false) && is_string($report['vpnAddress'] ?? null)
             && ($report['vpnAddress'] === '' || filter_var($report['vpnAddress'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4))) {
+            $states = $report['vpnAddress'] === '' ? ['inactive'] : ['connected', 'disconnected'];
+            if (in_array($report['wireguard'] ?? null, $states, true)) {
+                $fields['wireguard'] = $report['wireguard'];
+            }
             $fields['vpnAddress'] = $report['vpnAddress'];
         }
         $fields += DeviceMetrics::validated($report);

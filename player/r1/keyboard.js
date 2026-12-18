@@ -79,6 +79,8 @@
     input.inputMode = "none";
     input.addEventListener("focus", () => {
       if (input.readOnly || input.disabled) return;
+      const container = input.closest("dialog") || document.body;
+      if (panel.parentElement !== container) container.append(panel);
       field = input;
       original = field.type;
       if (original === "number") field.type = "text";

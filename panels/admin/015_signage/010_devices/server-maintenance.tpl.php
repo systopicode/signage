@@ -15,6 +15,7 @@ $revoke = ($serverResult['action'] ?? '') === Maintenance::REVOKE ? $serverResul
 $pending = ($serverResult['state'] ?? '') === 'pending';
 $disabled = ($revoke['state'] ?? '') === 'applied';
 $settings = !$disabled && $approvals ? ($control['settings'] ?? null) : null;
+if ($settings && isset($serverResult['values']['serverName'])) $settings['name'] = $serverResult['values']['serverName'];
 $settingResult = $serverResult && !$revoke && !in_array($serverResult['action'],['Allow USB input','Block USB input'],true) ? $serverResult : null;
 $settingFields = static function (string $operation, array $values = []) use ($control, $e) {
     foreach (['operation'=>$operation, 'binding'=>$control['id']] + $values as $key=>$value) { ?>

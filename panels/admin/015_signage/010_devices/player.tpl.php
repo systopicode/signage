@@ -100,12 +100,14 @@ if ($server?->contentOnly && $actor !== null) {
         include __DIR__ . '/maintenance.tpl.php';
     });
 } ?>
-<?php $this->withView('playerSettings', function () use ($actor, $busy, $controls, $e, $grant, $player, $routine, $seen, $server, $servers, $approvalLink) {
+<?php $seen = ($maintenance['values'] ?? []) + $seen;
+$this->withView('playerSettings', function () use ($actor, $busy, $controls, $e, $grant, $player, $seen, $server, $servers, $approvalLink) {
     $remotePlayer = $player;
     $approvals = $approvalLink;
     include __DIR__ . '/playerSettings.tpl.php';
 }); ?>
-<?php $this->withView('playerDisplay', function () use ($busy, $controls, $e, $grant, $player, $routine, $seen, $server) {
+<?php $displayResult = in_array($maintenance['action'] ?? '', ['pointerOn','pointerOff','scrollOn','scrollOff','display'], true) ? $maintenance : null;
+$this->withView('playerDisplay', function () use ($displayResult, $busy, $controls, $e, $grant, $player, $seen, $server) {
     include __DIR__ . '/playerDisplay.tpl.php';
 }); ?>
 <?php $this->withView('playerKiosk', function () use ($dev, $origin, $player) {

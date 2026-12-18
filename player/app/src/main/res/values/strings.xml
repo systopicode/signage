@@ -140,4 +140,6 @@
     <string name="state_origin">The page redirects to a different domain or port.</string>
     <string name="state_waiting_for_cms">Waiting for content from the CMS. The PLAYER will try again automatically.</string>
     <string name="connection_code">Show code on PLAYER</string>
+    <string name="admin_duration">Admin access lasts up to 10 minutes.</string>
+    <string name="last_image">Show last playback image</string>
 </resources>

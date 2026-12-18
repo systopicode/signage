@@ -100,6 +100,9 @@ def install(args):
         device = row["device"]
         rows = records()
         retire = row["retire"]
+        if rows.get(device) == dict(row, disconnected=True):
+            rows[device] = row
+            atomic_write(player_admin.REGISTRY / ".assignments", json.dumps(rows))
         if rows.get(device) != row:
             if (device in rows or any(r["pin"] == row["pin"] for r in rows.values())
                     or retire and (retire not in rows or rows[retire].get("retired"))
@@ -122,7 +125,7 @@ def rediscover(site, devices, verified, now):
     if site.mode != "isoliert" or not devices or not enabled():
         return False
     online = {player["id"] for player, _ in verified}
-    missing = {key for key, row in records().items() if not row.get("retired")} - online
+    missing = {key for key, row in records().items() if not row.get("retired") and not row.get("disconnected")} - online
     if not missing:
         return False
     candidates = {}
@@ -176,7 +179,7 @@ def _relocate(site, device, address, pin, *, poll):
 def claim(site, request, *, relocate=False):
     device = request["device"]
     row = records().get(device)
-    if not row or row.get("retired") or row["server"] != site.device_id or row["ca"] != root_pin():
+    if not row or row.get("disconnected") or row.get("retired") or row["server"] != site.device_id or row["ca"] != root_pin():
         raise ValueError("Unassigned PLAYER.")
     pin = row["pin"]
     if not re.fullmatch(r"[a-f0-9]{64}", pin) or (not relocate and request.get("fingerprint") != pin):

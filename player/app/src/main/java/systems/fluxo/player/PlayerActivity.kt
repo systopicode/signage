@@ -212,7 +212,12 @@ class PlayerActivity : Activity() {
     private var nextCaptureAt = 0L
     private var demoFallback = true
     private var maintenanceUntil = 0L
+    private var lastPlaybackImage: ByteArray? = null
     private var settingsUnlocked = false
+        set(value) {
+            field = value
+            if (!value) lastPlaybackImage = null
+        }
     private val lockSettings = Runnable {
         if (settingsUnlocked && SystemClock.elapsedRealtime() >= maintenanceUntil) {
             dialog?.dismiss()
@@ -599,6 +604,17 @@ class PlayerActivity : Activity() {
                 setOnCheckedChangeListener { _, checked -> setPageScrolling(checked) }
             })
 
+            panels.button(this, R.string.display_title, action = ::showLocalDisplay)
+            lastPlaybackImage?.let { jpeg ->
+                panels.button(this, R.string.last_image) {
+                    val preview = android.widget.ImageView(this@PlayerActivity).apply {
+                        adjustViewBounds = true
+                        setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size))
+                    }
+                    openDialog(AlertDialog.Builder(this@PlayerActivity).setView(preview)
+                        .setNegativeButton(R.string.close_dialog, null).create())
+                }
+            }
             if (SystemClock.elapsedRealtime() >= maintenanceUntil) {
                 panels.body(this, getString(R.string.admin_required))
                 return@page
@@ -640,7 +656,6 @@ class PlayerActivity : Activity() {
                         play(customAddress, PendingStart(local = LocalConfiguration(deviceId, deviceLabel, customAddress)))
                     }
                 }
-                panels.button(this, R.string.display_title, action = ::showLocalDisplay)
             }
             panels.disclosure(this, R.string.device_settings, expanded = edits != null, content = device)
             val maintenance = LinearLayout(this@PlayerActivity).apply {
@@ -816,6 +831,10 @@ class PlayerActivity : Activity() {
             .setPositiveButton(R.string.display_apply, null).create()
         openDialog(dialog)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (settings.deviceId != null && !settingsUnlocked) {
+                dialog.dismiss()
+                return@setOnClickListener
+            }
             val rate = hz.text.toString().replace(',', '.').toDoubleOrNull()
             val mode = keys.getOrNull(output.selectedItemPosition) ?: state.modes.firstOrNull {
                 it.physicalWidth == width.text.toString().toIntOrNull() &&
@@ -987,21 +1006,33 @@ class PlayerActivity : Activity() {
         }
         lateinit var input: EditText
         lateinit var unlock: Button
-        val prompt = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
-        prompt.setContentView(panels.page(R.string.settings, footerVersion = DeviceProfile.appVersion(this), linkWebsite = false) {
-            input = if (elevate) panels.field(this, R.string.admin_login, R.string.admin_hint,
+        val prompt = if (elevate) {
+            val fields = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(panels.dp(24), 0, panels.dp(24), panels.dp(12))
+            }
+            panels.body(fields, getString(R.string.admin_duration))
+            input = panels.field(fields, R.string.admin_login, R.string.admin_hint,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 96)
-            else panels.field(this, R.string.pin_prompt, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
-            input.imeOptions = EditorInfo.IME_ACTION_DONE
-            unlock = panels.button(this, R.string.unlock, true) {}
-            panels.button(this, R.string.cancel) { prompt.cancel() }
-        })
+            AlertDialog.Builder(this).setTitle(R.string.unlock_admin).setView(fields)
+                .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.unlock, null).create()
+        } else {
+            val login = android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar)
+            login.setContentView(panels.page(R.string.settings, footerVersion = DeviceProfile.appVersion(this), linkWebsite = false) {
+                input = panels.field(this, R.string.pin_prompt, R.string.pin_hint, PlayerPanels.PIN_INPUT, 10)
+                unlock = panels.button(this, R.string.unlock, true) {}
+                panels.button(this, R.string.cancel) { login.cancel() }
+            })
+            login
+        }
+        input.imeOptions = EditorInfo.IME_ACTION_DONE
         prompt.setCanceledOnTouchOutside(false)
         prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         input.requestFocus()
         openDialog(prompt)
-        prompt.window?.setLayout(-1, -1)
+        if (prompt is AlertDialog) unlock = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
+        else prompt.window?.setLayout(-1, -1)
         unlock.setOnClickListener { button ->
             if (!button.isEnabled) return@setOnClickListener
             button.isEnabled = false
@@ -1019,7 +1050,15 @@ class PlayerActivity : Activity() {
                         handler.postDelayed(lockSettings, if (elevate) 600_000L else 180_000L)
                         hideKeyboard(input)
                         prompt.dismiss()
-                        showSettings()
+                        if (elevate) showSettings() else handler.post {
+                            if (!settingsUnlocked || !foreground || dialog != null) return@post
+                            captureScreenshot { result ->
+                                if (settingsUnlocked && foreground && dialog == null) {
+                                    lastPlaybackImage = (result as? PlayerCommandResult.Captured)?.jpeg
+                                    showSettings()
+                                }
+                            }
+                        }
                     } else {
                         input.text.clear()
                         input.error = if (result.waitSeconds > 0) getString(R.string.pin_wait, result.waitSeconds)

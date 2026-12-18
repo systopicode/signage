@@ -12,6 +12,18 @@ import certificate
 
 
 class TrialTests(unittest.TestCase):
+    def test_pinned_mode_rotation_and_local_preview(self):
+        player = controller.Player.__new__(controller.Player)
+        player.pairing = None
+        player.local = session = Mock()
+        player.trial = Mock()
+        player.last = b"playback"
+        self.assertEqual(player.action(session, "/screenshot", b""), b"playback")
+        with patch.object(display, "read", return_value={"mode":"1920x1200@59.95"}):
+            player.action(session, "/output", b'{"mode":"current","rotation":"right"}')
+        player.trial.change.assert_called_once_with("1920x1200@59.95", "right")
+
+
     def test_approval_closes_screen_and_returns_to_playback(self):
         with tempfile.TemporaryDirectory() as work, patch.object(controller.site_link, "profile", return_value=Path(work)):
             player = controller.Player.__new__(controller.Player)
@@ -290,7 +302,8 @@ HDMI-2 disconnected
             player=controller.Player(browser,"seed")
             with self.assertRaises(ValueError):
                 player.action(self,"/save",b'{"url":"file:///tmp/x","label":"","scroll":true,"pin":""}')
-            player.action(self,"/save",b'{"url":"https://example.org/3","label":"Test","scroll":false,"pin":"00012345"}')
+            player.action(self,"/scroll",b"0")
+            player.action(self,"/save",b'{"url":"https://example.org/3","label":"Test","scroll":true,"pin":"00012345"}')
             self.assertNotIn("00012345",player.path.read_text())
             self.assertEqual(player.path.stat().st_mode & 0o777,0o600)
             restarted=controller.Player(browser,"seed")

@@ -95,8 +95,9 @@ class Guided(unittest.TestCase):
             call.return_value.stdout = BOOT
             admin = app.first_login(app.REFERENCE, USER, "Insel", KEY)
             with patch.object(app, "install_args", return_value=["script","sha","pkg"]), \
-                    patch.object(app,"after_reboot") as finish:
+                    patch.object(app,"after_reboot") as finish, patch.object(app,"remember_player") as remember:
                 app.finish_setup(app.REFERENCE, USER, b"fixture", admin)
+            remember.assert_called_once_with(USER, app.REFERENCE)
             self.assertEqual(finish.call_args.args[2], BOOT)
             self.assertIn("handover",finish.call_args.args[3])
             self.assertEqual(len(call.call_args_list),4)

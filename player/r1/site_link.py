@@ -74,6 +74,7 @@ def health(player, device, key):
     try:
         screen = display.read()
         options = modes(screen)
+        state["hardware"] = display.hardware(screen.get("output", ""))
         state.update(display=screen["mode"], rotation=screen["rotation"],
                      displayRotation=display.ROTATIONS.index(screen["rotation"]),
                      displayModes=[m for m,_ in options.values()])

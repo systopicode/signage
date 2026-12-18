@@ -42,7 +42,6 @@ class Panel extends CmsPanel
     public ?string $standaloneLink = null;
     public ?string $pairingLink = null;
     public ?string $screenshotOrder = null;
-    public string $advancedGroup = '';
 
     public const KINDS = ['hub', 'server', 'player'];
     public const DEFAULT_TREE_WIDTH = 230;
@@ -126,7 +125,6 @@ class Panel extends CmsPanel
         $changed = (string) ($this->state->kind ?? '') !== $kind || (int) ($this->state->id ?? 0) !== $id;
         [$this->state->kind, $this->state->id] = [$kind, $id];
         if ($changed) {
-            $this->advancedGroup = '';
             $this->state->eventType = $this->state->eventDevice = '';
             $this->revealSelection();
             $this->redraw();

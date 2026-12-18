@@ -35,7 +35,7 @@ try {
         }
         if(path==='/config/inter.woff2')return r.fulfill({path:'player/app/src/main/assets/inter.woff2'});
         if(path==='/config/player-ui.js')return r.fulfill({path:'player/app/src/main/assets/player-ui.js'});
-        if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',address:'172.27.73.194',label:'Insel 02',site_maintenance:true}]}});
+        if(path==='/config/status.json')return r.fulfill({json:{updated_at:Date.now()/1000,player_admin:[{id:'1002',settings_id:'1002',address:'172.27.73.194',label:'Insel 02',site_maintenance:true,hardware:{vendor:'SAM',monitor:'SMS24A450',output:'HDMI-1'},display:'1920x1200@59.95'}]}});
         if(path==='/config/cms'){
             const data=r.request().postDataJSON();
             if(data)assert.equal(data.password,'test');
@@ -57,7 +57,7 @@ try {
                 assert.deepEqual(r.request().postDataJSON(), {instance,operation,password:'test'});
                 usbAllowed=!usbAllowed;
             }
-            return r.fulfill({json:{devices:[{port:'1-2',model:'abcd:1234',instance,operation:usbAllowed?'Block USB input':'Allow USB input'}]}});
+            return r.fulfill({json:{devices:[{port:'1-2',model:'046d:c077',instance,operation:usbAllowed?'Block USB input':'Allow USB input'}]}});
         }
         if(path==='/config/device-name')return r.fulfill({json:{name:'SERVER'}});
         if(path==='/config/network'){
@@ -75,6 +75,8 @@ try {
     await p.goto('https://fixture.invalid/config/#cms-maintenance');
     await p.locator('#admin-toggle').click();
     const adminDialog=p.locator('#server-confirm');
+    assert.equal(await p.locator('#admin-toggle').innerText(),'Unlock admin settings');
+    await p.screenshot({path:out+'/dialog'+width+'.png'});
     await adminDialog.locator('input[type=password]').fill('fixture-admin');
     await adminDialog.locator('button.primary').click();
     await p.locator('main[data-access=admin]').waitFor();
@@ -109,7 +111,8 @@ try {
     const controls=p.locator('#remote-control');
     await confirm(controls);
     await p.getByText('Remote control is on.').waitFor();
-    assert(await form.locator('[name=key]').isHidden());
+    assert.equal(await form.count(),0);
+    await p.getByText(/Change PLAYER device names/).waitFor();
     await p.locator('#cms-maintenance').screenshot({path:out+'/remote'+width+'.png'});
     const settings=p.locator('#device-settings');
     await settings.locator('summary').click();
@@ -117,6 +120,9 @@ try {
     await usb.waitFor();
     assert.equal(await p.locator('#player-contacts a[href="/1002/config/"]').count(),1);
     const card=p.locator('#player-contacts > li').first();
+    assert.match(await card.innerText(),/Samsung SMS24A450 · HDMI-1 · 1920x1200/);
+    assert.match(await usb.locator('option').first().textContent(),/Logitech Mouse/);
+    assert.match(await usb.locator('#usb-info').innerText(),/Logitech USB Optical Mouse · USB path 1-2 · USB ID 046d:c077 · Blocked/);
     const website=card.locator('details');
     await website.locator('summary').click();
     assert.equal(await card.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
@@ -135,9 +141,6 @@ try {
     await settings.locator('#usb-refresh').click();
     await settings.locator('summary').click();
 
-    await form.locator('select').selectOption('1002');
-    await confirm(form.locator('button'));
-    await p.getByText(/can be maintained/).waitFor();
     await confirm(controls);
     await p.getByText('Remote control is off.').waitFor();
     assert(await form.isHidden());

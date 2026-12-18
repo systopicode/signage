@@ -217,6 +217,7 @@ button:disabled, .submitting button { opacity: .65; cursor: progress; }
 .setting-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 .setting-row .check { flex: 1; min-width: 13rem; margin-bottom: 0; }
 .monitor-size label { flex: 1; min-width: min(100%, 9rem); }
+.monitor-size label:has(#resolution, #display-resolution) { flex: 2; min-width: min(100%, 14rem); }
 .check { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
 .session-actions { margin-inline-start:auto; display:grid; gap:.5rem; justify-items:end; }
 .interaction { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; margin-block:1rem; }
@@ -265,3 +266,7 @@ input[type=file]::file-selector-button {
 }
 input[type=file]:hover::file-selector-button { border-color: var(--petrol); }
 input[type=file]:focus-visible { outline: 2px solid var(--petrol); outline-offset: 3px; }
+
+#admin-access {width:min(28rem,92vw);border:1px solid #c6d0d4;border-radius:.6rem;color:inherit}
+#admin-access::backdrop {background:rgb(10 31 40 / 48%)}
+#admin-access h2 {overflow-wrap:anywhere}

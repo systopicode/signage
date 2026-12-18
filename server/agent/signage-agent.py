@@ -250,6 +250,8 @@ class Agent:
             local = self.local_status()
             if local and isinstance(local.get('vpn_address'), str):
                 body['vpnAddress'] = local['vpn_address']
+                if local.get('wireguard') in ('connected', 'disconnected', 'inactive'):
+                    body['wireguard'] = local['wireguard']
             if local and local.get('integrity') in ('unchanged', 'changed', 'unverified'):
                 body['integrity'] = local['integrity']
             if local and isinstance(local.get('overview'), dict):
@@ -388,7 +390,7 @@ class Agent:
             playback[key] = {'online': True, 'url': player.get('cms_page'),
                              'version': player.get('cms_version'), 'time': timestamp}
             for field in ('display', 'rotation', 'page_scrolling', 'playback_controls', 'label', 'playback_area', 'display_modes',
-                          'preferred_display_mode', 'display_rotation', 'usbInputs', 'projectFingerprint', 'temperatureC', 'disk', 'integrity', 'overview',
+                          'preferred_display_mode', 'display_rotation', 'hardware', 'pointer_visible', 'usbInputs', 'projectFingerprint', 'temperatureC', 'disk', 'integrity', 'overview',
                           'softwareVersion', 'softwarePackage'):
                 if field in player:
                     playback[key][field] = player[field]

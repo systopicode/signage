@@ -66,6 +66,30 @@ class UsbPolicy(unittest.TestCase):
             self.assertFalse(usb_controls.player_controller(500,41))
             self.assertFalse(usb_controls.player_controller(500,0))
 
+    def test_player_hub(self):
+        def hub(interfaces, action="block"):
+            return device(7, interfaces, action).replace("abcd:1234","1a40:0201").replace("2-1.3","6-1")
+        authority = Mock()
+        controls = usb_controls.Controls(policy, authority, "PLAYER", "1003")
+        self.inventory = hub("{ 09:00:01 08:06:50 }")
+        self.assertEqual(controls.handle(None), [])
+        self.inventory = hub("09:00:01")
+        self.assertEqual(usb_controls.Controls(policy, authority, "SERVER", "1001").handle(None), [])
+        row, = controls.handle(None)
+        self.assertEqual(row["operation"],usb_controls.ALLOW_HUB)
+        cmd = dict(purpose="signage.maintenance", action="signage.manage", id="a"*32,
+                   expires=int(time.time())+15, parameters=dict(row,operation=usb_controls.ALLOW))
+        authority.verify.return_value = cmd
+        with self.assertRaises(ValueError):
+            controls.handle({})
+        cmd["parameters"] = row
+        self.assertTrue(controls.handle({}))
+        self.assertEqual(self.calls[-1], (policy.GUARD,"allow-device","7"))
+        self.inventory = hub("09:00:01","allow") + device(8,"03:01:02")
+        parent, mouse = controls.handle(None)
+        self.assertEqual(parent["operation"],usb_controls.BLOCK_HUB)
+        self.assertEqual(mouse["operation"],usb_controls.ALLOW)
+
     def test_signed_usb_attachment(self):
         authority = Mock()
         controls = usb_controls.Controls(policy, authority, "PLAYER", "1003")

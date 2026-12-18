@@ -103,6 +103,28 @@ def process(site, request, *, cms=False, local_status=False):
         raise ValueError()
     with locked(STATE.with_suffix(".lock")):
         from . import assignment
+        if cms and set(request) == {"device", "disconnect"}:
+            from . import approval
+            order = approval.verify(request["disconnect"], site.device_id)
+            pin = order["parameters"]["fingerprint"]
+            if (order["action"] != "signage.remove" or not re.fullmatch("[a-f0-9]{64}", pin)
+                    or order["parameters"] != dict(role="SERVER", operation="Remove and disconnect PLAYER",
+                                                   player=device, fingerprint=pin)):
+                raise ValueError("Invalid removal order")
+            registry = player_admin.REGISTRY
+            with locked(registry / ".lock"):
+                paths = [p for p in registry.glob("[0-9]*") if read_regular(p, 256).decode().strip() == pin]
+                if len(paths) != 1:
+                    raise ValueError("PLAYER registration changed")
+                if assignment.enabled():
+                    rows = assignment.records()
+                    if rows.get(device, {}).get("pin") != pin or rows[device].get("retired"):
+                        raise ValueError("Assignment changed")
+                    # Re-installing the original signed assignment explicitly restores enrollment.
+                    rows[device]["disconnected"] = True
+                    atomic_write(registry / ".assignments", json.dumps(rows))
+                paths[0].unlink()
+            return {"ok": True}
         if request.get("screen") == "relocate":
             if not local_status or cms or not assignment.enabled():
                 raise ValueError("Local status service required.")
@@ -180,7 +202,7 @@ if __name__ == "__main__":
     try:
         with socket.fromfd(0, socket.AF_UNIX, socket.SOCK_STREAM) as peer:
             _, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-        payload = json.loads(sys.stdin.buffer.readline(512))
+        payload = json.loads(sys.stdin.buffer.readline(4096))
         result = process(host.load_site(), payload, cms=uid == pwd.getpwnam("fluxo-cms").pw_uid,
                          local_status=uid == 0)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):

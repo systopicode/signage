@@ -31,6 +31,10 @@ $panel = new class extends DeviceDiff {
         return ob_get_clean();
     }
     function withView($name, $render=null) {
+        // PanelNavigator requires a template even when the caller provides a callback.
+        if (!is_file(dirname(__DIR__,2).'/panels/admin/015_signage/010_devices/'.$name.'.tpl.php')) {
+            throw new RuntimeException("Missing device view: $name");
+        }
         $GLOBALS['state'] = new stdClass();
         if ($render && $this->layers) $this->slot($name, $render);
         elseif ($render) $render($this);
@@ -54,9 +58,12 @@ $server->name='Museum';
 $server->key='fixture-key';
 $readings=['temperatureC'=>82,'integrity'=>'unchanged','overview'=>['memory'=>'380 / 4096 MiB','uptime'=>'0 d 4 h 27 min','usb'=>'Hub, Input'],
     'disk'=>['total'=>32<<30,'used'=>30<<30,'free'=>1<<30]];
+$report['wireguard'] = 'disconnected';
 $report += ['softwareVersion'=>'0.1.72','active'=>10,'vpnAddress'=>'10.26.5.12'] + $readings;
 $readings += ['softwareVersion'=>'0.1.21','softwarePackage'=>'DEB'];
 $player->report=new Text(json_encode(array_replace($player->reported,$readings,['url'=>'/insel_03/','label'=>'Insel 03','page_scrolling'=>true,'pointer_visible'=>false,
+    'hardware'=>['board'=>'Youyeetoo R1','os'=>'Ubuntu','architecture'=>'aarch64','kernel'=>'6.1.172',
+        'monitor'=>'SMS24A450','vendor'=>'SAM','dimensions'=>'52 x 32 cm','output'=>'HDMI-1','year'=>'2012','preferred'=>'1920 x 1200 px'],
     'display_modes'=>array_merge($modes, [
         ['key'=>'2560x1440:59950','width'=>2560,'height'=>1440,'millihertz'=>59950],
         ['key'=>'2560x1440:60000','width'=>2560,'height'=>1440,'millihertz'=>60000],
@@ -123,20 +130,34 @@ $update(array_replace($window,['until'=>time()-1]));
 if (Maintenance::target($player)) throw new RuntimeException('Expired grant');
 $server->report=new Text(json_encode(['maintenanceGrant'=>null,'remoteControl'=>array_replace(Maintenance::remote($window),['id'=>bin2hex(random_bytes(16))])]+$report, JSON_THROW_ON_ERROR));
 if (empty(Maintenance::target($player)['routine'])) throw new RuntimeException('Routine controls unavailable');
-foreach (['label'=>[], 'display'=>['mode'=>'custom','rotation'=>'1'], 'scrollOn'=>['unexpected'=>1]] as $operation=>$parameters) {
+foreach (['display'=>['mode'=>'custom','rotation'=>'1'], 'scrollOn'=>['unexpected'=>1]] as $operation=>$parameters) {
     try {
         Maintenance::queue($player,5,$operation,$parameters);
         throw new LogicException('Routine access exceeded');
     } catch (RuntimeException $error) {
-        if (!str_contains($error->getMessage(),'extended maintenance')) throw $error;
+        if (!str_contains($error->getMessage(),'PLAYER')) throw $error;
     }
 }
 $usb = ['port'=>'2-1.3','model'=>'abcd:1234','instance'=>str_repeat('e',64),'operation'=>'Allow USB input'];
 $savedPlayer = $player->report;
 $savedServer = $server->report;
-$player->report = new Text(json_encode(['usbInputs'=>[['role'=>'PLAYER']+$usb]]+$player->reported));
-$server->report = new Text(json_encode(['usbInputs'=>[['role'=>'SERVER']+$usb]]+$server->reported));
+$player->report = new Text(json_encode(['usbInputs'=>[['role'=>'PLAYER']+$usb, ['role'=>'PLAYER','port'=>'6-1','model'=>'1a40:0201','operation'=>'Allow PLAYER USB hub','instance'=>str_repeat('d',64)]]]+$player->reported));
+$server->report = new Text(json_encode(['usbInputs'=>[['role'=>'SERVER','model'=>'046d:c077']+$usb, ['role'=>'SERVER','port'=>'1-2','operation'=>'Block USB input','instance'=>str_repeat('f',64)]+$usb]]+$server->reported));
+$views['usbBlockedHub']=$panel->render('player');
+$connected = [['role'=>'PLAYER','port'=>'6-1','model'=>'1a40:0201','operation'=>'Block PLAYER USB hub','instance'=>str_repeat('d',64)], ['role'=>'PLAYER','port'=>'6-1.1','model'=>'046d:c077']+$usb];
+$player->report = new Text(json_encode(['usbInputs'=>$connected]+$player->reported));
 $views['usbPlayer']=$panel->render('player');
+foreach (['player'=>$player, 'server'=>$server] as $kind=>$unit) {
+    foreach (['Allow USB input','Block USB input'] as $operation) {
+        $id=Maintenance::usb($unit,5,$usb['instance'],$operation);
+        $request=$store->listFor(5,$device)['requests'][0];
+        $store->decide(5,$device,'sign',$request['id']);
+        if (!Maintenance::complete($server,$id,true,'')) throw new RuntimeException('USB change failed');
+        $views['usb'.ucfirst($kind).($operation==='Allow USB input'?'Allowed':'Blocked')]=$panel->render($kind);
+    }
+}
+$player->report = new Text(json_encode(['usbInputs'=>[]]+$player->reported));
+$views['usbEmpty']=$panel->render('player');
 $views['usbServer']=$panel->render('server');
 $player->report=$savedPlayer;
 $server->report=$savedServer;
@@ -170,9 +191,57 @@ foreach (['player','server'] as $kind) {
     $unit->lastSeen = new DateTimeImmutable('+3 seconds');
     $views[$kind.'Heartbeat'] = $panel->capture($kind);
     $views[$kind.'Unchanged'] = $panel->capture($kind);
+    $priorReport=$unit->report;
+    $unit->report=new Text(json_encode(['usbInputs'=>$kind==='player'?$connected:[['role'=>'SERVER']+$usb]]+$unit->reported));
+    $views[$kind.'UsbUpdate']=$panel->capture($kind);
+    $unit->report=$priorReport;
+    $views[$kind.'UsbRestore']=$panel->capture($kind);
+    if ($kind === 'player') {
+        $prior=$unit->report;
+        $unit->report=new Text(json_encode(['display'=>'1920x1080@60']+$unit->reported));
+        for ($i=0;$i<10;$i++) {
+            $unit->lastSeen=new DateTimeImmutable('+'.($i+4).' seconds');
+            $views['displayBurst'][]=$panel->capture($kind);
+        }
+        $id=Maintenance::queue($player,5,'pointerOn',[]);
+        $views['pointerBurst'][]=$panel->capture($kind);
+        $request=$store->listFor(5,$device)['requests'][0];
+        $store->decide(5,$device,'sign',$request['id']);
+        if (!Maintenance::complete($server,$id,true,'')) throw new RuntimeException('Pointer result');
+        $views['pointerBurst'][]=$panel->capture($kind); // acknowledgement before telemetry
+        $unit->report=new Text(json_encode(['pointer_visible'=>true]+$unit->reported));
+        $views['pointerBurst'][]=$panel->capture($kind);
+        foreach (['pointerOff'=>'pointer_visible','scrollOff'=>'page_scrolling','scrollOn'=>'page_scrolling'] as $command=>$key) {
+            $id=Maintenance::queue($player,5,$command,[]);
+            $views[$command][]=$panel->capture($kind);
+            $request=$store->listFor(5,$device)['requests'][0];
+            $store->decide(5,$device,'sign',$request['id']);
+            $reportFirst=$command==='scrollOn';
+            $next=new Text(json_encode([$key=>str_ends_with($command,'On')]+$unit->reported));
+            if ($reportFirst) $unit->report=$next;
+            elseif (!Maintenance::complete($server,$id,true,'')) throw new RuntimeException($command);
+            $views[$command][]=$panel->capture($kind);
+            if ($reportFirst && !Maintenance::complete($server,$id,true,'')) throw new RuntimeException($command);
+            $unit->report=$next;
+            $views[$command][]=$panel->capture($kind);
+        }
+        $id=Maintenance::queue($player,5,'display',['mode'=>'auto','rotation'=>'0']);
+        $request=$store->listFor(5,$device)['requests'][0];
+        $store->decide(5,$device,'sign',$request['id']);
+        if (!Maintenance::complete($server,$id,true,'') || Maintenance::view($player,5)['state']!=='applied'
+            || (Maintenance::view($player,5)['values']['display_rotation'] ?? null)!==0)
+            throw new RuntimeException('Confirmed rotation should be usable immediately');
+        $unit->report=new Text(json_encode(['display_rotation'=>0]+$unit->reported));
+        if (Maintenance::view($player,5)['state']!=='applied') throw new RuntimeException('Automatic reports actual mode');
+        $unit->report=$prior;
+    }
     $unit->lastSeen = $last;
 }
 $savedPlayerReport=$player->reported;
+foreach (['pointerUnknown'=>null,'pointerShown'=>true] as $variant=>$pointer) {
+    $player->report=new Text(json_encode(['softwarePackage'=>'DEB','pointer_visible'=>$pointer]+$savedPlayerReport));
+    $views[$variant]=$panel->render('player');
+}
 foreach (['normal','right','inverted','left'] as $turn=>$label) {
     $player->report=new Text(json_encode(['rotation'=>$label,'display_rotation'=>$turn]+$savedPlayerReport));
     $views['turn'.$turn]=$panel->render('player');
@@ -190,11 +259,17 @@ $request=$store->listFor(5,$device)['requests'][0];
 $store->decide(5,$device,'sign',$request['id']);
 if (!Maintenance::order($server)) throw new RuntimeException('Missing order');
 ob_start();
-$shot=imagecreatetruecolor(1280,720);
+$shot=imagecreatetruecolor(1440,2560);
 imagefill($shot,0,0,0x1e3944);
-imagefilledrectangle($shot,560,355,720,365,0xfcb60c);
+imagefilledrectangle($shot,640,1275,800,1285,0xfcb60c);
 imagejpeg($shot);
 $image=ob_get_clean();
+$sof = strpos($image, "\xff\xc0");
+if ($sof === false) throw new RuntimeException('Expected baseline JPEG');
+foreach ([[4097, 720], [4096, 2161]] as [$w,$h]) {
+    $oversize = substr_replace($image,pack('nn',$h,$w),$sof+5,4);
+    if (Maintenance::complete($server,$id,true,$oversize)) throw new RuntimeException('Oversized screenshot accepted');
+}
 if (!Maintenance::complete($server,$id,true,$image) || Maintenance::view($player,6)) throw new RuntimeException('Image scope');
 $views['result']=$panel->render('player');
 $failed=Maintenance::queue($player,5,'screenshot',[]);

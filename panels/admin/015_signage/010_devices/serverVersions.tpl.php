@@ -15,7 +15,7 @@ $latestManifest = $latest === null ? null : $manifests[(int) $latest->id];
 // worth it when the latest still addresses files in older folders
 $consolidatable = $latestManifest !== null && $latestManifest->isVersioned() && $latestManifest->own() < array_sum(array_column($latestManifest->files, 'size'));
 ?>
-<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions"<?= $this->advancedGroup === 'versions' ? ' open' : '' ?>>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="versions">
     <summary><h2>Versions</h2></summary>
     <main class="fieldGrid is-stack">
         <?php if ($mayOperate) { ?>

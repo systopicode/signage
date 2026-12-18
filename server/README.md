@@ -323,7 +323,7 @@ password**. Save both in the team vault under the SERVER ID. Sign in with
 the PIN (`sudo fluxo-server config-pin`). Choose **Unlock admin settings** and
 enter the password (`sudo fluxo-server config-password`) for device changes,
 CMS pairing, USB input, external website rules and live data sources.
-Use **Lock admin settings** to return to basic access immediately. The **PLAYER PIN** unlocks the individual PLAYER’s Config, which
+The password dialog grants admin access for up to ten minutes. Use **Lock admin settings** to return to basic access immediately. The **PLAYER PIN** unlocks the individual PLAYER’s Config, which
 is also accessible from the SERVER Config.
 Copy the connection link from the CMS and paste it into **Connect to CMS**
 in SERVER Config. [CMS setup steps](CMS-AGENT.md)

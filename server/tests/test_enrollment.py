@@ -42,6 +42,28 @@ class Pairing(unittest.TestCase):
         self.assertFalse(pair.pending())
         self.assertFalse(player_admin.REGISTRY.exists())
 
+    def test_disconnect_only_verified_pin_and_prevent_auto_enrollment(self):
+        import json
+        from fluxo import approval, assignment
+        registry = player_admin.REGISTRY
+        registry.mkdir(exist_ok=True)
+        path = registry / START["address"]
+        path.write_text("a"*64)
+        assignments = registry / ".assignments"
+        assignments.write_text(json.dumps({"1002": {"pin": "a"*64}}))
+        request = dict(device="1002", disconnect={})
+        params = dict(role="SERVER", operation="Remove and disconnect PLAYER", player="1002", fingerprint="b"*64)
+        with patch.object(approval, "verify", return_value=dict(action="signage.remove", parameters=params)):
+            with self.assertRaises(ValueError):
+                pair.process(SITE, request, cms=True)
+            self.assertTrue(path.exists())
+            params["fingerprint"] = "a"*64
+            self.assertTrue(pair.process(SITE, request, cms=True)["ok"])
+            self.assertFalse(path.exists())
+            self.assertTrue(assignment.records()["1002"]["disconnected"])
+            with self.assertRaises(ValueError):
+                assignment.claim(SITE, START)
+
     def test_connect_keeps_existing_display_code_private(self):
         import json
         import time

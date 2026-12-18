@@ -99,11 +99,13 @@ class Phase7Test(unittest.TestCase):
 
     def test_playback_report_accepts_active_manual_key_and_omits_ambiguous_players(self):
         digest = hashlib.sha256(b"lobby").hexdigest()
-        manual = {"screenshot_key_hash": digest, "cms_page": "/lobby/", "cms_version": 7}
+        manual = {"screenshot_key_hash": digest, "cms_page": "/lobby/", "cms_version": 7, "pointer_visible": False}
         automatic_key = "fx-" + "1" * 28
-        automatic = {"managed_key": automatic_key, "id": "1002", "label": "Foyer"}
+        automatic = {"pointer_visible": True, "managed_key": automatic_key, "id": "1002", "label": "Foyer"}
         managed, playback = agent.Agent.managed_players({"player_admin": [manual, automatic]}, {digest: "lobby"})
         self.assertEqual(managed, {automatic_key: {"id": "1002", "name": "Foyer"}})
+        self.assertIs(playback["lobby"]["pointer_visible"], False)
+        self.assertIs(playback[automatic_key]["pointer_visible"], True)
         self.assertEqual((playback["lobby"]["url"], playback["lobby"]["version"]), ("/lobby/", 7))
         self.assertEqual(agent.Agent.managed_players({"player_admin": [manual]}, {}), ({}, {}))
         self.assertEqual(agent.Agent.managed_players({"player_admin": [manual, manual]}, {digest: "lobby"}), ({}, {}))
@@ -149,6 +151,7 @@ class Phase7Test(unittest.TestCase):
              "softwareVersion": "0.1.21", "softwarePackage": "DEB", "temperatureC": 53, "disk": {"total": 100, "used": 35, "free": 60}},
         ]}
         device = {"address": "172.27.73.76", "dhcp": True, "label": "fluxo-1003"}
+        local.update(vpn_address="10.26.5.12", wireguard="connected")
         local["player_admin"][0]["address"] = "172.27.73.75"
         local["lan_devices"] = [device, device, device | {"label": "fluxo-1001"},
                                 device | {"address": "172.27.73.75", "label": "fluxo-1002"},
@@ -171,6 +174,8 @@ class Phase7Test(unittest.TestCase):
             self.assertIn("lobby", first["players"])
             self.assertEqual(first["players"]["lobby"]["temperatureC"], 53)
             self.assertEqual(first["players"]["lobby"]["disk"]["used"], 35)
+            self.assertEqual(first["wireguard"], "connected")
+            self.assertNotIn("wireguard", second)
             self.assertEqual(first["temperatureC"], 47)
             self.assertEqual(first["softwareVersion"], __version__)
             self.assertEqual(second["softwareVersion"], __version__)

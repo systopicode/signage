@@ -135,6 +135,20 @@ class Pairing(unittest.TestCase):
         self.assertTrue(self.player.settings["scroll"])
         self.player.browser.capture.assert_called_once()
 
+    def test_monitor_metadata(self):
+        block = bytearray(128)
+        block[:12] = bytes.fromhex("00ffffffffffff004c2d3a08")
+        block[17:25] = bytes([22,1,3,128,52,32,120,42])
+        block[54:62] = bytes.fromhex("283c80a070b02340")
+        block[90:108] = bytes.fromhex("000000fc00")+b"SMS24A450\n   "
+        block[108:126] = bytes.fromhex("000000ff00")+b"PRIVATE00001 "
+        block[127] = -sum(block) % 256
+        self.assertEqual(site_link.display.monitor_info(block), dict(vendor="SAM", monitor="SMS24A450",
+            product="083A", dimensions="52 x 32 cm", year="2012", preferred="1920 x 1200 px"))
+        block[21] ^= 1
+        self.assertEqual(site_link.display.monitor_info(block), {})
+        self.assertEqual(site_link.display.monitor_info(block[:8]), {})
+
     def test_tls(self):
         folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
         subprocess.run(["openssl","req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
@@ -151,6 +165,8 @@ class Pairing(unittest.TestCase):
         self.enterContext(patch.object(site_link,"SOFTWARE_VERSION","0.1.21"))
         screen=dict(mode="1920x1080@59.94",rotation="normal",modes={"1920x1080":["59.94"]})
         self.enterContext(patch.object(site_link.display,"read",return_value=screen))
+        self.enterContext(patch.object(site_link.display,"hardware",return_value={
+            "monitor":"SMS24A450", "serial":"private", "board":"<invalid>"}))
         threading.Thread(target=link.serve_forever,daemon=True).start()
         self.addCleanup(link.shutdown)
         link.pairing=True
@@ -169,6 +185,7 @@ class Pairing(unittest.TestCase):
         self.assertEqual(player["managed_key"],key)
         self.assertEqual((player["softwareVersion"],player["softwarePackage"]),("0.1.21","DEB"))
         self.assertEqual(player["screenshot_key_hash"],hashlib.sha256(key.encode()).hexdigest())
+        self.assertEqual(player["hardware"],{"monitor":"SMS24A450"})
         self.assertEqual(player["display_modes"][0]["millihertz"],59940)
         self.assertTrue(maintenance.supported(site_link.health(self.player,"1002",key),"display",{"mode":"1920x1080:59940"}))
         link.claim=Mock(return_value=self.order)

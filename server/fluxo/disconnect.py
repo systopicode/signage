@@ -1,6 +1,7 @@
 """One fixed local operation. Only the unprivileged child contacts the CMS."""
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.request
@@ -10,7 +11,7 @@ from . import cms, host, maintenance
 from .media import atomic_write, sync_dir
 
 
-def revoke():
+def revoke(remove=None):
     path = cms.registered_config()
     config = json.loads(path.read_text())
     checked = cms.settings(json.dumps({k: config[k] for k in ("hub", "key")}))
@@ -31,7 +32,10 @@ def revoke():
     else:
         cms.check_binding(hub, server["id"])
         atomic_write(binding, json.dumps(dict(id=server["id"], hub=hub, pending=token)))
-        request = urllib.request.Request(hub + "disconnect", headers=headers, data=b'{"disconnect":true}')
+        body = {"disconnect": True}
+        if remove:
+            body["remove"] = remove
+        request = urllib.request.Request(hub + "disconnect", headers=headers, data=json.dumps(body, separators=(",", ":")).encode())
         with opener.open(request, timeout=8) as response:
             if json.loads(response.read(512)) != {"disconnected": True}:
                 raise ValueError("Unexpected CMS response")
@@ -45,6 +49,13 @@ def revoke():
 def disconnect(request):
     with cms.pairing_lock():
         status = cms.connection_status()
+        extra = []
+        if isinstance(request, dict) and "remove" in request:
+            request = request.copy()
+            order = request.pop("remove")
+            if not isinstance(order, str) or not re.fullmatch("[a-f0-9]{32}", order):
+                raise cms.PairingError("Invalid removal request.")
+            extra = [order]
         if not status["connected"] or request != {"operation": "disconnect", "connection": status["connection"]}:
             raise cms.PairingError("Connection changed. Reload SERVER Config.")
         if host.CMS_CONFIG.exists() and host.CMS_PAIRED_CONFIG.exists():
@@ -53,7 +64,7 @@ def disconnect(request):
         try:
             host.run("systemctl", "stop", watcher, host.CMS_UNIT, capture=True, timeout=10)
             # Never parse network responses or remove user-controlled paths as root.
-            subprocess.run([sys.executable, "-BEs", "-m", "fluxo.disconnect", "--revoke"],
+            subprocess.run([sys.executable, "-BEs", "-m", "fluxo.disconnect", "--revoke", *extra],
                            user="fluxo-cms", group="fluxo-cms", extra_groups=[],
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            check=True, timeout=20)
@@ -68,10 +79,10 @@ def disconnect(request):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--revoke"]:
+    if sys.argv[1:2] == ["--revoke"] and len(sys.argv) in (2, 3):
         if os.geteuid() == 0:
             sys.exit(1)
-        revoke()
+        revoke(*sys.argv[2:])
     else:
         try:
             reply = disconnect(json.loads(sys.stdin.buffer.readline(256)))

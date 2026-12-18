@@ -2,7 +2,7 @@
 use Systopic\Signage\Gui\Field;
 use Systopic\Signage\Hub\DeviceMetrics;
 ?>
-<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings"<?= $this->advancedGroup === 'server-settings' ? ' open' : '' ?>>
+<details class="widget" data-kind="server" data-object_id="<?= (int) $server->id ?>" data-advanced_group="server-settings">
     <summary><h2>SERVER settings</h2></summary>
     <main class="cmsBoxSplit">
         <section class="widget">
@@ -29,7 +29,7 @@ use Systopic\Signage\Hub\DeviceMetrics;
                             <input name="name" maxlength="80" value="<?= $e($settings['name']) ?>">
                             <?php if ($deviceId) { ?><small>Renaming keeps the address fluxo-<?= $e($deviceId) ?>.local.</small><?php } ?>
                         </label>
-                        <div class="cmsBoxActions is-start"><?php $settingButton('Save device name'); ?></div>
+                        <div><?php $settingButton('Save device name'); ?></div>
                     </form>
                 <?php } elseif ($server->contentOnly) { ?>
                     <?= Field::readonly('Device name', $report['remoteControl']['settings']['name'] ?? 'Not reported') ?>
@@ -40,12 +40,14 @@ use Systopic\Signage\Hub\DeviceMetrics;
                             : 'This SERVER has not reported its device settings yet.')) ?></small>
                     <?php } ?>
                 <?php } ?>
-                <?php if ($mayOperate && $server->contentOnly && !$canPair) include __DIR__.'/usb.tpl.php'; ?>
+                <?php if ($mayOperate && $server->contentOnly && !$canPair) $this->withView('usb', function () use ($e, $remotePlayer, $server, $approvals, $control, $serverResult) {
+                    include __DIR__.'/usb.tpl.php';
+                }); ?>
             </main>
         </section>
     </main>
     <footer>
         <button type="button" data-cms-action class="button" data-focus-id="remove-server-<?= (int) $server->id ?>"
-            <?= $players !== [] ? 'disabled title="Remove its PLAYERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Remove this SERVER?"' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove from CMS</span></button>
+            <?= $players !== [] ? 'disabled title="Remove its PLAYERS first"' : 'data-on_click="userConfirm" data-action="remove" data-confirm="Disconnect this SERVER from the CMS and remove its entry? Local content will remain on the SERVER."' ?>><i class="cmsIcon cmsIcon-trash" aria-hidden="true"></i><span>Remove and disconnect</span></button>
     </footer>
 </details>

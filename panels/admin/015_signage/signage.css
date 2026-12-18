@@ -3,15 +3,16 @@
 .cms .signageDot{
     flex: 0 0 auto;
     display: inline-block;
-    width: .55rem;
-    height: .55rem;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
     margin-inline: .5rem .25rem;
     border-radius: 50%;
-    border: 1.5px solid var(--cmsMuted);
+    clip-path: circle(50%);
 }
-.cms .signageDot.is-online{ background: var(--cmsSuccess); border-color: var(--cmsSuccess); }
-.cms .signageDot.is-offline{ background: var(--cmsError); border-color: var(--cmsError); }
-.cms .signageDot.is-unknown{ background: transparent; border-style: dashed; }
+.cms .signageDot.is-online{ background: var(--cmsSuccess); }
+.cms .signageDot.is-offline{ background: var(--cmsError); }
+.cms .signageDot.is-unknown{ background: transparent; border: 1px dashed var(--cmsMuted); }
 
 .cms .fieldGrid.signageMetrics{
     grid-template-columns:repeat(auto-fit, minmax(min(100%, max(21rem, 45%)), 1fr));
@@ -42,6 +43,7 @@
 .cms .signageReading.is-warning{ --reading:var(--cmsWarning); }
 .cms .signageReading.is-error{ --reading:var(--cmsError); }
 
+.cms .widget .cmsBox.signageUsb{ background:var(--cmsCanvas); margin:0; }
 .cms .signageEmpty{ padding: .75rem 1rem; }
 
 .cms .signageHead{
@@ -148,10 +150,7 @@ body.cms.cmsMobile .signageTree.pylonSheetTree nav ul.controlmapNav li > .treeRo
 .cms .signageScreenshot main{ overflow-wrap: anywhere; min-width: 0; }
 .cms .signageScreenshot img{ display:block; width:100%; height:auto; max-height:60dvh; object-fit:contain; border-radius:var(--cmsRadius); }
 .cms .signageScreenshot [role=status]{ display:flex; align-items:center; gap:.625rem; }
-.cms .signageScreenshot .spinner{ position:relative; }
-@media (prefers-reduced-motion: reduce){
-    .cms .signageScreenshot .spinner::before{ animation:none; }
-}
+.cms .signageScreenshot .cmsIcon-spin{ color:var(--cmsHighlightColor); }
 .cms .signageScreenshot [hidden]{ display:none !important; }
 @media (max-width: 520px){
     .cms .signageRemote header button span, .cms .signage header button[data-on_click="publicationStatus"] span{ display: none; }
